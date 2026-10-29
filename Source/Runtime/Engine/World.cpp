@@ -664,47 +664,6 @@ void UWorld::GatherDirectionalShadow(TArray<FProjectedShadowInfo>& OutShadows,
 	OutShadows.Add(std::move(ShadowInfo));
 }
 
-//void UWorld::GatherRenderPackets(TArray<FRenderPacket>& RenderArray, const FLODViewContext* LODView, const FFrustumPlanes* Frustum)
-//{
-//	for (TObjectIterator<UPrimitiveComponent> Itr; Itr; ++Itr)
-//	{
-//		if (!*Itr || !Itr->IsVisible())
-//			continue;
-//
-//		if (Frustum)
-//		{
-//			const FBox Box = Itr->CalcBounds();
-//			const FAABB Bounds{
-//				(Box.Min + Box.Max) * 0.5f,
-//				(Box.Max - Box.Min) * 0.5f
-//			};
-//			if (!IsAABBInFrustum(Bounds, *Frustum))
-//				continue;
-//		}
-//
-//		if (LODView)
-//		{
-//			if (auto* Component = Cast<UStaticMeshComponent>(*Itr))
-//			{
-//				if (UStaticMesh* Mesh =
-//					Component->GetStaticMesh())
-//				{
-//					const uint32 LOD = SelectStaticMeshLOD(
-//						*Mesh,
-//						Component->GetWorldMatrix(),
-//						*LODView);
-//
-//					Component->SubmitToRenderQueue(RenderQueue, LOD);
-//					continue;
-//				}
-//			}
-//		}
-//
-//		Itr->SubmitToRenderQueue(RenderQueue);
-//	}
-//}
-
-
 // Bounds의 투영 반경을 근사하며 카메라 Frustum 가시성과는 별도로 판단한다.
 bool UWorld::IsSmallShadowCaster(const FLODSphere& Sphere, const FLODViewContext* Views, int32 ViewCount, float MinScreenRadiusSquared)
 {

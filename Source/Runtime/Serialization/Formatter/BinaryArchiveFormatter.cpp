@@ -205,48 +205,6 @@ void FBinaryArchiveFormatter::Serialize(UObject*& Value)
 	Inner << Value;
 }
 
-//#if WITH_VERSE_VM || defined(__INTELLISENSE__)
-//void FBinaryArchiveFormatter::Serialize(Verse::VCell*& Value)
-//{
-//	Inner << Value;
-//}
-//#endif
-//
-//void FBinaryArchiveFormatter::Serialize(FText& Value)
-//{
-//	Inner << Value;
-//}
-//
-//void FBinaryArchiveFormatter::Serialize(FWeakObjectPtr& Value)
-//{
-//	Inner << Value;
-//}
-//
-//void FBinaryArchiveFormatter::Serialize(FSoftObjectPtr& Value)
-//{
-//	Inner << Value;
-//}
-//
-//void FBinaryArchiveFormatter::Serialize(FSoftObjectPath& Value)
-//{
-//	Inner << Value;
-//}
-//
-//void FBinaryArchiveFormatter::Serialize(FLazyObjectPtr& Value)
-//{
-//	Inner << Value;
-//}
-//
-//void FBinaryArchiveFormatter::Serialize(FObjectPtr& Value)
-//{
-//	Inner << Value;
-//}
-//
-//void FBinaryArchiveFormatter::Serialize(TArray<uint8>& Data)
-//{
-//	Inner << Data;
-//}
-
 void FBinaryArchiveFormatter::Serialize(void* Data, uint64 DataSize)
 {
 	Inner.Serialize(Data, DataSize);

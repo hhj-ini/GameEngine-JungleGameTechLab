@@ -861,18 +861,6 @@ namespace
 			bChanged |= DrawRotatorAsXYZ("Rotation", Value->Rotation);
 			bChanged |= DrawVector3Controller("Scale", Value->Scale.V, 1.0f, 55.0f);
 
-			//if (bChange)
-			//{
-			//	// 씬 컴포넌트면 SetTransform을 거치고, 아니면 값을 직접 쓴다
-			//	if (USceneComponent* SceneComponent = Cast<USceneComponent>(Object))
-			//	{
-			//		SceneComponent->SetTransform(Transform);
-			//	}
-			//	else
-			//	{
-			//		*Value = Transform;
-			//	}
-			//}
 			break;
 		}
 		case EPropertyType::Object:

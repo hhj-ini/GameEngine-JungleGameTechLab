@@ -152,13 +152,7 @@ project "ImGui"
 		"%{IncludeDir.ImGui}/backends",
 	}
 
-	links
-	{
-		"d3d11.lib",
-		"dxgi.lib",
-		"dxguid.lib",
-		"d3dcompiler.lib",
-	}
+	-- D3D 시스템 lib는 HitoriEngine과 같은 이유로 exe에서만 링크한다.
 
 
 -- 런타임. 에디터를 모른다. include 경로에 Source/Editor가 없는 것이 그 방벽이다.
@@ -253,7 +247,7 @@ project "HitoriEditor"
 	}
 
 	filter "files:Source/ThirdParty/ImNeoSequencer/*.cpp"
-		flags { "NoPCH" }
+		enablepch "Off"
 	filter {}
 
 	filter "configurations:Debug or Benchmark_Debug"

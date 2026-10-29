@@ -452,3 +452,5 @@ editor.ini
 
 # vcpkg generated dependencies
 /vcpkg_installed/
+# 패키징 결과물 (Executable 빌드 + 에셋 복사본)
+/TestExport/

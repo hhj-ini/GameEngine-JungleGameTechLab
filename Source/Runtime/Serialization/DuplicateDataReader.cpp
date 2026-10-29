@@ -43,21 +43,6 @@ FArchive& FDuplicateDataReader::operator<<(UObject*& Object)
 	return *this;
 }
 
-//FArchive& FDuplicateDataReader::operator<<(FObjectPtr& Object)
-//{
-//	return *this;
-//}
-//
-//FArchive& FDuplicateDataReader::operator<<(FLazyObjectPtr& LazyObjectPtr)
-//{
-//	return *this;
-//}
-//
-//FArchive& FDuplicateDataReader::operator<<(FSoftObjectPath& SoftObjectPath)
-//{
-//	return *this;
-//}
-
 void FDuplicateDataReader::SerializeFail()
 {
 	SetError();
