@@ -1,9 +1,9 @@
 ﻿#include "EnginePCH.h"
 #include "Editor/Viewports/ViewportsPanel.h"
-#include "Editor/LevelEditor/MultipleViewports/Adapter/MultipleViewportsAdapter.h"
 
 #include "Core/StatOverlay.h"
 #include "Core/Stats/LightweightStats.h"
+#include "Input/InputSystem.h"
 #include "Render/RenderCommand.h"
 #include "Editor/EditorUI/ShowFlagUI.h"
 #include <algorithm>
@@ -18,8 +18,9 @@ namespace
 {
 constexpr ImU32 SplitterColor = IM_COL32(55, 55, 55, 230);
 constexpr ImU32 SplitterHoverColor = IM_COL32(255, 192, 0, 255);
-constexpr const char* CameraPresetLabels[] = {
-	"Perspective", "Ortho (Current)", "Top", "Bottom", "Front", "Back", "Left", "Right"};
+constexpr const char* ViewportTypeLabels[] = {
+	"Perspective", "Ortho (Current)", "Top", "Bottom", "Front", "Back", "Left", "Right"
+};
 
 // Stat Overlay
 constexpr float StatOverlayMargin = 8.0f;
@@ -33,7 +34,9 @@ constexpr ImU32 ValueColor = IM_COL32(235, 235, 235, 255);
 bool FViewportsPanel::Init()
 {
 	for (FViewSlot& Slot : Slots)
+	{
 		ResizeSlot(Slot, 1, 1);
+	}
 	return true;
 }
 
@@ -43,38 +46,189 @@ void FViewportsPanel::Tick(float DeltaTime)
 	(void)DeltaTime;
 }
 
-// Core Rect에 맞춰 View 활성 상태와 타깃 크기를 갱신한다.
-void FViewportsPanel::SetView(const int32 ViewIndex, const FRect& Rect, const bool bActive)
+// 첫 View는 원근, 나머지는 Top·Front·Left 직교로 시작한다.
+void FViewportsPanel::InitializeViewports(const FCameraProjection& PerspectiveProjection)
 {
-	assert(ViewIndex >= 0 && ViewIndex < 4);
-	FViewSlot& Slot = Slots[ViewIndex];
-	Slot.Rect = Rect;
-	Slot.bActive = bActive && Rect.Width > 0.0f && Rect.Height > 0.0f;
-	if (!Slot.bActive)
-		return;
+	Layout.SetLayoutMode(ELayoutMode::QuadSplit);
+	// 화면 정면은 +X, 화면 오른쪽은 +Y가 되는 구도로 시작한다.
+	const FViewCamera InitialCamera{ { { -11.665390f, 6.117728f, 9.921079f },
+										 { 0.081251f, 0.256328f, -0.291035f, 0.918146f } },
+		PerspectiveProjection };
+	for (FEditorViewportClient& Client : ViewportClients)
+	{
+		Client.SetCamera(InitialCamera);
+	}
+	ViewportClients[1].SetViewportType(ELevelViewportType::Top);
+	ViewportClients[2].SetViewportType(ELevelViewportType::Front);
+	ViewportClients[3].SetViewportType(ELevelViewportType::Left);
+}
 
-	const uint32 Width = static_cast<uint32>(std::max(1.0f, Rect.Width));
-	const uint32 Height = static_cast<uint32>(std::max(1.0f, Rect.Height));
-	if (Width != Slot.Width || Height != Slot.Height)
-		ResizeSlot(Slot, Width, Height);
+void FViewportsPanel::UpdateViewports(const float DeltaTime, const float MoveSpeed, const float MouseSensitivity)
+{
+	UpdateLayout();
+	UpdateInput(DeltaTime, MoveSpeed, MouseSensitivity);
+	// 겹친 창은 Hover 선택에서 제외하고 우클릭 Capture를 우선한다.
+	if (IsHovered() || CapturedViewIndex != InvalidViewIndex)
+	{
+		SetEditorViewIndex(ActiveViewIndex);
+	}
+}
+
+// 창 크기와 Single/Quad 전환으로 Aspect가 바뀌어도 카메라 투영과 렌더 타깃을 함께 맞춘다.
+void FViewportsPanel::UpdateLayout()
+{
+	Layout.Update(GetContentSize(), SplitterThickness);
+	for (int32 ViewIndex = 0; ViewIndex < ViewCount; ++ViewIndex)
+	{
+		const FRect& Rect = Layout.GetViewRect(ViewIndex);
+		ViewportClients[ViewIndex].SetViewRect(Rect);
+		if (!Layout.IsViewActive(ViewIndex))
+		{
+			continue;
+		}
+
+		FViewSlot& Slot = Slots[ViewIndex];
+		const uint32 Width = static_cast<uint32>(std::max(1.0f, Rect.Width));
+		const uint32 Height = static_cast<uint32>(std::max(1.0f, Rect.Height));
+		if (Width != Slot.Width || Height != Slot.Height)
+		{
+			ResizeSlot(Slot, Width, Height);
+		}
+	}
+
+	if (CapturedViewIndex != InvalidViewIndex && !IsViewActive(CapturedViewIndex))
+	{
+		CapturedViewIndex = InvalidViewIndex;
+	}
+	// Capture가 없으면 마지막 선택을 유지하고, 숨겨진 View만 레이아웃에 맞게 보정한다.
+	if (CapturedViewIndex != InvalidViewIndex)
+	{
+		ActiveViewIndex = CapturedViewIndex;
+	}
+	if (!IsViewActive(ActiveViewIndex))
+	{
+		const int32 SingleViewIndex = Layout.GetSingleViewIndex();
+		ActiveViewIndex = Layout.GetLayoutMode() == ELayoutMode::Single && IsViewActive(SingleViewIndex)
+			? SingleViewIndex
+			: InvalidViewIndex;
+	}
+}
+
+void FViewportsPanel::UpdateInput(const float DeltaTime, const float MoveSpeed, const float MouseSensitivity)
+{
+	const int WheelDelta = FInputSystem::GetWheelDelta(); // 이 Hook은 프레임마다 정확히 한 번만 호출한다.
+	if (ImGui::IsKeyReleased(ImGuiKey_MouseRight))
+	{
+		CapturedViewIndex = InvalidViewIndex;
+	}
+	const int32 PointerViewIndex = Layout.FindViewAt(GetLocalMousePosition());
+	// 우클릭 시작 위치를 Capture하고, Capture 밖에서는 좌클릭으로만 선택을 바꾼다.
+	if (CapturedViewIndex == InvalidViewIndex && IsViewActive(PointerViewIndex))
+	{
+		if (FInputSystem::IsMousePressed(EMouseButton::Right))
+		{
+			CapturedViewIndex = PointerViewIndex;
+		}
+		else if (FInputSystem::IsMousePressed(EMouseButton::Left))
+		{
+			ActiveViewIndex = PointerViewIndex;
+		}
+	}
+	if (CapturedViewIndex != InvalidViewIndex)
+	{
+		ActiveViewIndex = CapturedViewIndex;
+	}
+	if (!IsViewActive(ActiveViewIndex))
+	{
+		return;
+	}
+
+	// 키와 마우스 드래그는 우클릭으로 캡처한 View에만 전달한다.
+	const bool bCameraCaptured = FInputSystem::IsMouseDown(EMouseButton::Right) && CapturedViewIndex == ActiveViewIndex;
+	FCameraMoveInput RawInput{};
+	if (bCameraCaptured)
+	{
+		const auto AxisValue = [](EKeyCode Positive, EKeyCode Negative)
+		{
+			return (FInputSystem::IsKeyDown(Positive) ? 1.0f : 0.0f) - (FInputSystem::IsKeyDown(Negative) ? 1.0f : 0.0f);
+		};
+		RawInput.MoveAxis = {
+			AxisValue(EKeyCode::W, EKeyCode::S),
+			AxisValue(EKeyCode::D, EKeyCode::A),
+			AxisValue(EKeyCode::E, EKeyCode::Q)
+		};
+		RawInput.MouseDelta = {
+			static_cast<float>(FInputSystem::GetMouseDeltaX()),
+			static_cast<float>(FInputSystem::GetMouseDeltaY())
+		};
+	}
+
+	// 이미 한 번 읽은 휠 값을 대상 View에만 전달한다.
+	RawInput.ZoomDelta = bCameraCaptured || PointerViewIndex == ActiveViewIndex
+		? static_cast<float>(WheelDelta)
+		: 0.0f;
+	ViewportClients[ActiveViewIndex].UpdateCamera(DeltaTime, RawInput, MoveSpeed, MouseSensitivity, bCameraCaptured);
+}
+
+FEditorViewportClient& FViewportsPanel::GetViewportClient(const int32 ViewIndex)
+{
+	assert(ViewIndex >= 0 && ViewIndex < ViewCount);
+	return ViewportClients[ViewIndex];
+}
+
+const FEditorViewportClient& FViewportsPanel::GetViewportClient(const int32 ViewIndex) const
+{
+	assert(ViewIndex >= 0 && ViewIndex < ViewCount);
+	return ViewportClients[ViewIndex];
+}
+
+int32 FViewportsPanel::GetEditorViewIndex() const
+{
+	return Layout.GetLayoutMode() == ELayoutMode::Single ? Layout.GetSingleViewIndex() : EditorViewIndex;
+}
+
+void FViewportsPanel::SetEditorViewIndex(const int32 ViewIndex)
+{
+	if (ViewIndex >= 0 && ViewIndex < ViewCount)
+	{
+		EditorViewIndex = ViewIndex;
+	}
+}
+
+bool FViewportsPanel::TryGetActiveViewRay(FRay& OutRay) const
+{
+	if (!IsViewActive(ActiveViewIndex))
+	{
+		return false;
+	}
+	// Splitter gutter나 다른 View 위의 좌표를 이전 Active View의 Ray로 잘못 해석하지 않는다.
+	const FVector2 LocalMousePosition = GetLocalMousePosition();
+	if (Layout.FindViewAt(LocalMousePosition) != ActiveViewIndex)
+	{
+		return false;
+	}
+	const FEditorViewportClient& Client = ViewportClients[ActiveViewIndex];
+	const FRect& Rect = Client.GetViewRect();
+	OutRay = Client.DeprojectScreen({ LocalMousePosition.X - Rect.X, LocalMousePosition.Y - Rect.Y });
+	return true;
 }
 
 // 인덱스를 검사해 해당 View의 렌더 정보를 반환한다.
 const FRenderingInfo& FViewportsPanel::GetRenderingInfo(const int32 ViewIndex) const
 {
-	assert(ViewIndex >= 0 && ViewIndex < 4);
+	assert(ViewIndex >= 0 && ViewIndex < ViewCount);
 	return Slots[ViewIndex].RenderingInfo;
 }
 
 FTexture2D* FViewportsPanel::GetFxaaTarget(const int32 ViewIndex) const
 {
-	assert(ViewIndex >= 0 && ViewIndex < 4);
+	assert(ViewIndex >= 0 && ViewIndex < ViewCount);
 	return Slots[ViewIndex].FxaaTarget.get();
 }
 
 FTexture2D* FViewportsPanel::GetHDRTarget(const int32 ViewIndex) const
 {
-	assert(ViewIndex >= 0 && ViewIndex < 4);
+	assert(ViewIndex >= 0 && ViewIndex < ViewCount);
 	return Slots[ViewIndex].HDRTarget.get();
 }
 
@@ -82,7 +236,7 @@ FTexture2D* FViewportsPanel::GetHDRTarget(const int32 ViewIndex) const
 FVector2 FViewportsPanel::GetLocalMousePosition() const
 {
 	const ImVec2 Mouse = ImGui::GetMousePos();
-	return {Mouse.x - ContentOrigin.x, Mouse.y - ContentOrigin.y};
+	return { Mouse.x - ContentOrigin.x, Mouse.y - ContentOrigin.y };
 }
 
 // 엔진 입력 처리는 ImGui NewFrame보다 먼저 실행되므로 현재 OS 커서로 버튼 영역을 검사한다.
@@ -94,66 +248,21 @@ bool FViewportsPanel::IsHovered() const
 		if (::GetCursorPos(&Cursor) &&
 			Cursor.x >= StatResetButtonMin.x && Cursor.x < StatResetButtonMax.x &&
 			Cursor.y >= StatResetButtonMin.y && Cursor.y < StatResetButtonMax.y)
+		{
 			return false;
+		}
 	}
 	return bHovered;
 }
 
-// 누적 가로 Splitter 이동량을 반환하고 초기화한다.
-float FViewportsPanel::ConsumeHorizontalDrag()
-{
-	const float Result = PendingHorizontalDrag;
-	PendingHorizontalDrag = 0.0f;
-	return Result;
-}
-
-// 누적 세로 Splitter 이동량을 반환하고 초기화한다.
-float FViewportsPanel::ConsumeVerticalDrag()
-{
-	const float Result = PendingVerticalDrag;
-	PendingVerticalDrag = 0.0f;
-	return Result;
-}
-
-// Layout·Single 대상·Preset을 UI 표시와 동기화한다.
-void FViewportsPanel::SetControlState(const ELayoutMode LayoutMode, const int32 SingleViewIndex, const EMultipleViewportsCameraPreset CameraPresets[4])
-{
-	CurrentLayoutMode = LayoutMode;
-	CurrentSingleViewIndex = SingleViewIndex;
-	for (int32 Index = 0; Index < 4; ++Index)
-		CurrentCameraPresets[Index] = CameraPresets[Index];
-}
-
-// 대기 Layout 요청을 한 번 반환하고 플래그를 지운다.
-bool FViewportsPanel::ConsumeLayoutRequest(ELayoutMode& OutMode, int32& OutSingleViewIndex)
-{
-	if (!bHasLayoutRequest)
-		return false;
-	OutMode = RequestedLayoutMode;
-	OutSingleViewIndex = RequestedSingleViewIndex;
-	bHasLayoutRequest = false;
-	return true;
-}
-
-// 대기 Preset 요청을 한 번 반환하고 지운다.
-bool FViewportsPanel::ConsumeCameraPresetRequest(int32& OutViewIndex, EMultipleViewportsCameraPreset& OutPreset)
-{
-	if (PendingCameraPresetViewIndex == InvalidViewIndex)
-		return false;
-	OutViewIndex = PendingCameraPresetViewIndex;
-	OutPreset = PendingCameraPreset;
-	PendingCameraPresetViewIndex = InvalidViewIndex;
-	return true;
-}
-
-// View Texture와 Splitter·Layout·Preset UI를 그리고 요청을 기록한다.
+// View Texture와 Splitter·Layout·View 종류 UI를 그리고 변경을 바로 반영한다.
 void FViewportsPanel::OnRender()
 {
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f });
 	ImGui::Begin("Viewports", nullptr,
 		ImGuiWindowFlags_NoScrollbar |
-		ImGuiWindowFlags_NoScrollWithMouse |
-		ImGuiWindowFlags_NoTitleBar);
+			ImGuiWindowFlags_NoScrollWithMouse |
+			ImGuiWindowFlags_NoTitleBar);
 
 	ContentOrigin = ImGui::GetCursorScreenPos();
 	ContentSize = ImGui::GetContentRegionAvail();
@@ -164,38 +273,42 @@ void FViewportsPanel::OnRender()
 
 	// 전체 캔버스를 한 번 확보한 뒤 각 렌더 타깃을 창 DrawList에 직접 그린다.
 	// Image 항목 네 개를 따로 배치하면 ImGui 레이아웃과 클리핑 상태가 삽입 순서에
-	// 영향을 받아, Core가 올바른 사각형을 줘도 아래쪽 행이 잘릴 수 있다.
+	// 영향을 받아, Layout이 올바른 사각형을 줘도 아래쪽 행이 잘릴 수 있다.
 	ImGui::Dummy(ContentSize);
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	DrawList->PushClipRect(ContentOrigin,
-		{ContentOrigin.x + ContentSize.x, ContentOrigin.y + ContentSize.y}, true);
-	for (int32 ViewIndex = 0; ViewIndex < 4; ++ViewIndex)
+		{ ContentOrigin.x + ContentSize.x, ContentOrigin.y + ContentSize.y }, true);
+	for (int32 ViewIndex = 0; ViewIndex < ViewCount; ++ViewIndex)
 	{
 		const FViewSlot& Slot = Slots[ViewIndex];
-		if (!Slot.bActive || !Slot.ColorTarget)
+		if (!IsViewActive(ViewIndex) || !Slot.ColorTarget)
+		{
 			continue;
+		}
 
-		const ImVec2 ViewMin{ContentOrigin.x + Slot.Rect.X, ContentOrigin.y + Slot.Rect.Y};
-		const ImVec2 ViewMax{ViewMin.x + Slot.Rect.Width, ViewMin.y + Slot.Rect.Height};
+		const FRect& Rect = Layout.GetViewRect(ViewIndex);
+		const ImVec2 ViewMin{ ContentOrigin.x + Rect.X, ContentOrigin.y + Rect.Y };
+		const ImVec2 ViewMax{ ViewMin.x + Rect.Width, ViewMin.y + Rect.Height };
 		DrawList->AddImage(Slot.ColorTarget->GetSRV(), ViewMin, ViewMax);
 	}
 	DrawList->PopClipRect();
 
-	if (Slots[1].bActive || Slots[2].bActive || Slots[3].bActive)
+	if (Layout.GetLayoutMode() == ELayoutMode::QuadSplit)
 	{
 		// View Rect 사이에 비워 둔 gutter의 중앙에 Splitter 버튼을 배치한다.
-		const float SplitX = (Slots[0].Rect.X + Slots[0].Rect.Width + Slots[1].Rect.X) * 0.5f;
-		const float SplitY = (Slots[0].Rect.Y + Slots[0].Rect.Height + Slots[2].Rect.Y) * 0.5f;
+		const FRect& TopLeft = Layout.GetViewRect(0);
+		const float SplitX = (TopLeft.X + TopLeft.Width + Layout.GetViewRect(1).X) * 0.5f;
+		const float SplitY = (TopLeft.Y + TopLeft.Height + Layout.GetViewRect(2).Y) * 0.5f;
 
-		const ImVec2 VerticalMin{ContentOrigin.x + SplitX - SplitterThickness * 0.5f, ContentOrigin.y};
-		const ImVec2 VerticalMax{VerticalMin.x + SplitterThickness, ContentOrigin.y + ContentSize.y};
-		const ImVec2 HorizontalMin{ContentOrigin.x, ContentOrigin.y + SplitY - SplitterThickness * 0.5f};
-		const ImVec2 HorizontalMax{ContentOrigin.x + ContentSize.x, HorizontalMin.y + SplitterThickness};
+		const ImVec2 VerticalMin{ ContentOrigin.x + SplitX - SplitterThickness * 0.5f, ContentOrigin.y };
+		const ImVec2 VerticalMax{ VerticalMin.x + SplitterThickness, ContentOrigin.y + ContentSize.y };
+		const ImVec2 HorizontalMin{ ContentOrigin.x, ContentOrigin.y + SplitY - SplitterThickness * 0.5f };
+		const ImVec2 HorizontalMax{ ContentOrigin.x + ContentSize.x, HorizontalMin.y + SplitterThickness };
 
 		ImGui::SetCursorScreenPos(VerticalMin);
-		ImGui::InvisibleButton("##MultipleViewportsHorizontalSplitter", {SplitterThickness, ContentSize.y});
+		ImGui::InvisibleButton("##MultipleViewportsHorizontalSplitter", { SplitterThickness, ContentSize.y });
 		ImGui::SetCursorScreenPos(HorizontalMin);
-		ImGui::InvisibleButton("##MultipleViewportsVerticalSplitter", {ContentSize.x, SplitterThickness});
+		ImGui::InvisibleButton("##MultipleViewportsVerticalSplitter", { ContentSize.x, SplitterThickness });
 
 		const bool bVerticalHovered = bHovered && ImGui::IsMouseHoveringRect(VerticalMin, VerticalMax);
 		const bool bHorizontalHovered = bHovered && ImGui::IsMouseHoveringRect(HorizontalMin, HorizontalMax);
@@ -217,17 +330,28 @@ void FViewportsPanel::OnRender()
 		DrawList->AddRectFilled(HorizontalMin, HorizontalMax,
 			bHorizontalHighlighted ? SplitterHoverColor : SplitterColor);
 
-		if (bDraggingVerticalSplitter)
-			PendingHorizontalDrag += ImGui::GetIO().MouseDelta.x;
-		if (bDraggingHorizontalSplitter)
-			PendingVerticalDrag += ImGui::GetIO().MouseDelta.y;
+		// 비율만 바꾸고 화면 배치는 다음 프레임의 UpdateViewports에서 계산한다.
+		if (bDraggingVerticalSplitter && ImGui::GetIO().MouseDelta.x != 0.0f)
+		{
+			Layout.ApplySplitterDrag(EDragAxis::Horizontal, ImGui::GetIO().MouseDelta.x, GetContentSize());
+		}
+		if (bDraggingHorizontalSplitter && ImGui::GetIO().MouseDelta.y != 0.0f)
+		{
+			Layout.ApplySplitterDrag(EDragAxis::Vertical, ImGui::GetIO().MouseDelta.y, GetContentSize());
+		}
 
 		if (bVerticalHighlighted && bHorizontalHighlighted)
+		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+		}
 		else if (bVerticalHighlighted)
+		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+		}
 		else if (bHorizontalHighlighted)
+		{
 			ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+		}
 	}
 	else
 	{
@@ -236,18 +360,21 @@ void FViewportsPanel::OnRender()
 	}
 
 	// 뷰포트별 반응형 툴바: 현재 줄에 공간이 없으면 다음 줄로 내려 배치한다.
-	float ToolbarExtraHeight[4]{};
+	float ToolbarExtraHeight[ViewCount]{};
 
-	for (int32 ViewIndex = 0; ViewIndex < 4; ++ViewIndex)
+	for (int32 ViewIndex = 0; ViewIndex < ViewCount; ++ViewIndex)
 	{
-		if (!Slots[ViewIndex].bActive)
+		if (!IsViewActive(ViewIndex))
+		{
 			continue;
+		}
 
-		const FViewSlot& Slot = Slots[ViewIndex];
+		FEditorViewportClient& Client = ViewportClients[ViewIndex];
+		const FRect& Rect = Layout.GetViewRect(ViewIndex);
 
-		const float Left = ContentOrigin.x + Slot.Rect.X + 8.0f;
-		const float Top = ContentOrigin.y + Slot.Rect.Y + 8.0f;
-		const float Width = std::max(1.0f, Slot.Rect.Width - 16.0f);
+		const float Left = ContentOrigin.x + Rect.X + 8.0f;
+		const float Top = ContentOrigin.y + Rect.Y + 8.0f;
+		const float Width = std::max(1.0f, Rect.Width - 16.0f);
 
 		ImVec2 Cursor{ Left, Top };
 
@@ -279,31 +406,29 @@ void FViewportsPanel::OnRender()
 
 		ImGui::PushID(100 + ViewIndex);
 
-		// Camera Preset
-		int SelectedPreset = static_cast<int>(CurrentCameraPresets[ViewIndex]);
+		// View 종류
+		int SelectedType = static_cast<int>(Client.GetViewportType());
 		ImGui::SetNextItemWidth(PlaceToolbarItem(ComboWidth("Ortho (Current)")));
-		if (ImGui::Combo("##CameraPreset", &SelectedPreset, CameraPresetLabels, IM_ARRAYSIZE(CameraPresetLabels)))
+		if (ImGui::Combo("##ViewportType", &SelectedType, ViewportTypeLabels, IM_ARRAYSIZE(ViewportTypeLabels)))
 		{
-			PendingCameraPresetViewIndex = ViewIndex;
-			PendingCameraPreset = static_cast<EMultipleViewportsCameraPreset>(SelectedPreset);
+			Client.SetViewportType(static_cast<ELevelViewportType>(SelectedType));
 		}
 
-		if (ViewportAdapter)
 		{
-			FEngineShowFlags Flags = ViewportAdapter->GetViewShowFlags(ViewIndex);
+			FEngineShowFlags Flags = Client.GetShowFlags();
 			ImGui::SetNextItemWidth(PlaceToolbarItem(ComboWidth("Show Flags")));
 
 			if (ImGui::BeginCombo("##ViewShowFlags", "Show Flags"))
 			{
 				if (ShowFlagUI::DrawFlags(Flags, EShowFlagScope::View, EShowFlagGroup::Viewport))
 				{
-					ViewportAdapter->SetViewShowFlags(ViewIndex, Flags);
+					Client.SetShowFlags(Flags);
 				}
 				ImGui::EndCombo();
 			}
 
 			// 뷰모드. 고른 값은 렌더 직전에 Renderer로 넘어가 UberLit 변형을 고른다.
-			const EViewMode CurrentViewMode = ViewportAdapter->GetViewMode(ViewIndex);
+			const EViewMode CurrentViewMode = Client.GetViewMode();
 
 			// 가장 긴 뷰모드 이름 기준으로 Combo 폭을 잡는다.
 			const char* LongestViewModeName = GetViewModeName(CurrentViewMode);
@@ -311,7 +436,9 @@ void FViewportsPanel::OnRender()
 			{
 				const char* Name = GetViewModeName(static_cast<EViewMode>(ModeIndex));
 				if (ImGui::CalcTextSize(Name).x > ImGui::CalcTextSize(LongestViewModeName).x)
+				{
 					LongestViewModeName = Name;
+				}
 			}
 
 			ImGui::SetNextItemWidth(PlaceToolbarItem(ComboWidth(LongestViewModeName)));
@@ -322,45 +449,49 @@ void FViewportsPanel::OnRender()
 					const EViewMode Candidate = static_cast<EViewMode>(ModeIndex);
 					const bool bSelected = Candidate == CurrentViewMode;
 					if (ImGui::Selectable(GetViewModeName(Candidate), bSelected))
-						ViewportAdapter->SetViewMode(ViewIndex, Candidate);
+					{
+						Client.SetViewMode(Candidate);
+					}
 					if (bSelected)
+					{
 						ImGui::SetItemDefaultFocus();
+					}
 				}
 				ImGui::EndCombo();
 			}
 		}
 
 		// Single / Quad
-		if (CurrentLayoutMode == ELayoutMode::QuadSplit)
+		// 화면 배치는 다음 프레임의 UpdateViewports에서 다시 계산한다.
+		if (Layout.GetLayoutMode() == ELayoutMode::QuadSplit)
 		{
 			PlaceToolbarItem(SmallButtonWidth("Single"));
 			if (ImGui::SmallButton("Single"))
 			{
-				RequestedLayoutMode = ELayoutMode::Single;
-				RequestedSingleViewIndex = ViewIndex;
-				bHasLayoutRequest = true;
+				Layout.SetSingleViewIndex(ViewIndex);
+				Layout.SetLayoutMode(ELayoutMode::Single);
 			}
 		}
-		else if (ViewIndex == CurrentSingleViewIndex)
+		else if (ViewIndex == Layout.GetSingleViewIndex())
 		{
 			PlaceToolbarItem(SmallButtonWidth("Quad"));
 			if (ImGui::SmallButton("Quad"))
 			{
-				RequestedLayoutMode = ELayoutMode::QuadSplit;
-				RequestedSingleViewIndex = ViewIndex;
-				bHasLayoutRequest = true;
+				Layout.SetLayoutMode(ELayoutMode::QuadSplit);
 			}
 		}
 
 		// Reset Stats
-		if (ViewportAdapter && ViewIndex == ViewportAdapter->GetEditorViewIndex() &&
+		if (ViewIndex == GetEditorViewIndex() &&
 			FStatOverlay::IsAnyEnabled() &&
 			(FStatOverlay::IsEnabled(EStatFlags::Profile) ||
 				FStatRegistry::Find(EditorStats::STAT_PickingTime)))
 		{
 			PlaceToolbarItem(SmallButtonWidth("Reset Stats"));
 			if (ImGui::SmallButton("Reset Stats"))
+			{
 				FStatRegistry::Reset();
+			}
 			StatResetButtonMin = ImGui::GetItemRectMin();
 			StatResetButtonMax = ImGui::GetItemRectMax();
 			bStatResetButtonVisible = true;
@@ -373,15 +504,14 @@ void FViewportsPanel::OnRender()
 	}
 
 	// 마지막으로 선택된 뷰포트만 오버레이
-	for (int32 ViewIndex = 0; ViewIndex < 4; ++ViewIndex)
+	for (int32 ViewIndex = 0; ViewIndex < ViewCount; ++ViewIndex)
 	{
-		if (!ViewportAdapter || ViewIndex != ViewportAdapter->GetEditorViewIndex())
+		if (ViewIndex != GetEditorViewIndex() || !IsViewActive(ViewIndex))
+		{
 			continue;
-		if (!Slots[ViewIndex].bActive)
-			continue;
-		DrawStatOverlay(DrawList, {
-			ContentOrigin.x + Slots[ViewIndex].Rect.X,
-			ContentOrigin.y + Slots[ViewIndex].Rect.Y + ToolbarExtraHeight[ViewIndex]});
+		}
+		const FRect& Rect = Layout.GetViewRect(ViewIndex);
+		DrawStatOverlay(DrawList, { ContentOrigin.x + Rect.X, ContentOrigin.y + Rect.Y + ToolbarExtraHeight[ViewIndex] });
 	}
 
 	ImGui::End();
@@ -392,7 +522,9 @@ void FViewportsPanel::OnRender()
 void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMin) const
 {
 	if (!DrawList || !FStatOverlay::IsAnyEnabled())
+	{
 		return;
+	}
 
 	constexpr float BytesPerMegabyte = 1024.0f * 1024.0f;
 
@@ -406,19 +538,21 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 
 	if (FStatOverlay::IsEnabled(EStatFlags::FPS))
 	{
-		Lines.Add({"FPS", TitleColor});
-		Lines.Add({std::format("  {:.1f} fps", FStatOverlay::GetFPS()), ValueColor});
-		Lines.Add({std::format("  {:.2f} ms", FStatOverlay::GetFrameTimeMs()), ValueColor});
+		Lines.Add({ "FPS", TitleColor });
+		Lines.Add({ std::format("  {:.1f} fps", FStatOverlay::GetFPS()), ValueColor });
+		Lines.Add({ std::format("  {:.2f} ms", FStatOverlay::GetFrameTimeMs()), ValueColor });
 	}
 
 	if (FStatOverlay::IsEnabled(EStatFlags::Memory))
 	{
-		Lines.Add({"Memory", TitleColor});
-		Lines.Add({std::format("  Object  {:.2f} MB ({} allocs)",
-			static_cast<double>(FStatOverlay::GetObjectAllocationBytes()) / BytesPerMegabyte,
-			FStatOverlay::GetObjectAllocationCount()), ValueColor});
-		Lines.Add({std::format("  Process {:.2f} MB",
-			static_cast<double>(FStatOverlay::GetProcessWorkingSetBytes()) / BytesPerMegabyte), ValueColor});
+		Lines.Add({ "Memory", TitleColor });
+		Lines.Add({ std::format("  Object  {:.2f} MB ({} allocs)",
+						static_cast<double>(FStatOverlay::GetObjectAllocationBytes()) / BytesPerMegabyte,
+						FStatOverlay::GetObjectAllocationCount()),
+			ValueColor });
+		Lines.Add({ std::format("  Process {:.2f} MB",
+						static_cast<double>(FStatOverlay::GetProcessWorkingSetBytes()) / BytesPerMegabyte),
+			ValueColor });
 	}
 
 	// 현재 프레임 전체 World의 그림자 통계를 기존 줄 목록에 추가한다.
@@ -427,82 +561,103 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 		Lines.Add({ "Shadow / Total", TitleColor });
 		// 전체 CPU 시간에는 그룹별 작업 외의 Atlas 준비와 정보 업로드 비용도 포함된다.
 		Lines.Add({ std::format("  CPU Setup: {:.3f} ms  Renderer: {:.3f} ms",
-			FStatRegistry::GetCurrentFrameMs(ShadowStats::STAT_SetupCPU),
-			FStatRegistry::GetCurrentFrameMs(ShadowStats::STAT_RenderCPU)), ValueColor });
+						FStatRegistry::GetCurrentFrameMs(ShadowStats::STAT_SetupCPU),
+						FStatRegistry::GetCurrentFrameMs(ShadowStats::STAT_RenderCPU)),
+			ValueColor });
 		Lines.Add({ std::format("  Prepared lights D/P/S: {}/{}/{}  Bound SRVs: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_DirectionalLights),
-			FStatRegistry::GetCounter(ShadowStats::STAT_PointLights),
-			FStatRegistry::GetCounter(ShadowStats::STAT_SpotLights),
-			FStatRegistry::GetCounter(ShadowStats::STAT_BoundTextures)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_DirectionalLights),
+						FStatRegistry::GetCounter(ShadowStats::STAT_PointLights),
+						FStatRegistry::GetCounter(ShadowStats::STAT_SpotLights),
+						FStatRegistry::GetCounter(ShadowStats::STAT_BoundTextures)),
+			ValueColor });
 		Lines.Add({ std::format("  Local lights outside views: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_LocalLightsOutsideViews)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_LocalLightsOutsideViews)),
+			ValueColor });
 		Lines.Add({ std::format("  Local lights without receivers: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_LocalLightsWithoutReceivers)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_LocalLightsWithoutReceivers)),
+			ValueColor });
 		Lines.Add({ std::format("  Empty caster depth skips: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_EmptyCasterDepthSkips)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_EmptyCasterDepthSkips)),
+			ValueColor });
 		Lines.Add({ std::format("  Small caster submission skips: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_SmallCasterSkips)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_SmallCasterSkips)),
+			ValueColor });
 		Lines.Add({ std::format("  Caster sphere skips: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_CasterSphereSkips)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_CasterSphereSkips)),
+			ValueColor });
 		Lines.Add({ std::format("  Receiver projection skips: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_ReceiverProjectionSkips)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_ReceiverProjectionSkips)),
+			ValueColor });
 		Lines.Add({ std::format("  Maps: {}  Draws: {}  Updates: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_Maps),
-			FStatRegistry::GetCounter(ShadowStats::STAT_DrawCalls),
-			FStatRegistry::GetCounter(ShadowStats::STAT_MapUpdates)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_Maps),
+						FStatRegistry::GetCounter(ShadowStats::STAT_DrawCalls),
+						FStatRegistry::GetCounter(ShadowStats::STAT_MapUpdates)),
+			ValueColor });
 		// CSM OFF와 직교 View의 단일 맵도 실제 Directional 투영에 포함한다.
 		Lines.Add({ std::format("  Directional views: {}  Projections: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_DirectionalViews),
-			FStatRegistry::GetCounter(ShadowStats::STAT_DirectionalProjections)), ValueColor });
-		
+						FStatRegistry::GetCounter(ShadowStats::STAT_DirectionalViews),
+						FStatRegistry::GetCounter(ShadowStats::STAT_DirectionalProjections)),
+			ValueColor });
+
 		// Directional은 View별로 구분하고, Point와 Spot은 World 공유 그룹으로 표시한다.
 		for (uint32 Group = 0; Group < ShadowStats::GroupCount; ++Group)
 		{
 			if (Group == ShadowStats::Local)
+			{
 				Lines.Add({ "Local / World shared", TitleColor });
+			}
 			else
 			{
 				const TStatId ViewStat = Group == ShadowStats::Single
-					? ShadowStats::STAT_SingleViews : ShadowStats::STAT_CSMViews;
+					? ShadowStats::STAT_SingleViews
+					: ShadowStats::STAT_CSMViews;
 				Lines.Add({ std::format("{} / Views: {}", ShadowStats::GroupNames[Group],
-					FStatRegistry::GetCounter(ViewStat)), TitleColor });
+								FStatRegistry::GetCounter(ViewStat)),
+					TitleColor });
 			}
 
 			Lines.Add({ std::format("  CPU Setup: {:.3f} ms  Depth submit: {:.3f} ms",
-				FStatRegistry::GetCurrentFrameMs(ShadowStats::SetupCPUStats[Group]),
-				FStatRegistry::GetCurrentFrameMs(ShadowStats::DepthCPUStats[Group])), ValueColor });
+							FStatRegistry::GetCurrentFrameMs(ShadowStats::SetupCPUStats[Group]),
+							FStatRegistry::GetCurrentFrameMs(ShadowStats::DepthCPUStats[Group])),
+				ValueColor });
 			// 활성 타일 내용량은 아래의 전체 Atlas 페이지 할당량과 별개다.
 			const double TileMiB = static_cast<double>(
-				FStatRegistry::GetMemory(ShadowStats::TileMemoryStats[Group])) / BytesPerMegabyte;
+									   FStatRegistry::GetMemory(ShadowStats::TileMemoryStats[Group])) /
+				BytesPerMegabyte;
 			Lines.Add({ std::format("  Maps: {}  Draws: {}  Updates: {}  Tiles: {:.2f} MiB",
-				FStatRegistry::GetCounter(ShadowStats::MapStats[Group]),
-				FStatRegistry::GetCounter(ShadowStats::DrawStats[Group]),
-				FStatRegistry::GetCounter(ShadowStats::UpdateStats[Group]),
-				TileMiB), ValueColor });
+							FStatRegistry::GetCounter(ShadowStats::MapStats[Group]),
+							FStatRegistry::GetCounter(ShadowStats::DrawStats[Group]),
+							FStatRegistry::GetCounter(ShadowStats::UpdateStats[Group]),
+							TileMiB),
+				ValueColor });
 		}
 
 		Lines.Add({ "Shadow / Cache", TitleColor });
 		Lines.Add({ std::format("  r.shadow.CacheWholeSceneShadows: {}  Generation: {}",
-			FShadowSettings::IsWholeSceneCacheEnabled() ? "ON" : "OFF",
-			FShadowSettings::GetCacheGeneration()), ValueColor });
+						FShadowSettings::IsWholeSceneCacheEnabled() ? "ON" : "OFF",
+						FShadowSettings::GetCacheGeneration()),
+			ValueColor });
 
 		const uint64 CacheHits = FStatRegistry::GetCounter(ShadowStats::STAT_CacheHits);
 		const uint64 MapUpdates = FStatRegistry::GetCounter(ShadowStats::STAT_MapUpdates);
 		const uint64 CacheTotal = CacheHits + MapUpdates;
 		const double HitRate = CacheTotal > 0 ? 100.0 * static_cast<double>(CacheHits) / static_cast<double>(CacheTotal) : 0.0;
 		Lines.Add({ std::format("  Cached: {}  Updated: {}  Hit rate: {:.1f}%",
-			CacheHits, MapUpdates, HitRate), ValueColor });
+						CacheHits, MapUpdates, HitRate),
+			ValueColor });
 		// Point는 라이트 수가 아니라 캐시를 재사용한 면 수로 집계한다.
 		Lines.Add({ std::format("  Cached D/P/S: {} / {} / {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheHitsDirectional),
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheHitsPoint),
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheHitsSpot)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheHitsDirectional),
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheHitsPoint),
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheHitsSpot)),
+			ValueColor });
 		Lines.Add({ std::format("  Miss Off / New / Gen / VP / Caster: {} / {} / {} / {} / {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissDisabled),
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissNewTile),
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissGeneration),
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissViewProjection),
-			FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissCasters)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissDisabled),
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissNewTile),
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissGeneration),
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissViewProjection),
+						FStatRegistry::GetCounter(ShadowStats::STAT_CacheMissCasters)),
+			ValueColor });
 		// 실제 확보한 페이지 용량 대비 POT 예약 블록의 점유율을 표시한다.
 		const uint64 AtlasDepthBytes = FStatRegistry::GetMemory(ShadowStats::STAT_DepthMemory);
 		const uint64 ReservedBytes = FStatRegistry::GetMemory(ShadowStats::STAT_AtlasReservedMemory);
@@ -510,19 +665,22 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 			? 100.0 * static_cast<double>(ReservedBytes) / static_cast<double>(AtlasDepthBytes)
 			: 0.0;
 		Lines.Add({ std::format("  Tile clears: {}  Atlas pages: {}  Allocations: {}",
-			FStatRegistry::GetCounter(ShadowStats::STAT_TileClears),
-			FStatRegistry::GetCounter(ShadowStats::STAT_AtlasPages),
-			FStatRegistry::GetCounter(ShadowStats::STAT_AtlasAllocations)), ValueColor });
+						FStatRegistry::GetCounter(ShadowStats::STAT_TileClears),
+						FStatRegistry::GetCounter(ShadowStats::STAT_AtlasPages),
+						FStatRegistry::GetCounter(ShadowStats::STAT_AtlasAllocations)),
+			ValueColor });
 		Lines.Add({ std::format("  Reserved: {:.2f} MiB  Block occupancy: {:.1f}%",
-			static_cast<double>(ReservedBytes) / BytesPerMegabyte, Occupancy), ValueColor });
+						static_cast<double>(ReservedBytes) / BytesPerMegabyte, Occupancy),
+			ValueColor });
 
 		const uint64 DepthBytes = FStatRegistry::GetMemory(ShadowStats::STAT_DepthMemory);
 		const uint64 ParameterBytes = FStatRegistry::GetMemory(ShadowStats::STAT_ParameterMemory);
 		// 빈 타일과 재사용 대기 페이지를 포함해 실제 확보한 자원 크기를 표시한다.
 		Lines.Add({ "Shadow / Allocated resources", TitleColor });
 		Lines.Add({ std::format("  Depth: {:.2f} MiB  Info: {} B  Total: {:.2f} MiB",
-			static_cast<double>(DepthBytes) / BytesPerMegabyte, ParameterBytes,
-			static_cast<double>(DepthBytes + ParameterBytes) / BytesPerMegabyte), ValueColor });
+						static_cast<double>(DepthBytes) / BytesPerMegabyte, ParameterBytes,
+						static_cast<double>(DepthBytes + ParameterBytes) / BytesPerMegabyte),
+			ValueColor });
 	}
 
 	struct FProfileStatLine
@@ -534,14 +692,16 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 	TArray<FProfileStatLine> ProfileLines;
 	if (FStatOverlay::IsEnabled(EStatFlags::Profile))
 	{
-		ProfileLines.Add({"CPU Profile (ms)", TitleColor, {"Last", "Avg", "Max"}});
+		ProfileLines.Add({ "CPU Profile (ms)", TitleColor, { "Last", "Avg", "Max" } });
 
 		for (const auto& [Name, Data] : FStatRegistry::GetAll())
 		{
 			if (TStatId{ Name } == EditorStats::STAT_PickingTime)
+			{
 				continue;
+			}
 
-			FProfileStatLine Line{"  " + FString(Name), ValueColor};
+			FProfileStatLine Line{ "  " + FString(Name), ValueColor };
 			Line.Values[0] = std::format("{:.2f}", Data.GetLastMs());
 			Line.Values[1] = std::format("{:.2f}", Data.GetRecentAverageMs());
 			Line.Values[2] = std::format("{:.2f}", Data.GetMaxMs());
@@ -552,7 +712,7 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 	if (const FCycleStatData* PickingData = FStatRegistry::Find(EditorStats::STAT_PickingTime))
 	{
 		ProfileLines.Add({ "Picking", TitleColor });
-		FProfileStatLine Line{"  Time (ms)", ValueColor};
+		FProfileStatLine Line{ "  Time (ms)", ValueColor };
 		Line.Values[0] = std::format("Last: {:.2f}", PickingData->GetLastMs());
 		Line.Values[1] = std::format("Attempts: {}", PickingData->CallCount);
 		Line.Values[2] = std::format("Acc.: {:.2f}", PickingData->GetTotalMs());
@@ -560,18 +720,23 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 	}
 
 	if (Lines.Num() == 0 && ProfileLines.Num() == 0)
+	{
 		return;
+	}
 
 	// 제어 위젯 한 줄 아래에서 시작해 Combo와 겹치지 않게 한다.
 	const float LineHeight = ImGui::GetTextLineHeight();
 	const ImVec2 Origin{
 		ViewMin.x + StatOverlayMargin,
-		ViewMin.y + StatOverlayMargin + ImGui::GetFrameHeight() + StatOverlayMargin};
+		ViewMin.y + StatOverlayMargin + ImGui::GetFrameHeight() + StatOverlayMargin
+	};
 
 	// 최대 너비 계산
 	float MaxWidth = 0.0f;
 	for (int32 Index = 0; Index < Lines.Num(); ++Index)
+	{
 		MaxWidth = std::max(MaxWidth, ImGui::CalcTextSize(Lines[Index].Text.c_str()).x);
+	}
 
 	const float MinValueWidth = ImGui::CalcTextSize("00000.00").x;
 	float NameWidth = 0.0f;
@@ -584,7 +749,9 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 		bHasColumns = true;
 		NameWidth = std::max(NameWidth, TextWidth);
 		for (int32 Column = 0; Column < 3; ++Column)
+		{
 			ValueWidths[Column] = std::max(MinValueWidth, ImGui::CalcTextSize(Line.Values[Column].c_str()).x);
+		}
 	}
 
 	float ColumnRight[3]{};
@@ -599,10 +766,11 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 		MaxWidth = std::max(MaxWidth, Width);
 	}
 
-	const ImVec2 BackgroundMin{Origin.x - StatOverlayPadding, Origin.y - StatOverlayPadding};
+	const ImVec2 BackgroundMin{ Origin.x - StatOverlayPadding, Origin.y - StatOverlayPadding };
 	const ImVec2 BackgroundMax{
 		Origin.x + MaxWidth + StatOverlayPadding,
-		Origin.y + LineHeight * static_cast<float>(Lines.Num() + ProfileLines.Num()) + StatOverlayPadding};
+		Origin.y + LineHeight * static_cast<float>(Lines.Num() + ProfileLines.Num()) + StatOverlayPadding
+	};
 	DrawList->AddRectFilled(BackgroundMin, BackgroundMax, StatOverlayBackgroundColor, 4.0f);
 
 	// Lines 그리기
@@ -652,7 +820,7 @@ void FViewportsPanel::ResizeSlot(FViewSlot& Slot, const uint32 Width, const uint
 	Slot.DepthTarget = RenderCommand::CreateTexture2D(Desc);
 
 	// HDR Target
-	Desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;	
+	Desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 	Desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
 	Slot.HDRTarget = RenderCommand::CreateTexture2D(Desc);
 

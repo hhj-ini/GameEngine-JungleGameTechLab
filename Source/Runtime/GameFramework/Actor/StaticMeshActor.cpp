@@ -12,7 +12,6 @@ AStaticMeshActor::AStaticMeshActor()
 
 void AStaticMeshActor::SetPrimitiveType(EPrimitiveType Type)
 {
-
 }
 
 

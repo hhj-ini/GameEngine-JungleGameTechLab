@@ -16,8 +16,7 @@ FRenderDevice::FRenderDevice()
 	CreationFlags |= D3D11_CREATE_DEVICE_DEBUG;
 #endif
 
-	D3D_FEATURE_LEVEL FeatureLevels[] =
-	{
+	D3D_FEATURE_LEVEL FeatureLevels[] = {
 		D3D_FEATURE_LEVEL_11_1,
 		D3D_FEATURE_LEVEL_11_0,
 	};
@@ -45,7 +44,9 @@ FRenderDevice::FRenderDevice()
 	{
 		D3D11_FEATURE_DATA_D3D11_OPTIONS Options{};
 		if (SUCCEEDED(Device->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &Options, sizeof(Options))))
+		{
 			bConstantBufferOffsetting = Options.ConstantBufferOffsetting == TRUE;
+		}
 	}
 	HTR_LOG(Info, "Constant buffer offsetting: {}", bConstantBufferOffsetting ? "on" : "off");
 
@@ -69,7 +70,7 @@ FRenderDevice::~FRenderDevice()
 TUniquePtr<FVertexBuffer> FRenderDevice::CreateStaticVertexBuffer(const void* InVertices, uint32 InSize, uint32 Stride)
 {
 	D3D11_BUFFER_DESC Desc = {};
-	Desc.Usage = D3D11_USAGE_IMMUTABLE;          // 나중에 규모 커지면 immutable
+	Desc.Usage = D3D11_USAGE_IMMUTABLE; // 나중에 규모 커지면 immutable
 	Desc.ByteWidth = InSize;
 	Desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
 
@@ -87,13 +88,17 @@ TUniquePtr<FIndexBuffer> FRenderDevice::CreateStaticIndexBuffer(const uint32* In
 
 	uint32 MaxIndex = 0;
 	for (uint32 I = 0; I < IndexCount; ++I)
+	{
 		MaxIndex = std::max(MaxIndex, InIndices[I]);
+	}
 	if (MaxIndex <= 65535)
 	{
 		TArray<uint16> CompactIndices;
 		CompactIndices.SetNum(IndexCount);
 		for (uint32 I = 0; I < IndexCount; ++I)
+		{
 			CompactIndices[I] = static_cast<uint16>(InIndices[I]);
+		}
 		Desc.ByteWidth = sizeof(uint16) * IndexCount;
 		return MakeUnique<FIndexBuffer>(Device.Get(), Desc, IndexCount, CompactIndices.GetData(), DXGI_FORMAT_R16_UINT);
 	}
@@ -143,7 +148,7 @@ TUniquePtr<FStructuredBuffer> FRenderDevice::CreateDynamicStructuredBuffer(uint3
 {
 	D3D11_BUFFER_DESC Desc = {};
 	Desc.Usage = D3D11_USAGE_DYNAMIC;
-	Desc.ByteWidth = Stride*Count;
+	Desc.ByteWidth = Stride * Count;
 	Desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 	Desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 	Desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
@@ -177,7 +182,8 @@ TUniquePtr<FTexture2D> FRenderDevice::CreateTexture2D(const D3D11_TEXTURE2D_DESC
 	return Texture;
 }
 
-TUniquePtr<FTexture2D> FRenderDevice::LoadDDSTexture(const FString& Path) {
+TUniquePtr<FTexture2D> FRenderDevice::LoadDDSTexture(const FString& Path)
+{
 	const std::u8string UTF8Path{ Path.begin(), Path.end() };
 	const std::wstring FilePath{ std::filesystem::path{ UTF8Path }.wstring() };
 	ComPtr<ID3D11Resource> Resource{};
@@ -188,21 +194,22 @@ TUniquePtr<FTexture2D> FRenderDevice::LoadDDSTexture(const FString& Path) {
 	const HRESULT LoadResult{ DirectX::CreateDDSTextureFromFileEx(
 		Device.Get(),
 		FilePath.c_str(),
-		0,                              // maxsize: 제한 없음
+		0, // maxsize: 제한 없음
 		D3D11_USAGE_DEFAULT,
 		D3D11_BIND_SHADER_RESOURCE,
-		0,                              // CPU 접근 없음
+		0, // CPU 접근 없음
 		0,
 		DirectX::DDS_LOADER_IGNORE_SRGB,
 		Resource.GetAddressOf(),
 		nullptr) };
-	if (FAILED(LoadResult)) {
+	if (FAILED(LoadResult))
+	{
 		HTR_LOG(Error, "[Texture] DDS load failed: {} (hr=0x{:08X})", Path, static_cast<uint32>(LoadResult));
 		return nullptr;
 	}
 
 	ComPtr<ID3D11Texture2D> Texture{};
-	if (FAILED(Resource.As(&Texture))) 
+	if (FAILED(Resource.As(&Texture)))
 	{
 		HTR_LOG(Error, "[Texture] DDS is not a 2D texture: {}", Path);
 		return nullptr;
@@ -210,14 +217,14 @@ TUniquePtr<FTexture2D> FRenderDevice::LoadDDSTexture(const FString& Path) {
 
 	D3D11_TEXTURE2D_DESC Desc{};
 	Texture->GetDesc(&Desc);
-	if (Desc.ArraySize != 1 || (Desc.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE) != 0) 
+	if (Desc.ArraySize != 1 || (Desc.MiscFlags & D3D11_RESOURCE_MISC_TEXTURECUBE) != 0)
 	{
 		HTR_LOG(Error, "[Texture] DDS arrays and cubemaps are not supported by UTexture2D: {}", Path);
 		return nullptr;
 	}
 
 	TUniquePtr<FTexture2D> LoadedTexture{ MakeUnique<FTexture2D>(Device.Get(), std::move(Resource), Desc) };
-	if (!LoadedTexture->GetSRV()) 
+	if (!LoadedTexture->GetSRV())
 	{
 		return nullptr;
 	}
@@ -251,43 +258,6 @@ TUniquePtr<FComputeShader> FRenderDevice::CreateComputeShader(const FShaderByteC
 
 	return CS;
 }
-
-//TUniquePtr<FShaderProgram> FRenderDevice::CreateShader(const wchar_t* FileName, D3D11_INPUT_ELEMENT_DESC* InLayoutDesc, size_t InLayoutSize)
-//{
-	//TUniquePtr<FShaderProgram> Shader = MakeUnique<FShaderProgram>();
-
-	//ID3DBlob* VertexShaderCSO;
-	//ID3DBlob* ErrorBlob;
-	//HRESULT hr = D3DCompileFromFile(FileName, nullptr, nullptr, "mainVS", "vs_5_0", 0, 0, &VertexShaderCSO, &ErrorBlob);
-
-	//if (FAILED(hr))
-	//{
-	//	if (ErrorBlob)
-	//	{
-	//		OutputDebugStringA((char*)ErrorBlob->GetBufferPointer());
-	//		ErrorBlob->Release();
-	//	}
-	//	assert(false && "Vertex shader compile failed");
-	//	return nullptr; 
-	//}
-
-	//hr = Device->CreateVertexShader(VertexShaderCSO->GetBufferPointer(), VertexShaderCSO->GetBufferSize(), nullptr, Shader->VertexShader.GetAddressOf());
-
-	//ID3DBlob* PixelShaderCSO;
-	//D3DCompileFromFile(FileName, nullptr, nullptr, "mainPS", "ps_5_0", 0, 0, &PixelShaderCSO, nullptr);
-	//Device->CreatePixelShader(PixelShaderCSO->GetBufferPointer(), PixelShaderCSO->GetBufferSize(), nullptr, Shader->PixelShader.GetAddressOf());
-
-	//if (InLayoutSize > 0)
-	//{
-	//	hr = Device->CreateInputLayout(InLayoutDesc, InLayoutSize,
-	//		VertexShaderCSO->GetBufferPointer(), VertexShaderCSO->GetBufferSize(), &(Shader->InputLayout));
-	//}
-
-	//VertexShaderCSO->Release();
-	//PixelShaderCSO->Release();
-
-	//return Shader;
-//}
 
 void FRenderDevice::Shutdown()
 {

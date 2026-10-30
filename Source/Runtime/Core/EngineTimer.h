@@ -11,6 +11,7 @@ public:
 
 	static float GetDeltaTime() { return DeltaTime; };
 	static float GetTotalTime() { return TotalTime; }
+
 private:
 	using Clock = std::chrono::high_resolution_clock;
 

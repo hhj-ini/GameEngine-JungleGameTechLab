@@ -4,5 +4,5 @@
 
 namespace EditorStats
 {
-	DECLARE_CYCLE_STAT("Picking Time", STAT_PickingTime);
+DECLARE_CYCLE_STAT("Picking Time", STAT_PickingTime);
 }

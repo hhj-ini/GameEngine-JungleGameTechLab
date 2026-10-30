@@ -8,7 +8,10 @@
 
 void FScene::AddPrimitive(UPrimitiveComponent* Component)
 {
-	if (!Component || Component->SceneProxy) return;
+	if (!Component || Component->SceneProxy)
+	{
+		return;
+	}
 
 	FPrimitiveSceneProxy* Proxy = Component->CreateSceneProxy();
 	Proxy->Scene = this;
@@ -26,10 +29,16 @@ void FScene::AddPrimitive(UPrimitiveComponent* Component)
 
 void FScene::RemovePrimitive(UPrimitiveComponent* Component)
 {
-	if (!Component || !Component->SceneProxy) return;
+	if (!Component || !Component->SceneProxy)
+	{
+		return;
+	}
 
 	FPrimitiveSceneProxy* Proxy = Component->SceneProxy;
-	if (!Proxy) return;
+	if (!Proxy)
+	{
+		return;
+	}
 
 	const uint32 Index = static_cast<uint32>(Proxy->PackedIndex);
 
@@ -38,18 +47,26 @@ void FScene::RemovePrimitive(UPrimitiveComponent* Component)
 	PrimitiveFlags.RemoveAtSwap(Index);
 
 	if (Index < static_cast<uint32>(PrimitiveSceneProxies.Num()))
+	{
 		PrimitiveSceneProxies[Index]->PackedIndex = static_cast<int32>(Index);
+	}
 
 	if (Proxy->bQueuedForUpdate)
 	{
-		const int32 Found = DirtyProxies.Find(Proxy);   // 프로젝트 TArray의 Find 이름에 맞게
-		if (Found != INDEX_NONE) DirtyProxies.RemoveAtSwap(Found);
+		const int32 Found = DirtyProxies.Find(Proxy); // 프로젝트 TArray의 Find 이름에 맞게
+		if (Found != INDEX_NONE)
+		{
+			DirtyProxies.RemoveAtSwap(Found);
+		}
 	}
 
 	if (Proxy->bRenderStateQueued)
 	{
 		const int32 Found = RenderStateDirtyProxies.Find(Proxy);
-		if (Found != INDEX_NONE) RenderStateDirtyProxies.RemoveAtSwap(Found);
+		if (Found != INDEX_NONE)
+		{
+			RenderStateDirtyProxies.RemoveAtSwap(Found);
+		}
 	}
 
 	Component->SceneProxy = nullptr;
@@ -64,7 +81,9 @@ void FScene::RemoveAllPrimitives()
 	for (FPrimitiveSceneProxy* Proxy : PrimitiveSceneProxies)
 	{
 		if (UPrimitiveComponent* Component = Proxy->GetComponent())
+		{
 			Component->SceneProxy = nullptr;
+		}
 		delete Proxy;
 	}
 	PrimitiveSceneProxies.Reset();
@@ -76,15 +95,33 @@ void FScene::RemoveAllPrimitives()
 	bElementListChanged = true;
 }
 
+void FScene::AddSkyLight(USkyLightComponent* Component)
+{
+	if (Component && SkyLights.Find(Component) == INDEX_NONE)
+	{
+		SkyLights.Add(Component);
+	}
+}
+
+void FScene::RemoveSkyLight(USkyLightComponent* Component)
+{
+	const int32 Found = SkyLights.Find(Component);
+	if (Found != INDEX_NONE)
+	{
+		SkyLights.RemoveAtSwap(Found);
+	}
+}
+
 void FScene::AddLight(ULightComponent* Component)
 {
-	if (!Component || Component->SceneProxy) return;
+	if (!Component || Component->SceneProxy)
+	{
+		return;
+	}
 
 	FLightSceneProxy* Proxy = Component->CreateSceneProxy();
 	if (!Proxy)
 	{
-		if (USkyLightComponent* Sky = Cast<USkyLightComponent>(Component))
-			if (SkyLights.Find(Sky) == INDEX_NONE) SkyLights.Add(Sky);
 		return;
 	}
 
@@ -106,16 +143,14 @@ void FScene::AddLight(ULightComponent* Component)
 
 void FScene::RemoveLight(ULightComponent* Component)
 {
-	if (!Component) return;
+	if (!Component)
+	{
+		return;
+	}
 
 	FLightSceneProxy* Proxy = Component->SceneProxy;
 	if (!Proxy)
 	{
-		if (USkyLightComponent* Sky = Cast<USkyLightComponent>(Component))
-		{
-			const int32 Found = SkyLights.Find(Sky);
-			if (Found != INDEX_NONE) SkyLights.RemoveAtSwap(Found);
-		}
 		return;
 	}
 
@@ -124,14 +159,18 @@ void FScene::RemoveLight(ULightComponent* Component)
 	{
 		DirectionalLightProxies.RemoveAtSwap(Index);
 		if (Index < DirectionalLightProxies.Num())
+		{
 			DirectionalLightProxies[Index]->PackedIndex = Index;
+		}
 	}
 	else
 	{
 		LocalLightProxies.RemoveAtSwap(Index);
-		LocalLightParameters.RemoveAtSwap(Index);      // 두 배열을 같이 움직여야 순서가 맞음
+		LocalLightParameters.RemoveAtSwap(Index); // 두 배열을 같이 움직여야 순서가 맞음
 		if (Index < LocalLightProxies.Num())
+		{
 			LocalLightProxies[Index]->PackedIndex = Index;
+		}
 	}
 
 	Component->SceneProxy = nullptr;
@@ -140,8 +179,14 @@ void FScene::RemoveLight(ULightComponent* Component)
 
 void FScene::RemoveAllLights()
 {
-	for (FLightSceneProxy* Proxy : DirectionalLightProxies) delete Proxy;
-	for (FLightSceneProxy* Proxy : LocalLightProxies)       delete Proxy;
+	for (FLightSceneProxy* Proxy : DirectionalLightProxies)
+	{
+		delete Proxy;
+	}
+	for (FLightSceneProxy* Proxy : LocalLightProxies)
+	{
+		delete Proxy;
+	}
 	DirectionalLightProxies.Reset();
 	LocalLightProxies.Reset();
 	LocalLightParameters.Reset();
@@ -151,15 +196,21 @@ void FScene::RemoveAllLights()
 // 등록된 라이트를 셰이더용 상수로 모아 Renderer에 올린다. 컴포넌트 값을 매 프레임 직접 읽으므로 별도 갱신 경로가 필요 없다.
 void FScene::UpdateLights(FRenderer* Renderer)
 {
-	if (!Renderer) return;
+	if (!Renderer)
+	{
+		return;
+	}
 
 	FLightingConstants Constants{};
 	Constants.Ambient.Color = FVector(1, 1, 1);
 	Constants.Ambient.Intensity = 0.0f;
 
-	for (USkyLightComponent* Sky : SkyLights)            // 기존 Sky 코드 그대로
+	for (USkyLightComponent* Sky : SkyLights) // 기존 Sky 코드 그대로
 	{
-		if (!Sky->IsVisible()) continue;
+		if (!Sky->IsVisible())
+		{
+			continue;
+		}
 		const FLinearColor Color(Sky->GetLightColor());
 		Constants.Ambient.Color = FVector(Color.R, Color.G, Color.B);
 		Constants.Ambient.Intensity = Sky->GetIntensity();
@@ -182,58 +233,60 @@ void FScene::UpdateLights(FRenderer* Renderer)
 		Proxy->GetLightShaderParameters(P);
 		P.ShadowIndex = Renderer->GetShadowIndex(*Proxy);
 		if (!Proxy->IsVisible())
-			P.Radius = 0.0f;                              // 칸은 유지하고 영향만 없앤다
-			/*FTransform Transform;
-			Transform.Rotation = Spot->GetWorldRotation();
-			const FLinearColor Color(Spot->GetLightColor());
-
-			Constants.SpotLights[Constants.NumSpotLights].Color = FVector(Color.R, Color.G, Color.B);
-			Constants.SpotLights[Constants.NumSpotLights].Direction = Transform.GetForward();
-			Constants.SpotLights[Constants.NumSpotLights].FalloffExponent = Spot->GetFalloff();
-			Constants.SpotLights[Constants.NumSpotLights].Intensity = Spot->GetIntensity();
-			Constants.SpotLights[Constants.NumSpotLights].Position = Spot->GetWorldLocation();
-			Constants.SpotLights[Constants.NumSpotLights].Radius = Spot->GetAttenuationRadius();
-			const float SafeOuterAngle = FMath::Clamp(Spot->GetOuterConeAngle(), 0.0f, 89.0f);
-			const float SafeInnerAngle = FMath::Clamp(Spot->GetInnerConeAngle(), 0.0f, SafeOuterAngle);
-			Constants.SpotLights[Constants.NumSpotLights].InnerConeCos = std::cos(FMath::DegreesToRadians(SafeInnerAngle));
-			Constants.SpotLights[Constants.NumSpotLights].OuterConeCos = std::cos(FMath::DegreesToRadians(SafeOuterAngle));
-			Constants.NumSpotLights++;
-		}
-		else if (UPointLightComponent* Point = Cast<UPointLightComponent>(Light))
 		{
-			const FLinearColor Color(Point->GetLightColor());
-			FPointLightInfo Info{};
-			Info.Position = Point->GetWorldLocation();
-			Info.Radius = Point->GetAttenuationRadius();
-			Info.Color = FVector(Color.R, Color.G, Color.B);
-			Info.Intensity = Point->GetIntensity();
-			Info.FalloffExponent = Point->GetFalloff();
-			PointLights.Add(Info);
+			P.Radius = 0.0f; // 칸은 유지하고 영향만 없앤다
 		}
-		else if (URectLightComponent* Rect = Cast<URectLightComponent>(Light))
-		{
-			if (Constants.NumRectLights >= MaxRectLights)
-				continue;
+		/*FTransform Transform;
+		Transform.Rotation = Spot->GetWorldRotation();
+		const FLinearColor Color(Spot->GetLightColor());
 
-			FTransform Transform;
-			Transform.Rotation = Rect->GetWorldRotation();
-			const FLinearColor Color(Rect->GetLightColor());
+		Constants.SpotLights[Constants.NumSpotLights].Color = FVector(Color.R, Color.G, Color.B);
+		Constants.SpotLights[Constants.NumSpotLights].Direction = Transform.GetForward();
+		Constants.SpotLights[Constants.NumSpotLights].FalloffExponent = Spot->GetFalloff();
+		Constants.SpotLights[Constants.NumSpotLights].Intensity = Spot->GetIntensity();
+		Constants.SpotLights[Constants.NumSpotLights].Position = Spot->GetWorldLocation();
+		Constants.SpotLights[Constants.NumSpotLights].Radius = Spot->GetAttenuationRadius();
+		const float SafeOuterAngle = FMath::Clamp(Spot->GetOuterConeAngle(), 0.0f, 89.0f);
+		const float SafeInnerAngle = FMath::Clamp(Spot->GetInnerConeAngle(), 0.0f, SafeOuterAngle);
+		Constants.SpotLights[Constants.NumSpotLights].InnerConeCos = std::cos(FMath::DegreesToRadians(SafeInnerAngle));
+		Constants.SpotLights[Constants.NumSpotLights].OuterConeCos = std::cos(FMath::DegreesToRadians(SafeOuterAngle));
+		Constants.NumSpotLights++;
+	}
+	else if (UPointLightComponent* Point = Cast<UPointLightComponent>(Light))
+	{
+		const FLinearColor Color(Point->GetLightColor());
+		FPointLightInfo Info{};
+		Info.Position = Point->GetWorldLocation();
+		Info.Radius = Point->GetAttenuationRadius();
+		Info.Color = FVector(Color.R, Color.G, Color.B);
+		Info.Intensity = Point->GetIntensity();
+		Info.FalloffExponent = Point->GetFalloff();
+		PointLights.Add(Info);
+	}
+	else if (URectLightComponent* Rect = Cast<URectLightComponent>(Light))
+	{
+		if (Constants.NumRectLights >= MaxRectLights)
+			continue;
 
-			FRectLightInfo& Info = Constants.RectLights[Constants.NumRectLights++];
-			Info.Position   = Rect->GetWorldLocation();
-			Info.Radius     = Rect->GetAttenuationRadius();
-			Info.Color      = FVector(Color.R, Color.G, Color.B);
-			Info.Intensity  = Rect->GetIntensity();
-			Info.Direction  = Transform.GetForward();
-			Info.Right      = Transform.GetRight();
-			Info.HalfWidth  = Rect->GetWidth() * 0.5f;
-			Info.HalfHeight = Rect->GetHeight() * 0.5f;
+		FTransform Transform;
+		Transform.Rotation = Rect->GetWorldRotation();
+		const FLinearColor Color(Rect->GetLightColor());
 
-			const float AngleRad = FMath::DegreesToRadians(FMath::Clamp(Rect->GetBarnDoorAngle(), 0.0f, 90.0f));
-			Info.BarnDoorCos    = std::cos(AngleRad);
-			Info.BarnDoorSin    = std::sin(AngleRad);
-			Info.BarnDoorLength = std::max(Rect->GetBarnDoorLength(), 0.0f);
-		}*/
+		FRectLightInfo& Info = Constants.RectLights[Constants.NumRectLights++];
+		Info.Position   = Rect->GetWorldLocation();
+		Info.Radius     = Rect->GetAttenuationRadius();
+		Info.Color      = FVector(Color.R, Color.G, Color.B);
+		Info.Intensity  = Rect->GetIntensity();
+		Info.Direction  = Transform.GetForward();
+		Info.Right      = Transform.GetRight();
+		Info.HalfWidth  = Rect->GetWidth() * 0.5f;
+		Info.HalfHeight = Rect->GetHeight() * 0.5f;
+
+		const float AngleRad = FMath::DegreesToRadians(FMath::Clamp(Rect->GetBarnDoorAngle(), 0.0f, 90.0f));
+		Info.BarnDoorCos    = std::cos(AngleRad);
+		Info.BarnDoorSin    = std::sin(AngleRad);
+		Info.BarnDoorLength = std::max(Rect->GetBarnDoorLength(), 0.0f);
+	}*/
 	}
 
 	Renderer->SetLighting(Constants, LocalLightParameters);
@@ -244,7 +297,9 @@ const FDirectionalLightSceneProxy* FScene::GetPrimaryDirectionalLight() const
 	for (const FDirectionalLightSceneProxy* Proxy : DirectionalLightProxies)
 	{
 		if (Proxy->IsVisible())
+		{
 			return Proxy;
+		}
 	}
 	return nullptr;
 }
@@ -275,25 +330,29 @@ void FScene::RemoveAllFogInfo()
 {
 	FogInfos.Reset();
 	ResetFogOverride();
-
 }
 
-void FScene::SetFogOverride(const FFogInfo& FogInfo) {
+void FScene::SetFogOverride(const FFogInfo& FogInfo)
+{
 	mFogOverride = FogInfo;
 	mHasFogOverride = true;
 }
 
-void FScene::ResetFogOverride() {
+void FScene::ResetFogOverride()
+{
 	mFogOverride = {};
 	mHasFogOverride = false;
 }
 
-bool FScene::HasFogOverride() const {
+bool FScene::HasFogOverride() const
+{
 	return mHasFogOverride;
 }
 
-const FFogInfo* FScene::GetFogInfo() const {
-	if (mHasFogOverride) {
+const FFogInfo* FScene::GetFogInfo() const
+{
+	if (mHasFogOverride)
+	{
 		return &mFogOverride;
 	}
 	return FogInfos.IsEmpty() ? nullptr : &FogInfos[0].FogInfo;
@@ -308,22 +367,8 @@ void FScene::UpdateFogInfo(uint32 Id, const FFogInfo& FogInfo)
 			SceneFogInfo.FogInfo = FogInfo;
 			return;
 		}
-
-
 	}
 }
-
-//void FScene::RemoveFogInfo(uint32 Id)
-//{
-//	for (int32 i = 0; i < FogInfos.Num(); ++i)
-//	{
-//		if (FogInfos[i].Id == Id)
-//		{
-//			FogInfos.RemoveAtSwap(i);
-//			return;
-//		}
-//	}
-//}
 
 
 void FScene::UpdateAllTransforms()
@@ -343,22 +388,6 @@ void FScene::UpdateAllTransforms()
 		Proxy->bQueuedForUpdate = false;
 	}
 
-	//const int32 Count = Proxies.Num();
-	//for (int32 i = 0; i < Count; ++i)
-	//{
-	//	FPrimitiveSceneProxy* Proxy = Proxies[i];
-	//	Proxy->UpdateTransform();
-
-	//	const FAABB& Bounds = Proxy->GetBounds();
-	//	if (PrimitiveBounds[i].Center != Bounds.Center || PrimitiveBounds[i].Extent != Bounds.Extent)
-	//	{
-	//		bBoundsChanged = true;
-	//	}
-
-	//	PrimitiveBounds[i] = Proxy->GetBounds();
-	//	PrimitiveFlags[i] = Proxy->GetComponent()->IsVisible() ? 1 : 0;
-	//}
-
 	const bool bAnyMoved = DirtyProxies.Num() > 0;
 	DirtyProxies.Reset();
 
@@ -377,14 +406,15 @@ void FScene::UpdateAllTransforms()
 void FScene::BuildBVH()
 {
 	BVH.Clear();
-	// BillboardComponents.Reset();
 
 	TArray<FPrimitiveSceneProxy*> Elements;
 	Elements.Reserve(PrimitiveSceneProxies.Num());
 	for (FPrimitiveSceneProxy* Proxy : PrimitiveSceneProxies)
 	{
 		if (Proxy && Proxy->GetComponent())
+		{
 			Elements.Add(Proxy);
+		}
 	}
 
 	BVH.Build(std::span(Elements.GetData(), Elements.Num()));
@@ -392,14 +422,20 @@ void FScene::BuildBVH()
 
 void FScene::MarkDirty(FPrimitiveSceneProxy* Proxy)
 {
-	if (Proxy->bQueuedForUpdate) return;            // 중복 추가 방지
+	if (Proxy->bQueuedForUpdate)
+	{
+		return; // 중복 추가 방지
+	}
 	Proxy->bQueuedForUpdate = true;
 	DirtyProxies.Add(Proxy);
 }
 
 void FScene::MarkRenderStateDirty(FPrimitiveSceneProxy* Proxy)
 {
-	if (!Proxy || Proxy->bRenderStateQueued) return;
+	if (!Proxy || Proxy->bRenderStateQueued)
+	{
+		return;
+	}
 	Proxy->bRenderStateQueued = true;
 	RenderStateDirtyProxies.Add(Proxy);
 }

@@ -9,21 +9,21 @@
 struct FConstantBufferBinding
 {
 	FString Name;
-	uint32  Slot = 0;
-	uint32  Size = 0;       // 바이트 크기
+	uint32 Slot = 0;
+	uint32 Size = 0; // 바이트 크기
 };
 
 struct FTextureBinding
 {
-	FString           Name;
-	uint32            Slot = 0;
-	D3D_SRV_DIMENSION Dimension = D3D_SRV_DIMENSION_UNKNOWN;   // TEXTURE2D / TEXTURECUBE
+	FString Name;
+	uint32 Slot = 0;
+	D3D_SRV_DIMENSION Dimension = D3D_SRV_DIMENSION_UNKNOWN; // TEXTURE2D / TEXTURECUBE
 };
 
 struct FSamplerBinding
 {
 	FString Name;
-	uint32  Slot = 0;
+	uint32 Slot = 0;
 };
 
 class FShaderBindings
@@ -34,14 +34,14 @@ public:
 	const FSamplerBinding* FindSampler(const FString& Name) const;
 
 	TArray<FConstantBufferBinding> ConstantBuffers;
-	TArray<FTextureBinding>        Textures;
-	TArray<FSamplerBinding>        Samplers;
+	TArray<FTextureBinding> Textures;
+	TArray<FSamplerBinding> Samplers;
 };
 
 class FShader
 {
 public:
-	virtual ~FShader() = default;         
+	virtual ~FShader() = default;
 
 	EShaderType GetType() const { return Type; }
 	const FShaderBindings& GetBindings() const { return Bindings; }
@@ -82,6 +82,7 @@ public:
 	ID3D11PixelShader* GetShader() const { return PixelShader.Get(); }
 
 	virtual bool IsValid() const { return PixelShader != nullptr; }
+
 private:
 	ComPtr<ID3D11PixelShader> PixelShader = nullptr;
 };
@@ -104,7 +105,7 @@ public:
 	ID3D11ComputeShader* GetShader() const { return ComputeShader.Get(); }
 
 	virtual bool IsValid() const { return ComputeShader != nullptr; }
+
 private:
 	ComPtr<ID3D11ComputeShader> ComputeShader = nullptr;
-
 };

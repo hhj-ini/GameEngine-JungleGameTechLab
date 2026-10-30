@@ -7,7 +7,7 @@
 #include <utility>
 
 
-template <typename T>
+template<typename T>
 class TQueue
 {
 public:
@@ -15,7 +15,6 @@ public:
 	~TQueue() = default;
 
 	bool Enqueue(const T& item);
-	//bool Dequeue(T* outItem);
 	bool Dequeue();
 
 	bool Peek(T* outItem) const;

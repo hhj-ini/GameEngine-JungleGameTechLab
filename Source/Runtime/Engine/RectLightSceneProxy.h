@@ -5,6 +5,6 @@
 class FRectLightSceneProxy : public FLocalLightSceneProxy
 {
 public:
-    using FLocalLightSceneProxy::FLocalLightSceneProxy;
-    void GetLightShaderParameters(FLightRenderParameters& Out) const override;
-}; 
+	using FLocalLightSceneProxy::FLocalLightSceneProxy;
+	void GetLightShaderParameters(FLightRenderParameters& Out) const override;
+};

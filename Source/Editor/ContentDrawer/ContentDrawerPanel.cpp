@@ -6,11 +6,11 @@
 
 namespace
 {
-	std::string ToUTF8String(const fs::path& Path)
-	{
-		const std::u8string UTF8Path = Path.generic_u8string();
-		return std::string{ UTF8Path.begin(), UTF8Path.end() };
-	}
+std::string ToUTF8String(const fs::path& Path)
+{
+	const std::u8string UTF8Path = Path.generic_u8string();
+	return std::string{ UTF8Path.begin(), UTF8Path.end() };
+}
 }
 
 bool FContentDrawerPanel::Init()
@@ -45,8 +45,7 @@ void FContentDrawerPanel::OnRender()
 	ImGui::BeginChild("FolderTreeView", ImVec2(treeViewWidth, 0));
 	{
 		// 루트 노드
-		if (ImGui::TreeNodeEx(AssetRootPath.string().c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth |
-			(AssetRootPath == CurrentPath ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_DrawLinesToNodes))
+		if (ImGui::TreeNodeEx(AssetRootPath.string().c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth | (AssetRootPath == CurrentPath ? ImGuiTreeNodeFlags_Selected : 0) | ImGuiTreeNodeFlags_DrawLinesToNodes))
 		{
 			if (ImGui::IsItemClicked())
 			{
@@ -68,7 +67,10 @@ void FContentDrawerPanel::OnRender()
 		float cellSize = thumbnailSize + padding;
 		float panelWidth = ImGui::GetContentRegionAvail().x;
 		int ColumnCount = static_cast<int>(panelWidth / cellSize);
-		if (ColumnCount < 1) ColumnCount = 1;
+		if (ColumnCount < 1)
+		{
+			ColumnCount = 1;
+		}
 
 		// 테이블 기반 그리드 시작
 		if (ImGui::BeginTable("AssetGridTable", ColumnCount))
@@ -85,7 +87,9 @@ void FContentDrawerPanel::OnRender()
 				const bool bIsDirectory = fs::is_directory(Path, TypeError);
 
 				if (TypeError)
+				{
 					continue;
+				}
 
 				ImGui::TableNextColumn();
 
@@ -186,7 +190,9 @@ void FContentDrawerPanel::RenderFolderTree(const fs::path& Path, fs::path& Selec
 			fs::is_directory(Entry, TypeError);
 
 		if (TypeError || !bIsDirectory)
+		{
 			continue;
+		}
 
 		const FString FilenameString =
 			ToUTF8String(Entry.filename());
@@ -197,13 +203,17 @@ void FContentDrawerPanel::RenderFolderTree(const fs::path& Path, fs::path& Selec
 			ImGuiTreeNodeFlags_DrawLinesToNodes;
 
 		if (Entry == SelectedPath)
+		{
 			Flags |= ImGuiTreeNodeFlags_Selected;
+		}
 
 		const bool bIsOpen =
 			ImGui::TreeNodeEx(FilenameString.c_str(), Flags);
 
 		if (ImGui::IsItemClicked())
+		{
 			SelectedPath = Entry;
+		}
 
 		if (bIsOpen)
 		{

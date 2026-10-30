@@ -37,6 +37,4 @@ void FDepthViewRenderer::OnRender(FTexture2D* depthTexture, const FMatrix& ViewP
 	RenderCommand::UpdateBufferData(ConstantBuffer.get(), &Constants);
 	RenderCommand::BindConstantBuffer(0, ConstantBuffer.get(), EShaderBindFlagBits::Pixel);
 	RenderCommand::Draw(3);
-
-
 }

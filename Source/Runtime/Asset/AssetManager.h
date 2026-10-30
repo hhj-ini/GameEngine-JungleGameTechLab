@@ -19,10 +19,11 @@ class UAssetManager : public UObject
 private:
 	UAssetManager() = default;
 
-	UAssetManager(const UAssetManager& src) =  delete;
-	UAssetManager& operator= (const UAssetManager& src) = delete;
+	UAssetManager(const UAssetManager& src) = delete;
+	UAssetManager& operator=(const UAssetManager& src) = delete;
 
 	using FAssetLoadProgress = std::function<void(int32 Loaded, int32 Total, const FString& Path)>;
+
 public:
 	static UAssetManager& Get();
 	static void Init(const FAssetLoadProgress& OnProgress = nullptr);
@@ -37,7 +38,7 @@ public:
 	void CreateParticleMaterial();
 	void CreateEditorArrowMaterial();
 
-	template <typename T>
+	template<typename T>
 	static T* GetAssetByPath(const FString& Path)
 	{
 		URenderAsset** Found = Get().AssetMap.Find(Path);
@@ -51,14 +52,12 @@ public:
 
 	void RegisterAsset(const FString& Key, URenderAsset* Asset);
 
-	//UStaticMesh* GetMesh(FString InName);
-	//UStaticMesh* GetMesh(EPrimitiveType Type); // 오버로드(수정 중)
 
 	UTexture2D* LoadTexture(const FString& InPath, bool bGenerateMips = true);
 	UFont* LoadFontAtlas(const FString& JsonPath, const FString& AtlasTexturePath);
 	static UStaticMesh* LoadObjStaticMesh(const FString& Path);
 
-	FLODGenerateResult GenerateStaticMeshLODs(UStaticMesh& Mesh,const FLODGenerateRequest& Request);
+	FLODGenerateResult GenerateStaticMeshLODs(UStaticMesh& Mesh, const FLODGenerateRequest& Request);
 
 	// 원본 좌표축이 엔진과 다른 메시를 로드 후 돌린다 (정점·법선·AABB·삼각형 BVH·GPU 정점 버퍼를 다시 만든다).
 	// LOD는 LOD0에서 만들어지므로 LOD를 만들기 전에만 부를 수 있다. Rotate는 회전(길이·손잡이 보존)이어야 한다.
@@ -71,8 +70,6 @@ private:
 	TMap<FString, FString> AssetPathMap;
 	TMap<FString, URenderAsset*> AssetMap;
 
-	//TMap<FString, UStaticMesh*> MeshMap;	// KEY: FILE NAME OR 쉐입 첫글자 대문자
-	TMap<FString, TUniquePtr<FShader>> ShaderMap;	// KEY: FILE NAME
-
-	//TMap<FString, UTexture2D*> TextureMap;
+	// TMap<FString, UStaticMesh*> MeshMap;	// KEY: FILE NAME OR 쉐입 첫글자 대문자
+	TMap<FString, TUniquePtr<FShader>> ShaderMap; // KEY: FILE NAME
 };

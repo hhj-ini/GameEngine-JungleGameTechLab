@@ -30,7 +30,7 @@ bool FFogRenderer::Init(FRenderer* InRenderer)
 void FFogRenderer::OnRender(FTexture2D* depthTexture, const FMatrix& ViewProjection, const FVector& CameraPosition, const FFogInfo& InFogInfo)
 {
 
-	//fogshader 바인드
+	// fogshader 바인드
 	RenderCommand::BindPipelineState(PipelineState);
 	RenderCommand::BindShaderResource(0, depthTexture, EShaderBindFlagBits::Pixel);
 

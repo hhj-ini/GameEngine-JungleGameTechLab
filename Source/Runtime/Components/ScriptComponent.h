@@ -12,7 +12,7 @@ class UScriptComponent : public UActorComponent
 
 	REFLECT_START(ClassName)
 		PROPERTY_FLAGS(ScriptPath, CPF_None)
-		REFLECT_END()
+	REFLECT_END()
 
 public:
 	virtual ~UScriptComponent() override;

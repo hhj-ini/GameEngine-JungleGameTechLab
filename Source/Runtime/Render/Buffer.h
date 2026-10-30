@@ -12,17 +12,18 @@ public:
 protected:
 	uint32 BufferSize = 0;
 	ComPtr<ID3D11Buffer> Buffer = nullptr;
+
 private:
 };
 
 class FVertexBuffer : public FBuffer
 {
 public:
-	//static
 	FVertexBuffer(ID3D11Device* Device, const D3D11_BUFFER_DESC& Desc, uint32 InStride, const void* InitialData = nullptr);
 	~FVertexBuffer() override = default;
 
 	inline uint32 GetStride() const { return Stride; }
+
 private:
 	uint32 Stride = 0;
 };
@@ -36,10 +37,10 @@ public:
 
 	inline uint32 GetIndexCount() const { return IndexCount; }
 	inline DXGI_FORMAT GetFormat() const { return Format; }
+
 private:
 	uint32 IndexCount;
 	DXGI_FORMAT Format;
-
 };
 
 
@@ -48,6 +49,7 @@ class FConstantBuffer : public FBuffer
 public:
 	FConstantBuffer(ID3D11Device* Device, const D3D11_BUFFER_DESC& Desc);
 	~FConstantBuffer() override = default;
+
 private:
 };
 
@@ -62,6 +64,7 @@ public:
 	inline uint32 GetMaxCount() const { return MaxCount; }
 	inline ID3D11ShaderResourceView* GetSRV() const { return SRV.Get(); }
 	inline ID3D11UnorderedAccessView* GetUAV() const { return UAV.Get(); }
+
 private:
 	uint32 Stride = 0;
 	uint32 MaxCount = 0;

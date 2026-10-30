@@ -29,8 +29,8 @@ public:
 
 	const char* GetPanelName() const override { return "Details"; }
 
-	void SetTarget(AActor* InTargetActor) 
-	{ 
+	void SetTarget(AActor* InTargetActor)
+	{
 		TargetActor = InTargetActor;
 		TargetComponent = InTargetActor ? InTargetActor->GetRootComponent() : nullptr;
 	}
@@ -85,4 +85,3 @@ private:
 	std::function<bool(uint32)> ShadowCascadeDebugGetter;
 	std::function<void(uint32, bool)> ShadowCascadeDebugSetter;
 };
-

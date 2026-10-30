@@ -56,13 +56,17 @@ struct FStaticMeshData
 		Vertices.Append(Other.Vertices);
 
 		for (uint32 i : Other.Indices)
+		{
 			Indices.Add(Base + i);
+		}
 	}
 
 	void Translate(const FVector& Offset)
 	{
 		for (auto& V : Vertices)
+		{
 			V.Position += Offset;
+		}
 	}
 
 	// Vertices, Indices, Sections, MaterialSlots가 서로 맞는지 검사한다.
@@ -74,5 +78,5 @@ struct FStaticMeshData
 
 	void BuildTriangleBVH();
 
-	void BuildTangentSpace(); 
+	void BuildTangentSpace();
 };

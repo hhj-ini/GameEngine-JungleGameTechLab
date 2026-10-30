@@ -28,10 +28,10 @@ public:
 	float GetOuterConeAngle() const { return OuterConeAngle; }
 	void SetOuterConeAngle(float InAngle) { OuterConeAngle = InAngle; }
 
-	
+
 
 private:
-	// 원뿔 중심축 기준 반각(도). 
+	// 원뿔 중심축 기준 반각(도).
 	float InnerConeAngle = 15.0f;
 	float OuterConeAngle = 30.0f;
 };

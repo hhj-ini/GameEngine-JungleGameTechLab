@@ -15,11 +15,10 @@ public:
 	ARectLightActor();
 	virtual ~ARectLightActor() override = default;
 
-    virtual ULightComponent* GetLightComponent() const { return RectLightComponent; }
-    URectLightComponent* GetRectLightComponent() const { return RectLightComponent; }
+	virtual ULightComponentBase* GetLightComponent() const { return RectLightComponent; }
+	URectLightComponent* GetRectLightComponent() const { return RectLightComponent; }
 
 private:
-    URectLightComponent* RectLightComponent = nullptr;
+	URectLightComponent* RectLightComponent = nullptr;
 	UStaticMeshComponent* ArrowComponent = nullptr;
-
 };

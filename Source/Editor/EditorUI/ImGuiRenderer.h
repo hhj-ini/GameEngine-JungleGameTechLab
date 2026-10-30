@@ -15,6 +15,6 @@ public:
 	void Begin();
 	void End();
 	void Shutdown();
-private:
 
+private:
 };

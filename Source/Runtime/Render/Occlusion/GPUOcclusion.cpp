@@ -24,8 +24,8 @@ DECLARE_CYCLE_STAT("  Occ Wait GPU", STAT_GPUOcclusionWait);
 
 namespace
 {
-	// 셰이더 폴더의 .hlsl은 전부 VS/PS로 자동 컴파일되므로 컴퓨트 셰이더는 소스를 여기에 둔다.
-	constexpr char OcclusionShaderSource[] = R"(
+// 셰이더 폴더의 .hlsl은 전부 VS/PS로 자동 컴파일되므로 컴퓨트 셰이더는 소스를 여기에 둔다.
+constexpr char OcclusionShaderSource[] = R"(
 #pragma pack_matrix(row_major)
 // ---------- Hi-Z 만들기: 밉 L 텍셀 = 밉 L-1의 해당 영역 중 가장 먼 깊이 ----------
 cbuffer HiZParams : register(b0)
@@ -136,68 +136,72 @@ void Cull(uint3 Id : SV_DispatchThreadID)
 }
 )";
 
-	ComPtr<ID3D11ComputeShader> CompileComputeShader(ID3D11Device* Device, const char* EntryPoint)
+ComPtr<ID3D11ComputeShader> CompileComputeShader(ID3D11Device* Device, const char* EntryPoint)
+{
+	const UINT Flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+	ComPtr<ID3DBlob> Code, Errors;
+	const HRESULT Hr = D3DCompile(OcclusionShaderSource, sizeof(OcclusionShaderSource) - 1, "GPUOcclusion",
+		nullptr, nullptr, EntryPoint, "cs_5_0", Flags, 0, Code.GetAddressOf(), Errors.GetAddressOf());
+	if (FAILED(Hr))
 	{
-		const UINT Flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
-		ComPtr<ID3DBlob> Code, Errors;
-		const HRESULT Hr = D3DCompile(OcclusionShaderSource, sizeof(OcclusionShaderSource) - 1, "GPUOcclusion",
-			nullptr, nullptr, EntryPoint, "cs_5_0", Flags, 0, Code.GetAddressOf(), Errors.GetAddressOf());
-		if (FAILED(Hr))
+		if (Errors)
 		{
-			if (Errors)
-				OutputDebugStringA(static_cast<const char*>(Errors->GetBufferPointer()));
-			HTR_LOG(Error, "[GPUOcclusion] compute shader {} compile failed", EntryPoint);
-			return nullptr;
+			OutputDebugStringA(static_cast<const char*>(Errors->GetBufferPointer()));
 		}
-
-		ComPtr<ID3D11ComputeShader> Shader;
-		if (FAILED(Device->CreateComputeShader(Code->GetBufferPointer(), Code->GetBufferSize(), nullptr, Shader.GetAddressOf())))
-			return nullptr;
-		return Shader;
+		HTR_LOG(Error, "[GPUOcclusion] compute shader {} compile failed", EntryPoint);
+		return nullptr;
 	}
 
-	ComPtr<ID3D11Buffer> CreateDefaultConstantBuffer(ID3D11Device* Device, uint32 Size)
+	ComPtr<ID3D11ComputeShader> Shader;
+	if (FAILED(Device->CreateComputeShader(Code->GetBufferPointer(), Code->GetBufferSize(), nullptr, Shader.GetAddressOf())))
 	{
-		D3D11_BUFFER_DESC Desc{};
-		Desc.ByteWidth = (Size + 15) & ~15u;
-		Desc.Usage = D3D11_USAGE_DEFAULT;
-		Desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-		ComPtr<ID3D11Buffer> Buffer;
-		Device->CreateBuffer(&Desc, nullptr, Buffer.GetAddressOf());
-		return Buffer;
+		return nullptr;
 	}
+	return Shader;
+}
 
-	struct FHiZParams
-	{
-		uint32 SrcSize[2];
-		uint32 DstSize[2];
-	};
+ComPtr<ID3D11Buffer> CreateDefaultConstantBuffer(ID3D11Device* Device, uint32 Size)
+{
+	D3D11_BUFFER_DESC Desc{};
+	Desc.ByteWidth = (Size + 15) & ~15u;
+	Desc.Usage = D3D11_USAGE_DEFAULT;
+	Desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	ComPtr<ID3D11Buffer> Buffer;
+	Device->CreateBuffer(&Desc, nullptr, Buffer.GetAddressOf());
+	return Buffer;
+}
 
-	struct FCullParams
-	{
-		FMatrix ViewProjection;
-		float ScreenSize[2];
-		uint32 NumItems;
-		uint32 Padding;
-	};
+struct FHiZParams
+{
+	uint32 SrcSize[2];
+	uint32 DstSize[2];
+};
 
-	// 선행 패스의 드로우 하나. 그리는 루프가 프록시를 다시 따라가지 않도록 필요한 값만 담는다.
-	struct FOccluderDraw
-	{
-		uint32 Slot;            // 가림막 상수 버퍼 칸
-		uint32 StartIndex;
-		uint32 IndexCount;
-	};
+struct FCullParams
+{
+	FMatrix ViewProjection;
+	float ScreenSize[2];
+	uint32 NumItems;
+	uint32 Padding;
+};
 
-	// 메시·LOD·셰이더가 같은 드로우 묶음. 조합은 몇 개뿐이라 정렬 없이 묶음에 바로 넣는다.
-	struct FOccluderBucket
-	{
-		UStaticMesh* Mesh;
-		uint32 LOD;
-		FShaderProgram* Shader;
-		std::vector<FOccluderDraw> Draws;
-	};
-	std::vector<FOccluderBucket> OccluderBuckets;   // 용량 재사용 (렌더 스레드 하나만 쓴다)
+// 선행 패스의 드로우 하나. 그리는 루프가 프록시를 다시 따라가지 않도록 필요한 값만 담는다.
+struct FOccluderDraw
+{
+	uint32 Slot; // 가림막 상수 버퍼 칸
+	uint32 StartIndex;
+	uint32 IndexCount;
+};
+
+// 메시·LOD·셰이더가 같은 드로우 묶음. 조합은 몇 개뿐이라 정렬 없이 묶음에 바로 넣는다.
+struct FOccluderBucket
+{
+	UStaticMesh* Mesh;
+	uint32 LOD;
+	FShaderProgram* Shader;
+	std::vector<FOccluderDraw> Draws;
+};
+std::vector<FOccluderBucket> OccluderBuckets; // 용량 재사용 (렌더 스레드 하나만 쓴다)
 }
 
 bool FGPUOcclusion::Init()
@@ -214,20 +218,30 @@ bool FGPUOcclusion::Init()
 	const bool bReady = BuildHiZCS && CullCS && HiZParamsCB && CullParamsCB && ViewCB &&
 		RenderCommand::SupportsConstantBufferOffsets();
 	if (!bReady)
+	{
 		HTR_LOG(Error, "[GPUOcclusion] init failed. GPU occlusion culling is unavailable.");
+	}
 	return bReady;
 }
 
 bool FGPUOcclusion::EnsureTargets(uint32 Width, uint32 Height)
 {
 	if (OccluderDSV && TargetWidth == Width && TargetHeight == Height)
+	{
 		return true;
+	}
 
 	ID3D11Device* Device = RenderCommand::GetDevice();
 	TargetWidth = TargetHeight = 0;
-	OccluderDepth.Reset(); OccluderDSV.Reset(); OccluderDepthSRV.Reset();
-	HiZ.Reset(); HiZSRV.Reset(); HiZMipSRVs.clear(); HiZMipUAVs.clear();
-	MipWidths.clear(); MipHeights.clear();
+	OccluderDepth.Reset();
+	OccluderDSV.Reset();
+	OccluderDepthSRV.Reset();
+	HiZ.Reset();
+	HiZSRV.Reset();
+	HiZMipSRVs.clear();
+	HiZMipUAVs.clear();
+	MipWidths.clear();
+	MipHeights.clear();
 
 	// 가림막 깊이: DSV로 쓰고 SRV로 읽어야 해서 TYPELESS로 만든다.
 	D3D11_TEXTURE2D_DESC DepthDesc{};
@@ -240,7 +254,9 @@ bool FGPUOcclusion::EnsureTargets(uint32 Width, uint32 Height)
 	DepthDesc.Usage = D3D11_USAGE_DEFAULT;
 	DepthDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
 	if (FAILED(Device->CreateTexture2D(&DepthDesc, nullptr, OccluderDepth.GetAddressOf())))
+	{
 		return false;
+	}
 
 	D3D11_DEPTH_STENCIL_VIEW_DESC DsvDesc{};
 	DsvDesc.Format = DXGI_FORMAT_D32_FLOAT;
@@ -251,14 +267,18 @@ bool FGPUOcclusion::EnsureTargets(uint32 Width, uint32 Height)
 	DepthSrvDesc.Texture2D.MipLevels = 1;
 	if (FAILED(Device->CreateDepthStencilView(OccluderDepth.Get(), &DsvDesc, OccluderDSV.GetAddressOf())) ||
 		FAILED(Device->CreateShaderResourceView(OccluderDepth.Get(), &DepthSrvDesc, OccluderDepthSRV.GetAddressOf())))
+	{
 		return false;
+	}
 
 	// Hi-Z: 화면 절반(올림)에서 1x1까지. D3D 밉 크기는 내림으로 줄어드는데, 홀수로 남는 줄은 BuildHiZ가 마지막 텍셀에 합친다.
 	const uint32 Width0 = std::max(1u, (Width + 1) / 2);
 	const uint32 Height0 = std::max(1u, (Height + 1) / 2);
 	uint32 MipCount = 1;
 	for (uint32 Size = std::max(Width0, Height0); Size > 1; Size >>= 1)
+	{
 		++MipCount;
+	}
 
 	D3D11_TEXTURE2D_DESC HiZDesc{};
 	HiZDesc.Width = Width0;
@@ -271,7 +291,9 @@ bool FGPUOcclusion::EnsureTargets(uint32 Width, uint32 Height)
 	HiZDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 	if (FAILED(Device->CreateTexture2D(&HiZDesc, nullptr, HiZ.GetAddressOf())) ||
 		FAILED(Device->CreateShaderResourceView(HiZ.Get(), nullptr, HiZSRV.GetAddressOf())))
+	{
 		return false;
+	}
 
 	HiZMipSRVs.resize(MipCount);
 	HiZMipUAVs.resize(MipCount);
@@ -291,7 +313,9 @@ bool FGPUOcclusion::EnsureTargets(uint32 Width, uint32 Height)
 		UavDesc.Texture2D.MipSlice = Level;
 		if (FAILED(Device->CreateShaderResourceView(HiZ.Get(), &SrvDesc, HiZMipSRVs[Level].GetAddressOf())) ||
 			FAILED(Device->CreateUnorderedAccessView(HiZ.Get(), &UavDesc, HiZMipUAVs[Level].GetAddressOf())))
+		{
 			return false;
+		}
 	}
 
 	TargetWidth = Width;
@@ -302,14 +326,22 @@ bool FGPUOcclusion::EnsureTargets(uint32 Width, uint32 Height)
 bool FGPUOcclusion::EnsureItemCapacity(uint32 Count)
 {
 	if (Count <= ItemCapacity && ItemBuffer && ResultBuffer)
+	{
 		return true;
+	}
 
 	uint32 NewCapacity = std::max(ItemCapacity * 2, 4096u);
 	while (NewCapacity < Count)
+	{
 		NewCapacity *= 2;
+	}
 
 	ID3D11Device* Device = RenderCommand::GetDevice();
-	ItemBuffer.Reset(); ItemSRV.Reset(); ResultBuffer.Reset(); ResultUAV.Reset(); ResultStaging.Reset();
+	ItemBuffer.Reset();
+	ItemSRV.Reset();
+	ResultBuffer.Reset();
+	ResultUAV.Reset();
+	ResultStaging.Reset();
 	ItemCapacity = 0;
 
 	D3D11_BUFFER_DESC ItemDesc{};
@@ -325,7 +357,9 @@ bool FGPUOcclusion::EnsureItemCapacity(uint32 Count)
 	ItemSrvDesc.Buffer.NumElements = NewCapacity;
 	if (FAILED(Device->CreateBuffer(&ItemDesc, nullptr, ItemBuffer.GetAddressOf())) ||
 		FAILED(Device->CreateShaderResourceView(ItemBuffer.Get(), &ItemSrvDesc, ItemSRV.GetAddressOf())))
+	{
 		return false;
+	}
 
 	D3D11_BUFFER_DESC ResultDesc{};
 	ResultDesc.ByteWidth = NewCapacity * sizeof(uint32);
@@ -337,14 +371,18 @@ bool FGPUOcclusion::EnsureItemCapacity(uint32 Count)
 	ResultUavDesc.Buffer.NumElements = NewCapacity;
 	if (FAILED(Device->CreateBuffer(&ResultDesc, nullptr, ResultBuffer.GetAddressOf())) ||
 		FAILED(Device->CreateUnorderedAccessView(ResultBuffer.Get(), &ResultUavDesc, ResultUAV.GetAddressOf())))
+	{
 		return false;
+	}
 
 	D3D11_BUFFER_DESC StagingDesc{};
 	StagingDesc.ByteWidth = NewCapacity * sizeof(uint32);
 	StagingDesc.Usage = D3D11_USAGE_STAGING;
 	StagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
 	if (FAILED(Device->CreateBuffer(&StagingDesc, nullptr, ResultStaging.GetAddressOf())))
+	{
 		return false;
+	}
 
 	ItemCapacity = NewCapacity;
 	return true;
@@ -353,11 +391,15 @@ bool FGPUOcclusion::EnsureItemCapacity(uint32 Count)
 bool FGPUOcclusion::EnsureOccluderCapacity(uint32 Count)
 {
 	if (Count <= OccluderCapacity && OccluderCB)
+	{
 		return true;
+	}
 
 	uint32 NewCapacity = std::max(OccluderCapacity * 2, 1024u);
 	while (NewCapacity < Count)
+	{
 		NewCapacity *= 2;
+	}
 	OccluderCB = RenderCommand::CreateConstantBuffer(NewCapacity * ObjectSlotBytes);
 	OccluderCapacity = (OccluderCB && OccluderCB->GetBuffer()) ? NewCapacity : 0;
 	return OccluderCapacity != 0;
@@ -365,15 +407,15 @@ bool FGPUOcclusion::EnsureOccluderCapacity(uint32 Count)
 
 namespace
 {
-	// 점수(반지름²/거리²)를 1/4 옥타브 단위 칸으로 나눈다. 0은 "가림막 후보 아님"으로 쓴다.
-	constexpr uint32 ScoreBucketCount = 256;
-	constexpr int32 ScoreBucketOffset = 160;   // 점수 1e-8 ~ 1e4 정도가 1 ~ 255 안에 들어온다
+// 점수(반지름²/거리²)를 1/4 옥타브 단위 칸으로 나눈다. 0은 "가림막 후보 아님"으로 쓴다.
+constexpr uint32 ScoreBucketCount = 256;
+constexpr int32 ScoreBucketOffset = 160; // 점수 1e-8 ~ 1e4 정도가 1 ~ 255 안에 들어온다
 
-	uint8 ToScoreBucket(float Score)
-	{
-		const int32 Bucket = static_cast<int32>(std::floor(std::log2(Score) * 4.0f)) + ScoreBucketOffset;
-		return static_cast<uint8>(std::clamp(Bucket, 1, static_cast<int32>(ScoreBucketCount) - 1));
-	}
+uint8 ToScoreBucket(float Score)
+{
+	const int32 Bucket = static_cast<int32>(std::floor(std::log2(Score) * 4.0f)) + ScoreBucketOffset;
+	return static_cast<uint8>(std::clamp(Bucket, 1, static_cast<int32>(ScoreBucketCount) - 1));
+}
 }
 
 // 물체마다 판정 입력(AABB)을 채우고, 가림막 후보 점수(화면 크기)를 매긴다.
@@ -392,13 +434,13 @@ bool FGPUOcclusion::FillItems(const FPrimitiveSceneProxy* const* Proxies, uint32
 	const uint32 ChunkCount = std::clamp(Count / 1024u, 1u, Pool.GetNumThreads() * 4);
 	HistogramCounts.assign(size_t(ChunkCount) * ScoreBucketCount, 0u);
 	HistogramScores.assign(size_t(ChunkCount) * ScoreBucketCount, 0.0f);
-	HistogramChunks = ChunkCount;   // 아래에서 실패해도 0으로 채워진 히스토그램을 읽게 된다 (가림막 없음)
+	HistogramChunks = ChunkCount; // 아래에서 실패해도 0으로 채워진 히스토그램을 읽게 된다 (가림막 없음)
 
 	D3D11_MAPPED_SUBRESOURCE Mapped{};
 	if (FAILED(RenderCommand::GetContext()->Map(ItemBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &Mapped)))
 	{
 		std::fill(ScoreBuckets.begin(), ScoreBuckets.end(), uint8(0));
-		return false;   // 판정 입력을 못 채웠으면 이번 프레임은 오클루전 없이 그린다
+		return false; // 판정 입력을 못 채웠으면 이번 프레임은 오클루전 없이 그린다
 	}
 	FCullItem* Dest = static_cast<FCullItem*>(Mapped.pData);
 
@@ -429,8 +471,7 @@ bool FGPUOcclusion::FillItems(const FPrimitiveSceneProxy* const* Proxies, uint32
 					OccluderLODs[i] = static_cast<uint8>(SelectLOD(*Proxy, View));   // 가림막이 되면 본 패스와 같은 LOD로 그린다
 				}
 				ScoreBuckets[i] = Bucket;
-			}
-		});
+			} });
 
 	RenderCommand::GetContext()->Unmap(ItemBuffer.Get(), 0);
 	return true;
@@ -445,99 +486,121 @@ void FGPUOcclusion::DrawOccluders(const FPrimitiveSceneProxy* const* Proxies, co
 	Context->ClearDepthStencilView(OccluderDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
 
 	{
-	// 가림막 고르기: 화면에 크게 보이는 것부터 넓이를 쌓아, 화면 OccluderCoverage장분을 덮거나 MaxOccluders개가 되면 멈춘다.
-	//  - 가까이 가면 사과 하나하나가 커서 몇백 개면 화면이 덮인다 → 가림막이 적어져 선행 패스가 싸다.
-	//  - 멀리서 보면 사과가 작아 많이 뽑힌다 (여러 겹이 함께 가리므로 많이 필요).
-	// 점수 칸 히스토그램을 위에서부터 누적해 커트라인 칸(Cut)을 잡는다. 정렬이 필요 없다.
-	const uint32 Count = static_cast<uint32>(ScoreBuckets.size());
-	uint32 Counts[ScoreBucketCount] = {};
-	double ScoreSums[ScoreBucketCount] = {};
-	for (uint32 c = 0; c < HistogramChunks; ++c)
-		for (uint32 b = 0; b < ScoreBucketCount; ++b)
+		// 가림막 고르기: 화면에 크게 보이는 것부터 넓이를 쌓아, 화면 OccluderCoverage장분을 덮거나 MaxOccluders개가 되면 멈춘다.
+		//  - 가까이 가면 사과 하나하나가 커서 몇백 개면 화면이 덮인다 → 가림막이 적어져 선행 패스가 싸다.
+		//  - 멀리서 보면 사과가 작아 많이 뽑힌다 (여러 겹이 함께 가리므로 많이 필요).
+		// 점수 칸 히스토그램을 위에서부터 누적해 커트라인 칸(Cut)을 잡는다. 정렬이 필요 없다.
+		const uint32 Count = static_cast<uint32>(ScoreBuckets.size());
+		uint32 Counts[ScoreBucketCount] = {};
+		double ScoreSums[ScoreBucketCount] = {};
+		for (uint32 c = 0; c < HistogramChunks; ++c)
 		{
-			Counts[b] += HistogramCounts[size_t(c) * ScoreBucketCount + b];
-			ScoreSums[b] += HistogramScores[size_t(c) * ScoreBucketCount + b];
+			for (uint32 b = 0; b < ScoreBucketCount; ++b)
+			{
+				Counts[b] += HistogramCounts[size_t(c) * ScoreBucketCount + b];
+				ScoreSums[b] += HistogramScores[size_t(c) * ScoreBucketCount + b];
+			}
 		}
 
-	const uint32 Budget = std::min(Settings.MaxOccluders, Count);
-	uint32 Cut = ScoreBucketCount;      // 이 칸 이상이 가림막 (ScoreBucketCount면 하나도 없음)
-	uint32 Accumulated = 0;
-	double Coverage = 0.0;
-	for (int32 b = ScoreBucketCount - 1; b >= 1 && Budget > 0; --b)
-	{
-		if (Counts[b] == 0)
-			continue;
-		Cut = static_cast<uint32>(b);
-		Accumulated += Counts[b];
-		Coverage += ScoreSums[b] * CoverageScale;
-		if (Accumulated >= Budget || Coverage >= Settings.OccluderCoverage)
-			break;
-	}
-	Stats.Coverage = static_cast<float>(Coverage);
-
-	for (FOccluderBucket& Bucket : OccluderBuckets)
-		Bucket.Draws.clear();
-	Stats.Occluders = 0;
-	Stats.OccluderTriangles = 0;
-
-	if (Budget == 0 || Cut >= ScoreBucketCount || !EnsureOccluderCapacity(Budget))
-		return;
-
-	// 고르면서 바로 행렬을 칸에 쓰고 드로우 정보를 묶음에 넣는다. 프록시를 읽는 것은 여기 한 번뿐이다.
-	uint8* Slots = static_cast<uint8*>(RenderCommand::MapWriteDiscard(OccluderCB.get()));
-	if (!Slots)
-		return;
-
-	// 커트라인 칸은 개수 제한에 걸려 일부만 들어갈 수 있으므로, 그보다 위 칸을 먼저 모두 담고 커트라인 칸은 나중에 담는다.
-	uint32 Selected = 0;
-	for (uint32 Pass = 0; Pass < 2; ++Pass)
-	for (uint32 i = 0; i < Count && Selected < Budget; ++i)
-	{
-		const uint32 ScoreBucket = ScoreBuckets[i];
-		if (Pass == 0 ? ScoreBucket <= Cut : ScoreBucket != Cut)
-			continue;
-
-		const FPrimitiveSceneProxy* Proxy = Proxies[i];
-		const uint32 LOD = OccluderLODs[i];                 // FillItems가 병렬로 골라 둔 LOD (본 패스와 같음)
-		const FCachedMeshLOD& CachedLOD = Proxy->GetLOD(LOD);
-
-		bool bAnyOpaque = false;
-		for (uint32 s = 0; s < CachedLOD.NumSections; ++s)
+		const uint32 Budget = std::min(Settings.MaxOccluders, Count);
+		uint32 Cut = ScoreBucketCount; // 이 칸 이상이 가림막 (ScoreBucketCount면 하나도 없음)
+		uint32 Accumulated = 0;
+		double Coverage = 0.0;
+		for (int32 b = ScoreBucketCount - 1; b >= 1 && Budget > 0; --b)
 		{
-			const FCachedMeshSection& Section = Proxy->GetSection(CachedLOD.FirstSection + s);
-			// 반투명 부분은 뒤를 가리지 않는다.
-			if (!Section.Material || Section.Material->BlendState != EBlendState::Opaque)
+			if (Counts[b] == 0)
+			{
 				continue;
-
-			FOccluderBucket* Target = nullptr;
-			for (FOccluderBucket& Bucket : OccluderBuckets)
-				if (Bucket.Mesh == Proxy->GetMesh() && Bucket.LOD == LOD && Bucket.Shader == Section.Material->Shader)
-				{
-					Target = &Bucket;
-					break;
-				}
-			if (!Target)
-				Target = &OccluderBuckets.emplace_back(FOccluderBucket{ Proxy->GetMesh(), LOD, Section.Material->Shader, {} });
-			Target->Draws.push_back({ Selected, Section.StartIndex, Section.IndexCount });
-			Stats.OccluderTriangles += Section.IndexCount / 3;
-			bAnyOpaque = true;
+			}
+			Cut = static_cast<uint32>(b);
+			Accumulated += Counts[b];
+			Coverage += ScoreSums[b] * CoverageScale;
+			if (Accumulated >= Budget || Coverage >= Settings.OccluderCoverage)
+			{
+				break;
+			}
 		}
+		Stats.Coverage = static_cast<float>(Coverage);
 
-		if (bAnyOpaque)
+		for (FOccluderBucket& Bucket : OccluderBuckets)
 		{
-			std::memcpy(Slots + size_t(Selected) * ObjectSlotBytes, &Proxy->GetLocalToWorld(), sizeof(FMatrix));
-			++Selected;
+			Bucket.Draws.clear();
 		}
-	}
-	RenderCommand::Unmap(OccluderCB.get());
-	Stats.Occluders = Selected;
+		Stats.Occluders = 0;
+		Stats.OccluderTriangles = 0;
+
+		if (Budget == 0 || Cut >= ScoreBucketCount || !EnsureOccluderCapacity(Budget))
+		{
+			return;
+		}
+
+		// 고르면서 바로 행렬을 칸에 쓰고 드로우 정보를 묶음에 넣는다. 프록시를 읽는 것은 여기 한 번뿐이다.
+		uint8* Slots = static_cast<uint8*>(RenderCommand::MapWriteDiscard(OccluderCB.get()));
+		if (!Slots)
+		{
+			return;
+		}
+
+		// 커트라인 칸은 개수 제한에 걸려 일부만 들어갈 수 있으므로, 그보다 위 칸을 먼저 모두 담고 커트라인 칸은 나중에 담는다.
+		uint32 Selected = 0;
+		for (uint32 Pass = 0; Pass < 2; ++Pass)
+		{
+			for (uint32 i = 0; i < Count && Selected < Budget; ++i)
+			{
+				const uint32 ScoreBucket = ScoreBuckets[i];
+				if (Pass == 0 ? ScoreBucket <= Cut : ScoreBucket != Cut)
+				{
+					continue;
+				}
+
+				const FPrimitiveSceneProxy* Proxy = Proxies[i];
+				const uint32 LOD = OccluderLODs[i]; // FillItems가 병렬로 골라 둔 LOD (본 패스와 같음)
+				const FCachedMeshLOD& CachedLOD = Proxy->GetLOD(LOD);
+
+				bool bAnyOpaque = false;
+				for (uint32 s = 0; s < CachedLOD.NumSections; ++s)
+				{
+					const FCachedMeshSection& Section = Proxy->GetSection(CachedLOD.FirstSection + s);
+					// 반투명 부분은 뒤를 가리지 않는다.
+					if (!Section.Material || Section.Material->BlendState != EBlendState::Opaque)
+					{
+						continue;
+					}
+
+					FOccluderBucket* Target = nullptr;
+					for (FOccluderBucket& Bucket : OccluderBuckets)
+					{
+						if (Bucket.Mesh == Proxy->GetMesh() && Bucket.LOD == LOD && Bucket.Shader == Section.Material->Shader)
+						{
+							Target = &Bucket;
+							break;
+						}
+					}
+					if (!Target)
+					{
+						Target = &OccluderBuckets.emplace_back(FOccluderBucket{ Proxy->GetMesh(), LOD, Section.Material->Shader, {} });
+					}
+					Target->Draws.push_back({ Selected, Section.StartIndex, Section.IndexCount });
+					Stats.OccluderTriangles += Section.IndexCount / 3;
+					bAnyOpaque = true;
+				}
+
+				if (bAnyOpaque)
+				{
+					std::memcpy(Slots + size_t(Selected) * ObjectSlotBytes, &Proxy->GetLocalToWorld(), sizeof(FMatrix));
+					++Selected;
+				}
+			}
+		}
+		RenderCommand::Unmap(OccluderCB.get());
+		Stats.Occluders = Selected;
 	}
 
 	SCOPE_CYCLE_COUNTER(STAT_GPUOcclusionDraw);
 
 	Context->UpdateSubresource(ViewCB.Get(), 0, nullptr, &View.ViewProjection, 0, 0);
 
-	Context->OMSetRenderTargets(0, nullptr, OccluderDSV.Get());   // 색 없이 깊이만
+	Context->OMSetRenderTargets(0, nullptr, OccluderDSV.Get()); // 색 없이 깊이만
 	const D3D11_VIEWPORT Viewport{ 0.0f, 0.0f, static_cast<float>(TargetWidth), static_cast<float>(TargetHeight), 0.0f, 1.0f };
 	Context->RSSetViewports(1, &Viewport);
 
@@ -551,12 +614,14 @@ void FGPUOcclusion::DrawOccluders(const FPrimitiveSceneProxy* const* Proxies, co
 	for (const FOccluderBucket& Bucket : OccluderBuckets)
 	{
 		if (Bucket.Draws.empty())
+		{
 			continue;
+		}
 		if (Bucket.Shader != BoundShader)
 		{
 			BoundShader = Bucket.Shader;
 			RenderCommand::BindShaderProgram(BoundShader);
-			Context->PSSetShader(nullptr, nullptr, 0);   // 깊이만 쓰므로 픽셀 셰이더 없음
+			Context->PSSetShader(nullptr, nullptr, 0); // 깊이만 쓰므로 픽셀 셰이더 없음
 		}
 		RenderCommand::BindMesh(Bucket.Mesh, Bucket.LOD);
 
@@ -567,7 +632,7 @@ void FGPUOcclusion::DrawOccluders(const FPrimitiveSceneProxy* const* Proxies, co
 		}
 	}
 
-	Context->OMSetRenderTargets(0, nullptr, nullptr);   // 깊이를 SRV로 읽기 전에 풀어 둔다
+	Context->OMSetRenderTargets(0, nullptr, nullptr); // 깊이를 SRV로 읽기 전에 풀어 둔다
 }
 
 void FGPUOcclusion::BuildHiZ()
@@ -636,7 +701,9 @@ bool FGPUOcclusion::ReadBack(uint32 Count)
 	ID3D11DeviceContext* Context = RenderCommand::GetContext();
 	D3D11_MAPPED_SUBRESOURCE Mapped{};
 	if (FAILED(Context->Map(ResultStaging.Get(), 0, D3D11_MAP_READ, 0, &Mapped)))
+	{
 		return false;
+	}
 
 	const uint32* Result = static_cast<const uint32*>(Mapped.pData);
 	Occluded.resize(Count);
@@ -660,9 +727,13 @@ bool FGPUOcclusion::Run(const FPrimitiveSceneProxy* const* Proxies, uint32 Count
 	Stats.Tested = Count;
 	Stats.Occluded = 0;
 	if (!Settings.bEnabled || Count == 0 || View.Width == 0 || View.Height == 0 || !CullCS || !BuildHiZCS)
+	{
 		return false;
+	}
 	if (!EnsureTargets(View.Width, View.Height) || !EnsureItemCapacity(Count))
+	{
 		return false;
+	}
 
 	ID3D11DeviceContext* Context = RenderCommand::GetContext();
 
@@ -688,7 +759,9 @@ bool FGPUOcclusion::Run(const FPrimitiveSceneProxy* const* Proxies, uint32 Count
 
 	Context->OMSetRenderTargets(1, SavedRTV.GetAddressOf(), SavedDSV.Get());
 	if (ViewportCount > 0)
+	{
 		Context->RSSetViewports(1, &SavedViewport);
+	}
 
 	return bFilled && ReadBack(Count);
 }

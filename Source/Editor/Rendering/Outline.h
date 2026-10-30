@@ -10,7 +10,7 @@ public:
 	UStaticMesh* GetMesh() const { return Target ? Target->GetRenderMesh() : nullptr; }
 	FMatrix GetWorldMatrix() const { return Target->GetWorldMatrix(); }
 	const FVector& GetTargetScale() const { return Target->GetRelativeScale3D(); }
+
 private:
 	UPrimitiveComponent* Target = nullptr;
-
 };

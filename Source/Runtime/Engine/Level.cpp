@@ -10,7 +10,9 @@
 void ULevel::AddActor(AActor* Actor)
 {
 	if (!Actor)
+	{
 		return;
+	}
 
 	Actors.Add(Actor);
 }
@@ -20,7 +22,9 @@ void ULevel::ClearActors()
 	for (AActor* Actor : Actors)
 	{
 		if (!Actor)
+		{
 			continue;
+		}
 
 		delete Actor;
 	}
@@ -38,7 +42,9 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 		int32 Num = Actors.Num();
 		FStructuredArchive::FArray ActorArray = Record.EnterArray("Actors", Num);
 		if (Ar.IsLoading())
+		{
 			Actors.SetNum(Num);
+		}
 		for (int32 i = 0; i < Num; ++i)
 		{
 			UObject* Obj = Actors[i];
@@ -59,7 +65,9 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 		for (AActor* Actor : Actors)
 		{
 			if (Actor && !Actor->HasAnyFlags(EObjectFlags::RF_Transient))
+			{
 				SavedActors.Add(Actor);
+			}
 		}
 
 		int32 Num = SavedActors.Num();
@@ -69,7 +77,8 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 			FStructuredArchive::FRecord ActorRecord = ActorArray.EnterElement().EnterRecord();
 			FString ClassName = Actor->GetClass()->Name;
 			ActorRecord << SA_VALUE("Class", ClassName);
-			if (TOptional<FStructuredArchive::FSlot> NameSlot{ ActorRecord.TryEnterField("Name", true) }) {
+			if (TOptional<FStructuredArchive::FSlot> NameSlot{ ActorRecord.TryEnterField("Name", true) })
+			{
 				FString ActorName{ Actor->GetName() };
 				NameSlot.GetValue() << ActorName;
 			}
@@ -111,7 +120,8 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 		FString ClassName;
 		ActorRecord << SA_VALUE("Class", ClassName);
 		FString ActorName{};
-		if (TOptional<FStructuredArchive::FSlot> NameSlot{ ActorRecord.TryEnterField("Name", false) }) {
+		if (TOptional<FStructuredArchive::FSlot> NameSlot{ ActorRecord.TryEnterField("Name", false) })
+		{
 			NameSlot.GetValue() << ActorName;
 		}
 
@@ -122,7 +132,8 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 			continue;
 		}
 
-		if (AActor* Actor{ OwningWorld->SpawnActor(Class, FName{ ActorName }) }) {
+		if (AActor * Actor{ OwningWorld->SpawnActor(Class, FName{ ActorName }) })
+		{
 			Actor->Serialize(ActorRecord);
 			LoadedActors[i] = Actor;
 
@@ -136,23 +147,33 @@ void ULevel::Serialize(FStructuredArchive::FRecord Record)
 
 			// SpawnActor가 기본값으로 등록한 Fog를 방금 읽은 값으로 갱신한다.
 			for (UActorComponent* Component : Actor->GetComponents())
+			{
 				if (UExponentialHeightFogComponent* Fog = Cast<UExponentialHeightFogComponent>(Component))
+				{
 					OwningWorld->GetScene().UpdateFogInfo(Fog->GetUUID(), Fog->GetFogInfo());
+				}
+			}
 		}
 	}
 
 	for (const FPendingActorAttachment& Attachment : PendingAttachments)
 	{
 		if (Attachment.ParentIndex < 0 || Attachment.ParentIndex >= Num)
+		{
 			continue;
+		}
 
 		AActor* ParentActor = LoadedActors[Attachment.ParentIndex];
 		if (!ParentActor)
+		{
 			continue;
+		}
 
 		USceneComponent* ParentComponent = Cast<USceneComponent>(ParentActor->FindComponentByName(FName(Attachment.ParentComponentName)));
 		if (!ParentComponent)
+		{
 			ParentComponent = ParentActor->GetRootComponent();
+		}
 
 		Attachment.Child->AttachToComponent(ParentComponent, EAttachmentRule::KeepRelative);
 	}

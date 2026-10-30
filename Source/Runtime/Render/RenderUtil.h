@@ -10,8 +10,8 @@ struct FShaderByteCode
 	ComPtr<ID3DBlob> Blob;
 
 	const void* GetData() const { return Blob ? Blob->GetBufferPointer() : nullptr; }
-	SIZE_T      GetSize() const { return Blob ? Blob->GetBufferSize() : 0; }
-	bool        IsValid() const { return Blob != nullptr; }
+	SIZE_T GetSize() const { return Blob ? Blob->GetBufferSize() : 0; }
+	bool IsValid() const { return Blob != nullptr; }
 };
 
 class RenderUtil

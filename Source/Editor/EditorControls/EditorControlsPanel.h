@@ -19,14 +19,14 @@
 #include "GameFramework/Actor/CapsuleActor.h"
 #include "Sequence/SequenceActor.h"
 
-class FMultipleViewportsAdapter;
+class FViewportsPanel;
 
 // 액터 생성과 카메라·기즈모 편집에 필요한 패널 상태를 보관한다.
 class FEditorControlsPanel : public IEditorPanel
 {
 public:
 	bool Init() override;
-	void Tick(float DeltaTime)override;
+	void Tick(float DeltaTime) override;
 	void OnRender() override;
 	const char* GetPanelName() const override { return "Editor Controls"; }
 	inline void SetGizmo(FGizmo* InGizmo) { Gizmo = InGizmo; }
@@ -34,13 +34,13 @@ public:
 	inline void SetIsPlayingQuery(std::function<bool()> InQuery) { IsPlayingQuery = InQuery; }
 
 	float DeltaTime = 1.0f;
-	UWorld* World = nullptr; // SpawnActor MainCamera
+	UWorld* World = nullptr; // SpawnActor 대상 월드
 
 	void AddActor(uint32 Index);
 
 	int32 SelectedIndex = 0;
 
-	const char* Items[15] ={
+	const char* Items[15] = {
 		"Actor",
 		"Box",
 		"Capsule",
@@ -55,17 +55,17 @@ public:
 		"Sphere",
 		"SpotLight",
 		"StaticMesh",
-		"Text"};
+		"Text"
+	};
 
 	FGizmo* Gizmo = nullptr;
 	int32 GizmoSelectedIndex = 0;
-	const char* GizmoItems[3] ={"Location","Rotation","Scale"};
+	const char* GizmoItems[3] = { "Location", "Rotation", "Scale" };
 
 	int32 SpaceSelectedIndex = 0;
-	const char* SpaceItems[2] ={"Local","World"};
+	const char* SpaceItems[2] = { "Local", "World" };
 
-	TArray<UClass*> Classes
-	{
+	TArray<UClass*> Classes{
 		AActor::StaticClass(),
 		ABoxActor::StaticClass(),
 		ACapsuleActor::StaticClass(),
@@ -83,14 +83,13 @@ public:
 		ATextRenderActor::StaticClass()
 	};
 
-    void SetViewportAdapter(FMultipleViewportsAdapter* InAdapter) { ViewportAdapter = InAdapter; }
+	void SetViewportsPanel(FViewportsPanel* InPanel) { ViewportsPanel = InPanel; }
 
 private:
 	static constexpr float SectionGap = 10.0f;
 	static constexpr float SubsectionGap = 4.0f;
 
-    void DrawCameraProperties();
-    FMultipleViewportsAdapter* ViewportAdapter = nullptr;
+	void DrawCameraProperties();
+	FViewportsPanel* ViewportsPanel = nullptr;
 	std::function<bool()> IsPlayingQuery;
-
 };

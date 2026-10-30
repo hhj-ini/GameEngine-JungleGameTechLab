@@ -20,5 +20,4 @@ private:
 	// 사용자 콘텐츠(Assets)만 보여준다. 엔진 내장 파일(Resources)은 여기서 다루지 않는다.
 	fs::path AssetRootPath = EditorResourcePaths::AssetRoot;
 	fs::path CurrentPath = EditorResourcePaths::AssetRoot;
-
 };

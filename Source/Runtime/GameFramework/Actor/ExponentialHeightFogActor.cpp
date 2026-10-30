@@ -17,11 +17,11 @@ AExponentialHeightFogActor::AExponentialHeightFogActor()
 	BillboardComponent->SetHiddenInDetails(true);
 
 	UMaterial* Base = UAssetManager::GetAssetByPath<UMaterial>("SubUVMaterial");
-    UTexture2D* Icon = UAssetManager::Get().LoadTexture(ResourcePaths::FogIcon);
-    if (Base && Icon)
-    {
-        UMaterial* IconMat = UMaterial::CreateInstance(Base);
-        IconMat->Textures[0] = Icon;                 
-        BillboardComponent->SetMaterial(0, IconMat);
-    }
+	UTexture2D* Icon = UAssetManager::Get().LoadTexture(ResourcePaths::FogIcon);
+	if (Base && Icon)
+	{
+		UMaterial* IconMat = UMaterial::CreateInstance(Base);
+		IconMat->Textures[0] = Icon;
+		BillboardComponent->SetMaterial(0, IconMat);
+	}
 }

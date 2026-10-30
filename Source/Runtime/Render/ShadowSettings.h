@@ -5,8 +5,8 @@
 // Shadow Depth 패스에서 어느 면을 컬링할지 정한다.
 enum class EShadowCullMode : uint8
 {
-	Back,	// 기본값: 앞면을 기록하고 Bias로 Acne를 줄인다.
-	Front,	// 뒷면을 기록한다. 닫힌 메시에서 Acne가 줄지만 단면 메시는 그림자를 드리우지 않는다.
+	Back,  // 기본값: 앞면을 기록하고 Bias로 Acne를 줄인다.
+	Front, // 뒷면을 기록한다. 닫힌 메시에서 Acne가 줄지만 단면 메시는 그림자를 드리우지 않는다.
 };
 
 class FShadowSettings

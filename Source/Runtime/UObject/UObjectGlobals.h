@@ -3,7 +3,7 @@
 #include "Core/NameTypes.h"
 #include "UObject/ObjectMacros.h"
 #include "UObject/FindObjectFlags.h"
-#include "Serialization/Archive.h"     // EPropertyPortFlags
+#include "Serialization/Archive.h" // EPropertyPortFlags
 #include "Containers/Map.h"
 
 class UObject;
@@ -28,13 +28,13 @@ struct FObjectDuplicationParameters
 	UObject* DestOuter;
 
 	// 복제 된 오브젝트 이름
-	FName			DestName;
+	FName DestName;
 
 	// Writer 생성자로 전달
-	EObjectFlags	FlagMask;
-	EObjectFlags	ApplyFlags;
+	EObjectFlags FlagMask;
+	EObjectFlags ApplyFlags;
 
-	EPropertyPortFlags	PortFlags;
+	EPropertyPortFlags PortFlags;
 
 	UClass* DestClass = nullptr;
 
@@ -42,7 +42,7 @@ struct FObjectDuplicationParameters
 	// PersistentLevel 문제 해결용
 	TMap<UObject*, UObject*> DuplicationSeed;
 
-	//복제 중에 만든 객체 목록을 원본 -> 복제본으로 채워준다.
+	// 복제 중에 만든 객체 목록을 원본 -> 복제본으로 채워준다.
 	TMap<UObject*, UObject*>* CreatedObjects = nullptr;
 
 	FObjectDuplicationParameters(UObject* InSourceObject, UObject* InDestOuter);
@@ -55,23 +55,19 @@ UObject* StaticDuplicateObject(UObject const* SourceObject, UObject* DestOuter, 
 UObject* StaticDuplicateObjectEx(FObjectDuplicationParameters& Parameters);
 UObject* StaticFindObjectFast(UClass* Class, UObject* InOuter, FName InName, EFindObjectFlags Flags = EFindObjectFlags::None, EObjectFlags ExclusiveFlags = EObjectFlags::RF_NoFlags);
 
-// 언리얼이 UObject를 할당하는 방식. 
+// 언리얼이 UObject를 할당하는 방식.
 // 여기서 memset을 모두 0으로 만들어 주는 것으로 초기화 변수 누락을 방지
-UObject* StaticAllocateObject
-(
+UObject* StaticAllocateObject(
 	const UClass* InClass,
 	UObject* InOuter,
-	FName			InName,
-	EObjectFlags	InFlags,
+	FName InName,
+	EObjectFlags InFlags,
 	bool bCanRecycleSubobjects,
-	bool* bOutRecycledSubobject
-);
+	bool* bOutRecycledSubobject);
 
-template <class T>
-T* NewObject
-(
-	UObject* Outer, UClass* Class, FName Name = NAME_None, EObjectFlags Flags = EObjectFlags::RF_NoFlags
-)
+template<class T>
+T* NewObject(
+	UObject* Outer, UClass* Class, FName Name = NAME_None, EObjectFlags Flags = EObjectFlags::RF_NoFlags)
 {
 	FStaticConstructObjectParameters Params(Class);
 	Params.Outer = Outer;
@@ -82,7 +78,7 @@ T* NewObject
 	return Result;
 };
 
-template <class T>
+template<class T>
 T* NewObject(UObject* Outer = nullptr)
 {
 	FStaticConstructObjectParameters Params(T::StaticClass());
@@ -92,7 +88,7 @@ T* NewObject(UObject* Outer = nullptr)
 	return Result;
 }
 
-template <class T>
+template<class T>
 T* NewObject(UObject* Outer, FName Name, EObjectFlags Flags = EObjectFlags::RF_NoFlags)
 {
 	FStaticConstructObjectParameters Params(T::StaticClass());
@@ -104,11 +100,8 @@ T* NewObject(UObject* Outer, FName Name, EObjectFlags Flags = EObjectFlags::RF_N
 	return Result;
 }
 
-template< class T >
+template<class T>
 inline T* FindObjectFast(UObject* Outer, FName Name, EFindObjectFlags Flags = EFindObjectFlags::None, EObjectFlags ExclusiveFlags = EObjectFlags::RF_NoFlags)
 {
 	return (T*)StaticFindObjectFast(T::StaticClass(), Outer, Name, Flags, ExclusiveFlags);
 }
-
-
-

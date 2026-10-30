@@ -10,4 +10,3 @@ ABillboardActor::ABillboardActor()
 ABillboardActor::~ABillboardActor()
 {
 }
-

@@ -4,6 +4,6 @@
 
 APointLightActor::APointLightActor()
 {
-    PointLightComponent = CreateDefaultSubobject<UPointLightComponent>("UPointLightComponent");
+	PointLightComponent = CreateDefaultSubobject<UPointLightComponent>("UPointLightComponent");
 	SetupLightRoot(PointLightComponent, ResourcePaths::PointLightIcon);
 }

@@ -6,47 +6,47 @@
 
 namespace
 {
-	FVector VInterpTo(const FVector& Current, const FVector& Target, float DeltaTime, float Speed)
+FVector VInterpTo(const FVector& Current, const FVector& Target, float DeltaTime, float Speed)
+{
+	if (Speed <= 0.0f)
 	{
-		if (Speed <= 0.0f)
-		{
-			return Target;
-		}
-
-		const FVector Dist = Target - Current;
-		if (Dist.SizeSquared() < SMALL_NUMBER)
-		{
-			return Target;
-		}
-
-		const float Alpha = FMath::Clamp(DeltaTime * Speed, 0.0f, 1.0f);
-		return Current + Dist * Alpha;
+		return Target;
 	}
 
-	// -180 ~ 180 범위로 정규화 (359° → 1°로 갈 때 한 바퀴 돌지 않도록)
-	float NormalizeAxis(float Angle)
+	const FVector Dist = Target - Current;
+	if (Dist.SizeSquared() < SMALL_NUMBER)
 	{
-		Angle = std::fmod(Angle + 180.0f, 360.0f);
-		if (Angle < 0.0f)
-		{
-			Angle += 360.0f;
-		}
-		return Angle - 180.0f;
+		return Target;
 	}
 
-	FRotator RInterpTo(const FRotator& Current, const FRotator& Target, float DeltaTime, float Speed)
-	{
-		if (Speed <= 0.0f)
-		{
-			return Target;
-		}
+	const float Alpha = FMath::Clamp(DeltaTime * Speed, 0.0f, 1.0f);
+	return Current + Dist * Alpha;
+}
 
-		const float Alpha = FMath::Clamp(DeltaTime * Speed, 0.0f, 1.0f);
-		return FRotator(
-		    Current.Pitch + NormalizeAxis(Target.Pitch - Current.Pitch) * Alpha,
-		    Current.Yaw + NormalizeAxis(Target.Yaw - Current.Yaw) * Alpha,
-		    Current.Roll + NormalizeAxis(Target.Roll - Current.Roll) * Alpha);
+// -180 ~ 180 범위로 정규화 (359° → 1°로 갈 때 한 바퀴 돌지 않도록)
+float NormalizeAxis(float Angle)
+{
+	Angle = std::fmod(Angle + 180.0f, 360.0f);
+	if (Angle < 0.0f)
+	{
+		Angle += 360.0f;
 	}
+	return Angle - 180.0f;
+}
+
+FRotator RInterpTo(const FRotator& Current, const FRotator& Target, float DeltaTime, float Speed)
+{
+	if (Speed <= 0.0f)
+	{
+		return Target;
+	}
+
+	const float Alpha = FMath::Clamp(DeltaTime * Speed, 0.0f, 1.0f);
+	return FRotator(
+		Current.Pitch + NormalizeAxis(Target.Pitch - Current.Pitch) * Alpha,
+		Current.Yaw + NormalizeAxis(Target.Yaw - Current.Yaw) * Alpha,
+		Current.Roll + NormalizeAxis(Target.Roll - Current.Roll) * Alpha);
+}
 }
 
 USpringArmComponent::USpringArmComponent()
@@ -76,9 +76,18 @@ FRotator USpringArmComponent::GetTargetRotation() const
 
 	// 상속하지 않는 축은 부모 회전을 무시하고 자기 Relative 값을 월드 값으로 사용
 	const FRotator& Relative = GetRelativeRotation();
-	if (!bInheritPitch) Rotation.Pitch = Relative.Pitch;
-	if (!bInheritYaw) Rotation.Yaw = Relative.Yaw;
-	if (!bInheritRoll) Rotation.Roll = Relative.Roll;
+	if (!bInheritPitch)
+	{
+		Rotation.Pitch = Relative.Pitch;
+	}
+	if (!bInheritYaw)
+	{
+		Rotation.Yaw = Relative.Yaw;
+	}
+	if (!bInheritRoll)
+	{
+		Rotation.Roll = Relative.Roll;
+	}
 
 	return Rotation;
 }

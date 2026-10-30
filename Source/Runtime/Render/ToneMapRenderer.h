@@ -8,9 +8,9 @@ class FTexture2D;
 // ToneMapping.hlsl의 Mode 값과 같아야 한다.
 enum class EToneMapMode : uint32
 {
-	ACES = 0,          // Lit: 노출 → ACES → sRGB 인코딩
-	EncodeOnly = 1,    // Unlit: 선형 → sRGB 인코딩만 (텍스처 원본 색)
-	Passthrough = 2,   // WorldNormal·Heatmap: 셰이더가 쓴 값 그대로
+	ACES = 0,        // Lit: 노출 → ACES → sRGB 인코딩
+	EncodeOnly = 1,  // Unlit: 선형 → sRGB 인코딩만 (텍스처 원본 색)
+	Passthrough = 2, // WorldNormal·Heatmap: 셰이더가 쓴 값 그대로
 };
 
 // ToneMapping.hlsl의 cbuffer ToneMapConstants와 바이트 단위로 같아야 한다.

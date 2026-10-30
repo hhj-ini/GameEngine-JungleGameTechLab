@@ -6,10 +6,9 @@
 
 #include "Core/Types.h"
 
-template <typename ContainerType, typename ElementType, typename SizeType>
+template<typename ContainerType, typename ElementType, typename SizeType>
 class TIndexedContainerIterator
 {
-	//using ContainerAllocatorType = typename ContainerType::AllocatorType;
 public:
 	[[nodiscard]] TIndexedContainerIterator(ContainerType& InContainer, SizeType StartIndex = 0)
 		: Container(InContainer)
@@ -66,7 +65,7 @@ public:
 		return Tmp -= Offset;
 	}
 
-	[[nodiscard]] ElementType& operator* () const
+	[[nodiscard]] ElementType& operator*() const
 	{
 		return Container[Index];
 	}
@@ -120,17 +119,17 @@ public:
 
 private:
 	ContainerType& Container;
-	SizeType      Index;
+	SizeType Index;
 };
 
-template <typename ContainerType, typename ElementType, typename SizeType>
+template<typename ContainerType, typename ElementType, typename SizeType>
 [[nodiscard]] TIndexedContainerIterator<ContainerType, ElementType, SizeType> operator+(SizeType Offset, TIndexedContainerIterator<ContainerType, ElementType, SizeType> RHS)
 {
 	return RHS + Offset;
 }
 
 
-template <typename ElementType, typename IteratorType>
+template<typename ElementType, typename IteratorType>
 struct TDereferencingIterator
 {
 	[[nodiscard]] explicit TDereferencingIterator(IteratorType InIter)
@@ -264,7 +263,6 @@ public:
 
 	[[nodiscard]] ElementType& Last(SizeType IndexFromTheEnd = 0)
 	{
-		//RangeCheck(ArrayNum - IndexFromTheEnd - 1);
 		assert(mDatas.size() - IndexFromTheEnd - 1 >= 0);
 		return GetData()[mDatas.size() - IndexFromTheEnd - 1];
 	}
@@ -411,8 +409,8 @@ inline uint32 TArray<T>::Add(T&& data)
 	return static_cast<uint32>(mDatas.size()) - 1;
 }
 
-template <typename T>
-template <typename ... Args>
+template<typename T>
+template<typename... Args>
 uint32 TArray<T>::Emplace(Args&&... args)
 {
 	mDatas.emplace_back(std::forward<Args>(args)...);
@@ -476,7 +474,7 @@ inline bool TArray<T>::IsEmpty() const
 template<typename T>
 inline void TArray<T>::Reset(SizeType NewSize)
 {
-	mDatas.clear();                              // 용량 유지
+	mDatas.clear();                               // 용량 유지
 	mDatas.reserve(static_cast<size_t>(NewSize)); // 모자랄 때만 재할당
 }
 
@@ -510,7 +508,6 @@ inline void TArray<T>::RemoveLast()
 	assert(mDatas.empty() == false);
 
 	mDatas.erase(mDatas.begin() + mDatas.size() - 1);
-
 }
 
 template<typename T>

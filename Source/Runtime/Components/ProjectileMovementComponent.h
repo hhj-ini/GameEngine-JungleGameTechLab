@@ -5,22 +5,22 @@ class UProjectileMovementComponent : public UMovementComponent
 {
 	DECLARE_CLASS(UProjectileMovementComponent, UMovementComponent)
 
-		REFLECT_START(ClassName)
-			PROPERTY(InitialSpeed)
-			PROPERTY(MaxSpeed)
-			PROPERTY(ProjectileGravityScale)
-			PROPERTY(bRotationFollowsVelocity)
-			PROPERTY(bShouldBounce)
-			PROPERTY(Bounciness)
-			PROPERTY(Friction)
-			PROPERTY(bSimulationEnabled)
-			PROPERTY(bSweepCollision)
-			PROPERTY(bIsHomingProjectile)
-			PROPERTY(HomingAccelerationMagnitude)
-			PROPERTY(Velocity)
-			PROPERTY(Gravity)
-			PROPERTY(bConstrainToPlane)
-		REFLECT_END()
+	REFLECT_START(ClassName)
+		PROPERTY(InitialSpeed)
+		PROPERTY(MaxSpeed)
+		PROPERTY(ProjectileGravityScale)
+		PROPERTY(bRotationFollowsVelocity)
+		PROPERTY(bShouldBounce)
+		PROPERTY(Bounciness)
+		PROPERTY(Friction)
+		PROPERTY(bSimulationEnabled)
+		PROPERTY(bSweepCollision)
+		PROPERTY(bIsHomingProjectile)
+		PROPERTY(HomingAccelerationMagnitude)
+		PROPERTY(Velocity)
+		PROPERTY(Gravity)
+		PROPERTY(bConstrainToPlane)
+	REFLECT_END()
 
 public:
 	UProjectileMovementComponent();
@@ -41,13 +41,13 @@ public:
 	// Bounce
 	bool bShouldBounce = false;
 	float Bounciness;
-	float Friction;	
+	float Friction;
 
 	// Simulation
 	bool bSimulationEnabled;
 	bool bSweepCollision;
-	float MaxSimulationTimeStep = 0.0166f; // Min : 0.0166, Max : 0.50 in Unreal 
-	int32 MaxSimulationIterations = 5; // Min : 1, Max : 25 in Unreal
+	float MaxSimulationTimeStep = 0.0166f; // Min : 0.0166, Max : 0.50 in Unreal
+	int32 MaxSimulationIterations = 5;     // Min : 1, Max : 25 in Unreal
 
 	// Homing
 	bool bIsHomingProjectile = false;
@@ -72,7 +72,7 @@ public:
 	virtual FVector ComputeBounceResult(const FHitResult& Hit, float Timeslice, const FVector& MoveDelta);
 
 	virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.0f, const FVector& MoveDelta = FVector::ZeroVector) override;
-	virtual bool HandleDeflection(FHitResult& Hit, const FVector& OldVelocity, float& SubTickTimeRemaining);	
+	virtual bool HandleDeflection(FHitResult& Hit, const FVector& OldVelocity, float& SubTickTimeRemaining);
 	virtual bool HandleSliding(FHitResult& Hit, float& SubTickTimeRemaining);
 
 	void AddForce(FVector Force);

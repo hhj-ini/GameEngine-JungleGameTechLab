@@ -3,7 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "Components/StaticMeshComponent.h"
 
-class AStaticMeshActor :public AActor
+class AStaticMeshActor : public AActor
 {
 	DECLARE_CLASS(AStaticMeshActor, AActor)
 public:
@@ -18,4 +18,3 @@ public:
 private:
 	UStaticMeshComponent* StaticMeshComponent;
 };
-

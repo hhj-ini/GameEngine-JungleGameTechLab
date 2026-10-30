@@ -21,13 +21,15 @@
 
 namespace
 {
-	constexpr int32 SceneVersion = 4;   // 포맷이 바뀌었으므로 올린다
+constexpr int32 SceneVersion = 4; // 포맷이 바뀌었으므로 올린다
 }
 
 bool FJsonArchive::SaveWorldToBytes(UWorld* World, TArray<uint8>& OutBytes)
 {
 	if (!World)
+	{
 		return false;
+	}
 
 	FMemoryWriter Writer(OutBytes);
 	{
@@ -41,7 +43,7 @@ bool FJsonArchive::SaveWorldToBytes(UWorld* World, TArray<uint8>& OutBytes)
 		World->Serialize(Root.EnterRecord("World"));
 
 		Ar.Close();
-	} 
+	}
 
 	return !Writer.IsError();
 }
@@ -49,14 +51,16 @@ bool FJsonArchive::SaveWorldToBytes(UWorld* World, TArray<uint8>& OutBytes)
 bool FJsonArchive::LoadWorldFromBytes(UWorld* World, const TArray<uint8>& Bytes)
 {
 	if (!World)
+	{
 		return false;
+	}
 
 	FMemoryReader Reader(Bytes);
-	FJsonArchiveInputFormatter Formatter(Reader);   
+	FJsonArchiveInputFormatter Formatter(Reader);
 	if (Reader.IsError())
 	{
 		HTR_LOG(Error, "Load: invalid scene data");
-		return false;                               
+		return false;
 	}
 
 	FStructuredArchive Ar(Formatter);
@@ -67,7 +71,7 @@ bool FJsonArchive::LoadWorldFromBytes(UWorld* World, const TArray<uint8>& Bytes)
 	if (Version != SceneVersion)
 	{
 		HTR_LOG(Error, "Load: scene version {} is not supported (expected {})", Version, SceneVersion);
-		return false;                               
+		return false;
 	}
 
 	World->ClearWorld();
@@ -82,11 +86,15 @@ bool FJsonArchive::SaveWorld(UWorld* World, const FString& Path)
 {
 	TArray<uint8> Bytes;
 	if (!SaveWorldToBytes(World, Bytes))
+	{
 		return false;
+	}
 
 	std::ofstream File(Path, std::ios::binary);
 	if (!File.is_open())
+	{
 		return false;
+	}
 	File.write(reinterpret_cast<const char*>(Bytes.GetData()), Bytes.Num());
 	return !File.fail();
 }
@@ -101,13 +109,17 @@ bool FJsonArchive::LoadWorld(UWorld* World, const FString& Path)
 
 	std::ifstream File(Path, std::ios::binary);
 	if (!File.is_open())
+	{
 		return false;
+	}
 
 	TArray<uint8> Bytes;
 	Bytes.SetNum(static_cast<int32>(std::filesystem::file_size(Path)));
 	File.read(reinterpret_cast<char*>(Bytes.GetData()), Bytes.Num());
 	if (File.fail())
+	{
 		return false;
+	}
 
 	return LoadWorldFromBytes(World, Bytes);
 }

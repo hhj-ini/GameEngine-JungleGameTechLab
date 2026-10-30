@@ -20,10 +20,10 @@ struct FBox
 
 		// 범위는 회전 부분의 절댓값으로 변환
 		FVectorRegister Ereg = VectorSIMD::Add(
-		    VectorSIMD::Add(
-		        VectorSIMD::Mul(VectorSIMD::SplatX(Extentreg), VectorSIMD::Abs(VectorSIMD::Load(M.M[0]))),
-		        VectorSIMD::Mul(VectorSIMD::SplatY(Extentreg), VectorSIMD::Abs(VectorSIMD::Load(M.M[1])))),
-		    VectorSIMD::Mul(VectorSIMD::SplatZ(Extentreg), VectorSIMD::Abs(VectorSIMD::Load(M.M[2]))));
+			VectorSIMD::Add(
+				VectorSIMD::Mul(VectorSIMD::SplatX(Extentreg), VectorSIMD::Abs(VectorSIMD::Load(M.M[0]))),
+				VectorSIMD::Mul(VectorSIMD::SplatY(Extentreg), VectorSIMD::Abs(VectorSIMD::Load(M.M[1])))),
+			VectorSIMD::Mul(VectorSIMD::SplatZ(Extentreg), VectorSIMD::Abs(VectorSIMD::Load(M.M[2]))));
 
 		FVector E;
 		VectorSIMD::StoreFloat3(&E.X, Ereg);
@@ -46,7 +46,7 @@ struct FBox
 	bool Intersects(const FBox& Other) const
 	{
 		return Min.X <= Other.Max.X && Other.Min.X <= Max.X &&
-		       Min.Y <= Other.Max.Y && Other.Min.Y <= Max.Y &&
-		       Min.Z <= Other.Max.Z && Other.Min.Z <= Max.Z;
+			Min.Y <= Other.Max.Y && Other.Min.Y <= Max.Y &&
+			Min.Z <= Other.Max.Z && Other.Min.Z <= Max.Z;
 	}
 };

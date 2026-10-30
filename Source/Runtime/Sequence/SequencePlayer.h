@@ -5,8 +5,8 @@
 class FSequencePlayer
 {
 public:
-	void SetSequenceData(const FSequenceData& InData);	// Preview의 SequenceData 세팅용
-	const FSequenceData& GetSequenceData() const { return SequenceData; }	
+	void SetSequenceData(const FSequenceData& InData); // Preview의 SequenceData 세팅용
+	const FSequenceData& GetSequenceData() const { return SequenceData; }
 	FSequenceData& GetSequenceData() { return SequenceData; }
 
 	void Play();
@@ -22,8 +22,8 @@ public:
 	void SetPlaybackSettings(int InFPS, int32 InDurationSeconds);
 	bool EvaluateAtTime(double Time);
 
-	bool GetCurrentCameraKey(CameraKey& OutCamera) const;	// 현재 PlaybackFrame의 Camera 정보를 가져옴 
-	bool GetCurrentFadeAlpha(float& OutAlpha) const;	// 현재 PlaybackFrame의 Alpha를 가져옴 
+	bool GetCurrentCameraKey(CameraKey& OutCamera) const; // 현재 PlaybackFrame의 Camera 정보를 가져옴
+	bool GetCurrentFadeAlpha(float& OutAlpha) const;      // 현재 PlaybackFrame의 Alpha를 가져옴
 
 private:
 	double mSampleFrame{};

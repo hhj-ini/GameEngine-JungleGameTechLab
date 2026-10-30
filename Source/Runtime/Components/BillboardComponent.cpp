@@ -6,6 +6,7 @@
 
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/BillboardSceneProxy.h"
 
 // Billboard 컴포넌트의 초기 상태를 구성한다.
@@ -30,7 +31,6 @@ FPrimitiveSceneProxy* UBillboardComponent::CreateSceneProxy()
 void UBillboardComponent::BeginPlay()
 {
 	Super::BeginPlay();
-
 }
 
 // 부모 컴포넌트의 프레임 갱신을 호출한다.
@@ -44,7 +44,9 @@ void UBillboardComponent::OnSiblingComponentDestroyed(UActorComponent* Destroyed
 	Super::OnSiblingComponentDestroyed(DestroyedComponent);
 
 	if (TintSource == DestroyedComponent)
+	{
 		TintSource = nullptr;
+	}
 }
 
 // 쿼드 AABB를 그대로 쓰면 두께가 0이라, 옆에서 본 View의 Ray가 BVH에서 빌보드를 놓친다.
@@ -52,7 +54,9 @@ void UBillboardComponent::OnSiblingComponentDestroyed(UActorComponent* Destroyed
 FBox UBillboardComponent::CalcLocalBounds() const
 {
 	if (!QuadMesh)
+	{
 		return Super::CalcLocalBounds();
+	}
 
 	const FBox& Quad = QuadMesh->GetMeshData().AABB;
 	const FVector Scale = GetWorldScale3D();
@@ -73,10 +77,13 @@ FBox UBillboardComponent::CalcLocalBounds() const
 
 bool UBillboardComponent::LineTraceComponent(const FRay& WorldRay, FHitResult& OutHit)
 {
-	if (!QuadMesh) return false;
+	if (!QuadMesh)
+	{
+		return false;
+	}
 
 	FMatrix BillboardMatrix;
-	GetWorldTransformedMatrix(&BillboardMatrix);   // 카메라를 향하는, 실제로 그려지는 행 렬
+	GetWorldTransformedMatrix(&BillboardMatrix); // 카메라를 향하는, 실제로 그려지는 행 렬
 	return TraceMesh(WorldRay, QuadMesh->GetMeshData(), BillboardMatrix, OutHit);
 }
 
@@ -105,7 +112,9 @@ void UBillboardComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue)
 void UBillboardComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue, const FMatrix& BillboardWorldMatrix)
 {
 	if (QuadMesh == nullptr || Material == nullptr)
+	{
 		return;
+	}
 
 	// Light Component light 가져와서 IconParams로 전달
 	IconParams.Tint = TintSource ? TintSource->GetLightColor().ToVector4() : FVector4(1, 1, 1, 1);
@@ -131,7 +140,7 @@ void UBillboardComponent::Serialize(json& Handle, bool bIsLoading)
 		{
 			if (UMaterial* Loaded = UMaterial::LoadMaterial(Handle["Material"]))
 			{
-				Material = Loaded;   // 못 만들었으면 생성자 기본값 유지
+				Material = Loaded; // 못 만들었으면 생성자 기본값 유지
 			}
 		}
 	}
@@ -141,19 +150,15 @@ void UBillboardComponent::Serialize(json& Handle, bool bIsLoading)
 	}
 }
 
-// 카메라를 향하는 기저와 위치·크기로 Billboard 행렬을 구성한다.
-void UBillboardComponent::GetWorldTransformedMatrix(FMatrix* OutWorldMatrix) const
+FMatrix MakePlayCameraFacingMatrix(UWorld* World, const FRotator& FallbackRotation, const FVector& Position, const FVector& Scale)
 {
-	OutWorldMatrix->SetIdentity();
+	const UCameraComponent* Camera{ World ? World->GetPlayCameraComponent() : nullptr };
+	const FTransform Transform{ Camera ? FTransform{ Camera->GetWorldRotation(), Camera->GetWorldLocation() } : FTransform{ FallbackRotation, Position } };
 
-	const UCameraComponent* Camera{ GetOwner()->GetWorld()->GetMainCameraComponent() };
-	const FTransform Transform{ Camera->GetWorldRotation(), Camera->GetWorldLocation() };
+	const FVector Right = Transform.GetRight().Normalized();
+	const FVector Forward = Transform.GetForward().Normalized();
 
-	FVector Right = Transform.GetRight().Normalized();
-	FVector Up = Transform.GetUp().Normalized();
-	FVector Forward = Transform.GetForward().Normalized();
-
-	FVector BbUp = Transform.GetUp().Normalized();
+	const FVector BbUp = Transform.GetUp().Normalized();
 	FVector BbRight = FVector::Cross(BbUp, Forward).Normalized();
 	FVector BbFwd = FVector::Cross(BbUp, BbRight);
 
@@ -163,34 +168,42 @@ void UBillboardComponent::GetWorldTransformedMatrix(FMatrix* OutWorldMatrix) con
 		BbFwd = FVector::Cross(BbUp, BbRight);
 	}
 
-	const FVector WorldPos = GetWorldLocation();
-
-	// Icon 일 때만 IconSize 넘기기
-	const FVector Scale = IsEditorIcon() ? FVector(IconSize, IconSize, IconSize) : GetWorldScale3D();
+	FMatrix Result;
+	Result.SetIdentity();
 
 	// X -> Billboard Forward
-	OutWorldMatrix->M[0][0] = BbFwd.X * Scale.X;
-	OutWorldMatrix->M[0][1] = BbFwd.Y * Scale.X;
-	OutWorldMatrix->M[0][2] = BbFwd.Z * Scale.X;
-	OutWorldMatrix->M[0][3] = 0.0f;
+	Result.M[0][0] = BbFwd.X * Scale.X;
+	Result.M[0][1] = BbFwd.Y * Scale.X;
+	Result.M[0][2] = BbFwd.Z * Scale.X;
+	Result.M[0][3] = 0.0f;
 
 	// Y -> Billboard Right
-	OutWorldMatrix->M[1][0] = BbRight.X * Scale.Y;
-	OutWorldMatrix->M[1][1] = BbRight.Y * Scale.Y;
-	OutWorldMatrix->M[1][2] = BbRight.Z * Scale.Y;
-	OutWorldMatrix->M[1][3] = 0.0f;
+	Result.M[1][0] = BbRight.X * Scale.Y;
+	Result.M[1][1] = BbRight.Y * Scale.Y;
+	Result.M[1][2] = BbRight.Z * Scale.Y;
+	Result.M[1][3] = 0.0f;
 
 	// Z -> Billboard Up
-	OutWorldMatrix->M[2][0] = BbUp.X * Scale.Z;
-	OutWorldMatrix->M[2][1] = BbUp.Y * Scale.Z;
-	OutWorldMatrix->M[2][2] = BbUp.Z * Scale.Z;
-	OutWorldMatrix->M[2][3] = 0.0f;
+	Result.M[2][0] = BbUp.X * Scale.Z;
+	Result.M[2][1] = BbUp.Y * Scale.Z;
+	Result.M[2][2] = BbUp.Z * Scale.Z;
+	Result.M[2][3] = 0.0f;
 
 	// Position
-	OutWorldMatrix->M[3][0] = WorldPos.X;
-	OutWorldMatrix->M[3][1] = WorldPos.Y;
-	OutWorldMatrix->M[3][2] = WorldPos.Z;
-	OutWorldMatrix->M[3][3] = 1.0f;
+	Result.M[3][0] = Position.X;
+	Result.M[3][1] = Position.Y;
+	Result.M[3][2] = Position.Z;
+	Result.M[3][3] = 1.0f;
+	return Result;
+}
+
+// 카메라를 향하는 기저와 위치·크기로 Billboard 행렬을 구성한다.
+void UBillboardComponent::GetWorldTransformedMatrix(FMatrix* OutWorldMatrix) const
+{
+	// Icon 일 때만 IconSize 넘기기
+	const FVector Scale = IsEditorIcon() ? FVector(IconSize, IconSize, IconSize) : GetWorldScale3D();
+	UWorld* World{ GetOwner() ? GetOwner()->GetWorld() : nullptr };
+	*OutWorldMatrix = MakePlayCameraFacingMatrix(World, GetWorldRotation(), GetWorldLocation(), Scale);
 }
 
 void UBillboardComponent::Serialize(FStructuredArchive::FRecord Record)
@@ -202,5 +215,7 @@ void UBillboardComponent::Serialize(FStructuredArchive::FRecord Record)
 
 	// 불러오기에 실패하면(null) 생성자가 넣어 둔 기본 머티리얼을 유지한다
 	if (Record.GetUnderlyingArchive().IsLoading() && Loaded)
+	{
 		Material = Loaded;
+	}
 }

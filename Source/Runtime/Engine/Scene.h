@@ -12,7 +12,7 @@
 #include "Math/BVH.h"
 #include "Render/FogInfo.h"
 #include "Render/Renderer.h"
- 
+
 struct FExponentialHeightFogSceneInfo
 {
 	uint32 Id;
@@ -29,6 +29,8 @@ public:
 
 	void AddLight(ULightComponent* Component);
 	void RemoveLight(ULightComponent* Component);
+	void AddSkyLight(USkyLightComponent* Component);
+	void RemoveSkyLight(USkyLightComponent* Component);
 
 	void RemoveAllLights();
 	void UpdateLights(FRenderer* Renderer);
@@ -54,7 +56,7 @@ public:
 	TArray<FPrimitiveSceneProxy*> RenderStateDirtyProxies;
 	TArray<FAABB> PrimitiveBounds;
 	TArray<uint8> PrimitiveFlags;
-	
+
 	TArray<FExponentialHeightFogSceneInfo> FogInfos;
 
 	// 컬링 결과로 프록시를 바로 내보내 컴포넌트를 역참조하지 않는다. 경계는 Build/Refit 때만 계산한다.
@@ -67,10 +69,10 @@ public:
 	};
 	bool bElementListChanged = false;
 
-	TArray<FLocalLightSceneProxy*>        LocalLightProxies;      // ↔ PackedIndex ↔
-	TArray<FLightRenderParameters>        LocalLightParameters;   // GPU 업로드용, 같은 순서
-	TArray<FDirectionalLightSceneProxy*>  DirectionalLightProxies;
-	TArray<USkyLightComponent*>           SkyLights;               // 프록시 없음
+	TArray<FLocalLightSceneProxy*> LocalLightProxies;    // ↔ PackedIndex ↔
+	TArray<FLightRenderParameters> LocalLightParameters; // GPU 업로드용, 같은 순서
+	TArray<FDirectionalLightSceneProxy*> DirectionalLightProxies;
+	TArray<USkyLightComponent*> SkyLights; // 프록시 없음
 
 private:
 	FFogInfo mFogOverride{};

@@ -20,7 +20,7 @@ enum class EPrimitiveType
 	ParticleQuad
 };
 
-class UPrimitiveComponent :public USceneComponent
+class UPrimitiveComponent : public USceneComponent
 {
 	DECLARE_CLASS(UPrimitiveComponent, USceneComponent)
 
@@ -32,7 +32,7 @@ class UPrimitiveComponent :public USceneComponent
 		PROPERTY(bReceiveShadow)
 		PROPERTY(bGenerateOverlapEvents)
 		PROPERTY(bBlockComponent)
-		REFLECT_END()
+	REFLECT_END()
 public:
 	UPrimitiveComponent();
 	virtual ~UPrimitiveComponent();
@@ -44,8 +44,6 @@ public:
 	bool GetGenerateOverlapEvents() const { return bGenerateOverlapEvents; }
 	void SetGenerateOverlapEvents(bool bInGenerate) { bGenerateOverlapEvents = bInGenerate; }
 
-	// Todo: subuv
-	//void SubmitToRenderQueue(TQueue<FRenderPacket>& RenderQueue);
 	virtual void SubmitToRenderQueue(FRenderQueue& RenderQueue);
 
 	virtual const FStaticMeshData* GetMeshData() const { return nullptr; }
@@ -58,8 +56,6 @@ public:
 	virtual int32 GetNumMaterials() const { return 0; }
 	virtual UMaterial* GetMaterial(int32 SlotIndex) const { return nullptr; }
 	virtual void SetMaterial(int32 SlotIndex, UMaterial* InMaterial) {}
-	//
-	// FShader* GetShader() const { return Shader.get(); };
 
 	bool IsVisible() const { return bVisible; }
 	void SetVisible(bool bInVisible)

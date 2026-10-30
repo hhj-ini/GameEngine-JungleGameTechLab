@@ -11,5 +11,4 @@ public:
 
 	static void SetProgress(float Ratio);
 	static void Hide();
-
 };

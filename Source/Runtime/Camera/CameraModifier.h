@@ -5,7 +5,8 @@
 class APlayerCameraManager;
 struct FMinimalViewInfo;
 
-class UCameraModifier : public UObject {
+class UCameraModifier : public UObject
+{
 	friend class APlayerCameraManager;
 
 	DECLARE_CLASS(UCameraModifier, UObject)

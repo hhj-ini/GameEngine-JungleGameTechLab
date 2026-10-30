@@ -68,7 +68,7 @@ public:
 	// 있을 수도 없을 수도 있는 필드에 들어간다. true를 반환했을 때만 LeaveField를 호출한다.
 	// 저장: bEnterWhenWriting이 true일 때만 들어가고 그 값을 반환한다.
 	// 불러오기: 필드가 있으면 들어가고 true. (바이너리는 저장할 때 남긴 "있음/없음" 표시를 읽는다)
-	virtual bool TryEnterField(FArchiveFieldName  Name, bool bEnterWhenWriting) = 0;
+	virtual bool TryEnterField(FArchiveFieldName Name, bool bEnterWhenWriting) = 0;
 
 	// ── Array: 개수가 정해진 값 목록 (JSON의 [ ]) ──
 	// 현재 위치를 Array로 시작한다. 저장할 때 NumElements는 입력(원소 수), 불러올 때는 출력(읽은 원소 수).
@@ -119,19 +119,11 @@ public:
 	virtual void Serialize(float& Value) = 0;
 	virtual void Serialize(double& Value) = 0;
 	virtual void Serialize(bool& Value) = 0;
-	//virtual void Serialize(UTF32CHAR& Value) = 0;
 	virtual void Serialize(FString& Value) = 0;
 	// FName은 실행마다 바뀌는 이름 테이블 인덱스라 그대로 쓸 수 없다. 기록 방식(문자열 등)은 포맷터가 정한다.
 	virtual void Serialize(FName& Value) = 0;
 	// 객체 참조. 어떻게 기록하고 되살릴지(에셋 경로, 내부 FArchive에 위임 등)는 포맷터가 정한다.
 	virtual void Serialize(UObject*& Value) = 0;
-	//virtual void Serialize(FText& Value) = 0;
-	//virtual void Serialize(struct FWeakObjectPtr& Value) = 0;
-	//virtual void Serialize(struct FSoftObjectPtr& Value) = 0;
-	//virtual void Serialize(struct FSoftObjectPath& Value) = 0;
-	//virtual void Serialize(struct FLazyObjectPtr& Value) = 0;
-	//virtual void Serialize(struct FObjectPtr& Value) = 0;
-	//virtual void Serialize(TArray<uint8>& Value) = 0;
 	// 해석하지 않는 원시 바이트 DataSize개를 쓰거나 읽는다.
 	virtual void Serialize(void* Data, uint64 DataSize) = 0;
 };

@@ -5,13 +5,13 @@ const float UProjectileMovementComponent::MIN_TICK_TIME = 1e-6f;
 
 namespace
 {
-	// 방향 벡터를 그 방향을 보는 회전으로 바꾼다. 이 엔진의 FRotator는 +Pitch가 아래를 향한다(FQuat::MakeFromEuler 규약).
-	FRotator RotationFromDirection(const FVector& Direction)
-	{
-		const float Yaw = FMath::RadiansToDegrees(std::atan2(Direction.Y, Direction.X));
-		const float Pitch = -FMath::RadiansToDegrees(std::atan2(Direction.Z, std::sqrt(Direction.X * Direction.X + Direction.Y * Direction.Y)));
-		return FRotator(Pitch, Yaw, 0.0f);
-	}
+// 방향 벡터를 그 방향을 보는 회전으로 바꾼다. 이 엔진의 FRotator는 +Pitch가 아래를 향한다(FQuat::MakeFromEuler 규약).
+FRotator RotationFromDirection(const FVector& Direction)
+{
+	const float Yaw = FMath::RadiansToDegrees(std::atan2(Direction.Y, Direction.X));
+	const float Pitch = -FMath::RadiansToDegrees(std::atan2(Direction.Z, std::sqrt(Direction.X * Direction.X + Direction.Y * Direction.Y)));
+	return FRotator(Pitch, Yaw, 0.0f);
+}
 }
 
 UProjectileMovementComponent::UProjectileMovementComponent()
@@ -33,7 +33,7 @@ UProjectileMovementComponent::UProjectileMovementComponent()
 }
 
 void UProjectileMovementComponent::InitializeComponent()
-{	
+{
 	Super::InitializeComponent();
 
 	if (Velocity.SizeSquared() > 0.0f)
@@ -50,16 +50,14 @@ void UProjectileMovementComponent::InitializeComponent()
 
 		if (bRotationFollowsVelocity)
 		{
-
 		}
 
 		UpdateComponentVelocity();
 	}
-
 }
 
 void UProjectileMovementComponent::TickComponent(float DeltaTime)
-{		
+{
 	PendingForceThisUpdate = PendingForce;
 	ClearPendingForce();
 
@@ -94,7 +92,7 @@ void UProjectileMovementComponent::TickComponent(float DeltaTime)
 		const FVector MoveDelta = ComputeMoveDelta(OldVelocity, TimeTick);
 		const bool bFaceVelocity = bRotationFollowsVelocity && OldVelocity.SizeSquared() > SMALL_NUMBER;
 		const FRotator NewRotation = bFaceVelocity ? RotationFromDirection(OldVelocity) : UpdatedComponent->GetWorldRotation();
-		
+
 
 		// Move the component
 		MoveUpdatedComponent(MoveDelta, NewRotation, bSweepCollision, &Hit);
@@ -173,10 +171,10 @@ FVector UProjectileMovementComponent::ComputeMoveDelta(const FVector& InVelocity
 
 FVector UProjectileMovementComponent::ComputeAcceleration(const FVector& InVelocity, float DeltaTime) const
 {
-	FVector Acceleration(FVector::ZeroVector);	
+	FVector Acceleration(FVector::ZeroVector);
 
 	Acceleration.Z -= Gravity * ProjectileGravityScale;
-	
+
 	Acceleration += PendingForceThisUpdate;
 
 	if (bIsHomingProjectile && HomingTargetComponent != nullptr)
@@ -207,7 +205,6 @@ FVector UProjectileMovementComponent::ComputeBounceResult(const FHitResult& Hit,
 		TempVelocity += ProjectedNormal;
 
 		// TODO : Set MinFrictionFraction
-		//const float SacledFriction = (bIsSliding) ? FMath::Clamp(-VDotNormal / TempVelocity.Size(), MinFrictionFraction, 1.0f) * Friction : Friction;
 		const float ScaledFriction = (bIsSliding) ? FMath::Clamp(-VDotNormal / TempVelocity.Size(), 0.0f, 1.0f) * Friction : Friction;
 		TempVelocity *= FMath::Clamp(1.0f - ScaledFriction, 0.0f, 1.0f);
 
@@ -221,14 +218,14 @@ FVector UProjectileMovementComponent::ComputeBounceResult(const FHitResult& Hit,
 }
 
 void UProjectileMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)
-{	
+{
 	if (bShouldBounce)
 	{
 		const FVector OldVelocity = Velocity;
 		Velocity = ComputeBounceResult(Hit, TimeSlice, MoveDelta);
 
 		Velocity = LimitVelocity(Velocity);
-	}	
+	}
 }
 
 bool UProjectileMovementComponent::HandleDeflection(FHitResult& Hit, const FVector& OldVelocity, float& SubTickTimeRemaining)
@@ -239,7 +236,7 @@ bool UProjectileMovementComponent::HandleDeflection(FHitResult& Hit, const FVect
 	bIsSliding = FVector::Coincident(PreviousHitNormal, Normal) || ((Velocity.Normalized() | Normal) <= DotTolerance);
 
 	if (bIsSliding)
-	{		
+	{
 		if ((PreviousHitNormal | Normal) <= 0.0f) // Opposed by normal or parallel
 		{
 			// 90 or less, so cross product for direction

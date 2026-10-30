@@ -2,7 +2,7 @@
 #include "BinaryArchiveFormatter.h"
 
 FBinaryArchiveFormatter::FBinaryArchiveFormatter(FArchive& InInner)
-	:Inner(InInner)
+	: Inner(InInner)
 {
 }
 
@@ -24,7 +24,7 @@ void FBinaryArchiveFormatter::LeaveRecord()
 {
 }
 
- void FBinaryArchiveFormatter::EnterField(FArchiveFieldName Name)
+void FBinaryArchiveFormatter::EnterField(FArchiveFieldName Name)
 {
 }
 
@@ -32,7 +32,7 @@ void FBinaryArchiveFormatter::LeaveField()
 {
 }
 
- bool FBinaryArchiveFormatter::TryEnterField(FArchiveFieldName Name, bool bEnterWhenWriting)
+bool FBinaryArchiveFormatter::TryEnterField(FArchiveFieldName Name, bool bEnterWhenWriting)
 {
 	bool bValue = bEnterWhenWriting;
 	Inner << bValue;
@@ -185,10 +185,6 @@ void FBinaryArchiveFormatter::Serialize(bool& Value)
 	Inner << Value;
 }
 
-//void FBinaryArchiveFormatter::Serialize(UTF32CHAR& Value)
-//{
-//	Inner << Value;
-//}
 
 void FBinaryArchiveFormatter::Serialize(FString& Value)
 {

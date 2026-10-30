@@ -9,9 +9,8 @@ struct FSubUVConstants
 	float CurrentFrame;
 	float AtlasRowSize;
 	float AtlasColSize;
-	//float Padding = 0.0f;
 	float Alpha;
-	FVector4 Tint = FVector4(1, 1, 1, 1);	// default 흰색
+	FVector4 Tint = FVector4(1, 1, 1, 1); // default 흰색
 	// 1이면 텍스처·Tint를 sRGB -> 선형으로 바꾼다 (HDR 씬에 그리는 파티클·빌보드).
 	// 에디터 아이콘은 톤 매핑 이후 LDR 타깃에 그리므로 0 (sRGB 값 그대로).
 	float DecodeSRGB = 1.0f;
@@ -19,12 +18,18 @@ struct FSubUVConstants
 };
 static_assert(sizeof(FSubUVConstants) == 48, "ParticleSubUVShader.hlsl cbuffer subuv와 크기가 같아야 한다");
 
+class UWorld;
+
+// View 정보 없이 카메라를 향하는 쿼드 행렬이 필요할 때(게임 Trace, 기본 카메라 경로) World의 게임 카메라 쪽으로 세운다.
+// 게임 카메라가 없는 에디터 World에서는 FallbackRotation 방향을 쓴다. 쿼드의 X는 정면, Y·Z는 폭·높이 축이다.
+FMatrix MakePlayCameraFacingMatrix(UWorld* World, const FRotator& FallbackRotation, const FVector& Position, const FVector& Scale);
+
 class UBillboardComponent : public UPrimitiveComponent
 {
 	DECLARE_CLASS(UBillboardComponent, UPrimitiveComponent)
 
 	REFLECT_START(ClassName)
-		REFLECT_END()
+	REFLECT_END()
 
 public:
 	UBillboardComponent();
@@ -41,7 +46,13 @@ public:
 
 	virtual int32 GetNumMaterials() const override { return 1; }
 	virtual UMaterial* GetMaterial(int32 SlotIndex) const override { return SlotIndex == 0 ? Material : nullptr; }
-	virtual void SetMaterial(int32 SlotIndex, UMaterial* InMaterial) override { if (SlotIndex == 0) Material = InMaterial; }
+	virtual void SetMaterial(int32 SlotIndex, UMaterial* InMaterial) override
+	{
+		if (SlotIndex == 0)
+		{
+			Material = InMaterial;
+		}
+	}
 
 	void SetTintSource(const ULightComponentBase* InSource) { TintSource = InSource; }
 	virtual void OnSiblingComponentDestroyed(UActorComponent* DestroyedComponent) override;
@@ -63,12 +74,19 @@ public:
 
 	bool IsEditorIcon() const { return bEditorIcon; }
 	void SetEditorIcon(bool IsEditorIcon) { bEditorIcon = IsEditorIcon; }
-	void SetIconSize(float S) { IconSize = S; MarkRenderStateDirty(); }
+	void SetIconSize(float S)
+	{
+		IconSize = S;
+		MarkRenderStateDirty();
+	}
 	// 화면에 그릴 쿼드의 폭·높이. 에디터 아이콘은 IconSize, 그 외에는 월드 스케일 Y·Z다.
 	// 렌더(Proxy)·피킹·바운드가 모두 이 값을 써야 보이는 크기와 클릭 영역이 맞는다.
 	FVector2 GetRenderSize() const
 	{
-		if (IsEditorIcon()) return FVector2(IconSize, IconSize);
+		if (IsEditorIcon())
+		{
+			return FVector2(IconSize, IconSize);
+		}
 		const FVector Scale = GetWorldScale3D();
 		return FVector2(Scale.Y, Scale.Z);
 	}
@@ -76,11 +94,10 @@ public:
 protected:
 	UMaterial* Material = nullptr;
 	UStaticMesh* QuadMesh = nullptr;
-	FSubUVConstants IconParams{ 0.0f, 1.0f, 1.0f, 1.0f };	// CurrentFrame, RowSize, ColSize, Alpha
+	FSubUVConstants IconParams{ 0.0f, 1.0f, 1.0f, 1.0f }; // CurrentFrame, RowSize, ColSize, Alpha
 private:
 	friend class FBillboardSceneProxy;
 	const ULightComponentBase* TintSource = nullptr;
 	bool bEditorIcon = false;
 	float IconSize = 1.0f;
-
 };

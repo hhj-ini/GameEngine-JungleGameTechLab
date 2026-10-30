@@ -17,7 +17,9 @@ FTextureLayout::FTextureLayout(uint32 InSize)
 uint32 FTextureLayout::GetBlockSize(uint32 ElementSizeX, uint32 ElementSizeY)
 {
 	if (ElementSizeX == 0 || ElementSizeY == 0)
+	{
 		return 0;
+	}
 
 	const uint32 Extent = std::max(ElementSizeX, ElementSizeY);
 	return Extent <= 0x80000000u ? std::bit_ceil(Extent) : 0u;
@@ -29,10 +31,14 @@ bool FTextureLayout::AddElement(uint32& OutBaseX, uint32& OutBaseY,
 {
 	const uint32 BlockSize = GetBlockSize(ElementSizeX, ElementSizeY);
 	if (BlockSize == 0 || BlockSize > Size)
+	{
 		return false;
+	}
 
 	if (!AddElementToNode(0, 0, 0, Size, BlockSize, OutBaseX, OutBaseY))
+	{
 		return false;
+	}
 
 	UsedArea += static_cast<uint64>(BlockSize) * BlockSize;
 	return true;
@@ -43,15 +49,15 @@ bool FTextureLayout::RemoveElement(uint32 BaseX, uint32 BaseY,
 	uint32 ElementSizeX, uint32 ElementSizeY)
 {
 	const uint32 BlockSize = GetBlockSize(ElementSizeX, ElementSizeY);
-	if (BlockSize == 0 || BlockSize > Size
-		|| BaseX > Size - BlockSize || BaseY > Size - BlockSize
-		|| BaseX % BlockSize != 0 || BaseY % BlockSize != 0)
+	if (BlockSize == 0 || BlockSize > Size || BaseX > Size - BlockSize || BaseY > Size - BlockSize || BaseX % BlockSize != 0 || BaseY % BlockSize != 0)
 	{
 		return false;
 	}
 
 	if (!RemoveElementFromNode(0, 0, 0, Size, BlockSize, BaseX, BaseY))
+	{
 		return false;
+	}
 
 	UsedArea -= static_cast<uint64>(BlockSize) * BlockSize;
 	return true;
@@ -70,11 +76,15 @@ void FTextureLayout::SplitNode(int32 NodeIndex, uint32 ChildSize)
 	{
 		FirstChild = Nodes.Num();
 		for (int32 Child = 0; Child < 4; ++Child)
+		{
 			Nodes.Add(FNode{});
+		}
 	}
 
 	for (int32 Child = 0; Child < 4; ++Child)
+	{
 		Nodes[FirstChild + Child] = FNode{ NoChild, ChildSize };
+	}
 
 	Nodes[NodeIndex].FirstChild = FirstChild;
 	Nodes[NodeIndex].MaxFreeSize = ChildSize;
@@ -86,7 +96,9 @@ void FTextureLayout::UpdateMaxFreeSize(int32 NodeIndex)
 	const int32 FirstChild = Nodes[NodeIndex].FirstChild;
 	uint32 MaxFreeSize = 0;
 	for (int32 Child = 0; Child < 4; ++Child)
+	{
 		MaxFreeSize = std::max(MaxFreeSize, Nodes[FirstChild + Child].MaxFreeSize);
+	}
 
 	Nodes[NodeIndex].MaxFreeSize = MaxFreeSize;
 }
@@ -96,7 +108,9 @@ bool FTextureLayout::AddElementToNode(int32 NodeIndex, uint32 NodeX, uint32 Node
 	uint32 NodeSize, uint32 BlockSize, uint32& OutBaseX, uint32& OutBaseY)
 {
 	if (Nodes[NodeIndex].MaxFreeSize < BlockSize)
+	{
 		return false;
+	}
 
 	if (NodeSize == BlockSize)
 	{
@@ -108,7 +122,9 @@ bool FTextureLayout::AddElementToNode(int32 NodeIndex, uint32 NodeX, uint32 Node
 
 	const uint32 ChildSize = NodeSize / 2;
 	if (Nodes[NodeIndex].FirstChild == NoChild)
+	{
 		SplitNode(NodeIndex, ChildSize);
+	}
 
 	const int32 FirstChild = Nodes[NodeIndex].FirstChild;
 	for (int32 Child = 0; Child < 4; ++Child)
@@ -116,7 +132,7 @@ bool FTextureLayout::AddElementToNode(int32 NodeIndex, uint32 NodeX, uint32 Node
 		const uint32 ChildX = NodeX + (Child & 1) * ChildSize;
 		const uint32 ChildY = NodeY + ((Child >> 1) & 1) * ChildSize;
 		if (AddElementToNode(FirstChild + Child, ChildX, ChildY, ChildSize,
-			BlockSize, OutBaseX, OutBaseY))
+				BlockSize, OutBaseX, OutBaseY))
 		{
 			UpdateMaxFreeSize(NodeIndex);
 			return true;
@@ -133,7 +149,9 @@ bool FTextureLayout::RemoveElementFromNode(int32 NodeIndex, uint32 NodeX, uint32
 	if (NodeSize == BlockSize)
 	{
 		if (Nodes[NodeIndex].FirstChild != NoChild || Nodes[NodeIndex].MaxFreeSize != 0)
+		{
 			return false;
+		}
 
 		Nodes[NodeIndex].MaxFreeSize = NodeSize;
 		return true;
@@ -141,15 +159,16 @@ bool FTextureLayout::RemoveElementFromNode(int32 NodeIndex, uint32 NodeX, uint32
 
 	const int32 FirstChild = Nodes[NodeIndex].FirstChild;
 	if (FirstChild == NoChild)
+	{
 		return false;
+	}
 
 	const uint32 ChildSize = NodeSize / 2;
-	const int32 Child = (BaseX >= NodeX + ChildSize ? 1 : 0)
-		+ (BaseY >= NodeY + ChildSize ? 2 : 0);
+	const int32 Child = (BaseX >= NodeX + ChildSize ? 1 : 0) + (BaseY >= NodeY + ChildSize ? 2 : 0);
 	const uint32 ChildX = NodeX + (Child & 1) * ChildSize;
 	const uint32 ChildY = NodeY + ((Child >> 1) & 1) * ChildSize;
 	if (!RemoveElementFromNode(FirstChild + Child, ChildX, ChildY, ChildSize,
-		BlockSize, BaseX, BaseY))
+			BlockSize, BaseX, BaseY))
 	{
 		return false;
 	}

@@ -20,8 +20,7 @@ public:
 
 	bool ExecuteString(
 		const FString& Source,
-		const FString& ChunkName = "@StringChunk"
-	);
+		const FString& ChunkName = "@StringChunk");
 
 	bool ExecuteFile(const FString& ScriptPath);
 

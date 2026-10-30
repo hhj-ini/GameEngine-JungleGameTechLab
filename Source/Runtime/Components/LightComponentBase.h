@@ -3,7 +3,16 @@
 #include "SceneComponent.h"
 #include "Math/Color.h"
 
-enum class ELightType { Directional, Point, Spot, Rect, Sky };
+class FLineBatcher;
+
+enum class ELightType
+{
+	Directional,
+	Point,
+	Spot,
+	Rect,
+	Sky
+};
 
 class ULightComponentBase : public USceneComponent
 {
@@ -27,7 +36,10 @@ public:
 	void SetIntensity(float InIntensity) { Intensity = InIntensity; }
 	void SetLightColor(FColor InLightColor) { LightColor = InLightColor; }
 	void SetVisibility(bool bNewVisibility) { bVisible = bNewVisibility; }
-	
+
+	// 에디터에서 선택했을 때 영향 범위 같은 보조선을 그린다.
+	virtual void DrawDebug(FLineBatcher* LineBatcher) const {}
+
 
 protected:
 	float Intensity = 1.0f;
@@ -35,5 +47,4 @@ protected:
 	bool bVisible = true;
 
 private:
-
 };

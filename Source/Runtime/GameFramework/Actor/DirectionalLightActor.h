@@ -16,11 +16,10 @@ public:
 	ADirectionalLightActor();
 	virtual ~ADirectionalLightActor() override = default;
 
-    virtual ULightComponent* GetLightComponent() const { return DirectionalLightComponent; }
-    UDirectionalLightComponent* GetPointLightComponent() const { return DirectionalLightComponent; }
+	virtual ULightComponentBase* GetLightComponent() const { return DirectionalLightComponent; }
+	UDirectionalLightComponent* GetPointLightComponent() const { return DirectionalLightComponent; }
 
 private:
-    UDirectionalLightComponent* DirectionalLightComponent = nullptr;
-    UStaticMeshComponent* ArrowComponent = nullptr;
-
+	UDirectionalLightComponent* DirectionalLightComponent = nullptr;
+	UStaticMeshComponent* ArrowComponent = nullptr;
 };

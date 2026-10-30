@@ -38,8 +38,8 @@ private:
 
 	FShaderProgram* LineShader;
 	FPipelineState PipelineState;
-	FLineBatchVertex* VertexBufferBase;  
-	FLineBatchVertex* VertexBufferPtr;  
+	FLineBatchVertex* VertexBufferBase;
+	FLineBatchVertex* VertexBufferPtr;
 	TUniquePtr<FConstantBuffer> CB;
 	uint32 VertexCount;
 

@@ -18,7 +18,7 @@ class USceneComponent : public UActorComponent
 
 	REFLECT_START(ClassName)
 		PROPERTY(Transform)
-		REFLECT_END()
+	REFLECT_END()
 
 public:
 	USceneComponent() = default;
@@ -28,7 +28,7 @@ public:
 
 	// Get & Set
 	const FVector& GetRelativeLocation() const { return Transform.Location; }
-	void SetRelativeLocation(const FVector& InLocation) 
+	void SetRelativeLocation(const FVector& InLocation)
 	{
 		Transform.Location = InLocation;
 		MarkTransformDirty();
@@ -36,14 +36,14 @@ public:
 
 
 	const FRotator& GetRelativeRotation() const { return Transform.Rotation; }
-	void SetRelativeRotation(const FRotator& InRotation) 
+	void SetRelativeRotation(const FRotator& InRotation)
 	{
-		Transform.Rotation = InRotation; 
+		Transform.Rotation = InRotation;
 		MarkTransformDirty();
 	}
 	void SetRelativeLocationAndRotation(const FVector& NewLocation, const FRotator& NewRotation);
 	const FVector& GetRelativeScale3D() const { return Transform.Scale; }
-	void SetRelativeScale3D(const FVector& InScale) 
+	void SetRelativeScale3D(const FVector& InScale)
 	{
 		Transform.Scale = InScale;
 		MarkTransformDirty();
@@ -53,7 +53,7 @@ public:
 	FQuat GetRelativeRotationQuat() const { return Transform.GetOrientation(); }
 
 	const FTransform& GetTransform() const { return Transform; }
-	void SetTransform(const FTransform& InTransform) 
+	void SetTransform(const FTransform& InTransform)
 	{
 		Transform = InTransform;
 		MarkTransformDirty();
@@ -74,11 +74,11 @@ public:
 	FRotator GetWorldRotation() const;
 	FVector GetWorldScale3D() const;
 	FMatrix GetWorldMatrix() const;
-	
+
 	void SetWorldLocation(FVector NewLocation, bool bSweep);
 	void SetWorldRotation(FRotator NewRotation, bool bSweep);
 	void SetWorldLocationAndRotation(FVector NewLocation, FRotator NewRotation, bool bSweep);
-	void SetWorldScale3D(FVector NewScale);	
+	void SetWorldScale3D(FVector NewScale);
 	void SetWorldTransform(const FMatrix& InWorldMatrix, bool bSweep);
 
 	virtual bool MoveComponent(const FVector& Delta, const FRotator& NewRotation, bool bSweep, FHitResult* Hit = nullptr);
@@ -88,6 +88,7 @@ public:
 
 	using Super::Serialize;
 	virtual void Serialize(FStructuredArchive::FRecord Record) override;
+
 public:
 	FVector ComponentVelocity;
 

@@ -21,16 +21,20 @@ public:
 	{
 		SetIsSaving(true);
 		if (bSetOffset)
+		{
 			Offset = InBytes.Num();
+		}
 	}
 
 	virtual void Serialize(void* Data, int64 Num) override
 	{
 		if (Num <= 0)
+		{
 			return;
+		}
 
 		const int64 RequiredSize = Offset + Num;
-		if (RequiredSize > INT32_MAX)              // UE의 IndexSize 검사에 해당
+		if (RequiredSize > INT32_MAX) // UE의 IndexSize 검사에 해당
 		{
 			HTR_LOG(Error, "{}: data larger than TArray can hold", GetArchiveName());
 			SetError();
@@ -38,7 +42,9 @@ public:
 		}
 
 		if (RequiredSize > Bytes.Num())
+		{
 			Bytes.SetNum(static_cast<int32>(RequiredSize));
+		}
 
 		std::memcpy(Bytes.GetData() + Offset, Data, static_cast<size_t>(Num));
 		Offset += Num;

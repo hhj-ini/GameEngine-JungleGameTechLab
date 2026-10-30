@@ -15,6 +15,7 @@ class FStructuredArchive
 	friend class FStructuredArchiveArray;
 	friend class FStructuredArchiveStream;
 	friend class FStructuredArchiveMap;
+
 public:
 	using FSlot = FStructuredArchiveSlot;
 	using FRecord = FStructuredArchiveRecord;
@@ -23,7 +24,9 @@ public:
 	using FMap = FStructuredArchiveMap;
 
 	explicit FStructuredArchive(FArchiveFormatterType& InFormatter)
-		:Formatter(InFormatter) {}
+		: Formatter(InFormatter)
+	{
+	}
 	~FStructuredArchive() { Close(); }
 
 	FStructuredArchive(const FStructuredArchive&) = delete;
@@ -37,10 +40,22 @@ public:
 		return Formatter.GetUnderlyingArchive();
 	}
 
-	
+
 private:
-	enum class EElementType : uint8 { Root, Record, Array, Stream, Map, AttributedValue};
-	struct FElement { FElementId Id; EElementType Type; };
+	enum class EElementType : uint8
+	{
+		Root,
+		Record,
+		Array,
+		Stream,
+		Map,
+		AttributedValue
+	};
+	struct FElement
+	{
+		FElementId Id;
+		EElementType Type;
+	};
 
 	struct FIdGenerator
 	{

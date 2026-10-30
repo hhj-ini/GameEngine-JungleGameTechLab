@@ -20,8 +20,7 @@ struct FLinearColor
 
 	// sRGB->LinearColor Lookup Table
 	// 공식 Color > 0.04045 ? pow(Color * (1.0 / 1.055) + 0.0521327, 2.4) : Color * (1.0 / 12.92);
-	static constexpr float sRGBToLinearTable[] =
-	{
+	static constexpr float sRGBToLinearTable[] = {
 		0.0f,
 		0.000303526983548838f, 0.000607053967097675f, 0.000910580950646512f, 0.00121410793419535f, 0.00151763491774419f,
 		0.00182116190129302f, 0.00212468888484186f, 0.0024282158683907f, 0.00273174285193954f, 0.00303526983548838f,
@@ -77,10 +76,19 @@ struct FLinearColor
 	};
 
 	inline explicit FLinearColor()
-		: R(0), G(0), B(0), A(0)
+		: R(0)
+		, G(0)
+		, B(0)
+		, A(0)
 	{
 	}
-	constexpr inline FLinearColor(float InR, float InG, float InB, float InA = 1.0f) : R(InR), G(InG), B(InB), A(InA) {}
+	constexpr inline FLinearColor(float InR, float InG, float InB, float InA = 1.0f)
+		: R(InR)
+		, G(InG)
+		, B(InB)
+		, A(InA)
+	{
+	}
 	constexpr inline FLinearColor(const FColor& Color);
 
 	friend FArchive& operator<<(FArchive& Ar, FLinearColor& Color)
@@ -125,16 +133,19 @@ struct FColor
 		return FVector4(R / 255.0f, G / 255.0f, B / 255.0f, A / 255.0f);
 	}
 
-	//FColor(EForceInit);
 	FColor(uint32 InColor);
 	constexpr FColor(uint8 InR, uint8 InG, uint8 InB, uint8 InA)
-		:R(InR), G(InG), B(InB), A(InA) {}
-	//FColor(const FLinearColor& LinearColor);
+		: R(InR)
+		, G(InG)
+		, B(InB)
+		, A(InA)
+	{
+	}
 
 	uint32& DWColor(void) { return Bits; }
 	const uint32& DWColor(void) const { return Bits; }
 
-	friend FArchive& operator<< (FArchive& Ar, FColor& Color)
+	friend FArchive& operator<<(FArchive& Ar, FColor& Color)
 	{
 		return Ar << Color.DWColor();
 	}
@@ -146,7 +157,7 @@ struct FColor
 	}
 
 	// Serializer.
-	friend void operator<< (FStructuredArchive::FSlot Slot, FColor& Color)
+	friend void operator<<(FStructuredArchive::FSlot Slot, FColor& Color)
 	{
 		return Slot << Color.DWColor();
 	}
@@ -168,21 +179,6 @@ struct FColor
 		B = (uint8)FMath::Min((int32)B + (int32)C.B, 255);
 		A = (uint8)FMath::Min((int32)A + (int32)C.A, 255);
 	}
-
-	//static const FColor White;
-	//static const FColor Black;
-	//static const FColor Transparent;
-	//static const FColor Red;
-	//static const FColor Green;
-	//static const FColor Blue;
-	//static const FColor Yellow;
-	//static const FColor Cyan;
-	//static const FColor Magenta;
-	//static const FColor Orange;
-	//static const FColor Purple;
-	//static const FColor Turquoise;
-	//static const FColor Silver;
-	//static const FColor Emerald;
 };
 
 // constexpr은 암묵적 inline이라 사용하는 모든 곳에서 정의가 보여야 하므로 헤더에 둔다. FColor가 완전한 타입이어야 해서 여기에 정의한다.
@@ -190,6 +186,6 @@ constexpr FLinearColor::FLinearColor(const FColor& Color)
 	: R(sRGBToLinearTable[Color.R])
 	, G(sRGBToLinearTable[Color.G])
 	, B(sRGBToLinearTable[Color.B])
-	, A(Color.A / 255.0f)          // 알파는 감마 없음
+	, A(Color.A / 255.0f) // 알파는 감마 없음
 {
 }

@@ -53,7 +53,7 @@ public:
 
 		return Result;
 	}
-	
+
 	void RemoveAnnotation(const UObject* Object)
 	{
 		SetAnnotationCacheKeyAndValue(Object, TAnnotation());
@@ -88,6 +88,7 @@ public:
 	{
 		AnnotationMap.Empty(ExpectedNumElements);
 	}
+
 private:
 	void SetAnnotationCacheKeyAndValue(const UObject* Key, const TAnnotation& Value)
 	{
@@ -104,7 +105,7 @@ private:
 protected:
 	TMap<const UObject*, TAnnotation> AnnotationMap;
 
-	//같은 객체를 연달아 조회하는 패턴이 흔하기 때문에 캐싱해둔다.
+	// 같은 객체를 연달아 조회하는 패턴이 흔하기 때문에 캐싱해둔다.
 	const UObject* AnnotationCacheKey = nullptr;
 
 	TAnnotation AnnotationCacheValue;

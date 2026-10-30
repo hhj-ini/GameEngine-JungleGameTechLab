@@ -19,17 +19,18 @@ public:
 	FTexture();
 	virtual ~FTexture() = default;
 
-	uint32 GetWidth()  const { return Width; }
+	uint32 GetWidth() const { return Width; }
 	uint32 GetHeight() const { return Height; }
-	uint32 GetDepth()  const { return Depth; }
+	uint32 GetDepth() const { return Depth; }
 
-	DXGI_FORMAT       GetFormat()    const { return Format; }
+	DXGI_FORMAT GetFormat() const { return Format; }
 	ETextureDimension GetDimension() const { return Dimension; }
 
 	ID3D11Resource* GetRawPtr() const { return Texture.Get(); }
 	ID3D11ShaderResourceView* GetSRV() const { return SRV.Get(); }
 	ID3D11RenderTargetView* GetRTV() const { return RTV.Get(); }
 	ID3D11DepthStencilView* GetDSV() const { return DSV.Get(); }
+
 protected:
 	// 크기는 API 구조체가 아니라 숫자로 들고 있는다.
 	// Texture3D가 D3D11_TEXTURE3D_DESC로 와도 여기는 그대로 쓴다.
@@ -44,5 +45,4 @@ protected:
 	ComPtr<ID3D11ShaderResourceView> SRV;
 	ComPtr<ID3D11RenderTargetView> RTV;
 	ComPtr<ID3D11DepthStencilView> DSV;
-
 };

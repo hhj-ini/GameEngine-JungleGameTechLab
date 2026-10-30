@@ -21,107 +21,116 @@
 
 namespace
 {
-	FString GetAssetExtension(const FString& Path) {
-		const std::u8string UTF8Path{ Path.begin(), Path.end() };
-		FString Extension{ std::filesystem::path{ UTF8Path }.extension().string() };
-		for (char& Character : Extension) {
-			Character = static_cast<char>(std::tolower(static_cast<unsigned char>(Character)));
-		}
-		return Extension;
+FString GetAssetExtension(const FString& Path)
+{
+	const std::u8string UTF8Path{ Path.begin(), Path.end() };
+	FString Extension{ std::filesystem::path{ UTF8Path }.extension().string() };
+	for (char& Character : Extension)
+	{
+		Character = static_cast<char>(std::tolower(static_cast<unsigned char>(Character)));
+	}
+	return Extension;
+}
+
+FString ToUTF8String(const std::filesystem::path& Path)
+{
+	const std::u8string UTF8Path = Path.generic_u8string();
+	return FString{ UTF8Path.begin(), UTF8Path.end() };
+}
+
+UStaticMesh* CreateStaticMesh(const FStaticMeshData* MeshData)
+{
+	if (!MeshData || !MeshData->Vertices.Num() || !MeshData->Indices.Num())
+	{
+		return nullptr;
 	}
 
-	FString ToUTF8String(const std::filesystem::path& Path)
+	FStaticMeshData Optimized = *MeshData;
+
+	// Mesh에 MaterialSlot 없을 경우 Default Material 할당
+	if (Optimized.MaterialSlots.IsEmpty())
 	{
-		const std::u8string UTF8Path = Path.generic_u8string();
-		return FString{ UTF8Path.begin(), UTF8Path.end() };
+		FStaticMaterialSlot DefaultSlot;
+		DefaultSlot.Name = "Default";
+		Optimized.MaterialSlots.Add(DefaultSlot);
 	}
 
-	UStaticMesh* CreateStaticMesh(const FStaticMeshData* MeshData)
+	// Mesh에 Section이 없을 경우 전체 메쉬을 섹션 하나로 세팅
+	if (Optimized.Sections.IsEmpty())
 	{
-		if (!MeshData || !MeshData->Vertices.Num() || !MeshData->Indices.Num())
+		FStaticMeshSection DefaultSection;
+		DefaultSection.StartIndex = 0;
+		DefaultSection.IndexCount = static_cast<uint32>(Optimized.Indices.Num());
+		DefaultSection.MaterialSlotIndex = 0;
+
+		Optimized.Sections.Add(DefaultSection);
+	}
+
+	Optimized.BuildTangentSpace();
+	Optimized.OptimizeTriangleOrderForVertexCache();
+
+	TUniquePtr<FVertexBuffer> VB = RenderCommand::CreateStaticVertexBuffer(Optimized.Vertices.GetData(), sizeof(FVertex) * static_cast<uint32>(Optimized.Vertices.size()), sizeof(FVertex));
+	TUniquePtr<FIndexBuffer> IB = RenderCommand::CreateStaticIndexBuffer(Optimized.Indices.GetData(), static_cast<uint32>(Optimized.Indices.size()));
+	if (VB == nullptr || IB == nullptr)
+	{
+		return nullptr;
+	}
+
+	UStaticMesh* Mesh = NewObject<UStaticMesh>();
+	Mesh->MeshData = std::move(Optimized);
+
+	// Vertex/Index GPU 업로드
+	Mesh->VertexBuffer = std::move(VB);
+	Mesh->IndexBuffer = std::move(IB);
+
+	UMaterial* DefaultMaterial = UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
+	if (!DefaultMaterial)
+	{
+		return nullptr;
+	}
+
+	// MaterialSlots를 실제 UMaterial로 변환
+	for (const FStaticMaterialSlot& Slot : Mesh->MeshData.MaterialSlots)
+	{
+		UMaterial* Material = UMaterial::CreateInstance(DefaultMaterial);
+		if (!Material)
+		{
 			return nullptr;
-
-		FStaticMeshData Optimized = *MeshData;
-
-		// Mesh에 MaterialSlot 없을 경우 Default Material 할당
-		if (Optimized.MaterialSlots.IsEmpty())
-		{
-			FStaticMaterialSlot DefaultSlot;
-			DefaultSlot.Name = "Default";
-			Optimized.MaterialSlots.Add(DefaultSlot);
 		}
+		Material->BaseColor = Slot.BaseColor;
+		Material->SetBlendState(Material->BaseColor.W < 1.0f ? EBlendState::AlphaBlend : EBlendState::Opaque);
 
-		// Mesh에 Section이 없을 경우 전체 메쉬을 섹션 하나로 세팅
-		if (Optimized.Sections.IsEmpty())
+		if (!Slot.DiffuseTexturePath.empty())
 		{
-			FStaticMeshSection DefaultSection;
-			DefaultSection.StartIndex = 0;
-			DefaultSection.IndexCount = static_cast<uint32>(Optimized.Indices.Num());
-			DefaultSection.MaterialSlotIndex = 0;
+			UTexture2D* Texture = UAssetManager::Get().LoadTexture(Slot.DiffuseTexturePath);
 
-			Optimized.Sections.Add(DefaultSection);
-		}
-
-		Optimized.BuildTangentSpace();
-		Optimized.OptimizeTriangleOrderForVertexCache();
-
-		TUniquePtr<FVertexBuffer> VB = RenderCommand::CreateStaticVertexBuffer(Optimized.Vertices.GetData(), sizeof(FVertex) * static_cast<uint32>(Optimized.Vertices.size()), sizeof(FVertex));
-		TUniquePtr<FIndexBuffer> IB = RenderCommand::CreateStaticIndexBuffer(Optimized.Indices.GetData(), static_cast<uint32>(Optimized.Indices.size()));
-		if (VB == nullptr || IB == nullptr) return nullptr;
-
-		UStaticMesh* Mesh = NewObject<UStaticMesh>();
-		Mesh->MeshData = std::move(Optimized);
-
-		// Vertex/Index GPU 업로드
-		Mesh->VertexBuffer = std::move(VB);
-		Mesh->IndexBuffer = std::move(IB);
-
-		UMaterial* DefaultMaterial = UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
-		if (!DefaultMaterial)
-		{
-			return nullptr;
-		}
-
-		// MaterialSlots를 실제 UMaterial로 변환
-		for (const FStaticMaterialSlot& Slot : Mesh->MeshData.MaterialSlots)
-		{
-			UMaterial* Material = UMaterial::CreateInstance(DefaultMaterial);
-			if (!Material)
+			if (Texture)
 			{
-				return nullptr;
+				Material->Textures[0] = Texture;
 			}
-			Material->BaseColor = Slot.BaseColor;
-			Material->SetBlendState(Material->BaseColor.W < 1.0f ? EBlendState::AlphaBlend : EBlendState::Opaque);
-
-			if (!Slot.DiffuseTexturePath.empty())
-			{
-				UTexture2D* Texture = UAssetManager::Get().LoadTexture(Slot.DiffuseTexturePath);
-
-				if (Texture)
-				{
-					Material->Textures[0] = Texture;
-				}
-			}
-
-			if (!Slot.NormalTexturePath.empty()) {
-				if (UTexture2D* NormalTexture{ UAssetManager::Get().LoadTexture(Slot.NormalTexturePath) }) {
-					Material->Textures[1] = NormalTexture;
-				}
-			}
-
-			Mesh->Materials.Add(Material);
 		}
 
-		Mesh->MeshData.BuildTriangleBVH();
-		Mesh->RebuildRenderData();
+		if (!Slot.NormalTexturePath.empty())
+		{
+			if (UTexture2D * NormalTexture{ UAssetManager::Get().LoadTexture(Slot.NormalTexturePath) })
+			{
+				Material->Textures[1] = NormalTexture;
+			}
+		}
 
-		return Mesh;
+		Mesh->Materials.Add(Material);
 	}
 
-	FString MakeAssetKey(const FString& Path)
-	{
-		return fs::relative(Path, "Assets").generic_string();
-	}
+	Mesh->MeshData.BuildTriangleBVH();
+	Mesh->RebuildRenderData();
+
+	return Mesh;
+}
+
+FString MakeAssetKey(const FString& Path)
+{
+	return fs::relative(Path, "Assets").generic_string();
+}
 }
 
 UAssetManager& UAssetManager::Get()
@@ -176,25 +185,32 @@ void UAssetManager::ScanAssets(const fs::path& AssetRoot, const FAssetLoadProgre
 	}
 }
 
-void UAssetManager::LoadAsset(const FString& Key, const FString& Path) {
+void UAssetManager::LoadAsset(const FString& Key, const FString& Path)
+{
 	const FString Extension{ GetAssetExtension(Path) };
-	if (Extension == ".png" || Extension == ".dds") {
-		if (UTexture2D* Texture{ LoadTexture(Path) }) {
+	if (Extension == ".png" || Extension == ".dds")
+	{
+		if (UTexture2D * Texture{ LoadTexture(Path) })
+		{
 			AssetMap[Key] = Texture;
 		}
 	}
-	if (Extension == ".json") {
+	if (Extension == ".json")
+	{
 		const FString TexturePath{ fs::path{ Path }.replace_extension(".png").string() };
-		if (UFont* Font{ LoadFontAtlas(Path, TexturePath) }) {
+		if (UFont * Font{ LoadFontAtlas(Path, TexturePath) })
+		{
 			AssetMap[Key] = Font;
 		}
 	}
-	if (Extension == ".obj") {
+	if (Extension == ".obj")
+	{
 		LoadObjStaticMesh(Path);
 	}
 }
 
-void UAssetManager::CreateDefaultTextures() {
+void UAssetManager::CreateDefaultTextures()
+{
 	// 텍스처가 지정되지 않은 머티리얼이 검게 나오지 않도록 하는 1x1 흰색 텍스처.
 	// 셰이더에서 곱해도 결과가 변하지 않으므로 "텍스처 없음"의 기본값으로 쓴다.
 	const uint32 WhitePixel{ 0xFFFFFFFF };
@@ -210,7 +226,8 @@ void UAssetManager::CreateDefaultTextures() {
 	Desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
 	TUniquePtr<FTexture2D> Resource{ RenderCommand::CreateTexture2D(Desc, &WhitePixel) };
-	if (!Resource) {
+	if (!Resource)
+	{
 		return;
 	}
 
@@ -223,7 +240,8 @@ void UAssetManager::CreateDefaultTextures() {
 	const FVector4 NormalPixel{ 0.5f, 0.5f, 1.0f, 1.0f };
 	Desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
 	TUniquePtr<FTexture2D> NormalResource{ RenderCommand::CreateTexture2D(Desc, &NormalPixel) };
-	if (!NormalResource) {
+	if (!NormalResource)
+	{
 		return;
 	}
 
@@ -263,16 +281,14 @@ void UAssetManager::CreateDefaultMeshes()
 	FStaticMeshData* GizmoSphereData = FGeometryGenerator::GetMeshData("GizmoSphere");
 	RegisterAsset("GizmoSphere", CreateStaticMesh(GizmoSphereData));
 
-	const FParticleVertex Vertices[] =
-	{
-		{ FVector(0.0f, -0.5f,  0.5f), FVector2(0.0f, 0.0f) },
-		{ FVector(0.0f, 0.5f,  0.5f), FVector2(1.0f, 0.0f) },
+	const FParticleVertex Vertices[] = {
+		{ FVector(0.0f, -0.5f, 0.5f), FVector2(0.0f, 0.0f) },
+		{ FVector(0.0f, 0.5f, 0.5f), FVector2(1.0f, 0.0f) },
 		{ FVector(0.0f, 0.5f, -0.5f), FVector2(1.0f, 1.0f) },
 		{ FVector(0.0f, -0.5f, -0.5f), FVector2(0.0f, 1.0f) }
 	};
 
-	const uint32 Indices[] =
-	{
+	const uint32 Indices[] = {
 		0, 1, 2,
 		0, 2, 3
 	};
@@ -295,7 +311,7 @@ void UAssetManager::CreateDefaultMeshes()
 	Vertex.Position = FVector(0.0f, -0.5f, -0.5f);
 	Mesh->MeshData.Vertices.Add(Vertex);
 
-	Mesh->MeshData.Indices = { 0, 1, 2, 0, 2, 3, 0,2,1, 0,3,2 };
+	Mesh->MeshData.Indices = { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 };
 
 	Mesh->MeshData.AABB.Min = FVector(-0.001f, -0.5, -0.5);
 	Mesh->MeshData.AABB.Max = FVector(0.001f, 0.5, 0.5);
@@ -304,7 +320,8 @@ void UAssetManager::CreateDefaultMeshes()
 	RegisterAsset("ParticleQuad", Mesh);
 }
 
-void UAssetManager::CreateDefaultMaterial() {
+void UAssetManager::CreateDefaultMaterial()
+{
 	UMaterial* DefaultMat{ NewObject<UMaterial>() };
 	DefaultMat->Shader = FRenderResourceManager::GetShaderProgram("Resources/Shader/UberLit.hlsl");
 	DefaultMat->Textures.Add(GetAssetByPath<UTexture2D>("WhiteTexture"));
@@ -326,7 +343,8 @@ void UAssetManager::CreateParticleMaterial()
 	RegisterAsset("SubUVMaterial", ParticleMat);
 }
 
-void UAssetManager::CreateEditorArrowMaterial() {
+void UAssetManager::CreateEditorArrowMaterial()
+{
 	UMaterial* BaseMaterial{ GetAssetByPath<UMaterial>("DefaultMaterial") };
 	UMaterial* ArrowMaterial{ UMaterial::CreateInstance(BaseMaterial) };
 	ArrowMaterial->Shader = FRenderResourceManager::GetShaderProgram("Resources/Shader/EditorArrowShader.hlsl");
@@ -346,17 +364,23 @@ void UAssetManager::RegisterAsset(const FString& Key, URenderAsset* Asset)
 	AssetMap[Key] = Asset;
 }
 
-UTexture2D* UAssetManager::LoadTexture(const FString& InPath, bool GenerateMips) {
-	if (URenderAsset** Found{ AssetMap.Find(InPath) }) {
+UTexture2D* UAssetManager::LoadTexture(const FString& InPath, bool GenerateMips)
+{
+	if (URenderAsset * *Found{ AssetMap.Find(InPath) })
+	{
 		return Cast<UTexture2D>(*Found);
 	}
 
 	TUniquePtr<FTexture2D> Resource{};
-	if (GetAssetExtension(InPath) == ".dds") {
+	if (GetAssetExtension(InPath) == ".dds")
+	{
 		Resource = RenderCommand::LoadDDSTexture(InPath);
-	} else {
+	}
+	else
+	{
 		const FImageData Data{ ImageLoader::LoadAuto(InPath) };
-		if (!Data.IsValid()) {
+		if (!Data.IsValid())
+		{
 			return nullptr;
 		}
 
@@ -373,7 +397,8 @@ UTexture2D* UAssetManager::LoadTexture(const FString& InPath, bool GenerateMips)
 		Resource = RenderCommand::CreateTexture2D(Desc, Data);
 	}
 
-	if (!Resource || !Resource->GetSRV()) {
+	if (!Resource || !Resource->GetSRV())
+	{
 		return nullptr;
 	}
 
@@ -412,7 +437,7 @@ UStaticMesh* UAssetManager::LoadObjStaticMesh(const FString& Path)
 	}
 
 	TUniquePtr<FStaticMeshData> Data = FObjImporter::LoadStaticMeshData(Path);
-	UStaticMesh* Mesh = CreateStaticMesh(Data.get());   // Data가 nullptr이면 nullptr 반환
+	UStaticMesh* Mesh = CreateStaticMesh(Data.get()); // Data가 nullptr이면 nullptr 반환
 	if (!Mesh)
 	{
 		return nullptr;
@@ -425,7 +450,9 @@ UStaticMesh* UAssetManager::LoadObjStaticMesh(const FString& Path)
 bool UAssetManager::ReorientStaticMesh(UStaticMesh& Mesh, const std::function<FVector(const FVector&)>& Rotate)
 {
 	if (Mesh.GetLODCount() > 1 || Mesh.MeshData.Vertices.IsEmpty())
-		return false;   // LOD가 이미 옛 방향으로 만들어졌으면 서로 어긋난다
+	{
+		return false; // LOD가 이미 옛 방향으로 만들어졌으면 서로 어긋난다
+	}
 
 	FStaticMeshData& Data = Mesh.MeshData;
 	FBox Bounds{ FVector(FLT_MAX, FLT_MAX, FLT_MAX), FVector(-FLT_MAX, -FLT_MAX, -FLT_MAX) };
@@ -443,10 +470,12 @@ bool UAssetManager::ReorientStaticMesh(UStaticMesh& Mesh, const std::function<FV
 	TUniquePtr<FVertexBuffer> VB = RenderCommand::CreateStaticVertexBuffer(Data.Vertices.GetData(),
 		sizeof(FVertex) * static_cast<uint32>(Data.Vertices.Num()), sizeof(FVertex));
 	if (!VB)
+	{
 		return false;
+	}
 	Mesh.VertexBuffer = std::move(VB);
 
-	Data.BuildTriangleBVH();   // 피킹용 삼각형 BVH도 새 좌표로
+	Data.BuildTriangleBVH(); // 피킹용 삼각형 BVH도 새 좌표로
 	return true;
 }
 
@@ -455,7 +484,9 @@ void UAssetManager::ForEachObjStaticMesh(const std::function<void(const FString&
 	for (auto& [Key, Asset] : Get().AssetMap)
 	{
 		if (!Asset || !Asset->IsA<UStaticMesh>() || !fs::path(Key).extension().string().ends_with(".obj"))
+		{
 			continue;
+		}
 		Func(Key, *Cast<UStaticMesh>(Asset));
 	}
 }
@@ -465,13 +496,16 @@ FLODGenerateResult UAssetManager::GenerateStaticMeshLODs(UStaticMesh& Mesh, cons
 	TArray<FStaticMeshData> Generated;
 	FLODGenerateResult Result = FStaticMeshLODGenerator::Generate(Mesh.GetMeshData(), Generated);
 
-	if (!Result.bSuccess) return Result;
+	if (!Result.bSuccess)
+	{
+		return Result;
+	}
 
 	if (!(Request.ScreenThresholds[0] >
-		Request.ScreenThresholds[1] &&
-		Request.ScreenThresholds[1] >
-		Request.ScreenThresholds[2] &&
-		Request.ScreenThresholds[2] > 0.0f))
+				Request.ScreenThresholds[1] &&
+			Request.ScreenThresholds[1] >
+				Request.ScreenThresholds[2] &&
+			Request.ScreenThresholds[2] > 0.0f))
 	{
 		Result.bSuccess = false;
 		Result.FailureReason = "Screen thresholds must descend";
@@ -491,7 +525,7 @@ FLODGenerateResult UAssetManager::GenerateStaticMeshLODs(UStaticMesh& Mesh, cons
 		Resource.VertexBuffer = RenderCommand::CreateStaticVertexBuffer(
 			Resource.Data.Vertices.GetData(),
 			sizeof(FVertex) *
-			static_cast<uint32>(Resource.Data.Vertices.Num()),
+				static_cast<uint32>(Resource.Data.Vertices.Num()),
 			sizeof(FVertex));
 
 		Resource.IndexBuffer = RenderCommand::CreateStaticIndexBuffer(

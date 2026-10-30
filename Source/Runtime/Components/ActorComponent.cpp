@@ -42,8 +42,15 @@ void UActorComponent::RegisterComponent()
 
 void UActorComponent::RegisterComponentWithWorld(UWorld* InWorld)
 {
-	if (IsRegistered()) { HTR_LOG(Info, "RegisterComponentWithWorld: {} Already registered. Aborting.", GetClass()->Name); return; }
-	if (!IsValid(InWorld)) { return; }
+	if (IsRegistered())
+	{
+		HTR_LOG(Info, "RegisterComponentWithWorld: {} Already registered. Aborting.", GetClass()->Name);
+		return;
+	}
+	if (!IsValid(InWorld))
+	{
+		return;
+	}
 
 	WorldPrivate = InWorld;
 	ExecuteRegisterEvents();
@@ -51,7 +58,10 @@ void UActorComponent::RegisterComponentWithWorld(UWorld* InWorld)
 
 void UActorComponent::UnregisterComponent()
 {
-	if (!IsRegistered()) return;
+	if (!IsRegistered())
+	{
+		return;
+	}
 	ExecuteUnregisterEvents();
 	WorldPrivate = nullptr;
 }

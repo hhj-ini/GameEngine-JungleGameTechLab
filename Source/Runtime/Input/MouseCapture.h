@@ -2,12 +2,14 @@
 
 #include <Windows.h>
 
-enum class ECursorMode {
+enum class ECursorMode
+{
 	Free,
 	Locked,
 };
 
-class FMouseCapture final {
+class FMouseCapture final
+{
 public:
 	static bool Update(HWND Window, const RECT& Bounds, bool Enabled);
 	static void Release(HWND Window = nullptr);

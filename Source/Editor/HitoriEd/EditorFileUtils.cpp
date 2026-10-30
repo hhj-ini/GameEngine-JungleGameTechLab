@@ -10,19 +10,21 @@ FString FEditorFileUtils::CurrentScenePath = "";
 
 namespace
 {
-	// 파일 대화상자는 상대 경로를 무시할 수 있어 절대 경로로 넘긴다. 폴더가 없으면 만들어 둔다.
-	FString GetSceneFolderAbsolute()
-	{
-		std::error_code Ec;
-		std::filesystem::create_directories(EditorResourcePaths::SceneFolder, Ec);
-		return std::filesystem::absolute(EditorResourcePaths::SceneFolder, Ec).lexically_normal().string();
-	}
+// 파일 대화상자는 상대 경로를 무시할 수 있어 절대 경로로 넘긴다. 폴더가 없으면 만들어 둔다.
+FString GetSceneFolderAbsolute()
+{
+	std::error_code Ec;
+	std::filesystem::create_directories(EditorResourcePaths::SceneFolder, Ec);
+	return std::filesystem::absolute(EditorResourcePaths::SceneFolder, Ec).lexically_normal().string();
+}
 }
 
 bool FEditorFileUtils::NewScene(UWorld* World)
 {
 	if (!World)
+	{
 		return false;
+	}
 
 	World->ClearWorld();
 
@@ -35,7 +37,9 @@ bool FEditorFileUtils::NewScene(UWorld* World)
 bool FEditorFileUtils::SaveScene(UWorld* World)
 {
 	if (!World)
+	{
 		return false;
+	}
 
 	if (CurrentScenePath.empty())
 	{
@@ -50,8 +54,7 @@ bool FEditorFileUtils::SaveScene(UWorld* World)
 			GetActiveWindow(),
 			L"씬을 저장하지 못했습니다.\n경로와 쓰기 권한을 확인하세요.",
 			L"저장 실패",
-			MB_OK | MB_ICONERROR
-		);
+			MB_OK | MB_ICONERROR);
 		return false;
 	}
 	HTR_LOG(Info, "Save Scene : {}", CurrentScenePath);
@@ -62,12 +65,16 @@ bool FEditorFileUtils::SaveScene(UWorld* World)
 bool FEditorFileUtils::SaveSceneAs(UWorld* World)
 {
 	if (!World)
+	{
 		return false;
+	}
 
 	FString FilePath = OpenSaveSceneDialog();
 
 	if (FilePath.empty())
+	{
 		return false;
+	}
 
 	FilePath = std::filesystem::absolute(FilePath).lexically_normal().string();
 
@@ -82,8 +89,7 @@ bool FEditorFileUtils::SaveSceneAs(UWorld* World)
 			GetActiveWindow(),
 			L"씬을 저장하지 못했습니다.\n경로와 쓰기 권한을 확인하세요.",
 			L"저장 실패",
-			MB_OK | MB_ICONERROR
-		);
+			MB_OK | MB_ICONERROR);
 
 		return false;
 	}
@@ -96,13 +102,17 @@ bool FEditorFileUtils::SaveSceneAs(UWorld* World)
 bool FEditorFileUtils::LoadScene(UWorld* World)
 {
 	if (!World)
+	{
 		return false;
+	}
 
 	FString FilePath = OpenLoadSceneDialog();
 
 	// 파일 선택 취소
 	if (FilePath.empty())
+	{
 		return false;
+	}
 
 	FilePath = std::filesystem::absolute(FilePath).lexically_normal().string();
 
@@ -111,7 +121,9 @@ bool FEditorFileUtils::LoadScene(UWorld* World)
 	World->SetScenePath(FilePath);
 
 	if (!FJsonArchive::LoadWorld(World, FilePath))
+	{
 		return false;
+	}
 
 	HTR_LOG(Info, "Load Scene : {}", CurrentScenePath);
 
@@ -177,5 +189,3 @@ FString FEditorFileUtils::OpenLoadSceneDialog()
 
 	return FString();
 }
-
-

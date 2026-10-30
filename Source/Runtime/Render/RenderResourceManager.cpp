@@ -7,16 +7,16 @@
 
 namespace
 {
-	FString MakeShaderKey(const FString& Path, const D3D_SHADER_MACRO* Macros)
+FString MakeShaderKey(const FString& Path, const D3D_SHADER_MACRO* Macros)
+{
+	FString Key = Path;
+	while (Macros && Macros->Name)
 	{
-		FString Key = Path;
-		while (Macros && Macros->Name)
-		{
-			Key += "_" + FString(Macros->Name);
-			++Macros;
-		}
-		return Key;
+		Key += "_" + FString(Macros->Name);
+		++Macros;
 	}
+	return Key;
+}
 }
 
 
@@ -32,9 +32,18 @@ void FRenderResourceManager::ScanShaders(const fs::path& ShaderRoot)
 
 	for (const fs::directory_entry& Entry : fs::recursive_directory_iterator(ShaderRoot))
 	{
-		if (!Entry.is_regular_file()) continue;
-		if (Entry.path().extension() != ".hlsl") continue;
-		if (Entry.path().stem() == "UberLit") continue;
+		if (!Entry.is_regular_file())
+		{
+			continue;
+		}
+		if (Entry.path().extension() != ".hlsl")
+		{
+			continue;
+		}
+		if (Entry.path().stem() == "UberLit")
+		{
+			continue;
+		}
 
 		FString Path = Entry.path().generic_string();
 		LoadOrCompileShader(Path);
@@ -50,13 +59,13 @@ void FRenderResourceManager::LoadUberLit(const fs::path& ShaderRoot)
 	// 캐시 키 / CSO 파일명은 "경로_매크로이름" 형태로 구분된다.
 	// 매크로 없는 기본 키("Resources/Shader/UberLit.hlsl")는 기존 머티리얼이 쓰므로 Lambert로 남겨 둔다. (셰이더 쪽 기본값)
 
-	static const D3D_SHADER_MACRO Unlit[] = { { "LIGHTING_MODEL_UNLIT", "1" },{ nullptr, nullptr } };
-	static const D3D_SHADER_MACRO Gouraud[] = { { "LIGHTING_MODEL_GOURAUD", "1" },{ nullptr, nullptr } };
-	static const D3D_SHADER_MACRO Lambert[] = { { "LIGHTING_MODEL_LAMBERT", "1" },{ nullptr, nullptr } };
-	static const D3D_SHADER_MACRO BlinnPhong[] = { { "LIGHTING_MODEL_BLINN_PHONG", "1" },{ nullptr, nullptr } };
-	static const D3D_SHADER_MACRO WorldNormal[] = { { "WORLD_NORMAL", "1" },{ nullptr, nullptr } };
+	static const D3D_SHADER_MACRO Unlit[] = { { "LIGHTING_MODEL_UNLIT", "1" }, { nullptr, nullptr } };
+	static const D3D_SHADER_MACRO Gouraud[] = { { "LIGHTING_MODEL_GOURAUD", "1" }, { nullptr, nullptr } };
+	static const D3D_SHADER_MACRO Lambert[] = { { "LIGHTING_MODEL_LAMBERT", "1" }, { nullptr, nullptr } };
+	static const D3D_SHADER_MACRO BlinnPhong[] = { { "LIGHTING_MODEL_BLINN_PHONG", "1" }, { nullptr, nullptr } };
+	static const D3D_SHADER_MACRO WorldNormal[] = { { "WORLD_NORMAL", "1" }, { nullptr, nullptr } };
 
-	LoadOrCompileShader(Path);	// 기본 (Lambert)
+	LoadOrCompileShader(Path); // 기본 (Lambert)
 	LoadOrCompileShader(Path, Unlit);
 	LoadOrCompileShader(Path, Gouraud);
 	LoadOrCompileShader(Path, Lambert);
@@ -65,10 +74,10 @@ void FRenderResourceManager::LoadUberLit(const fs::path& ShaderRoot)
 
 	// 뷰모드 -> 변형 테이블. 컴파일에 실패한 키는 nullptr로 남는다(GetShaderProgram의 폴백을 쓰지 않으려고 맵을 직접 찾는다).
 	auto FindProgram = [this](const FString& Key) -> FShaderProgram*
-		{
-			TUniquePtr<FShaderProgram>* Found = ShaderProgramMap.Find(Key);
-			return Found ? Found->get() : nullptr;
-		};
+	{
+		TUniquePtr<FShaderProgram>* Found = ShaderProgramMap.Find(Key);
+		return Found ? Found->get() : nullptr;
+	};
 
 	UberLitDefault = FindProgram(MakeShaderKey(Path, nullptr));
 	UberLitPrograms[static_cast<int32>(EViewMode::Lit_Gouraud)] = FindProgram(MakeShaderKey(Path, Gouraud));
@@ -82,22 +91,30 @@ FShaderProgram* FRenderResourceManager::GetUberLitProgram(EViewMode Mode)
 {
 	const int32 Index = static_cast<int32>(Mode);
 	if (Index < 0 || Index >= static_cast<int32>(EViewMode::Count))
+	{
 		return nullptr;
+	}
 	return Get().UberLitPrograms[Index];
 }
 
 bool FRenderResourceManager::IsUberLitProgram(const FShaderProgram* Program)
 {
 	if (!Program)
+	{
 		return false;
+	}
 
 	const FRenderResourceManager& Self = Get();
 	if (Program == Self.UberLitDefault)
+	{
 		return true;
+	}
 	for (const FShaderProgram* Variant : Self.UberLitPrograms)
 	{
 		if (Program == Variant)
+		{
 			return true;
+		}
 	}
 	return false;
 }
@@ -110,7 +127,9 @@ void FRenderResourceManager::Shutdown()
 	Get().ShaderProgramMap.Empty();
 	Get().UberLitDefault = nullptr;
 	for (FShaderProgram*& Program : Get().UberLitPrograms)
+	{
 		Program = nullptr;
+	}
 }
 
 FShaderProgram* FRenderResourceManager::GetShaderProgram(const FString& InPath, const D3D_SHADER_MACRO* Macro)
@@ -118,21 +137,52 @@ FShaderProgram* FRenderResourceManager::GetShaderProgram(const FString& InPath, 
 	const FString Key = MakeShaderKey(InPath, Macro);
 
 	if (TUniquePtr<FShaderProgram>* Found = Get().ShaderProgramMap.Find(Key))
+	{
 		return Found->get();
+	}
 
 	HTR_LOG(Error, "[Shader] not found: {}", Key);
 
 	if (TUniquePtr<FShaderProgram>* Fallback =
-		Get().ShaderProgramMap.Find("Resources/Shader/DefaultShader.hlsl"))
+			Get().ShaderProgramMap.Find("Resources/Shader/DefaultShader.hlsl"))
+	{
 		return Fallback->get();
+	}
 
+	return nullptr;
+}
+
+FShaderProgram* FRenderResourceManager::FindOrLoadShaderProgram(const FString& InPath)
+{
+	const FString Key = MakeShaderKey(InPath, nullptr);
+	FRenderResourceManager& Manager = Get();
+	if (TUniquePtr<FShaderProgram>* Found = Manager.ShaderProgramMap.Find(Key))
+	{
+		return Found->get();
+	}
+
+	// 실패한 경로는 매 프레임 다시 컴파일하지 않는다.
+	if (Manager.FailedShaderPaths.Contains(Key))
+	{
+		return nullptr;
+	}
+
+	Manager.LoadOrCompileShader(InPath);
+	if (TUniquePtr<FShaderProgram>* Loaded = Manager.ShaderProgramMap.Find(Key))
+	{
+		return Loaded->get();
+	}
+
+	Manager.FailedShaderPaths.Add(Key);
 	return nullptr;
 }
 
 FComputeShader* FRenderResourceManager::GetComputeShader(const FString& InPath)
 {
 	if (TUniquePtr<FComputeShader>* Found = Get().ComputeShaderMap.Find(InPath))
+	{
 		return Found->get();
+	}
 	return nullptr;
 }
 void FRenderResourceManager::LoadOrCompileShader(const FString& Path, const D3D_SHADER_MACRO* Macro)
@@ -145,13 +195,13 @@ void FRenderResourceManager::LoadOrCompileShader(const FString& Path, const D3D_
 	const bool bHasCS = Source.find("mainCS") != std::string::npos;
 	const bool HasGraphicsInclude{ !bHasCS && Source.find("#include") != std::string::npos };
 
-	if (bHasVS || bHasPS || HasGraphicsInclude) {
+	if (bHasVS || bHasPS || HasGraphicsInclude)
+	{
 		FString VSCSOPath;
 		FString PSCSOPath;
 		FShaderByteCode VSCode = RenderUtil::GetOrCompile(Path, "mainVS", EShaderType::Vertex, VSCSOPath, Macro);
 		FShaderByteCode PSCode = RenderUtil::GetOrCompile(Path, "mainPS", EShaderType::Pixel, PSCSOPath, Macro);
 		const FString Key = MakeShaderKey(Path, Macro);
-
 
 
 
@@ -162,7 +212,7 @@ void FRenderResourceManager::LoadOrCompileShader(const FString& Path, const D3D_
 		}
 
 		TUniquePtr<FVertexShader> Vs = RenderCommand::CreateVertexShader(VSCode);
-		TUniquePtr<FPixelShader>  Ps = RenderCommand::CreatePixelShader(PSCode);
+		TUniquePtr<FPixelShader> Ps = RenderCommand::CreatePixelShader(PSCode);
 
 		if (!Vs || !Vs->IsValid() || !Ps || !Ps->IsValid())
 		{
@@ -185,12 +235,14 @@ void FRenderResourceManager::LoadOrCompileShader(const FString& Path, const D3D_
 	{
 		FString CSOPath;
 		FShaderByteCode CSCode = RenderUtil::GetOrCompile(Path, "mainCS", EShaderType::Compute, CSOPath);
-		if (!CSCode.IsValid()) { HTR_LOG(Error, "[Shader] compute compile failed: {}", Path); return; }   // 진짜 에러
+		if (!CSCode.IsValid())
+		{
+			HTR_LOG(Error, "[Shader] compute compile failed: {}", Path);
+			return;
+		} // 진짜 에러
 
 		ComputeShaderMap[Path] = RenderCommand::CreateComputeShader(CSCode);
 
 		HTR_LOG(Info, "[Shader] Loaded ComputeShader: {}", Path);
-
 	}
-
 }

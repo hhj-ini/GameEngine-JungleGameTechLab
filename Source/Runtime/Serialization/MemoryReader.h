@@ -54,7 +54,7 @@ public:
 		SetIsLoading(true);
 	}
 
-	/** With this method it's possible to attach data behind some serialized data. */ 
+	/** With this method it's possible to attach data behind some serialized data. */
 	void SetLimitSize(int64 NewLimitSize)
 	{
 		LimitSize = NewLimitSize;
@@ -62,5 +62,5 @@ public:
 
 private:
 	const TArray<uint8>& Bytes;
-	int64                LimitSize;
+	int64 LimitSize;
 };

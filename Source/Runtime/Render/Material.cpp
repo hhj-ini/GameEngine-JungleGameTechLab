@@ -11,15 +11,15 @@
 
 namespace
 {
-	// 저장된 경로로 텍스처를 찾고, 아직 로드 전이면 로드한다
-	UTexture2D* FindOrLoadTexture(const FString& Path)
+// 저장된 경로로 텍스처를 찾고, 아직 로드 전이면 로드한다
+UTexture2D* FindOrLoadTexture(const FString& Path)
+{
+	if (UTexture2D* Texture = UAssetManager::GetAssetByPath<UTexture2D>(Path))
 	{
-		if (UTexture2D* Texture = UAssetManager::GetAssetByPath<UTexture2D>(Path))
-		{
-			return Texture;
-		}
-		return UAssetManager::Get().LoadTexture(Path);
+		return Texture;
 	}
+	return UAssetManager::Get().LoadTexture(Path);
+}
 }
 
 void UMaterial::SetBlendState(EBlendState InBlendState)
@@ -28,9 +28,13 @@ void UMaterial::SetBlendState(EBlendState InBlendState)
 	if (ParamLayout == EMaterialParamLayout::StaticMesh)
 	{
 		if (BlendState == EBlendState::Opaque)
+		{
 			DepthStencilState = EDepthStencilState::Default;
+		}
 		else if (BlendState == EBlendState::AlphaBlend)
+		{
 			DepthStencilState = EDepthStencilState::ReadOnly;
+		}
 	}
 }
 
@@ -109,9 +113,13 @@ json UMaterial::SaveMaterial(const UMaterial* Material)
 	for (UTexture2D* Texture : Material->Textures)
 	{
 		if (Texture && !Texture->GetPath().empty())
+		{
 			Textures.push_back(Texture->GetPath());
+		}
 		else
+		{
 			Textures.push_back(nullptr);
+		}
 	}
 	Out["Textures"] = Textures;
 
@@ -200,7 +208,9 @@ void UMaterial::SerializeMaterialReference(FStructuredArchive::FSlot Slot, UMate
 		FString Path = Ar.IsSaving() ? Material->GetPath() : FString();
 		AssetSlot.GetValue() << Path;
 		if (Ar.IsLoading())
+		{
 			Material = UAssetManager::GetAssetByPath<UMaterial>(Path);
+		}
 		return;
 	}
 
@@ -210,7 +220,9 @@ void UMaterial::SerializeMaterialReference(FStructuredArchive::FSlot Slot, UMate
 	if (!BaseSlot.IsSet())
 	{
 		if (Ar.IsLoading())
-			Material = nullptr;     // 빈 Record = 머티리얼 없음
+		{
+			Material = nullptr; // 빈 Record = 머티리얼 없음
+		}
 		return;
 	}
 
@@ -230,52 +242,66 @@ void UMaterial::SerializeMaterialReference(FStructuredArchive::FSlot Slot, UMate
 			HTR_LOG(Warning, "Load: base material '{}' not found, using DefaultMaterial", BasePath);
 			Base = UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
 		}
-		Material = CreateInstance(Base);   // 먼저 만들고
+		Material = CreateInstance(Base); // 먼저 만들고
 	}
 
 	if (Material)
-		Material->Serialize(Record.EnterRecord("Instance"));   // 그다음 값을 채운다
+	{
+		Material->Serialize(Record.EnterRecord("Instance")); // 그다음 값을 채운다
+	}
 }
 
 void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 {
-	Super::Serialize(Record);   // "Properties" (리플렉션 프로퍼티. 지금은 없음)
+	Super::Serialize(Record); // "Properties" (리플렉션 프로퍼티. 지금은 없음)
 
 	FArchive& Ar = Record.GetUnderlyingArchive();
 
-	Record 	<< SA_VALUE("BaseColor", BaseColor)
-			<< SA_VALUE("Shininess", Shininess)
-			<< SA_VALUE("UVScrollSpeed", UVScrollSpeed);
+	Record << SA_VALUE("BaseColor", BaseColor)
+		   << SA_VALUE("Shininess", Shininess)
+		   << SA_VALUE("UVScrollSpeed", UVScrollSpeed);
 
 	if (TOptional<FStructuredArchive::FSlot> TileSlot = Record.TryEnterField("WorldUVTileSize", Ar.IsSaving() && WorldUVTileSize > 0.0f))
+	{
 		TileSlot.GetValue() << WorldUVTileSize;
+	}
 
 	// enum은 이름 문자열로 (UE 텍스트 포맷도 enum을 이름으로 쓴다)
 	FString Sampler = SamplerState == ESamplerState::LinearWrap ? "LinearWrap" : "LinearClamp";
 	Record << SA_VALUE("SamplerState", Sampler);
 	if (Ar.IsLoading())
+	{
 		SamplerState = Sampler == "LinearWrap" ? ESamplerState::LinearWrap : ESamplerState::LinearClamp;
+	}
 
 	FString Blend = BlendState == EBlendState::AlphaBlend ? "AlphaBlend" : "Opaque";
 	Record << SA_VALUE("BlendState", Blend);
 	if (Ar.IsLoading())
+	{
 		SetBlendState(Blend == "AlphaBlend" ? EBlendState::AlphaBlend : EBlendState::Opaque);
+	}
 
 	// 텍스처: 경로 문자열 배열. 없는 칸은 빈 문자열
 	int32 Num = Textures.Num();
 	FStructuredArchive::FArray TextureArray = Record.EnterArray("Textures", Num);
 	if (Ar.IsLoading())
+	{
 		Textures.Reset();
+	}
 
 	for (int32 i = 0; i < Num; ++i)
 	{
 		FString Path;
 		if (Ar.IsSaving() && Textures[i])
+		{
 			Path = Textures[i]->GetPath();
+		}
 
 		TextureArray.EnterElement() << Path;
 
 		if (Ar.IsLoading())
+		{
 			Textures.Add(Path.empty() ? nullptr : FindOrLoadTexture(Path));
+		}
 	}
 }

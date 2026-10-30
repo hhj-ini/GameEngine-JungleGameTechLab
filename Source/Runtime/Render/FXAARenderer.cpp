@@ -18,12 +18,12 @@ bool FFXAARenderer::Init()
 
 	ConstantBuffer = RenderCommand::CreateConstantBuffer(sizeof(FFXAAConstants));
 
-    PipelineState.Shader = fxaaShader;
-    PipelineState.Topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+	PipelineState.Shader = fxaaShader;
+	PipelineState.Topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 	// 결과로 덮어쓰는 후처리라 블렌딩,깊이 테스트가 필요 없음
 	PipelineState.BlendState = EBlendState::Opaque;
 	PipelineState.DepthStencilState = EDepthStencilState::Disabled;
-    return true;
+	return true;
 }
 
 void FFXAARenderer::OnRender(FTexture2D* InputTexture)
@@ -32,7 +32,9 @@ void FFXAARenderer::OnRender(FTexture2D* InputTexture)
 	const uint32 Width = InputTexture->GetWidth();
 	const uint32 Height = InputTexture->GetHeight();
 	if (Width == 0 || Height == 0)
+	{
 		return;
+	}
 
 	RenderCommand::BindPipelineState(PipelineState);
 	RenderCommand::BindShaderResource(0, InputTexture, EShaderBindFlagBits::Pixel);

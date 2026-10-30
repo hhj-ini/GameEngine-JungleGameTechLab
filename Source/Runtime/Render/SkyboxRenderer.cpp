@@ -7,32 +7,32 @@
 
 namespace
 {
-	// 샘플링 결과가 이미 선형인 포맷인지 판단한다.
-	// - _SRGB 포맷: 하드웨어가 샘플링할 때 sRGB -> 선형으로 디코딩한다 (예: Sky.dds = BC7_UNORM_SRGB)
-	// - float 포맷: .hdr처럼 원래 선형 값이다
-	// 그 외 8bit/BC UNORM 포맷(.jpg/.png, 비-sRGB DDS)은 sRGB 인코딩 값이 그대로 나오므로 셰이더에서 디코딩한다.
-	bool IsSampledAsLinear(DXGI_FORMAT Format)
+// 샘플링 결과가 이미 선형인 포맷인지 판단한다.
+// - _SRGB 포맷: 하드웨어가 샘플링할 때 sRGB -> 선형으로 디코딩한다 (예: Sky.dds = BC7_UNORM_SRGB)
+// - float 포맷: .hdr처럼 원래 선형 값이다
+// 그 외 8bit/BC UNORM 포맷(.jpg/.png, 비-sRGB DDS)은 sRGB 인코딩 값이 그대로 나오므로 셰이더에서 디코딩한다.
+bool IsSampledAsLinear(DXGI_FORMAT Format)
+{
+	switch (Format)
 	{
-		switch (Format)
-		{
-		case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
-		case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
-		case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
-		case DXGI_FORMAT_BC1_UNORM_SRGB:
-		case DXGI_FORMAT_BC2_UNORM_SRGB:
-		case DXGI_FORMAT_BC3_UNORM_SRGB:
-		case DXGI_FORMAT_BC7_UNORM_SRGB:
-		case DXGI_FORMAT_R32G32B32A32_FLOAT:
-		case DXGI_FORMAT_R32G32B32_FLOAT:
-		case DXGI_FORMAT_R16G16B16A16_FLOAT:
-		case DXGI_FORMAT_R11G11B10_FLOAT:
-		case DXGI_FORMAT_BC6H_UF16:
-		case DXGI_FORMAT_BC6H_SF16:
-			return true;
-		default:
-			return false;
-		}
+	case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+	case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+	case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
+	case DXGI_FORMAT_BC1_UNORM_SRGB:
+	case DXGI_FORMAT_BC2_UNORM_SRGB:
+	case DXGI_FORMAT_BC3_UNORM_SRGB:
+	case DXGI_FORMAT_BC7_UNORM_SRGB:
+	case DXGI_FORMAT_R32G32B32A32_FLOAT:
+	case DXGI_FORMAT_R32G32B32_FLOAT:
+	case DXGI_FORMAT_R16G16B16A16_FLOAT:
+	case DXGI_FORMAT_R11G11B10_FLOAT:
+	case DXGI_FORMAT_BC6H_UF16:
+	case DXGI_FORMAT_BC6H_SF16:
+		return true;
+	default:
+		return false;
 	}
+}
 }
 
 bool FSkyboxRenderer::Init(const FString& PanoramaPath)
@@ -56,13 +56,16 @@ bool FSkyboxRenderer::Init(const FString& PanoramaPath)
 	Desc.Height = Image.Height;
 	Desc.MipLevels = 1;
 	Desc.ArraySize = 1;
-	Desc.Format = Image.Format;          // .hdr이면 R32G32B32A32_FLOAT
+	Desc.Format = Image.Format; // .hdr이면 R32G32B32A32_FLOAT
 	Desc.SampleDesc.Count = 1;
 	Desc.Usage = D3D11_USAGE_IMMUTABLE;
 	Desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
 	PanoramaTexture = RenderCommand::CreateTexture2D(Desc, Image);
-	if (!PanoramaTexture) return false;
+	if (!PanoramaTexture)
+	{
+		return false;
+	}
 
 	bDecodeSRGBInShader = !IsSampledAsLinear(Image.Format);
 
@@ -83,7 +86,10 @@ bool FSkyboxRenderer::Init(const FString& PanoramaPath)
 
 void FSkyboxRenderer::OnRender(const FMatrix& ViewProjection, const FVector& CameraPosition)
 {
-	if (!IsValid()) return;
+	if (!IsValid())
+	{
+		return;
+	}
 
 	FSkyboxConstants Constants;
 	// 업로드할 때 전치한다. HLSL은 mul(벡터, 행렬) 규약을 쓴다 (Renderer.cpp와 동일).
@@ -100,4 +106,4 @@ void FSkyboxRenderer::OnRender(const FMatrix& ViewProjection, const FVector& Cam
 
 	// 정점 버퍼 없이 3개. VS가 SV_VertexID로 삼각형을 만든다.
 	RenderCommand::Draw(3);
-}                               
+}

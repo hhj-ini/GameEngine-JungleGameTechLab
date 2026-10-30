@@ -16,7 +16,6 @@ struct FOutlineData
 class FOutlineRenderer
 {
 public:
-
 	// 스텐실 마스크·외곽선 두 패스의 Shader와 상수 버퍼를 준비한다.
 	void Init(FRenderer* InRenderer);
 	// 외부에서 지정한 Mesh 참조를 저장한다.

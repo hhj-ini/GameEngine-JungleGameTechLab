@@ -25,7 +25,10 @@ void FEditorUI::OnRender()
 {
 	DrawMainMenuBar();
 
-	if (Toolbar) Toolbar->Draw();
+	if (Toolbar)
+	{
+		Toolbar->Draw();
+	}
 
 	if (bUseDockSpace)
 	{
@@ -38,7 +41,7 @@ void FEditorUI::OnRender()
 
 		// We are using the ImGuiWindowFlags_NoDocking flag to make the parent window not dockable into,
 		// because it would be confusing to have two docking targets within each others.
-		//ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking;
+		// ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking;
 		ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoDocking;
 		if (optFullscreen)
 		{
@@ -59,7 +62,9 @@ void FEditorUI::OnRender()
 		// When using ImGuiDockNodeFlags_PassthruCentralNode, DockSpace() will render our background
 		// and handle the pass-thru hole, so we ask Begin() to not render a background.
 		if (dockspaceFlags & ImGuiDockNodeFlags_PassthruCentralNode)
+		{
 			windowFlags |= ImGuiWindowFlags_NoBackground;
+		}
 
 		// Important: note that we proceed even if Begin() returns false (aka window is collapsed).
 		// This is because we want to keep our DockSpace() active. If a DockSpace() is inactive,
@@ -67,24 +72,27 @@ void FEditorUI::OnRender()
 		// We cannot preserve the docking relationship between an active window and an inactive docking, otherwise
 		// any change of dockspace/settings would lead to windows being stuck in limbo and never being visible.
 		if (!optPadding)
+		{
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+		}
 
-		//ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, Daydream::Application::GetInstance().isMaximzed ? ImVec2(6.0f, 6.0f) : ImVec2(0.0f, 0.0f));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, false ? ImVec2(6.0f, 6.0f) : ImVec2(0.0f, 0.0f));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
 		ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f });
 
 		ImGui::Begin("DockingSpace", &dockspaceOpen, windowFlags);
-		//m_DockSpacePos = { ImGui::GetWindowPos().x, ImGui::GetWindowPos().y };
-		//STS_CORE_WARN("Dock Space Coord = {0}, {1}", m_DockSpacePos.x, m_DockSpacePos.y);
 		ImGui::PopStyleColor(); // MenuBarBg
 		ImGui::PopStyleVar(2);
 
 		if (!optPadding)
+		{
 			ImGui::PopStyleVar();
+		}
 
 		if (optFullscreen)
+		{
 			ImGui::PopStyleVar(2);
+		}
 
 		// Submit the DockSpace
 		ImGuiIO& io = ImGui::GetIO();
@@ -116,13 +124,37 @@ void FEditorUI::DrawMainMenuBar()
 	{
 		if (ImGui::BeginMenu("File"))
 		{
-			if (ImGui::MenuItem("New Scene")) { if (OnNewScene) OnNewScene(); }
-			if (ImGui::MenuItem("Open Scene...")) { if (OnOpenScene) OnOpenScene(); }
+			if (ImGui::MenuItem("New Scene"))
+			{
+				if (OnNewScene)
+				{
+					OnNewScene();
+				}
+			}
+			if (ImGui::MenuItem("Open Scene..."))
+			{
+				if (OnOpenScene)
+				{
+					OnOpenScene();
+				}
+			}
 
 			ImGui::Separator();
 
-			if (ImGui::MenuItem("Save")) { if (OnSaveScene) OnSaveScene(); }
-			if (ImGui::MenuItem("Save As...")) { if (OnSaveSceneAs) OnSaveSceneAs(); }
+			if (ImGui::MenuItem("Save"))
+			{
+				if (OnSaveScene)
+				{
+					OnSaveScene();
+				}
+			}
+			if (ImGui::MenuItem("Save As..."))
+			{
+				if (OnSaveSceneAs)
+				{
+					OnSaveSceneAs();
+				}
+			}
 
 			ImGui::EndMenu();
 		}

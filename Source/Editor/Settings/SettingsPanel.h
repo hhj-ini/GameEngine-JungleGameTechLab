@@ -5,7 +5,7 @@
 #include "Math/Quat.h"
 #include "Math/Vector.h"
 #include "Render/EngineShowFlags.h"
-class FMultipleViewportsAdapter;
+class FViewportsPanel;
 
 class UWorld;
 
@@ -16,7 +16,7 @@ struct FEditorSettings
 	// Toggles
 	FEngineShowFlags ShowFlags{ EShowFlagScope::Global };
 	float Exposure = 1.0f;
-	
+
 	// Values
 	float CameraSpeed = 1.0f;
 	float MouseSensitivity = 1.0f;
@@ -26,21 +26,21 @@ struct FEditorSettings
 	float MultipleViewportsVertical = 0.5f;
 	bool bMultipleViewportsSingle = false;
 	int32 MultipleViewportsSingleViewIndex = 0;
-    // 미저장 표식은 초기 카메라 값을 유지한다. 위치·회전은 저장하지 않는다.
-    float ViewFov[4]{};
-    float ViewOrthoWidth[4]{};
-    int32 ViewPreset[4]{-1,-1,-1,-1};
-    // View별 카메라 Transform은 Quaternion 그대로 저장해 재실행 후 같은 시점을 복원한다.
-    // 구형 editor.ini에 키가 없으면 Saved가 false로 남아 Adapter의 초기 Transform을 유지한다.
-    FVector ViewLocation[4]{};
-    FQuat ViewRotation[4]{};
-    bool bViewLocationSaved[4]{};
-    bool bViewRotationSaved[4]{};
+	// 미저장 표식은 초기 카메라 값을 유지한다. 위치·회전은 저장하지 않는다.
+	float ViewFov[4]{};
+	float ViewOrthoWidth[4]{};
+	int32 ViewPreset[4]{ -1, -1, -1, -1 };
+	// View별 카메라 Transform은 Quaternion 그대로 저장해 재실행 후 같은 시점을 복원한다.
+	// 구형 editor.ini에 키가 없으면 Saved가 false로 남아 Adapter의 초기 Transform을 유지한다.
+	FVector ViewLocation[4]{};
+	FQuat ViewRotation[4]{};
+	bool bViewLocationSaved[4]{};
+	bool bViewRotationSaved[4]{};
 	// 조명 모델
-	int32 LightingModel = 2;	// 0 Gouraud 1 Lambert 2 Blinn-Phong
+	int32 LightingModel = 2; // 0 Gouraud 1 Lambert 2 Blinn-Phong
 
 	int32 LightDebugMode = 0;
-	int32 LightCullingMode = 1;	// ELightCullingMode: 0 Tiled 1 Clustered 2 Tiled 2.5D
+	int32 LightCullingMode = 1; // ELightCullingMode: 0 Tiled 1 Clustered 2 Tiled 2.5D
 };
 
 
@@ -51,7 +51,7 @@ public:
 	~FSettingsPanel();
 
 	bool Init() override;
-	void Tick(float DeltaTime)override;
+	void Tick(float DeltaTime) override;
 	void OnRender() override;
 	const char* GetPanelName() const override { return "Settings"; }
 
@@ -64,19 +64,19 @@ public:
 	bool SaveSettings() const;
 	// editor.ini의 기존 렌더·에디터·Multiple Viewports 값을 같은 설정 객체로 복원한다.
 	bool LoadSettings();
-    // 초기화된 Adapter에 저장 설정을 적용한다.
-    void SetViewportAdapter(FMultipleViewportsAdapter* Value);
-    // 종료 저장은 마지막 프레임의 복사본을 사용해 Adapter 수명과 분리한다.
-    void CaptureViewportSettings();
+	// 초기화된 뷰포트 패널에 저장 설정을 적용한다.
+	void SetViewportsPanel(FViewportsPanel* Value);
+	// 종료 저장은 마지막 프레임의 복사본을 사용해 패널 수명과 분리한다.
+	void CaptureViewportSettings();
 
 private:
 	static constexpr float SectionGap = 10.0f;
 	static constexpr float SubsectionGap = 4.0f;
 
-    // View별 Transform·투영·표시 설정을 읽어 저장용 스냅샷에 반영한다.
-    void ReadViewportSettings(FEditorSettings& Out) const;
-    void ApplyViewportSettings();
-	FMultipleViewportsAdapter* ViewportAdapter = nullptr;
+	// View별 Transform·투영·표시 설정을 읽어 저장용 스냅샷에 반영한다.
+	void ReadViewportSettings(FEditorSettings& Out) const;
+	void ApplyViewportSettings();
+	FViewportsPanel* ViewportsPanel = nullptr;
 	UWorld* World = nullptr;
 	FEditorSettings Settings;
 };

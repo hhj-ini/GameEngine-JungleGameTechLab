@@ -14,10 +14,9 @@ public:
 	APointLightActor();
 	virtual ~APointLightActor() override = default;
 
-    virtual ULightComponent* GetLightComponent() const { return PointLightComponent; }
-    UPointLightComponent* GetPointLightComponent() const { return PointLightComponent; }
+	virtual ULightComponentBase* GetLightComponent() const { return PointLightComponent; }
+	UPointLightComponent* GetPointLightComponent() const { return PointLightComponent; }
 
 private:
-    UPointLightComponent* PointLightComponent = nullptr;
-
+	UPointLightComponent* PointLightComponent = nullptr;
 };

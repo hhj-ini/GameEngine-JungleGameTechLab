@@ -17,12 +17,17 @@ struct FElementId
 class FSlotBase
 {
 	friend class FStructuredArchive;
+
 public:
 	FArchive& GetUnderlyingArchive() const;
 
 protected:
 	FSlotBase(FStructuredArchive& InAr, int32 InDepth, FElementId InId)
-		:StructuredArchive(InAr), Depth(InDepth), ElementId(InId) {}
+		: StructuredArchive(InAr)
+		, Depth(InDepth)
+		, ElementId(InId)
+	{
+	}
 
 	FStructuredArchive& StructuredArchive;
 	int32 Depth;

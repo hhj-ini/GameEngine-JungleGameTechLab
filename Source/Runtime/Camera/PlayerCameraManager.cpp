@@ -6,47 +6,58 @@
 
 #include <algorithm>
 
-APlayerCameraManager::~APlayerCameraManager() {
+APlayerCameraManager::~APlayerCameraManager()
+{
 	RemoveAllCameraModifiers();
 	FlushRemovedModifiers();
 }
 
-void APlayerCameraManager::Serialize(FStructuredArchive::FRecord Record) {
+void APlayerCameraManager::Serialize(FStructuredArchive::FRecord Record)
+{
 	FArchive& Archive{ Record.GetUnderlyingArchive() };
-	if (Archive.IsLoading()) {
-		if (mApplyingModifiers) {
+	if (Archive.IsLoading())
+	{
+		if (mApplyingModifiers)
+		{
 			Archive.SetError();
 			return;
 		}
 		ResetRuntimeState();
 	}
 	Super::Serialize(Record);
-	if (!Archive.IsError()) {
+	if (!Archive.IsError())
+	{
 		SerializeViewTarget(Record.EnterRecord("ViewTarget"));
 	}
 }
 
-void APlayerCameraManager::PostDuplicate(bool DuplicateForPIE) {
+void APlayerCameraManager::PostDuplicate(bool DuplicateForPIE)
+{
 	Super::PostDuplicate(DuplicateForPIE);
 	UCameraComponent* Camera{ mViewTargetCamera };
 	mViewTargetCamera = nullptr;
 	SetViewTargetCamera(Camera);
 }
 
-bool APlayerCameraManager::SetViewTarget(AActor* Target) {
+bool APlayerCameraManager::SetViewTarget(AActor* Target)
+{
 	return SetViewTargetWithBlend(Target, 0.0f);
 }
 
-bool APlayerCameraManager::SetViewTargetWithBlend(AActor* Target, float BlendTime) {
+bool APlayerCameraManager::SetViewTargetWithBlend(AActor* Target, float BlendTime)
+{
 	UCameraComponent* Camera{ FindCameraComponent(Target) };
 	return (!Target || Camera) && SetViewTargetCamera(Camera, BlendTime);
 }
 
-bool APlayerCameraManager::SetViewTargetCamera(UCameraComponent* Camera, float BlendTime) {
-	if (Camera && (!Camera->IsRegistered() || Camera->GetWorld() != GetWorld() || !Camera->GetOwner() || Camera->GetOwner()->IsActorBeingDestroyed())) {
+bool APlayerCameraManager::SetViewTargetCamera(UCameraComponent* Camera, float BlendTime)
+{
+	if (Camera && (!Camera->IsRegistered() || Camera->GetWorld() != GetWorld() || !Camera->GetOwner() || Camera->GetOwner()->IsActorBeingDestroyed()))
+	{
 		return false;
 	}
-	if (Camera && Camera == mViewTargetCamera) {
+	if (Camera && Camera == mViewTargetCamera)
+	{
 		return true;
 	}
 
@@ -54,14 +65,16 @@ bool APlayerCameraManager::SetViewTargetCamera(UCameraComponent* Camera, float B
 	mBlendDuration = Camera && mHasValidCameraView ? std::max(BlendTime, 0.0f) : 0.0f;
 	mBlendElapsed = 0.0f;
 	mViewTargetCamera = Camera;
-	if (!Camera) {
+	if (!Camera)
+	{
 		mHasValidCameraView = false;
 		mBaseCameraView = FMinimalViewInfo{};
 		mCameraView = FMinimalViewInfo{};
 		return true;
 	}
 
-	if (mBlendDuration <= 0.0f) {
+	if (mBlendDuration <= 0.0f)
+	{
 		Camera->GetCameraView(mBaseCameraView);
 		mCameraView = mBaseCameraView;
 	}
@@ -69,59 +82,73 @@ bool APlayerCameraManager::SetViewTargetCamera(UCameraComponent* Camera, float B
 	return true;
 }
 
-AActor* APlayerCameraManager::GetViewTarget() const {
+AActor* APlayerCameraManager::GetViewTarget() const
+{
 	return mViewTargetCamera ? mViewTargetCamera->GetOwner() : nullptr;
 }
 
-UCameraComponent* APlayerCameraManager::GetViewTargetCamera() const {
+UCameraComponent* APlayerCameraManager::GetViewTargetCamera() const
+{
 	return mViewTargetCamera;
 }
 
-void APlayerCameraManager::ResetViewTarget(UCameraComponent* Camera) {
-	if (mViewTargetCamera == Camera) {
+void APlayerCameraManager::ResetViewTarget(UCameraComponent* Camera)
+{
+	if (mViewTargetCamera == Camera)
+	{
 		SetViewTargetCamera(nullptr);
 	}
 }
 
-void APlayerCameraManager::UpdateCamera(float DeltaTime) {
-	if (mApplyingModifiers || !mViewTargetCamera) {
+void APlayerCameraManager::UpdateCamera(float DeltaTime)
+{
+	if (mApplyingModifiers || !mViewTargetCamera)
+	{
 		return;
 	}
 
 	const float CameraDeltaTime{ std::max(DeltaTime, 0.0f) };
 	mViewTargetCamera->GetCameraView(mBaseCameraView);
-	if (mBlendDuration > 0.0f) {
+	if (mBlendDuration > 0.0f)
+	{
 		mBlendElapsed = std::min(mBlendElapsed + CameraDeltaTime, mBlendDuration);
 		const FMinimalViewInfo TargetView{ mBaseCameraView };
 		mBaseCameraView = mBlendSourceView;
 		mBaseCameraView.BlendViewInfo(TargetView, mBlendElapsed / mBlendDuration);
-		if (mBlendElapsed >= mBlendDuration) {
+		if (mBlendElapsed >= mBlendDuration)
+		{
 			mBlendDuration = 0.0f;
 		}
 	}
 
 	FMinimalViewInfo FinalView{ mBaseCameraView };
 	ApplyCameraModifiers(CameraDeltaTime, FinalView);
-	if (mHasValidCameraView) {
+	if (mHasValidCameraView)
+	{
 		mCameraView = FinalView;
 	}
 }
 
-bool APlayerCameraManager::HasValidCameraView() const {
+bool APlayerCameraManager::HasValidCameraView() const
+{
 	return mHasValidCameraView;
 }
 
-const FMinimalViewInfo& APlayerCameraManager::GetCameraView() const {
+const FMinimalViewInfo& APlayerCameraManager::GetCameraView() const
+{
 	return mCameraView;
 }
 
-const TArray<UCameraModifier*>& APlayerCameraManager::GetCameraModifiers() const {
+const TArray<UCameraModifier*>& APlayerCameraManager::GetCameraModifiers() const
+{
 	return mModifiers;
 }
 
-UCameraModifier* APlayerCameraManager::AddCameraModifier(UClass* ModifierClass) {
+UCameraModifier* APlayerCameraManager::AddCameraModifier(UClass* ModifierClass)
+{
 	UCameraModifier* Modifier{ CreateCameraModifier(ModifierClass) };
-	if (!Modifier) {
+	if (!Modifier)
+	{
 		return nullptr;
 	}
 	Modifier->Initialize();
@@ -129,72 +156,92 @@ UCameraModifier* APlayerCameraManager::AddCameraModifier(UClass* ModifierClass) 
 	return Modifier;
 }
 
-UCameraModifier* APlayerCameraManager::FindCameraModifierByClass(const UClass* ModifierClass) const {
-	if (!ModifierClass) {
+UCameraModifier* APlayerCameraManager::FindCameraModifierByClass(const UClass* ModifierClass) const
+{
+	if (!ModifierClass)
+	{
 		return nullptr;
 	}
-	for (UCameraModifier* Modifier : mModifiers) {
-		if (Modifier->IsA(ModifierClass)) {
+	for (UCameraModifier* Modifier : mModifiers)
+	{
+		if (Modifier->IsA(ModifierClass))
+		{
 			return Modifier;
 		}
 	}
 	return nullptr;
 }
 
-bool APlayerCameraManager::RemoveCameraModifier(UCameraModifier* Modifier) {
+bool APlayerCameraManager::RemoveCameraModifier(UCameraModifier* Modifier)
+{
 	const int32 Index{ mModifiers.Find(Modifier) };
-	if (Index == INDEX_NONE) {
+	if (Index == INDEX_NONE)
+	{
 		return false;
 	}
 	mModifiers.RemoveAt(static_cast<uint32>(Index));
 	Modifier->mCameraOwner = nullptr;
 	mRemovedModifiers.Add(Modifier);
-	if (!mApplyingModifiers) {
+	if (!mApplyingModifiers)
+	{
 		FlushRemovedModifiers();
 	}
 	return true;
 }
 
-void APlayerCameraManager::RemoveAllCameraModifiers() {
-	while (!mModifiers.IsEmpty()) {
+void APlayerCameraManager::RemoveAllCameraModifiers()
+{
+	while (!mModifiers.IsEmpty())
+	{
 		RemoveCameraModifier(mModifiers[mModifiers.Num() - 1]);
 	}
 }
 
-UCameraComponent* APlayerCameraManager::FindCameraComponent(AActor* Target) {
-	if (!Target || Target->IsActorBeingDestroyed()) {
+UCameraComponent* APlayerCameraManager::FindCameraComponent(AActor* Target)
+{
+	if (!Target || Target->IsActorBeingDestroyed())
+	{
 		return nullptr;
 	}
-	for (UActorComponent* Component : Target->GetComponents()) {
+	for (UActorComponent* Component : Target->GetComponents())
+	{
 		UCameraComponent* Camera{ Cast<UCameraComponent>(Component) };
-		if (Camera && Camera->IsRegistered()) {
+		if (Camera && Camera->IsRegistered())
+		{
 			return Camera;
 		}
 	}
 	return nullptr;
 }
 
-bool APlayerCameraManager::CompareModifierPriority(const UCameraModifier* Left, const UCameraModifier* Right) {
+bool APlayerCameraManager::CompareModifierPriority(const UCameraModifier* Left, const UCameraModifier* Right)
+{
 	return Left->GetPriority() < Right->GetPriority();
 }
 
-UCameraModifier* APlayerCameraManager::CreateCameraModifier(UClass* ModifierClass) {
-	if (!ModifierClass || !ModifierClass->IsChildOf(UCameraModifier::StaticClass()) || !ModifierClass->Constructor) {
+UCameraModifier* APlayerCameraManager::CreateCameraModifier(UClass* ModifierClass)
+{
+	if (!ModifierClass || !ModifierClass->IsChildOf(UCameraModifier::StaticClass()) || !ModifierClass->Constructor)
+	{
 		return nullptr;
 	}
 	UCameraModifier* Modifier{ NewObject<UCameraModifier>(this, ModifierClass, NAME_None, EObjectFlags::RF_Transient) };
-	if (Modifier) {
+	if (Modifier)
+	{
 		Modifier->mCameraOwner = this;
 	}
 	return Modifier;
 }
 
-void APlayerCameraManager::SerializeViewTarget(FStructuredArchive::FRecord Record) {
+void APlayerCameraManager::SerializeViewTarget(FStructuredArchive::FRecord Record)
+{
 	FArchive& Archive{ Record.GetUnderlyingArchive() };
-	if (Archive.HasAnyPortFlags(EPropertyPortFlags::PPF_Duplicate)) {
+	if (Archive.HasAnyPortFlags(EPropertyPortFlags::PPF_Duplicate))
+	{
 		UObject* Camera{ mViewTargetCamera };
 		Record << SA_VALUE("Camera", Camera);
-		if (Archive.IsLoading()) {
+		if (Archive.IsLoading())
+		{
 			mViewTargetCamera = Cast<UCameraComponent>(Camera);
 		}
 		return;
@@ -202,29 +249,37 @@ void APlayerCameraManager::SerializeViewTarget(FStructuredArchive::FRecord Recor
 
 	FString ActorName{};
 	FString CameraName{};
-	if (Archive.IsSaving() && mViewTargetCamera) {
+	if (Archive.IsSaving() && mViewTargetCamera)
+	{
 		AActor* Owner{ mViewTargetCamera->GetOwner() };
-		if (Owner && Owner->GetLevel() && !Owner->HasAnyFlags(EObjectFlags::RF_Transient)) {
+		if (Owner && Owner->GetLevel() && !Owner->HasAnyFlags(EObjectFlags::RF_Transient))
+		{
 			ActorName = Owner->GetName();
 			CameraName = mViewTargetCamera->GetName();
 		}
 	}
 	Record << SA_VALUE("Actor", ActorName) << SA_VALUE("Component", CameraName);
-	if (Archive.IsLoading() && !Archive.IsError()) {
+	if (Archive.IsLoading() && !Archive.IsError())
+	{
 		mPendingViewTargetActorName = ActorName;
 		mPendingViewTargetCameraName = CameraName;
 		ResolveViewTarget();
 	}
 }
 
-void APlayerCameraManager::ResolveViewTarget() {
-	if (mPendingViewTargetActorName.empty() || !GetWorld() || !GetWorld()->GetPersistentLevel()) {
+void APlayerCameraManager::ResolveViewTarget()
+{
+	if (mPendingViewTargetActorName.empty() || !GetWorld() || !GetWorld()->GetPersistentLevel())
+	{
 		return;
 	}
-	for (AActor* Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
-		if (Actor && Actor->GetName() == mPendingViewTargetActorName) {
+	for (AActor* Actor : GetWorld()->GetPersistentLevel()->GetActors())
+	{
+		if (Actor && Actor->GetName() == mPendingViewTargetActorName)
+		{
 			UCameraComponent* Camera{ Cast<UCameraComponent>(Actor->FindComponentByName(FName{ mPendingViewTargetCameraName })) };
-			if (Camera && SetViewTargetCamera(Camera)) {
+			if (Camera && SetViewTargetCamera(Camera))
+			{
 				mPendingViewTargetActorName.clear();
 				mPendingViewTargetCameraName.clear();
 			}
@@ -233,7 +288,8 @@ void APlayerCameraManager::ResolveViewTarget() {
 	}
 }
 
-void APlayerCameraManager::ResetRuntimeState() {
+void APlayerCameraManager::ResetRuntimeState()
+{
 	RemoveAllCameraModifiers();
 	FlushRemovedModifiers();
 	mViewTargetCamera = nullptr;
@@ -248,21 +304,26 @@ void APlayerCameraManager::ResetRuntimeState() {
 	mApplyingModifiers = false;
 }
 
-void APlayerCameraManager::ApplyCameraModifiers(float DeltaTime, FMinimalViewInfo& InOutView) {
+void APlayerCameraManager::ApplyCameraModifiers(float DeltaTime, FMinimalViewInfo& InOutView)
+{
 	mApplyingModifiers = true;
 	TArray<UCameraModifier*> Modifiers{ mModifiers };
 	std::stable_sort(Modifiers.begin(), Modifiers.end(), &CompareModifierPriority);
-	for (UCameraModifier* Modifier : Modifiers) {
+	for (UCameraModifier* Modifier : Modifiers)
+	{
 		Modifier->UpdateAlpha(DeltaTime);
 	}
-	for (UCameraModifier* Modifier : Modifiers) {
-		if (mModifiers.Find(Modifier) == INDEX_NONE || Modifier->GetAlpha() <= 0.0f) {
+	for (UCameraModifier* Modifier : Modifiers)
+	{
+		if (mModifiers.Find(Modifier) == INDEX_NONE || Modifier->GetAlpha() <= 0.0f)
+		{
 			continue;
 		}
 		FMinimalViewInfo ModifiedView{ InOutView };
 		const bool StopModifiers{ Modifier->ModifyCamera(DeltaTime, ModifiedView) };
 		InOutView.BlendViewInfo(ModifiedView, Modifier->GetAlpha());
-		if (StopModifiers) {
+		if (StopModifiers)
+		{
 			break;
 		}
 	}
@@ -270,8 +331,10 @@ void APlayerCameraManager::ApplyCameraModifiers(float DeltaTime, FMinimalViewInf
 	FlushRemovedModifiers();
 }
 
-void APlayerCameraManager::FlushRemovedModifiers() {
-	for (UCameraModifier* Modifier : mRemovedModifiers) {
+void APlayerCameraManager::FlushRemovedModifiers()
+{
+	for (UCameraModifier* Modifier : mRemovedModifiers)
+	{
 		delete Modifier;
 	}
 	mRemovedModifiers.Reset();

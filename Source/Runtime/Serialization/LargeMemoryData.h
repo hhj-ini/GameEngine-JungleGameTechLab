@@ -37,8 +37,8 @@ public:
 	}
 
 	void Reserve(int64 Size);
-private:
 
+private:
 	// 복사 절대 금지
 	FLargeMemoryData(const FLargeMemoryData&) = delete;
 	FLargeMemoryData& operator=(const FLargeMemoryData&) = delete;

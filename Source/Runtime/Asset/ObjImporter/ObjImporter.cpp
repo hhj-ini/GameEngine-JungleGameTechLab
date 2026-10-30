@@ -17,199 +17,200 @@
 
 namespace
 {
-	// OBJ (오른손, Y-Up) → 엔진 (왼손, X-Forward, Y-Right, Z-Up)
-	// 삼각형 winding도 함께 뒤집어야 한다
-	FVector ToEngine(const FVector& V)
-	{
-		return FVector(-V.Z, V.X, V.Y);
-	}
+// OBJ (오른손, Y-Up) → 엔진 (왼손, X-Forward, Y-Right, Z-Up)
+// 삼각형 winding도 함께 뒤집어야 한다
+FVector ToEngine(const FVector& V)
+{
+	return FVector(-V.Z, V.X, V.Y);
+}
 
-	bool ParseInt(FStringView Str, int32& Out)
+bool ParseInt(FStringView Str, int32& Out)
+{
+	if (Str.empty())
 	{
-		if (Str.empty())
+		return false;
+	}
+	auto [Ptr, Ec] = std::from_chars(Str.data(), Str.data() + Str.size(), Out);
+	return Ec == std::errc() && Ptr == Str.data() + Str.size();
+}
+
+bool ParseIndex(FStringView Token, FObjIndex& Out)
+{
+	FStringView Parts[3];
+	int32 PartCount = 0;
+	size_t Start = 0;
+
+	while (true)
+	{
+		if (PartCount == 3)
 		{
 			return false;
 		}
-		auto [Ptr, Ec] = std::from_chars(Str.data(), Str.data() + Str.size(), Out);
-		return Ec == std::errc() && Ptr == Str.data() + Str.size();
+		size_t Slash = Token.find('/', Start);
+		Parts[PartCount++] = Token.substr(Start, Slash - Start);
+		if (Slash == FStringView::npos)
+		{
+			break;
+		}
+		Start = Slash + 1;
 	}
 
-	bool ParseIndex(FStringView Token, FObjIndex& Out)
+	// 마지막 칸이 비어 있으면 실패 ("1/", "1/2/", "1//")
+	if (Parts[PartCount - 1].empty())
 	{
-		FStringView Parts[3];
-		int32 PartCount = 0;
-		size_t Start = 0;
+		return false;
+	}
 
-		while (true)
+	// 0 = 값 없음, -k = 마지막 k 번째
+	FObjIndex Result{ 0, 0, 0 };
+
+	if (!ParseInt(Parts[0], Result.PositionIndex) || Result.PositionIndex == 0)
+	{
+		return false;
+	}
+	if (PartCount >= 2 && !Parts[1].empty() &&
+		(!ParseInt(Parts[1], Result.UVIndex) || Result.UVIndex == 0))
+	{
+		return false;
+	}
+	if (PartCount == 3 &&
+		(!ParseInt(Parts[2], Result.NormalIndex) || Result.NormalIndex == 0))
+	{
+		return false;
+	}
+
+	Out = std::move(Result);
+	return true;
+}
+
+bool TransformIndex(int32 Idx, int32 Count, int32& Out)
+{
+	if (Idx > Count || Idx < -Count)
+	{
+		return false;
+	}
+
+	// 리터럴 '0'은 ParseIndex에서 처리됨 여기서 '0'은 속성 없음을 의미
+	Out = (Idx < 0 ? Count + Idx : Idx - 1);
+	return true;
+}
+
+bool TransformPath(const FString& BaseFilePath, FStringView RelativePath, FString& Out)
+{
+	if (RelativePath.empty())
+	{
+		return false;
+	}
+
+	std::filesystem::path Relative(RelativePath);
+	std::filesystem::path Result = Relative.is_absolute()
+		? Relative
+		: std::filesystem::path(BaseFilePath).parent_path() / Relative;
+
+	Out = Result.lexically_normal().generic_string();
+	return true;
+}
+
+bool ParseMaterial(const FString& Path, TArray<FObjMaterialInfo>& Out)
+{
+	std::ifstream File(Path);
+	if (!File.is_open())
+	{
+		HTR_LOG(Warning, "[MTL] {}: cannot open file", Path);
+		return false;
+	}
+
+	TArray<FObjMaterialInfo> Parsed;
+	FObjMaterialInfo MtlInfo;
+
+	FString Line;
+	int32 LineNumber = 0;
+	while (std::getline(File, Line))
+	{
+		++LineNumber;
+		if (!Line.empty() && Line.back() == '\r')
 		{
-			if (PartCount == 3)
+			Line.pop_back();
+		}
+
+		std::istringstream Stream(Line);
+		FString Keyword;
+		Stream >> Keyword;
+		if (Keyword.empty() || Keyword[0] == '#')
+		{
+			continue; // 빈 줄 || 주석
+		}
+
+		if (Keyword == "newmtl")
+		{
+			if (!MtlInfo.Name.empty())
 			{
+				Parsed.Add(std::move(MtlInfo));
+			}
+			MtlInfo = FObjMaterialInfo();
+
+			if (!(Stream >> MtlInfo.Name))
+			{
+				HTR_LOG(Warning, "[MTL] {}:{}: newmtl without name", Path, LineNumber);
 				return false;
 			}
-			size_t Slash = Token.find('/', Start);
-			Parts[PartCount++] = Token.substr(Start, Slash - Start);
-			if (Slash == FStringView::npos)
+		}
+		else if (Keyword == "Kd")
+		{
+			if (!(Stream >> MtlInfo.Kd.X >> MtlInfo.Kd.Y >> MtlInfo.Kd.Z))
 			{
-				break;
+				HTR_LOG(Warning, "[MTL] {}:{}: invalid Kd '{}'", Path, LineNumber, Line);
+				return false;
 			}
-			Start = Slash + 1;
 		}
-
-		// 마지막 칸이 비어 있으면 실패 ("1/", "1/2/", "1//")
-		if (Parts[PartCount - 1].empty())
+		else if (Keyword == "map_Kd")
 		{
-			return false;
+			FString MapKd;
+			if (!(Stream >> MapKd) || !TransformPath(Path, MapKd, MtlInfo.MapKd))
+			{
+				HTR_LOG(Warning, "[MTL] {}:{}: invalid map_Kd '{}'", Path, LineNumber, Line);
+				return false;
+			}
 		}
-
-		// 0 = 값 없음, -k = 마지막 k 번째
-		FObjIndex Result{ 0, 0, 0 };
-
-		if (!ParseInt(Parts[0], Result.PositionIndex) || Result.PositionIndex == 0)
+		else if (Keyword == "d")
 		{
-			return false;
+			if (!(Stream >> MtlInfo.D))
+			{
+				HTR_LOG(Warning, "[MTL] {}:{}: invalid d '{}'", Path, LineNumber, Line);
+				return false;
+			}
 		}
-		if (PartCount >= 2 && !Parts[1].empty() &&
-			(!ParseInt(Parts[1], Result.UVIndex) || Result.UVIndex == 0))
+		else if (Keyword == "map_bump")
 		{
-			return false;
+			FString MapBump;
+			if (!(Stream >> MapBump) || !TransformPath(Path, MapBump, MtlInfo.MapBump))
+			{
+				HTR_LOG(Warning, "[MTL] {}:{}: invalid map_bump '{}'", Path, LineNumber, Line);
+				return false;
+			}
 		}
-		if (PartCount == 3 &&
-			(!ParseInt(Parts[2], Result.NormalIndex) || Result.NormalIndex == 0))
-		{
-			return false;
-		}
-
-		Out = std::move(Result);
-		return true;
 	}
-
-	bool TransformIndex(int32 Idx, int32 Count, int32& Out)
+	if (!MtlInfo.Name.empty())
 	{
-		if (Idx > Count || Idx < -Count)
-		{
-			return false;
-		}
-
-		// 리터럴 '0'은 ParseIndex에서 처리됨 여기서 '0'은 속성 없음을 의미
-		Out = (Idx < 0 ? Count + Idx : Idx - 1);
-		return true;
+		Parsed.Add(std::move(MtlInfo));
 	}
 
-	bool TransformPath(const FString& BaseFilePath, FStringView RelativePath, FString& Out)
+	for (FObjMaterialInfo& Info : Parsed)
 	{
-		if (RelativePath.empty())
-		{
-			return false;
-		}
-
-		std::filesystem::path Relative(RelativePath);
-		std::filesystem::path Result = Relative.is_absolute()
-			? Relative
-			: std::filesystem::path(BaseFilePath).parent_path() / Relative;
-
-		Out = Result.lexically_normal().generic_string();
-		return true;
+		Out.Add(std::move(Info));
 	}
+	return true;
+}
 
-	bool ParseMaterial(const FString& Path, TArray<FObjMaterialInfo>& Out)
-	{
-		std::ifstream File(Path);
-		if (!File.is_open())
-		{
-			HTR_LOG(Warning, "[MTL] {}: cannot open file", Path);
-			return false;
-		}
+FVector GetFaceNormal(const FObjFace& Face, const TArray<FVector>& Positions)
+{
+	const FVector& A = Positions[Face.Indexes[0].PositionIndex];
+	const FVector& B = Positions[Face.Indexes[1].PositionIndex];
+	const FVector& C = Positions[Face.Indexes[2].PositionIndex];
 
-		TArray<FObjMaterialInfo> Parsed;
-		FObjMaterialInfo MtlInfo;
-
-		FString Line;
-		int32 LineNumber = 0;
-		while (std::getline(File, Line))
-		{
-			++LineNumber;
-			if (!Line.empty() && Line.back() == '\r')
-			{
-				Line.pop_back();
-			}
-
-			std::istringstream Stream(Line);
-			FString Keyword;
-			Stream >> Keyword;
-			if (Keyword.empty() || Keyword[0] == '#')
-			{
-				continue; // 빈 줄 || 주석
-			}
-
-			if (Keyword == "newmtl")
-			{
-				if (!MtlInfo.Name.empty())
-				{
-					Parsed.Add(std::move(MtlInfo));
-				}
-				MtlInfo = FObjMaterialInfo();
-
-				if (!(Stream >> MtlInfo.Name))
-				{
-					HTR_LOG(Warning, "[MTL] {}:{}: newmtl without name", Path, LineNumber);
-					return false;
-				}
-			}
-			else if (Keyword == "Kd")
-			{
-				if (!(Stream >> MtlInfo.Kd.X >> MtlInfo.Kd.Y >> MtlInfo.Kd.Z))
-				{
-					HTR_LOG(Warning, "[MTL] {}:{}: invalid Kd '{}'", Path, LineNumber, Line);
-					return false;
-				}
-			}
-			else if (Keyword == "map_Kd")
-			{
-				FString MapKd;
-				if (!(Stream >> MapKd) || !TransformPath(Path, MapKd, MtlInfo.MapKd))
-				{
-					HTR_LOG(Warning, "[MTL] {}:{}: invalid map_Kd '{}'", Path, LineNumber, Line);
-					return false;
-				}
-			}
-			else if (Keyword == "d")
-			{
-				if (!(Stream >> MtlInfo.D))
-				{
-					HTR_LOG(Warning, "[MTL] {}:{}: invalid d '{}'", Path, LineNumber, Line);
-					return false;
-				}
-			}
-			else if (Keyword == "map_bump") {
-				FString MapBump;
-				if (!(Stream >> MapBump) || !TransformPath(Path, MapBump, MtlInfo.MapBump))
-				{
-					HTR_LOG(Warning, "[MTL] {}:{}: invalid map_bump '{}'", Path, LineNumber, Line);
-					return false;
-				}
-			}
-		}
-		if (!MtlInfo.Name.empty())
-		{
-			Parsed.Add(std::move(MtlInfo));
-		}
-
-		for (FObjMaterialInfo& Info : Parsed)
-		{
-			Out.Add(std::move(Info));
-		}
-		return true;
-	}
-
-	FVector GetFaceNormal(const FObjFace& Face, const TArray<FVector>& Positions)
-	{
-		const FVector& A = Positions[Face.Indexes[0].PositionIndex];
-		const FVector& B = Positions[Face.Indexes[1].PositionIndex];
-		const FVector& C = Positions[Face.Indexes[2].PositionIndex];
-
-		// 외적 길이 = 면적 x 2 이므로 정규화 (퇴화된 면은 0 벡터)
-		return (B - A).Cross(C - A).Normalized();
-	}
+	// 외적 길이 = 면적 x 2 이므로 정규화 (퇴화된 면은 0 벡터)
+	return (B - A).Cross(C - A).Normalized();
+}
 }
 
 bool FObjImporter::ParseObj(const FString& Path, FObjInfo& Out)
@@ -453,11 +454,9 @@ bool FObjImporter::Cook(const FObjInfo& Raw, FStaticMeshData& Out)
 					Vertex.UV.Y = 1.0f - Vertex.UV.Y;
 				}
 				Cooked.Vertices.Add(std::move(Vertex));
-				Cooked.LODSourceVertices.Add({
-					RawIndex.PositionIndex,
+				Cooked.LODSourceVertices.Add({ RawIndex.PositionIndex,
 					RawIndex.UVIndex,
-					RawIndex.NormalIndex
-				});
+					RawIndex.NormalIndex });
 			}
 
 			// 삼각형 분할 (fan). OBJ는 CCW, 엔진은 CW가 앞면이라 (0, k, k+1) → (0, k+1, k)

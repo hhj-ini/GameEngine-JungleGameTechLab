@@ -4,17 +4,23 @@
 
 FRotator::FRotator()
 {
-	Pitch = 0; Yaw = 0; Roll = 0;
+	Pitch = 0;
+	Yaw = 0;
+	Roll = 0;
 }
 
 FRotator::FRotator(float P, float Y, float R)
 {
-	Pitch = P; Yaw = Y; Roll = R;
+	Pitch = P;
+	Yaw = Y;
+	Roll = R;
 }
 
 FRotator::FRotator(FVector V)
 {
-	Pitch = V.X; Yaw = V.Y; Roll = V.Z;
+	Pitch = V.X;
+	Yaw = V.Y;
+	Roll = V.Z;
 }
 
 
@@ -24,7 +30,7 @@ FQuat FRotator::Quaternion() const
 	float PRad = Pitch * (PI / 180.0f);
 	float YRad = Yaw * (PI / 180.0f);
 	float RRad = Roll * (PI / 180.0f);
-	
+
 	return FQuat::MakeFromEuler(RRad, PRad, YRad);
 }
 

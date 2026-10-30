@@ -35,6 +35,6 @@ FVector UBoxComponent::GetScaledBoxExtent() const
 {
 	FVector Scale = GetWorldScale3D();
 	return FVector(BoxExtent.X * std::abs(Scale.X),
-	               BoxExtent.Y * std::abs(Scale.Y),
-	               BoxExtent.Z * std::abs(Scale.Z));
+		BoxExtent.Y * std::abs(Scale.Y),
+		BoxExtent.Z * std::abs(Scale.Z));
 }

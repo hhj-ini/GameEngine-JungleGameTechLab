@@ -32,7 +32,9 @@ void UStaticMeshComponent::TickComponent(float DeltaTime)
 void UStaticMeshComponent::SetStaticMesh(UStaticMesh* InStaticMesh)
 {
 	if (StaticMesh == InStaticMesh)
+	{
 		return;
+	}
 
 	StaticMesh = InStaticMesh;
 	ClearOverrideMaterials();
@@ -48,7 +50,9 @@ int32 UStaticMeshComponent::GetNumMaterials() const
 FString UStaticMeshComponent::GetMaterialSlotName(int32 SlotIndex) const
 {
 	if (!StaticMesh || SlotIndex < 0 || SlotIndex >= GetNumMaterials())
+	{
 		return FString();
+	}
 	return StaticMesh->GetMeshData().MaterialSlots[SlotIndex].Name;
 }
 
@@ -66,23 +70,32 @@ void UStaticMeshComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue)
 // 지정한 LOD의 Section으로 패킷을 만든다.
 void UStaticMeshComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue, uint32 LODIndex)
 {
-    const FPrimitiveSceneProxy* Proxy = GetSceneProxy();
-    if (!StaticMesh || !Proxy) return;
-    const FMeshRenderState* State = Proxy->GetRenderState();
-    if (!State) return;
-    if (LODIndex >= State->LODCount) LODIndex = 0;
-    const FCachedMeshLOD& LOD = State->LODs[LODIndex];
-    for (uint32 I = 0; I < LOD.NumSections; ++I)
-    {
-        const FCachedMeshSection& Section = State->Sections[LOD.FirstSection + I];
-        FRenderPacket& Packet = RenderQueue.AddDefaulted_GetRef();
-        Packet.Proxy = Proxy;
-        Packet.Mesh = StaticMesh;
-        Packet.Material = Section.Material;
-        Packet.StartIndex = Section.StartIndex;
-        Packet.IndexCount = Section.IndexCount;
-        Packet.LODIndex = static_cast<uint8>(LODIndex);
-    }
+	const FPrimitiveSceneProxy* Proxy = GetSceneProxy();
+	if (!StaticMesh || !Proxy)
+	{
+		return;
+	}
+	const FMeshRenderState* State = Proxy->GetRenderState();
+	if (!State)
+	{
+		return;
+	}
+	if (LODIndex >= State->LODCount)
+	{
+		LODIndex = 0;
+	}
+	const FCachedMeshLOD& LOD = State->LODs[LODIndex];
+	for (uint32 I = 0; I < LOD.NumSections; ++I)
+	{
+		const FCachedMeshSection& Section = State->Sections[LOD.FirstSection + I];
+		FRenderPacket& Packet = RenderQueue.AddDefaulted_GetRef();
+		Packet.Proxy = Proxy;
+		Packet.Mesh = StaticMesh;
+		Packet.Material = Section.Material;
+		Packet.StartIndex = Section.StartIndex;
+		Packet.IndexCount = Section.IndexCount;
+		Packet.LODIndex = static_cast<uint8>(LODIndex);
+	}
 }
 /*
 // Section별 Material·Texture와 인덱스 범위를 보존해 패킷을 제출한다.

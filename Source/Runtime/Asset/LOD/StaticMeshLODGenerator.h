@@ -6,7 +6,7 @@
 
 struct FLODGenerateRequest
 {
-	//Screen Size 임계값
+	// Screen Size 임계값
 	std::array<float, 3> ScreenThresholds{ 0.30f, 0.10f, 0.03f };
 	bool bSaveToAsset = true;
 };
@@ -24,7 +24,7 @@ struct FLODGenerateResult
 	uint32 RejectedFeatureEdges = 0;
 	uint32 RejectedTopology = 0;
 	uint32 RejectedFlips = 0;
-	uint32 RejectedError = 0;   // LOD별 허용 오차를 넘어 건너뛴 collapse 수
+	uint32 RejectedError = 0; // LOD별 허용 오차를 넘어 건너뛴 collapse 수
 
 	FString FailureReason;
 };

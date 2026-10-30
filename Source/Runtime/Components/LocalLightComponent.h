@@ -2,7 +2,7 @@
 
 #include "LightComponent.h"
 
-class ULocalLightComponent :public ULightComponent
+class ULocalLightComponent : public ULightComponent
 {
 	DECLARE_CLASS(ULocalLightComponent, ULightComponent)
 	REFLECT_START(ULocalLightComponent)

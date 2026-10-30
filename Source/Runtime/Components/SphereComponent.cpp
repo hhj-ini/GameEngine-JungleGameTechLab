@@ -10,7 +10,7 @@ FCollisionShape USphereComponent::GetCollisionShape() const
 FBox USphereComponent::CalcLocalBounds() const
 {
 	return FBox{ FVector{ -SphereRadius, -SphereRadius, -SphereRadius },
-		         FVector{ SphereRadius, SphereRadius, SphereRadius } };
+		FVector{ SphereRadius, SphereRadius, SphereRadius } };
 }
 
 void USphereComponent::PostEditChangeProperty(const FProperty& Property)

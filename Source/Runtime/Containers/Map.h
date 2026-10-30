@@ -8,19 +8,21 @@
 #include <functional>
 
 
-template <typename InKeyType, typename InValueType, typename KeyFuncs = std::hash<InKeyType>>
+template<typename InKeyType, typename InValueType, typename KeyFuncs = std::hash<InKeyType>>
 class TMap
 {
 public:
 	using KeyType = InKeyType;
 	using ValueType = InValueType;
-	//using SetAllocatorType = SetAllocator;
 	using KeyFuncsType = KeyFuncs;
 
 	using MapType = std::unordered_map<KeyType, ValueType, KeyFuncs>;
 
 	TMap() = default;
-	TMap(std::initializer_list<std::pair<const KeyType, ValueType>> initList) : mMap(initList) {}
+	TMap(std::initializer_list<std::pair<const KeyType, ValueType>> initList)
+		: mMap(initList)
+	{
+	}
 
 	~TMap() = default;
 
@@ -94,7 +96,9 @@ public:
 	{
 		ValueType* Value = Find(Key);
 		if (!Value)
+		{
 			return false;
+		}
 
 		OutRemovedValue = std::move(*Value);
 		Remove(Key);

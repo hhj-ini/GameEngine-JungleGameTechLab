@@ -41,7 +41,7 @@ public:
 	TUniquePtr<FConstantBuffer> CreateConstantBuffer(uint32 BufferSize);
 
 	TUniquePtr<FStructuredBuffer> CreateDynamicStructuredBuffer(uint32 Stride, uint32 Count);
-	TUniquePtr<FStructuredBuffer> CreateRWStructuredBuffer(uint32 Stride, uint32 Count);   
+	TUniquePtr<FStructuredBuffer> CreateRWStructuredBuffer(uint32 Stride, uint32 Count);
 
 	TUniquePtr<FTexture2D> CreateTexture2D(const D3D11_TEXTURE2D_DESC& Desc, const void* InitialData);
 	TUniquePtr<FTexture2D> CreateTexture2D(const D3D11_TEXTURE2D_DESC& Desc, const FImageData& Image);
@@ -60,6 +60,7 @@ public:
 	inline ID3D11SamplerState* GetSamplerState(ESamplerState State) const { return SamplerStates[(uint8)State].Get(); }
 
 	void Shutdown();
+
 private:
 	void CreateStates();
 
@@ -71,8 +72,8 @@ private:
 
 	D3D_FEATURE_LEVEL FeatureLevel;
 
-	ComPtr<ID3D11RasterizerState>   RasterizerStates[(uint8)ERasterizerState::Count];
+	ComPtr<ID3D11RasterizerState> RasterizerStates[(uint8)ERasterizerState::Count];
 	ComPtr<ID3D11DepthStencilState> DepthStencilStates[(uint8)EDepthStencilState::Count];
-	ComPtr<ID3D11BlendState>        BlendStates[(uint8)EBlendState::Count];
-	ComPtr<ID3D11SamplerState>      SamplerStates[(uint8)ESamplerState::Count];
+	ComPtr<ID3D11BlendState> BlendStates[(uint8)EBlendState::Count];
+	ComPtr<ID3D11SamplerState> SamplerStates[(uint8)ESamplerState::Count];
 };

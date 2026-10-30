@@ -7,4 +7,9 @@ enum class EShaderType
 	Compute,
 };
 
-enum class ELightingModel : int32 { Gouraud, Lambert, BlinnPhong };
+enum class ELightingModel : int32
+{
+	Gouraud,
+	Lambert,
+	BlinnPhong
+};

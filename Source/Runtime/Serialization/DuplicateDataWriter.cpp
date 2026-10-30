@@ -21,7 +21,7 @@ FArchive& FDuplicateDataWriter::operator<<(FName& Name)
 {
 	uint32 ComparisonIndex = Name.GetComparisonIndex().ToUnstableInt();
 	uint32 DisplayIndex = Name.GetDisplayIndex().ToUnstableInt();
-	int32  Number = Name.GetNumber();
+	int32 Number = Name.GetNumber();
 	Serialize(&ComparisonIndex, sizeof(ComparisonIndex));
 	Serialize(&DisplayIndex, sizeof(DisplayIndex));
 	Serialize(&Number, sizeof(Number));
@@ -35,24 +35,9 @@ FArchive& FDuplicateDataWriter::operator<<(UObject*& Object)
 	return *this;
 }
 
-//FArchive& FDuplicateDataWriter::operator<<(FLazyObjectPtr& LazyObjectPtr)
-//{
-//	return *this;
-//}
-//
-//FArchive& FDuplicateDataWriter::operator<<(FObjectPtr& Object)
-//{
-//	return *this;
-//}
 
 void FDuplicateDataWriter::AddDuplicate(UObject* SourceObject, UObject* DupObject)
 {
-	//if (DupObject && !DupObject->IsTemplate())
-	//{
-	//	// Make sure the duplicated object is prepared to postload
-	//	DupObject->SetFlags(RF_NeedPostLoad | RF_NeedPostLoadSubobjects);
-	//}
-
 	DuplicatedObjectAnnotation.AddAnnotation(SourceObject, FDuplicatedObject(DupObject));
 	UnserializedObjects.Add(SourceObject);
 }
@@ -68,7 +53,7 @@ UObject* FDuplicateDataWriter::GetDuplicatedObject(UObject* Object, bool bCreate
 		{
 			Result = DupObjectInfo.DuplicatedObject;
 		}
-		else if (bCreateIfMissing) //없으면 만든다.
+		else if (bCreateIfMissing) // 없으면 만든다.
 		{
 			// Check to see if the object's outer is being duplicated.
 			UObject* DupOuter = GetDuplicatedObject(Object->GetOuter());

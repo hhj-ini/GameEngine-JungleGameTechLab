@@ -3,7 +3,7 @@
 #include "NamePool.h"
 #include "Containers/StringView.h"
 
-FName::FName(const char* Name) 
+FName::FName(const char* Name)
 	: FName(FString(Name))
 {
 }
@@ -11,7 +11,9 @@ FName::FName(const char* Name)
 FName::FName(const FString& Name)
 {
 	if (Name.empty())
+	{
 		return;
+	}
 
 	FString PlainName = Name;
 	int32 InternalNumber = 0;
@@ -27,17 +29,17 @@ FName::FName(const FString& Name)
 }
 
 
-FName::FName(FName Other, int32 InNumber) 
-	: ComparisonIndex(Other.ComparisonIndex),
-	DisplayIndex(Other.DisplayIndex),
-	Number(static_cast<uint32>(InNumber))
+FName::FName(FName Other, int32 InNumber)
+	: ComparisonIndex(Other.ComparisonIndex)
+	, DisplayIndex(Other.DisplayIndex)
+	, Number(static_cast<uint32>(InNumber))
 {
 }
 
 FName::FName(int32 InComparisonIndex, int32 InDisplayIndex, int32 InNumber)
-	: ComparisonIndex(InComparisonIndex),
-	DisplayIndex(InDisplayIndex),
-	Number(static_cast<uint32>(InNumber))
+	: ComparisonIndex(InComparisonIndex)
+	, DisplayIndex(InDisplayIndex)
+	, Number(static_cast<uint32>(InNumber))
 {
 }
 
@@ -46,10 +48,14 @@ int32 FName::Compare(const FName& Other) const
 	if (ComparisonIndex == Other.ComparisonIndex)
 	{
 		if (Number < Other.Number)
+		{
 			return -1;
+		}
 
 		if (Number > Other.Number)
+		{
 			return 1;
+		}
 
 		return 0;
 	}
@@ -58,10 +64,14 @@ int32 FName::Compare(const FName& Other) const
 	FString OtherString = Other.GetPlainNameString();
 
 	if (ThisString < OtherString)
+	{
 		return -1;
+	}
 
 	if (ThisString > OtherString)
+	{
 		return 1;
+	}
 
 	return 0;
 }

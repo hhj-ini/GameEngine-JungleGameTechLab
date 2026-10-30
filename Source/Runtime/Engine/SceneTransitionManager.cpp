@@ -30,7 +30,9 @@ void FSceneTransitionManager::RequestRestartScene(UWorld* TargetWorld)
 bool FSceneTransitionManager::ProcessPendingTransition()
 {
 	if (!PendingTransition.IsPending())
+	{
 		return false;
+	}
 
 	// EndPlay에서 발생할 수 있는 요청이 현재 요청에 덮이지 않게 먼저 비운다.
 	FPendingTransition Request = PendingTransition;
@@ -38,7 +40,9 @@ bool FSceneTransitionManager::ProcessPendingTransition()
 
 	UWorld* World = Request.TargetWorld;
 	if (!World || World->GetWorldType() == EWorldType::Editor)
+	{
 		return false;
+	}
 
 	std::error_code ErrorCode;
 	if (!std::filesystem::is_regular_file(Request.ScenePath, ErrorCode) || ErrorCode)
@@ -64,5 +68,7 @@ bool FSceneTransitionManager::ProcessPendingTransition()
 void FSceneTransitionManager::CancelForWorld(const UWorld* World)
 {
 	if (PendingTransition.TargetWorld == World)
+	{
 		PendingTransition.Reset();
+	}
 }

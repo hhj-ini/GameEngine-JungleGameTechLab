@@ -3,7 +3,9 @@
 #include "Core/HAL/UnrealMemory.h"
 
 FLargeMemoryData::FLargeMemoryData(const int64 PreAllocateBytes)
-	:Data(nullptr),  NumBytes(FMath::Max<int64>(0, PreAllocateBytes)), MaxBytes(0)
+	: Data(nullptr)
+	, NumBytes(FMath::Max<int64>(0, PreAllocateBytes))
+	, MaxBytes(0)
 {
 	GrowBuffer();
 }

@@ -37,7 +37,7 @@ private:
 	FRenderer* Renderer;
 
 	FTransform Transform;
-	
+
 	TArray<FAxisData> AxisDataArray;
 
 	FShaderProgram* Shader;
@@ -47,6 +47,4 @@ private:
 	UStaticMesh* ScaleMesh;
 	UStaticMesh* SphereMesh;
 	TUniquePtr<FConstantBuffer> CB;
-
-	//EGizmoMode Mode = EGizmoMode::Scale;
 };

@@ -5,6 +5,6 @@
 class FLocalLightSceneProxy : public FLightSceneProxy
 {
 public:
-    // = FLocalLightSceneProxy(Param) : FLightSceneProxy(Param)
-    using FLightSceneProxy::FLightSceneProxy;
+	// = FLocalLightSceneProxy(Param) : FLightSceneProxy(Param)
+	using FLightSceneProxy::FLightSceneProxy;
 };

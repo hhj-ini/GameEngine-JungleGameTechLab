@@ -10,7 +10,7 @@ FCollisionShape UCapsuleComponent::GetCollisionShape() const
 FBox UCapsuleComponent::CalcLocalBounds() const
 {
 	return FBox{ FVector{ -CapsuleRadius, -CapsuleRadius, -CapsuleHalfHeight },
-		         FVector{ CapsuleRadius, CapsuleRadius, CapsuleHalfHeight } };
+		FVector{ CapsuleRadius, CapsuleRadius, CapsuleHalfHeight } };
 }
 
 void UCapsuleComponent::PostEditChangeProperty(const FProperty& Property)

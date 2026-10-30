@@ -1,4 +1,4 @@
-        #pragma once
+#pragma once
 
 #include "RenderPacket.h"
 #include "Texture2D.h"
@@ -9,7 +9,7 @@
 #include "Occlusion/GPUOcclusion.h"
 #include "RenderEnums.h"
 #include "Material.h"
-#include "ProjectedShadowInfo.h"
+#include "Render/ProjectedShadowInfo.h"
 
 #include <cstddef>
 
@@ -18,7 +18,12 @@ constexpr uint32 ObjectSlotBytes = 256;
 // World, View가 공유하는 Runtime 그림자 품질 임계값.
 extern float GMinScreenRadiusForShadowCaster;
 
-enum class ELightCullingMode : uint32 { Tiled, Clustered, Tiled25D };
+enum class ELightCullingMode : uint32
+{
+	Tiled,
+	Clustered,
+	Tiled25D
+};
 
 struct FPerObjectConstants
 {
@@ -33,7 +38,7 @@ static_assert(sizeof(FPerObjectConstants) == 144);
 // 오브젝트 칸 하나를 채운다. 프록시는 WorldToLocal을 이미 들고 있어 역행렬 계산을 건너뛸 수 있다.
 inline void WritePerObjectConstants(uint8* Dest, const FMatrix& World, const FMatrix& WorldToLocal, bool bReceiveShadow)
 {
-	const FPerObjectConstants Constants{ World, WorldToLocal.GetTransposed(), static_cast<uint32>(bReceiveShadow),{} };
+	const FPerObjectConstants Constants{ World, WorldToLocal.GetTransposed(), static_cast<uint32>(bReceiveShadow), {} };
 	std::memcpy(Dest, &Constants, sizeof(Constants));
 }
 
@@ -52,8 +57,7 @@ struct alignas(16) FViewConstants
 	uint32 DirectionalCascadeCount = 0;
 
 	// ProjectionIndex와 별개인 StructuredBuffer의 실제 인덱스다.
-	int32 DirectionalShadowIndices[4] =
-	{
+	int32 DirectionalShadowIndices[4] = {
 		INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE
 	};
 
@@ -142,12 +146,18 @@ struct FSpotLightInfo
 
 struct FRectLightInfo
 {
-	FVector Position; float Radius;            	// 16
-	FVector Color; float Intensity;         	// 32
-	FVector Direction; float HalfWidth;         // 48  Direction = 로컬 +X (빛 진행 방향)
-	FVector Right; float HalfHeight;        	// 64  Right = 로컬 +Y
-	float BarnDoorCos; float BarnDoorSin;       
-	float BarnDoorLength; float Padding;		// 80
+	FVector Position;
+	float Radius; // 16
+	FVector Color;
+	float Intensity; // 32
+	FVector Direction;
+	float HalfWidth; // 48  Direction = 로컬 +X (빛 진행 방향)
+	FVector Right;
+	float HalfHeight; // 64  Right = 로컬 +Y
+	float BarnDoorCos;
+	float BarnDoorSin;
+	float BarnDoorLength;
+	float Padding; // 80
 };
 
 struct alignas(16) FLightingConstants
@@ -165,7 +175,7 @@ static_assert(sizeof(FPointLightInfo) == 48);
 static_assert(sizeof(FSpotLightInfo) == 64);
 static_assert(sizeof(FRectLightInfo) == 80);
 
-//static_assert(sizeof(FLightingConstants) == 512);	// UberLit.hlsl cbuffer Lighting 크기 (fxc 리플렉션 기준)
+// static_assert(sizeof(FLightingConstants) == 512);	// UberLit.hlsl cbuffer Lighting 크기 (fxc 리플렉션 기준)
 
 struct FSortEntry
 {
@@ -179,16 +189,16 @@ class UCameraComponent;
 struct FOcclusionMeasureResult
 {
 	bool bValid = false;
-	uint32 TotalObjects = 0;      // 불투명 패스에 제출된 물체 수
-	uint32 VisibleObjects = 0;    // 최종 깊이 버퍼에 픽셀을 1개 이상 남긴 물체 수
+	uint32 TotalObjects = 0;   // 불투명 패스에 제출된 물체 수
+	uint32 VisibleObjects = 0; // 최종 깊이 버퍼에 픽셀을 1개 이상 남긴 물체 수
 	uint32 TotalDraws = 0;
 	uint32 VisibleDraws = 0;
 	uint64 TotalTriangles = 0;
 	uint64 VisibleTriangles = 0;
-	double ElapsedMs = 0.0;       // 측정 자체에 걸린 시간 (GPU 대기 포함)
+	double ElapsedMs = 0.0; // 측정 자체에 걸린 시간 (GPU 대기 포함)
 	// GPU 오클루전 검증. 판정만 하고 거르지 않은(Cull 끔) 상태에서 측정해야 의미가 있다.
-	uint32 GPUOccludedDraws = 0;  // GPU가 가렸다고 판정한 드로우 수
-	uint32 FalseCulls = 0;        // 그중 실제로는 픽셀이 보인 드로우 수. 0이어야 한다
+	uint32 GPUOccludedDraws = 0; // GPU가 가렸다고 판정한 드로우 수
+	uint32 FalseCulls = 0;       // 그중 실제로는 픽셀이 보인 드로우 수. 0이어야 한다
 };
 
 struct alignas(16) FLightCullingConstants
@@ -214,10 +224,10 @@ struct alignas(16) FLightGridConstants
 	uint32 NumTilesY;
 	uint32 NumSlices;
 	uint32 LightDebugMode;
-	float  NearZ;
-	float  FarZ;
-	float  SliceScale;
-	float  SliceBias;
+	float NearZ;
+	float FarZ;
+	float SliceScale;
+	float SliceBias;
 	uint32 TileSize;
 	uint32 bOrthographic;
 	uint32 Padding[2];
@@ -257,7 +267,7 @@ public:
 	// CameraWorldPos는 ViewProjection과 함께 b0에 올라가 Specular 계산(V 벡터)에 쓰인다.
 	void RenderQueueSorting(FRenderQueue& InQueue, const FMatrix& ViewProjection,
 		const FVector& CameraWorldPos);
-	
+
 	// 호출자가 준비한 View별 GPU 상수를 업로드하고 같은 정렬 경로를 사용한다.
 	void RenderQueueSorting(FRenderQueue& InQueue, const FViewConstants& ViewConstants);
 
@@ -272,7 +282,7 @@ public:
 	// 지정한 투영의 GPU 그림자 정보 번호를 반환한다. 없으면 INDEX_NONE이다.
 	int32 GetShadowIndex(const FLightSceneProxy& LightProxy, uint32 ProjectionIndex = 0, uint32 ViewId = 0) const;
 	//  GPU 작업 항목이 유지된 투영에서 타깃 생략 사유를 조회한다.
-	bool IsShadowKnownEmpty(const FLightSceneProxy& LightProxy,	uint32 ProjectionIndex = 0, uint32 ViewId = 0) const;
+	bool IsShadowKnownEmpty(const FLightSceneProxy& LightProxy, uint32 ProjectionIndex = 0, uint32 ViewId = 0) const;
 	// 현재 프레임에 지정한 투영의 Shadow Atlas를 읽기 전용으로 제공한다.
 	// 텍스처는 Engine의 ShadowViewRenderer 소유이며 다음 프레임까지 보관하지 않는다.
 	const FTexture2D* GetShadowDepthTexture(const FLightSceneProxy& LightProxy,
@@ -416,5 +426,4 @@ private:
 
 	// 타깃이 배정된 투영 작업 하나의 Depth 패스를 실행한다.
 	void RenderShadowDepth(FProjectedShadowInfo& ShadowInfo);
-
 };

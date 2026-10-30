@@ -9,7 +9,17 @@ static int TextEditCallbackStub(ImGuiInputTextCallbackData* data)
 	return OutputLog->TextEditCallback(data);
 }
 
-static int   Strnicmp(const char* s1, const char* s2, int n) { int d = 0; while (n > 0 && (d = toupper(*s2) - toupper(*s1)) == 0 && *s1) { s1++; s2++; n--; } return d; }
+static int Strnicmp(const char* s1, const char* s2, int n)
+{
+	int d = 0;
+	while (n > 0 && (d = toupper(*s2) - toupper(*s1)) == 0 && *s1)
+	{
+		s1++;
+		s2++;
+		n--;
+	}
+	return d;
+}
 
 // 콘솔 명령은 입력 대소문자를 가리지 않는다. "stat fps"와 "STAT FPS"가 같아야 한다.
 static bool EqualsIgnoreCase(const FString& A, const char* B)
@@ -67,8 +77,7 @@ void FOutputLogPanel::OnRender()
 			"Filter syntax:\n"
 			"error        Include matching lines\n"
 			"-warning     Exclude matching lines\n"
-			"error,-warn  Combine filters"
-		);
+			"error,-warn  Combine filters");
 	}
 
 	ImGui::SameLine();
@@ -76,7 +85,9 @@ void FOutputLogPanel::OnRender()
 
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Clear"))
+	{
 		ClearLog();
+	}
 
 	ImGui::SameLine();
 	bool CopyToClipboard = ImGui::SmallButton("Copy");
@@ -92,17 +103,23 @@ void FOutputLogPanel::OnRender()
 		if (ImGui::BeginPopupContextWindow())
 		{
 			if (ImGui::Selectable("Clear"))
+			{
 				ClearLog();
+			}
 			ImGui::EndPopup();
 		}
 
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 1)); // Tighten spacing
 		if (CopyToClipboard)
+		{
 			ImGui::LogToClipboard();
+		}
 		for (const FLogData& item : Items)
 		{
 			if (!Filter.PassFilter(item.message.c_str()))
+			{
 				continue;
+			}
 
 			ImVec4 color = item.Color;
 			ImGui::PushStyleColor(ImGuiCol_Text, color);
@@ -110,9 +127,13 @@ void FOutputLogPanel::OnRender()
 			ImGui::PopStyleColor();
 		}
 		if (CopyToClipboard)
+		{
 			ImGui::LogFinish();
+		}
 		if (ScrollToBottom || (AutoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()))
+		{
 			ImGui::SetScrollHereY(1.0f);
+		}
 		ScrollToBottom = false;
 
 		ImGui::PopStyleVar();
@@ -143,7 +164,9 @@ void FOutputLogPanel::OnRender()
 
 	ImGui::SetItemDefaultFocus();
 	if (reclaim_focus)
+	{
 		ImGui::SetKeyboardFocusHere(-1); // Auto focus previous widget
+	}
 
 	//////////////////////////////////////////////////////////
 
@@ -163,12 +186,13 @@ void FOutputLogPanel::ExecCommand(const FString& CommandLine)
 	// This isn't trying to be smart or optimal.
 	HistoryPos = -1;
 	for (int i = History.Num() - 1; i >= 0; i--)
+	{
 		if (History[i] == CommandLine)
 		{
-			//History.erase(History.begin() + i);
 			History.RemoveAt(i, 1);
 			break;
 		}
+	}
 	History.Add(CommandLine);
 
 	// Process command
@@ -206,7 +230,9 @@ void FOutputLogPanel::ExecCommand(const FString& CommandLine)
 	{
 		FLog::Log(ELogVerbosity::Info, "Commands:");
 		for (const FString& Command : Commands)
+		{
 			FLog::Log(ELogVerbosity::Info, "- {}", Command);
+		}
 		OnLog(ELogVerbosity::Info, "- STAT <fps|memory|profile|shadow|all|none>");
 		OnLog(ELogVerbosity::Info, "- CSM [ON|OFF|SET <0-4>]");
 		OnLog(ELogVerbosity::Info, "- SHADOW_CACHE [0|1] (no argument: toggle)");
@@ -218,7 +244,9 @@ void FOutputLogPanel::ExecCommand(const FString& CommandLine)
 	{
 		int first = History.Num() - 10;
 		for (int i = first > 0 ? first : 0; i < History.Num(); i++)
+		{
 			FLog::Log(ELogVerbosity::Info, "{:03d}: {}\n", i, History[i]);
+		}
 	}
 	else
 	{
@@ -231,7 +259,6 @@ void FOutputLogPanel::ExecCommand(const FString& CommandLine)
 
 int FOutputLogPanel::TextEditCallback(ImGuiInputTextCallbackData* data)
 {
-	//AddLog("cursor: %d, selection: %d-%d", data->CursorPos, data->SelectionStart, data->SelectionEnd);
 	switch (data->EventFlag)
 	{
 	case ImGuiInputTextFlags_CallbackCompletion:
@@ -245,15 +272,21 @@ int FOutputLogPanel::TextEditCallback(ImGuiInputTextCallbackData* data)
 		{
 			const char c = word_start[-1];
 			if (c == ' ' || c == '\t' || c == ',' || c == ';')
+			{
 				break;
+			}
 			word_start--;
 		}
 
 		// Build a list of candidates
 		ImVector<FString> candidates;
 		for (int i = 0; i < Commands.Num(); i++)
+		{
 			if (Strnicmp(Commands[i].c_str(), word_start, (int)(word_end - word_start)) == 0)
+			{
 				candidates.push_back(Commands[i]);
+			}
+		}
 
 		if (candidates.Size == 0)
 		{
@@ -277,12 +310,20 @@ int FOutputLogPanel::TextEditCallback(ImGuiInputTextCallbackData* data)
 				int c = 0;
 				bool all_candidates_matches = true;
 				for (int i = 0; i < candidates.Size && all_candidates_matches; i++)
+				{
 					if (i == 0)
+					{
 						c = toupper(candidates[i][match_len]);
+					}
 					else if (c == 0 || c != toupper(candidates[i][match_len]))
+					{
 						all_candidates_matches = false;
+					}
+				}
 				if (!all_candidates_matches)
+				{
 					break;
+				}
 				match_len++;
 			}
 
@@ -295,7 +336,9 @@ int FOutputLogPanel::TextEditCallback(ImGuiInputTextCallbackData* data)
 			// List matches
 			FLog::Log(ELogVerbosity::Info, "Possible matches:\n");
 			for (int i = 0; i < candidates.Size; i++)
+			{
 				FLog::Log(ELogVerbosity::Info, "- {}\n", candidates[i]);
+			}
 		}
 
 		break;
@@ -307,15 +350,23 @@ int FOutputLogPanel::TextEditCallback(ImGuiInputTextCallbackData* data)
 		if (data->EventKey == ImGuiKey_UpArrow)
 		{
 			if (HistoryPos == -1)
+			{
 				HistoryPos = History.Num() - 1;
+			}
 			else if (HistoryPos > 0)
+			{
 				HistoryPos--;
+			}
 		}
 		else if (data->EventKey == ImGuiKey_DownArrow)
 		{
 			if (HistoryPos != -1)
+			{
 				if (++HistoryPos >= History.Num())
+				{
 					HistoryPos = -1;
+				}
+			}
 		}
 
 		// A better implementation would preserve the data on the current input line along with cursor position.

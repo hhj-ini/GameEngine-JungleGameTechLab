@@ -5,8 +5,14 @@
 
 struct FNameEntryId
 {
-	FNameEntryId() : Value(0) {}
-	explicit FNameEntryId(uint32 InValue) : Value(InValue) {}
+	FNameEntryId()
+		: Value(0)
+	{
+	}
+	explicit FNameEntryId(uint32 InValue)
+		: Value(InValue)
+	{
+	}
 
 	uint32 ToUnstableInt() const { return Value; }
 	bool operator==(const FNameEntryId& Other) const { return Value == Other.Value; }
@@ -31,11 +37,11 @@ public:
 
 
 	int32 Compare(const FName& Other) const; // 알파벳 기준 비교
-	
+
 	bool IsNone() const { return ComparisonIndex == FNameEntryId(0) && Number == 0; }
 
-	FString ToString() const;                // 이름 등록
-	FString GetPlainNameString() const;      // Number 제외한 이름
+	FString ToString() const;           // 이름 등록
+	FString GetPlainNameString() const; // Number 제외한 이름
 
 	int32 GetNumber() const { return static_cast<int32>(Number); }
 
@@ -43,9 +49,9 @@ public:
 	FNameEntryId GetDisplayIndex() const { return DisplayIndex; }
 
 private:
-	FNameEntryId ComparisonIndex;  // 비교용
-	FNameEntryId DisplayIndex;     // 표시용
-	uint32 Number = 0;          // Cube_0 일 때, Number = 1이다. (0은 상태없음)
+	FNameEntryId ComparisonIndex; // 비교용
+	FNameEntryId DisplayIndex;    // 표시용
+	uint32 Number = 0;            // Cube_0 일 때, Number = 1이다. (0은 상태없음)
 };
 
 inline const FName NAME_None{};

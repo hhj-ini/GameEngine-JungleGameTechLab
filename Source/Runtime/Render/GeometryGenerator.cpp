@@ -3,67 +3,67 @@
 
 namespace
 {
-	FBox CalculateAABB(const TArray<FVertex>& Vertices)
+FBox CalculateAABB(const TArray<FVertex>& Vertices)
+{
+	FBox Box;
+
+	if (Vertices.Num() == 0)
 	{
-		FBox Box;
-
-		if (Vertices.Num() == 0)
-		{
-			Box.Min = { 0.0f, 0.0f, 0.0f };
-			Box.Max = { 0.0f, 0.0f, 0.0f };
-
-			return Box;
-		}
-
-		FVector Min{ FLT_MAX, FLT_MAX, FLT_MAX };
-		FVector Max{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
-		for (const FVertex& Vertex : Vertices)
-		{
-			Min.X = fmin(Min.X, Vertex.Position.X);
-			Min.Y = fmin(Min.Y, Vertex.Position.Y);
-			Min.Z = fmin(Min.Z, Vertex.Position.Z);
-
-			Max.X = fmax(Max.X, Vertex.Position.X);
-			Max.Y = fmax(Max.Y, Vertex.Position.Y);
-			Max.Z = fmax(Max.Z, Vertex.Position.Z);
-		}
-		Box.Min = Min;
-		Box.Max = Max;
+		Box.Min = { 0.0f, 0.0f, 0.0f };
+		Box.Max = { 0.0f, 0.0f, 0.0f };
 
 		return Box;
 	}
 
-	void CalculateNormals(TArray<FVertex>& Vertices, const TArray<uint32>& Indices)
+	FVector Min{ FLT_MAX, FLT_MAX, FLT_MAX };
+	FVector Max{ -FLT_MAX, -FLT_MAX, -FLT_MAX };
+	for (const FVertex& Vertex : Vertices)
 	{
-		for (FVertex& Vertex : Vertices)
-		{
-			Vertex.Normal = FVector();
-		}
-		for (int32 i = 0; i < Indices.Num(); i += 3)
-		{
-			uint32 IndexA = Indices[i];
-			uint32 IndexB = Indices[i + 1];
-			uint32 IndexC = Indices[i + 2];
+		Min.X = fmin(Min.X, Vertex.Position.X);
+		Min.Y = fmin(Min.Y, Vertex.Position.Y);
+		Min.Z = fmin(Min.Z, Vertex.Position.Z);
 
-			FVector A = Vertices[IndexA].Position;
-			FVector B = Vertices[IndexB].Position;
-			FVector C = Vertices[IndexC].Position;
-
-			FVector Edge1 = B - A;
-			FVector Edge2 = C - A;
-
-			FVector Normal = FVector::Cross(Edge1, Edge2);
-
-			Vertices[IndexA].Normal += Normal;
-			Vertices[IndexB].Normal += Normal;
-			Vertices[IndexC].Normal += Normal;
-		}
-
-		for (FVertex& Vertex : Vertices)
-		{
-			Vertex.Normal = Vertex.Normal.Normalized();
-		}
+		Max.X = fmax(Max.X, Vertex.Position.X);
+		Max.Y = fmax(Max.Y, Vertex.Position.Y);
+		Max.Z = fmax(Max.Z, Vertex.Position.Z);
 	}
+	Box.Min = Min;
+	Box.Max = Max;
+
+	return Box;
+}
+
+void CalculateNormals(TArray<FVertex>& Vertices, const TArray<uint32>& Indices)
+{
+	for (FVertex& Vertex : Vertices)
+	{
+		Vertex.Normal = FVector();
+	}
+	for (int32 i = 0; i < Indices.Num(); i += 3)
+	{
+		uint32 IndexA = Indices[i];
+		uint32 IndexB = Indices[i + 1];
+		uint32 IndexC = Indices[i + 2];
+
+		FVector A = Vertices[IndexA].Position;
+		FVector B = Vertices[IndexB].Position;
+		FVector C = Vertices[IndexC].Position;
+
+		FVector Edge1 = B - A;
+		FVector Edge2 = C - A;
+
+		FVector Normal = FVector::Cross(Edge1, Edge2);
+
+		Vertices[IndexA].Normal += Normal;
+		Vertices[IndexB].Normal += Normal;
+		Vertices[IndexC].Normal += Normal;
+	}
+
+	for (FVertex& Vertex : Vertices)
+	{
+		Vertex.Normal = Vertex.Normal.Normalized();
+	}
+}
 }
 
 TUniquePtr<FStaticMeshData> FGeometryGenerator::CreatePlane(float Size, const FVector4& Color)
@@ -72,16 +72,14 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreatePlane(float Size, const FV
 
 	float HalfSize = Size / 2.0f;
 
-	TArray<FVector> positions =
-	{
+	TArray<FVector> positions = {
 		FVector(-HalfSize, HalfSize, 0.0f),
 		FVector(HalfSize, HalfSize, 0.0f),
 		FVector(HalfSize, -HalfSize, 0.0f),
 		FVector(-HalfSize, -HalfSize, 0.0f),
 	};
 
-	TArray<FVector2> uvs =
-	{
+	TArray<FVector2> uvs = {
 		FVector2(0.0f, 0.0f),
 		FVector2(1.0f, 0.0f),
 		FVector2(1.0f, 1.0f),
@@ -186,7 +184,7 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCylinder(float Radius, flo
 		float u = (float)i / Segments;
 
 		Vertices.Add({ { x, y, -HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, 1.0f), Color });
-		Vertices.Add({ { x, y,  HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, 0.0f), Color });
+		Vertices.Add({ { x, y, HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, 0.0f), Color });
 	}
 
 	for (int32 i = 0; i < Segments; i++)
@@ -196,8 +194,12 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCylinder(float Radius, flo
 		uint32 bottomB = (i + 1) * 2;
 		uint32 topB = (i + 1) * 2 + 1;
 
-		Indices.Add(bottomB); Indices.Add(topB); Indices.Add(topA);
-		Indices.Add(bottomB); Indices.Add(topA); Indices.Add(bottomA);
+		Indices.Add(bottomB);
+		Indices.Add(topB);
+		Indices.Add(topA);
+		Indices.Add(bottomB);
+		Indices.Add(topA);
+		Indices.Add(bottomA);
 	}
 
 	uint32 baseIndex = static_cast<uint32>(Vertices.Num());
@@ -255,7 +257,7 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCylinder(float Radius, flo
 TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateArrow(float BodyRadius, float BodyHeight, float HeadRadius, float HeadHeight, int Segments, const FVector4& Color)
 {
 	TUniquePtr<FStaticMeshData> Arrow = CreateCylinder(BodyRadius, BodyHeight, Segments, Color);
-	Arrow->Translate(FVector(0.0f, 0.0f, BodyHeight * 0.5f));   // 밑면을 0으로
+	Arrow->Translate(FVector(0.0f, 0.0f, BodyHeight * 0.5f)); // 밑면을 0으로
 
 	TUniquePtr<FStaticMeshData> Head = CreateCone(HeadRadius, HeadHeight, Segments, Color);
 	Head->Translate(FVector(0.0f, 0.0f, BodyHeight));
@@ -271,7 +273,7 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateArrow(float BodyRadius, fl
 TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateScaleBar(float BodyRadius, float BodyLength, float HeadSize, float Segments, const FVector4& Color)
 {
 	TUniquePtr<FStaticMeshData> Arrow = CreateCylinder(BodyRadius, BodyLength, static_cast<int32>(Segments), Color);
-	Arrow->Translate(FVector(0.0f, 0.0f, BodyLength * 0.5f));   // 밑면을 0으로
+	Arrow->Translate(FVector(0.0f, 0.0f, BodyLength * 0.5f)); // 밑면을 0으로
 
 	TUniquePtr<FStaticMeshData> Head = CreateCube(HeadSize, Color);
 	Head->Translate(FVector(0.0f, 0.0f, BodyLength + HeadSize * 0.5f));
@@ -290,14 +292,14 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateRing(float Radius, float T
 
 	for (int i = 0; i <= Segments; ++i)
 	{
-		float theta = (float)i * 2.0f * PI / Segments;   // 큰 원을 도는 각도
+		float theta = (float)i * 2.0f * PI / Segments; // 큰 원을 도는 각도
 		float cosTheta = cosf(theta);
 		float sinTheta = sinf(theta);
 		float u = (float)i / Segments;
 
 		for (int j = 0; j <= TubeSegments; ++j)
 		{
-			float phi = (float)j * 2.0f * PI / TubeSegments;   // 단면 원을 도는 각도
+			float phi = (float)j * 2.0f * PI / TubeSegments; // 단면 원을 도는 각도
 			float cosPhi = cosf(phi);
 			float sinPhi = sinf(phi);
 
@@ -342,42 +344,38 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCube(float Size, const FVe
 	float HalfHeight = Size / 2.0f;
 	float HalfDepth = Size / 2.0f;
 
-	TArray<FVector> positions =
-	{
-		//Front
+	TArray<FVector> positions = {
+		// Front
 		FVector(-HalfWidth, -HalfHeight, -HalfDepth),
 		FVector(-HalfWidth, HalfHeight, -HalfDepth),
 		FVector(HalfWidth, HalfHeight, -HalfDepth),
 		FVector(HalfWidth, -HalfHeight, -HalfDepth),
-		//Back
+		// Back
 		FVector(-HalfWidth, -HalfHeight, HalfDepth),
 		FVector(-HalfWidth, HalfHeight, HalfDepth),
 		FVector(HalfWidth, HalfHeight, HalfDepth),
 		FVector(HalfWidth, -HalfHeight, HalfDepth)
 	};
 
-	TArray<FVector> colors =
-	{
-		FVector(1.0f,0.0f,0.6f),//Front
-		FVector(1.0f,0.0f,0.6f), //Back
-		FVector(0.6f,1.0f,0.0f), //Top
-		FVector(0.6f,1.0f,0.0f),//Bottom
-		FVector(0.0f,0.6f,1.0f),//Left
-		FVector(0.0f,0.6f,1.0f), //Right
+	TArray<FVector> colors = {
+		FVector(1.0f, 0.0f, 0.6f), // Front
+		FVector(1.0f, 0.0f, 0.6f), // Back
+		FVector(0.6f, 1.0f, 0.0f), // Top
+		FVector(0.6f, 1.0f, 0.0f), // Bottom
+		FVector(0.0f, 0.6f, 1.0f), // Left
+		FVector(0.0f, 0.6f, 1.0f), // Right
 	};
 
-	TArray<TArray<uint32>> cubeFaces =
-	{
-		{ 0,1,2,3 }, //Front
-		{ 7,6,5,4 }, //Back
-		{ 1,5,6,2 }, //Top
-		{ 4,0,3,7 }, //Bottom
-		{ 4,5,1,0 }, //Left
-		{ 3,2,6,7 }, //Right
+	TArray<TArray<uint32>> cubeFaces = {
+		{ 0, 1, 2, 3 }, // Front
+		{ 7, 6, 5, 4 }, // Back
+		{ 1, 5, 6, 2 }, // Top
+		{ 4, 0, 3, 7 }, // Bottom
+		{ 4, 5, 1, 0 }, // Left
+		{ 3, 2, 6, 7 }, // Right
 	};
 
-	TArray<FVector2> faceUVs =
-	{
+	TArray<FVector2> faceUVs = {
 		FVector2(0.0f, 1.0f),
 		FVector2(0.0f, 0.0f),
 		FVector2(1.0f, 0.0f),

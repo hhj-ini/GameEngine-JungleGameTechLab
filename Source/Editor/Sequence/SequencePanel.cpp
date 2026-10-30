@@ -6,18 +6,27 @@
 
 namespace
 {
-	void AlignCameraRotation(FCameraSection& Section)
+void AlignCameraRotation(FCameraSection& Section)
+{
+	if (Section.KeyCount < 2)
 	{
-		if (Section.KeyCount < 2) return;
-		for (int Axis = 0; Axis < 3; ++Axis)
-		{
-			float Start = Section.KeyCam[0].Rotation[Axis];
-			float Delta = std::fmod(Section.KeyCam[1].Rotation[Axis] - Start, 360.0f);
-			if (Delta > 180.0f) Delta -= 360.0f;
-			else if (Delta < -180.0f) Delta += 360.0f;
-			Section.KeyCam[1].Rotation[Axis] = Start + Delta;
-		}
+		return;
 	}
+	for (int Axis = 0; Axis < 3; ++Axis)
+	{
+		float Start = Section.KeyCam[0].Rotation[Axis];
+		float Delta = std::fmod(Section.KeyCam[1].Rotation[Axis] - Start, 360.0f);
+		if (Delta > 180.0f)
+		{
+			Delta -= 360.0f;
+		}
+		else if (Delta < -180.0f)
+		{
+			Delta += 360.0f;
+		}
+		Section.KeyCam[1].Rotation[Axis] = Start + Delta;
+	}
+}
 }
 
 bool FSequencePanel::IsFadeLayoutValid(const FFadeTimelineTrack& Track)
@@ -28,23 +37,31 @@ bool FSequencePanel::IsFadeLayoutValid(const FFadeTimelineTrack& Track)
 	{
 		const auto& Section = Sections[Index];
 		if (Section.KeyCount == 0)
+		{
 			continue;
+		}
 		const int32 First = Section.KeyFrames[0];
 		const int32 Second = Section.KeyCount == 2 ? Section.KeyFrames[1] : First;
 		if (Section.KeyCount == 2 && First == Second)
+		{
 			return false;
+		}
 		const int32 From = FMath::Min(First, Second);
 		const int32 To = FMath::Max(First, Second);
 		for (size_t OtherIndex = 0; OtherIndex < Index; ++OtherIndex)
 		{
 			const auto& Other = Sections[OtherIndex];
 			if (Other.KeyCount == 0)
+			{
 				continue;
+			}
 			const int32 OtherFirst = Other.KeyFrames[0];
 			const int32 OtherSecond = Other.KeyCount == 2 ? Other.KeyFrames[1] : OtherFirst;
 			// 경계를 맞대는 것은 허용하고, 구간 내부의 겹침은 금지한다.
 			if (From < FMath::Max(OtherFirst, OtherSecond) && FMath::Min(OtherFirst, OtherSecond) < To)
+			{
 				return false;
+			}
 		}
 	}
 	return true;
@@ -60,7 +77,9 @@ void FSequencePanel::Tick(float DeltaTime)
 	// EditorEngine이 제공하는 편집 대상 Actor의 Player를 진행시킨다.
 	// 게임 월드의 Player는 SequenceActor::Tick에서 갱신하므로 패널은 에디터 Actor만 받는다.
 	if (ASequenceActor* Actor = SequenceActorProvider ? SequenceActorProvider() : nullptr)
+	{
 		Actor->GetSequencePlayer().Tick(DeltaTime);
+	}
 }
 
 void FSequencePanel::OnRender()
@@ -71,14 +90,19 @@ void FSequencePanel::OnRender()
 	{
 		EditedActorUUID = 0;
 		bool bOpen = IsOpen();
-		if (!bOpen) return;
+		if (!bOpen)
+		{
+			return;
+		}
 		ImGui::SetNextWindowSize(ImVec2(900.0f, 300.0f), ImGuiCond_FirstUseEver);
 		if (ImGui::Begin(GetPanelName(), &bOpen))
 		{
 			ImGui::TextUnformatted("Select a Sequence Actor in the Outliner to edit its sequence.");
 			ImGui::BeginDisabled(!CreateSequenceActorCallback);
 			if (ImGui::Button("Add Sequence Actor") && CreateSequenceActorCallback)
+			{
 				CreateSequenceActorCallback();
+			}
 			ImGui::EndDisabled();
 		}
 		ImGui::End();
@@ -107,27 +131,37 @@ void FSequencePanel::OnRender()
 	float PlaybackFrame = PreviewPlayer.GetPlaybackFrame();
 	bool bOpen = IsOpen();
 	if (!bOpen)
+	{
 		return;
+	}
 
 	// Fade 입력란은 기본적으로 현재 프레임의 보간값을 표시한다.
 	// 사용자가 직접 입력한 값은 같은 프레임에서 유지해 Add Key로 기록할 수 있게 한다.
 	// 재생하거나 프레임을 옮기면 직접 입력 상태를 해제하고 다시 계산값을 표시한다.
 	if (PreviewPlayer.IsPlaying() || PlaybackFrame != LastFadeValueFrame)
+	{
 		bFadeValueEdited = false;
+	}
 	if (!bFadeValueEdited)
+	{
 		PreviewPlayer.GetCurrentFadeAlpha(NewFadeKeyAlpha);
+	}
 	LastFadeValueFrame = PlaybackFrame;
 
 	ImGui::SetNextWindowSize(ImVec2(900.0f, 300.0f), ImGuiCond_FirstUseEver);
 	if (ImGui::Begin(GetPanelName(), &bOpen))
 	{
 		ImGui::Text("Sequence: %s", Actor->GetName().c_str());
-		if (ImGui::Button(PreviewPlayer.IsPlaying() ? "Pause" : "Play"))	//	Play, Pause를 통해 타임라인 재생
+		if (ImGui::Button(PreviewPlayer.IsPlaying() ? "Pause" : "Play")) //	Play, Pause를 통해 타임라인 재생
 		{
 			if (PreviewPlayer.IsPlaying())
+			{
 				PreviewPlayer.Pause();
+			}
 			else
+			{
 				PreviewPlayer.Play();
+			}
 			PlaybackFrame = PreviewPlayer.GetPlaybackFrame();
 		}
 		ImGui::SameLine();
@@ -135,7 +169,7 @@ void FSequencePanel::OnRender()
 		static constexpr int FPSValues[]{ 30, 45, 60, 90, 144, 240, 480 };
 		static const char* FPSLabels[]{ "30", "45", "60", "90", "144", "240", "480" };
 		int FPSIndex = 0;
-		for (int Index = 0; Index < IM_ARRAYSIZE(FPSValues); ++Index)	// 현재 적용한 FPS 값으로 FPSIndex 초기화
+		for (int Index = 0; Index < IM_ARRAYSIZE(FPSValues); ++Index) // 현재 적용한 FPS 값으로 FPSIndex 초기화
 		{
 			if (FPSValues[Index] == PlaybackFPS)
 			{
@@ -145,8 +179,10 @@ void FSequencePanel::OnRender()
 		}
 		ImGui::SetNextItemWidth(100.0f);
 		bool bRangeChanged = ImGui::Combo("FPS", &FPSIndex, FPSLabels, IM_ARRAYSIZE(FPSLabels));
-		if (bRangeChanged)	// ComboBox에 따른 FPSIndex 세팅
+		if (bRangeChanged) // ComboBox에 따른 FPSIndex 세팅
+		{
 			PlaybackFPS = FPSValues[FPSIndex]; // FPSIndex 기반으로 값 호출
+		}
 
 		ImGui::SameLine();
 		ImGui::Text("Frame: %.2f", PlaybackFrame);
@@ -165,7 +201,9 @@ void FSequencePanel::OnRender()
 			for (int Index = 0; Index < static_cast<int>(Rows.size()); ++Index)
 			{
 				if (ImGui::Selectable(Rows[Index].Name.c_str(), SelectedTrack == Index))
+				{
 					SelectedTrack = Index;
+				}
 			}
 			ImGui::EndCombo();
 		}
@@ -173,9 +211,11 @@ void FSequencePanel::OnRender()
 		// Row.Rows는 카메라/Fade 중 하나를 담는 variant다. 선택한 종류에 해당하는 포인터만 얻는다.
 		auto* SelectedFadeTrack = std::get_if<FFadeTimelineTrack>(&SelectedRow.Rows);
 		auto* SelectedCameraTrack{ std::get_if<FCameraTimelineTrack>(&SelectedRow.Rows) };
-		if (SelectedCameraTrack) {
+		if (SelectedCameraTrack)
+		{
 			ImGui::SameLine();
-			if (ImGui::Checkbox("Catmull-Rom", &SelectedCameraTrack->mUseCatmullRom)) {
+			if (ImGui::Checkbox("Catmull-Rom", &SelectedCameraTrack->mUseCatmullRom))
+			{
 				PreviewPlayer.Pause();
 			}
 		}
@@ -188,9 +228,13 @@ void FSequencePanel::OnRender()
 		{
 			// 카메라와 Fade의 Section 컨테이너 이름이 달라 공통 작업을 람다로 전달한다.
 			if (auto* CameraRow = std::get_if<FCameraTimelineTrack>(&Row.Rows))
+			{
 				Action(CameraRow->CamSections);
+			}
 			else if (auto* FadeRow = std::get_if<FFadeTimelineTrack>(&Row.Rows))
+			{
 				Action(FadeRow->FadeSections);
+			}
 		};
 		// 재생 프레임은 실수지만 기록할 키는 정수 프레임이다. 소수점은 버리고 범위를 제한한다.
 		const int32 KeyFrame = FMath::Clamp(static_cast<int32>(PlaybackFrame), StartFrame, EndFrame);
@@ -198,17 +242,19 @@ void FSequencePanel::OnRender()
 		bool bHasSections = false;
 		int TotalKeys = 0;
 		WithSections(SelectedRow, [&](auto& Sections)
-		{
+			{
 			// 마지막 Section에 키가 두 개면 다음 Section을 만들 수 있다.
 			// 키가 하나라면 첫 키와 다른 프레임일 때만 두 번째 키를 추가할 수 있다.
 			bHasSections = !Sections.empty();
 			bCanAddKey = Sections.empty() || Sections.back().KeyCount == 2 ||
 				Sections.back().KeyFrames[0] != KeyFrame;
-			for (const auto& Section : Sections)
+			for (const auto& Section : Sections){
 				TotalKeys += Section.KeyCount;
-		});
+} });
 		if (SelectedCameraTrack && !bHasCameraSnapshot)
+		{
 			bCanAddKey = false;
+		}
 		bool bFadeOverlap = false;
 		if (SelectedFadeTrack && bCanAddKey)
 		{
@@ -216,7 +262,9 @@ void FSequencePanel::OnRender()
 			// 여기서는 추가 가능 여부만 판단하고, 실제 Alpha 기록은 아래 Add Key 처리에서 한다.
 			auto Candidate = *SelectedFadeTrack;
 			if (Candidate.FadeSections.empty() || Candidate.FadeSections.back().KeyCount == 2)
+			{
 				Candidate.FadeSections.emplace_back();
+			}
 			auto& Section = Candidate.FadeSections.back();
 			Section.KeyFrames[Section.KeyCount++] = KeyFrame;
 			bFadeOverlap = !IsFadeLayoutValid(Candidate);
@@ -234,9 +282,13 @@ void FSequencePanel::OnRender()
 		ImGui::SameLine();
 		ImGui::Text("Keys: %d", TotalKeys);
 		if (bFadeOverlap)
+		{
 			ImGui::TextDisabled("Fade sections cannot overlap");
+		}
 		if (SelectedCameraTrack && !bHasCameraSnapshot)
+		{
 			ImGui::TextDisabled("No active viewport camera");
+		}
 
 		const ImVec2 BodyAvailable = ImGui::GetContentRegionAvail();
 		const float FooterY = ImGui::GetCursorPosY() + ImMax(0.0f, BodyAvailable.y - ImGui::GetFrameHeight());
@@ -250,7 +302,7 @@ void FSequencePanel::OnRender()
 				const ImGuiNeoSequencerFlags Flags = ImGuiNeoSequencerFlags_EnableSelection |
 					ImGuiNeoSequencerFlags_Selection_EnableDragging;
 				if (ImGui::BeginNeoSequencer("SequenceTimeline", &DisplayFrame, &StartFrame, &EndFrame,
-					ImGui::GetContentRegionAvail(), Flags))
+						ImGui::GetContentRegionAvail(), Flags))
 				{
 					if (bResetSequenceSelection)
 					{
@@ -263,14 +315,16 @@ void FSequencePanel::OnRender()
 						// 키 드래그 중에는 vector를 변경하지 않는다. 추가/삭제 전 기존 키 선택도 해제한다.
 						ImGui::NeoClearSelection();
 						WithSections(SelectedRow, [&](auto& Sections)
-						{
-							if (bClearKeysRequested)
+							{
+							if (bClearKeysRequested){
 								// 현재 선택한 트랙의 Section 전체를 제거한다.
 								Sections.clear();
+}
 							else if (bCanAddKey)
 							{
-								if (Sections.empty() || Sections.back().KeyCount == 2)
+								if (Sections.empty() || Sections.back().KeyCount == 2){
 									Sections.emplace_back();
+}
 								// 첫 키는 새 Section의 0번 칸에, 다음 키는 같은 Section의 1번 칸에 저장한다.
 								// 따라서 KeyFrames[Index]와 KeyCam[Index]는 항상 같은 키를 가리킨다.
 								auto& Section = Sections.back();
@@ -290,10 +344,10 @@ void FSequencePanel::OnRender()
 								++Section.KeyCount;
 								if constexpr (std::is_same_v<std::decay_t<decltype(Section)>, FCameraSection>)
 								{
-									if (Section.bUseShortestRotation) AlignCameraRotation(Section);
+									if (Section.bUseShortestRotation){ AlignCameraRotation(Section);
+}
 								}
-							}
-						});
+							} });
 						PreviewPlayer.Pause();
 						bFadeValueEdited = false;
 					}
@@ -305,7 +359,7 @@ void FSequencePanel::OnRender()
 						const float PreviousFadeAlpha = NewFadeKeyAlpha;
 						// Fade Row에만 숫자 입력란을 연결한다. 이 입력란은 키를 자동 생성하지 않는다.
 						if (ImGui::BeginNeoTimelineEx(Row.Name.c_str(), nullptr, ImGuiNeoTimelineFlags_None,
-							FadeTrack ? &NewFadeKeyAlpha : nullptr))
+								FadeTrack ? &NewFadeKeyAlpha : nullptr))
 						{
 							if (FadeTrack && NewFadeKeyAlpha != PreviousFadeAlpha)
 							{
@@ -315,7 +369,7 @@ void FSequencePanel::OnRender()
 								PreviewPlayer.Pause();
 							}
 							WithSections(Row, [&](auto& Sections)
-							{
+								{
 								for (auto& Section : Sections)
 								{
 									ImGui::PushID(&Section);
@@ -332,8 +386,9 @@ void FSequencePanel::OnRender()
 										// 포인터를 넘기므로 드래그 결과가 키의 프레임에 직접 반영된다.
 										// 드래그는 키의 시간만 변경하며 카메라 값이나 Fade Alpha는 유지한다.
 										ImGui::NeoKeyframe(&Section.KeyFrames[Index]);
-										if (ImGui::IsNeoKeyframeRightClicked())
+										if (ImGui::IsNeoKeyframeRightClicked()){
 											ImGui::OpenPopup("SectionCurve");
+}
 										if (ImGui::IsNeoKeyframeHovered())
 										{
 											ImGui::BeginTooltip();
@@ -354,8 +409,9 @@ void FSequencePanel::OnRender()
 										Section.KeyFrames[Index] = FMath::Clamp(Section.KeyFrames[Index], StartFrame, EndFrame);
 										if (Section.KeyFrames[Index] != PreviousKeyFrame)
 										{
-											if (FadeTrack)
+											if (FadeTrack){
 												bFadeValueEdited = false;
+}
 											PreviewPlayer.Pause();
 										}
 									}
@@ -368,7 +424,8 @@ void FSequencePanel::OnRender()
 										{
 											if (ImGui::Checkbox("Shortest Rotation", &Section.bUseShortestRotation))
 											{
-												if (Section.bUseShortestRotation) AlignCameraRotation(Section);
+												if (Section.bUseShortestRotation){ AlignCameraRotation(Section);
+}
 												PreviewPlayer.Pause();
 											}
 											if (ImGui::Checkbox("Camera Cut", &Section.mCutAtStart)) {
@@ -392,7 +449,8 @@ void FSequencePanel::OnRender()
 												}
 												ImGui::SetNextItemWidth(120.0f);
 												bChanged |= ImGui::DragFloat("FOV", &Key.FieldOfView, 0.1f, 1.0f, 179.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-												if (bChanged) PreviewPlayer.Pause();
+												if (bChanged){ PreviewPlayer.Pause();
+}
 												ImGui::PopID();
 											}
 											ImGui::Separator();
@@ -404,8 +462,9 @@ void FSequencePanel::OnRender()
 											if (ImGui::MenuItem(Labels[CurveIndex], nullptr, Section.Curve == Types[CurveIndex]))
 											{
 												Section.Curve = Types[CurveIndex];
-												if (FadeTrack)
+												if (FadeTrack){
 													bFadeValueEdited = false;
+}
 												PreviewPlayer.Pause();
 											}
 										}
@@ -415,16 +474,16 @@ void FSequencePanel::OnRender()
 											ImGui::SetNextItemWidth(120.0f);
 											if (ImGui::DragFloat("Ease Exp", &Section.EaseExp, 0.05f, 1.0f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
 											{
-												if (FadeTrack)
+												if (FadeTrack){
 													bFadeValueEdited = false;
+}
 												PreviewPlayer.Pause();
 											}
 										}
 										ImGui::EndPopup();
 									}
 									ImGui::PopID();
-								}
-							});
+								} });
 							ImGui::EndNeoTimeLine();
 						}
 						if (FadeTrack && !IsFadeLayoutValid(*FadeTrack))
@@ -436,7 +495,9 @@ void FSequencePanel::OnRender()
 								FadeTrack->FadeSections[Index].KeyFrames[1] = PreviousFadeSections[Index].KeyFrames[1];
 							}
 							if (ImGui::NeoIsDraggingSelection())
+							{
 								ImGui::SetTooltip("Fade sections cannot overlap or have zero duration");
+							}
 						}
 					}
 					ImGui::EndNeoSequencer();

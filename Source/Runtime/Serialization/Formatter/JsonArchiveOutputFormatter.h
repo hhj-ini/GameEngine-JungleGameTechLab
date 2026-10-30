@@ -3,7 +3,7 @@
 #include "Serialization/StructuredArchiveFormatter.h"
 #include "Json/Dom/JsonValue.h"
 
-class FJsonArchiveOutputFormatter final :public FStructuredArchiveFormatter
+class FJsonArchiveOutputFormatter final : public FStructuredArchiveFormatter
 {
 public:
 	// Noncopyable
@@ -60,17 +60,9 @@ public:
 	virtual void Serialize(float& Value) override;
 	virtual void Serialize(double& Value) override;
 	virtual void Serialize(bool& Value) override;
-	//virtual void Serialize(UTF32CHAR& Value) override;
 	virtual void Serialize(FString& Value) override;
 	virtual void Serialize(FName& Value) override;
 	virtual void Serialize(UObject*& Value) override;
-	//virtual void Serialize(FText& Value) override;
-	//virtual void Serialize(FWeakObjectPtr& Value) override;
-	//virtual void Serialize(FSoftObjectPtr& Value) override;
-	//virtual void Serialize(FSoftObjectPath& Value) override;
-	//virtual void Serialize(FLazyObjectPtr& Value) override;
-	//virtual void Serialize(FObjectPtr& Value) override;
-	//virtual void Serialize(TArray<uint8>& Value) override;
 	virtual void Serialize(void* Data, uint64 DataSize) override;
 
 private:

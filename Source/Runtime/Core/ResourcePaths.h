@@ -6,20 +6,20 @@
 // 에디터 전용 경로는 Editor/HitoriEd/EditorResourcePaths.h에 둔다.
 namespace ResourcePaths
 {
-	constexpr const char* SplashImage = "Resources/Splash/Splash.png";
+constexpr const char* SplashImage = "Resources/Splash/Splash.png";
 
-	// 에디터 UUID 표시 등 엔진이 직접 쓰는 기본 폰트
-	constexpr const char* DefaultFont = "Resources/Fonts/Pretendard.json";
-	constexpr const char* DefaultFontAtlas = "Resources/Fonts/Pretendard.png";
+// 에디터 UUID 표시 등 엔진이 직접 쓰는 기본 폰트
+constexpr const char* DefaultFont = "Resources/Fonts/Pretendard.json";
+constexpr const char* DefaultFontAtlas = "Resources/Fonts/Pretendard.png";
 
-	constexpr const char* DefaultSkyPanorama = "Resources/SkySphere/Sky.hdr";
-	constexpr const char* DefaultParticleTexture = "Resources/SubUV/StarParticle.png";
+constexpr const char* DefaultSkyPanorama = "Resources/SkySphere/Sky.hdr";
+constexpr const char* DefaultParticleTexture = "Resources/SubUV/StarParticle.png";
 
-	// 라이트·안개 액터의 에디터 빌보드 아이콘
-	constexpr const char* DirectionalLightIcon = "Resources/Icons/Directional.png";
-	constexpr const char* PointLightIcon = "Resources/Icons/Point.png";
-	constexpr const char* SpotLightIcon = "Resources/Icons/Spot.png";
-	constexpr const char* RectLightIcon = "Resources/Icons/Rect.png";
-	constexpr const char* SkyLightIcon = "Resources/Icons/Sky.png";
-	constexpr const char* FogIcon = "Resources/Icons/Fog.png";
+// 라이트·안개 액터의 에디터 빌보드 아이콘
+constexpr const char* DirectionalLightIcon = "Resources/Icons/Directional.png";
+constexpr const char* PointLightIcon = "Resources/Icons/Point.png";
+constexpr const char* SpotLightIcon = "Resources/Icons/Spot.png";
+constexpr const char* RectLightIcon = "Resources/Icons/Rect.png";
+constexpr const char* SkyLightIcon = "Resources/Icons/Sky.png";
+constexpr const char* FogIcon = "Resources/Icons/Fog.png";
 }

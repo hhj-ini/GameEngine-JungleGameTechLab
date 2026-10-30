@@ -30,7 +30,7 @@ struct FadeKey // 첫 번째 키와 두 번째 키의 Alpha
 	float EndAlpha = 0.0f;
 };
 
-struct FCameraSection	// 한 Track 내에서 생긴 Camera 구간의 정보
+struct FCameraSection // 한 Track 내에서 생긴 Camera 구간의 정보
 {
 	int32 KeyFrames[2] = {};
 	int KeyCount = 0;
@@ -41,7 +41,7 @@ struct FCameraSection	// 한 Track 내에서 생긴 Camera 구간의 정보
 	bool mCutAtStart{};
 };
 
-struct FFadeSection		// 한 Track 내에서 생긴 Fade 구간의 정보
+struct FFadeSection // 한 Track 내에서 생긴 Fade 구간의 정보
 {
 	int32 KeyFrames[2] = {};
 	int KeyCount = 0;
@@ -50,18 +50,18 @@ struct FFadeSection		// 한 Track 내에서 생긴 Fade 구간의 정보
 	float EaseExp = 2.0f;
 };
 
-struct FCameraTimelineTrack	// Camera Section 모음, 한 Row의 정보
+struct FCameraTimelineTrack // Camera Section 모음, 한 Row의 정보
 {
 	std::vector<FCameraSection> CamSections;
 	bool mUseCatmullRom{ true };
 };
 
-struct FFadeTimelineTrack	// Fade Section 모음, 한 Row의 정보
+struct FFadeTimelineTrack // Fade Section 모음, 한 Row의 정보
 {
 	std::vector<FFadeSection> FadeSections;
 };
 
-struct FTimeline	// 두 Track 중 하나를 선택한 Sequencer 표시용 Row
+struct FTimeline // 두 Track 중 하나를 선택한 Sequencer 표시용 Row
 {
 	FString Name;
 	FLinearColor Color;

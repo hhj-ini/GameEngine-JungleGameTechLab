@@ -2,7 +2,8 @@
 
 #include "Math/EngineMath.h"
 
-struct FMinimalViewInfo {
+struct FMinimalViewInfo
+{
 public:
 	FMinimalViewInfo() = default;
 

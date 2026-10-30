@@ -46,6 +46,7 @@ public:
 
 	static bool ComputeTextBounds(const FString& Text, float TextSize, const UFont& Atlas,
 		float& OutMinY, float& OutMaxY, float& OutMinZ, float& OutMaxZ);
+
 private:
 	ComPtr<ID3D11RasterizerState> RasterizerState;
 

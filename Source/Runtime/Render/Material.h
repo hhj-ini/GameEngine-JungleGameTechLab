@@ -19,7 +19,7 @@ struct FStaticMeshMaterialParams
 {
 	FVector4 BaseColor;
 	FVector2 UVOffset;
-	float bOpaque; // 1이면 PS가 알파를 1로 출력한다
+	float bOpaque;   // 1이면 PS가 알파를 1로 출력한다
 	float Shininess; // Blinn-Phong 광택 지수.
 	float WorldUVTileSize;
 	float MaterialPadding[3];
@@ -31,7 +31,8 @@ class UMaterial : public UMaterialInterface
 	DECLARE_CLASS(UMaterial, UMaterialInterface)
 
 public:
-	UMaterial() :SortID(NextSortID++) {};
+	UMaterial()
+		: SortID(NextSortID++) {};
 	virtual ~UMaterial() override = default;
 
 	EMaterialParamLayout ParamLayout = EMaterialParamLayout::None;
@@ -75,6 +76,7 @@ public:
 	// 에셋이면 경로만, 인스턴스면 기준 에셋 + 값을 그 자리에 쓰고, 불러올 때 인스턴스를 새로 만든다.
 	// null이면 빈 Record({})로 기록되고, 불러오면 nullptr이 된다.
 	static void SerializeMaterialReference(FStructuredArchive::FSlot Slot, UMaterial*& Material);
+
 private:
 	inline static uint16 NextSortID = 0;
 };

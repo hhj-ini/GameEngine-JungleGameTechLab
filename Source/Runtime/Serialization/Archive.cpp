@@ -27,7 +27,9 @@ FArchive& operator<<(FArchive& Ar, FString& Value)
 		Value.resize(Num);
 	}
 	if (Num > 0)
+	{
 		Ar.Serialize(Value.data(), Num);
+	}
 	return Ar;
 }
 

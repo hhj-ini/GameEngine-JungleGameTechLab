@@ -14,7 +14,7 @@ void URotatingMovementComponent::TickComponent(float DeltaTime)
 	const FQuat DeltaRotation = (RotationRate * DeltaTime).Quaternion();
 	const FQuat NewRotation = bRotationInLocalSpace ? (OldRotation * DeltaRotation) : (DeltaRotation * OldRotation);
 
-	// Compute New Location	
+	// Compute New Location
 	FVector DeltaLocation = FVector::ZeroVector;
 	if (PivotTranslation != FVector::ZeroVector)
 	{

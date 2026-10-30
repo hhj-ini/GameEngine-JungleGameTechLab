@@ -11,17 +11,22 @@ struct FVector2
 		{
 			float X;
 			float Y;
-
 		};
 	};
 
 	FVector2()
-		:X(0), Y(0){}
+		: X(0)
+		, Y(0)
+	{
+	}
 	FVector2(float InX, float InY)
-		:X(InX), Y(InY) {
+		: X(InX)
+		, Y(InY)
+	{
 	}
 	explicit FVector2(float InValue)
-		:FVector2(InValue, InValue) {
+		: FVector2(InValue, InValue)
+	{
 	}
 
 	float& operator[](uint64 _index) { return V[_index]; }

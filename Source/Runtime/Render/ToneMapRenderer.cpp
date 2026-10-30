@@ -36,9 +36,13 @@ bool FToneMapRenderer::Init()
 void FToneMapRenderer::OnRender(FTexture2D* InputTexture, EToneMapMode Mode, float FadeAlpha)
 {
 	if (!InputTexture || !ConstantBuffer)
+	{
 		return;
+	}
 	if (InputTexture->GetWidth() == 0 || InputTexture->GetHeight() == 0)
+	{
 		return;
+	}
 
 	FToneMapConstants Constants{};
 	Constants.Exposure = Exposure;

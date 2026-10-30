@@ -14,10 +14,9 @@ public:
 	ASkyLightActor();
 	virtual ~ASkyLightActor() override = default;
 
-    virtual ULightComponent* GetLightComponent() const { return SkyLightComponent; }
-    USkyLightComponent* GetSkyLightComponent() const { return SkyLightComponent; }
+	virtual ULightComponentBase* GetLightComponent() const { return SkyLightComponent; }
+	USkyLightComponent* GetSkyLightComponent() const { return SkyLightComponent; }
 
 private:
-    USkyLightComponent* SkyLightComponent = nullptr;
-
+	USkyLightComponent* SkyLightComponent = nullptr;
 };

@@ -10,7 +10,7 @@ struct FSkyboxConstants
 {
 	FMatrix InverseViewProjection;
 	FVector CameraPosition;
-	float   DecodeSRGB = 0.0f;	// 1이면 셰이더에서 sRGB -> 선형 변환
+	float DecodeSRGB = 0.0f; // 1이면 셰이더에서 sRGB -> 선형 변환
 };
 
 // 등장방형 파노라마 한 장을 배경으로 그린다.

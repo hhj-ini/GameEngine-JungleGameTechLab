@@ -7,7 +7,8 @@
 
 // 실제 흔들림을 계산하는 패턴의 공통 인터페이스 (언리얼 UCameraShakePattern 대응).
 // PCM을 모르고, 경과 시간을 받아 POV 오프셋만 내놓는다.
-class FCameraShakePattern {
+class FCameraShakePattern
+{
 public:
 	virtual ~FCameraShakePattern() = default;
 
@@ -19,7 +20,8 @@ public:
 
 // Duration·BlendIn/Out을 FCameraShakeState로 처리하는 패턴의 베이스 (USimpleCameraShakePattern 대응).
 // 파생 클래스는 UpdateShakePatternImpl에서 가중치를 곱하기 전의 값만 계산한다.
-class FSimpleCameraShakePattern : public FCameraShakePattern {
+class FSimpleCameraShakePattern : public FCameraShakePattern
+{
 public:
 	FCameraShakeStateParams StateParams{};
 
@@ -41,7 +43,8 @@ private:
 };
 
 // 각 축을 사인파로 흔드는 패턴 (UWaveOscillatorCameraShakePattern 대응)
-class FWaveOscillatorCameraShakePattern : public FSimpleCameraShakePattern {
+class FWaveOscillatorCameraShakePattern : public FSimpleCameraShakePattern
+{
 public:
 	float LocationAmplitudeMultiplier{ 1.0f };
 	float LocationFrequencyMultiplier{ 1.0f };
@@ -60,12 +63,13 @@ protected:
 private:
 	// 각 축의 현재 위상(라디안)
 	FVector mCurrentLocationOffset{ FVector::ZeroVector };
-	FVector mCurrentRotationOffset{ FVector::ZeroVector };	// Pitch, Yaw, Roll 순
+	FVector mCurrentRotationOffset{ FVector::ZeroVector }; // Pitch, Yaw, Roll 순
 	float mCurrentFOVOffset{};
 };
 
 // 각 축을 Perlin 노이즈로 흔드는 패턴 (UPerlinNoiseCameraShakePattern 대응)
-class FPerlinNoiseCameraShakePattern : public FSimpleCameraShakePattern {
+class FPerlinNoiseCameraShakePattern : public FSimpleCameraShakePattern
+{
 public:
 	float LocationAmplitudeMultiplier{ 1.0f };
 	float LocationFrequencyMultiplier{ 1.0f };
@@ -88,12 +92,13 @@ private:
 };
 
 // 자식 패턴들의 결과를 합산하는 패턴 (UCompositeCameraShakePattern 대응)
-class FCompositeCameraShakePattern : public FCameraShakePattern {
+class FCompositeCameraShakePattern : public FCameraShakePattern
+{
 public:
 	FCameraShakePattern* AddChildPattern(std::unique_ptr<FCameraShakePattern> Pattern);
 
 	// 소유권을 넘겨받는다. 추가한 패턴을 가리키는 포인터를 반환한다.
-	template <typename TPattern>
+	template<typename TPattern>
 	TPattern* AddChildPattern();
 
 	void StartShakePattern() override;
@@ -105,8 +110,9 @@ private:
 	TArray<std::unique_ptr<FCameraShakePattern>> mChildPatterns;
 };
 
-template <typename TPattern>
-TPattern* FCompositeCameraShakePattern::AddChildPattern() {
+template<typename TPattern>
+TPattern* FCompositeCameraShakePattern::AddChildPattern()
+{
 	auto Pattern{ std::make_unique<TPattern>() };
 	return static_cast<TPattern*>(AddChildPattern(std::move(Pattern)));
 }

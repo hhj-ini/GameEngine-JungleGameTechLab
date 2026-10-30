@@ -66,8 +66,8 @@ Collision::FOrientedBox Collision::ToOrientedBox(const FCollisionShape& Shape, c
 }
 
 bool Collision::Overlap(const FCollisionShape& A, const FVector& PosA, const FQuat& RotA,
-                        const FCollisionShape& B, const FVector& PosB, const FQuat& RotB,
-                        FCollisionContact* OutContact)
+	const FCollisionShape& B, const FVector& PosB, const FQuat& RotB,
+	FCollisionContact* OutContact)
 {
 	if ((A.IsSphere() || A.IsCapsule()) && (B.IsSphere() || B.IsCapsule()))
 	{
@@ -130,9 +130,13 @@ bool Collision::OverlapCapsuleCapsule(const FCapsuleSegment& A, const FCapsuleSe
 			const float PerpLen = Perp.Length();
 			const float CenterLen = CenterDiff.Length();
 			if (PerpLen > Epsilon)
+			{
 				Normal = (Perp.Dot(CenterDiff) < 0.0f ? -Perp : Perp) / PerpLen;
+			}
 			else if (CenterLen > Epsilon)
+			{
 				Normal = CenterDiff / CenterLen;
+			}
 		}
 
 		OutContact->Normal = Normal;
@@ -160,9 +164,13 @@ bool Collision::OverlapCapsuleBox(const FCapsuleSegment& Capsule, const FOriente
 		const float M1 = Lo + (Hi - Lo) / 3.0f;
 		const float M2 = Hi - (Hi - Lo) / 3.0f;
 		if (DistSqAt(M1) <= DistSqAt(M2))
+		{
 			Hi = M2;
+		}
 		else
+		{
 			Lo = M1;
+		}
 	}
 
 	const FVector P = Capsule.A + Dir * ((Lo + Hi) * 0.5f);
@@ -171,7 +179,9 @@ bool Collision::OverlapCapsuleBox(const FCapsuleSegment& Capsule, const FOriente
 	const float DistSq = D.Dot(D);
 	const bool bOverlap = DistSq <= Capsule.Radius * Capsule.Radius;
 	if (!bOverlap || !OutContact)
+	{
 		return bOverlap;
+	}
 
 	const float Len = std::sqrt(DistSq);
 	if (Len > 1e-6f)
@@ -241,7 +251,9 @@ bool Collision::OverlapBoxBox(const FOrientedBox& A, const FOrientedBox& B, FCol
 		const float RA = EA[i];
 		const float RB = EB[0] * AbsR[i][0] + EB[1] * AbsR[i][1] + EB[2] * AbsR[i][2];
 		if (std::abs(T[i]) > RA + RB)
+		{
 			return false;
+		}
 		TrackMin(RA + RB - std::abs(T[i]), A.Axis[i]);
 	}
 
@@ -251,7 +263,9 @@ bool Collision::OverlapBoxBox(const FOrientedBox& A, const FOrientedBox& B, FCol
 		const float RB = EB[j];
 		const float Dist = T[0] * R[0][j] + T[1] * R[1][j] + T[2] * R[2][j];
 		if (std::abs(Dist) > RA + RB)
+		{
 			return false;
+		}
 		TrackMin(RA + RB - std::abs(Dist), B.Axis[j]);
 	}
 
@@ -268,11 +282,15 @@ bool Collision::OverlapBoxBox(const FOrientedBox& A, const FOrientedBox& B, FCol
 			const float RB = EB[J1] * AbsR[i][J2] + EB[J2] * AbsR[i][J1];
 			const float Dist = T[I2] * R[I1][j] - T[I1] * R[I2][j];
 			if (std::abs(Dist) > RA + RB)
+			{
 				return false;
+			}
 
 			const float AxisLen = std::sqrt(std::max(0.0f, 1.0f - R[i][j] * R[i][j]));
 			if (AxisLen > 1e-3f)
+			{
 				TrackMin((RA + RB - std::abs(Dist)) / AxisLen, A.Axis[i].Cross(B.Axis[j]) / AxisLen);
+			}
 		}
 	}
 
@@ -378,13 +396,15 @@ FVector Collision::ClosestPointOnBox(const FVector& P, const FOrientedBox& Box)
 }
 
 Collision::FSweepResult Collision::Sweep(const FCollisionShape& Shape, const FVector& Start, const FVector& Delta, const FQuat& Rot,
-                                         const TArray<FSweepTarget>& Targets)
+	const TArray<FSweepTarget>& Targets)
 {
 	FSweepResult Result;
 
 	const float DeltaLen = Delta.Length();
 	if (DeltaLen < SMALL_NUMBER || Targets.Num() == 0)
+	{
 		return Result;
+	}
 
 	TArray<uint8> Ignored;
 	Ignored.SetNum(Targets.Num());
@@ -395,10 +415,14 @@ Collision::FSweepResult Collision::Sweep(const FCollisionShape& Shape, const FVe
 		for (int32 i = 0; i < static_cast<int32>(Targets.Num()); ++i)
 		{
 			if (Ignored[i])
+			{
 				continue;
+			}
 			const FSweepTarget& Target = Targets[i];
 			if (Overlap(Shape, Pos, Rot, Target.Shape, Target.Pos, Target.Rot, OutContact))
+			{
 				return i;
+			}
 		}
 		return -1;
 	};
@@ -408,7 +432,9 @@ Collision::FSweepResult Collision::Sweep(const FCollisionShape& Shape, const FVe
 		FCollisionContact Contact;
 		const FSweepTarget& Target = Targets[i];
 		if (!Overlap(Shape, Start, Rot, Target.Shape, Target.Pos, Target.Rot, &Contact))
+		{
 			continue;
+		}
 
 		if (Delta.Dot(Contact.Normal) >= 0.0f)
 		{
@@ -426,7 +452,9 @@ Collision::FSweepResult Collision::Sweep(const FCollisionShape& Shape, const FVe
 
 	float MinHalfSize = Shape.Radius;
 	if (Shape.IsBox())
+	{
 		MinHalfSize = std::min({ Shape.BoxHalfExtent.X, Shape.BoxHalfExtent.Y, Shape.BoxHalfExtent.Z });
+	}
 	const int32 Steps = MinHalfSize > KINDA_SMALL_NUMBER
 		? std::clamp(static_cast<int32>(std::ceil(DeltaLen / MinHalfSize)), 1, 64)
 		: 1;
@@ -436,15 +464,21 @@ Collision::FSweepResult Collision::Sweep(const FCollisionShape& Shape, const FVe
 		float Lo = static_cast<float>(Step) / Steps;
 		float Hi = static_cast<float>(Step + 1) / Steps;
 		if (FirstOverlapAt(Hi, nullptr) < 0)
+		{
 			continue;
+		}
 
 		for (int32 Iter = 0; Iter < 10; ++Iter)
 		{
 			const float Mid = (Lo + Hi) * 0.5f;
 			if (FirstOverlapAt(Mid, nullptr) >= 0)
+			{
 				Hi = Mid;
+			}
 			else
+			{
 				Lo = Mid;
+			}
 		}
 
 		Result.bBlockingHit = true;

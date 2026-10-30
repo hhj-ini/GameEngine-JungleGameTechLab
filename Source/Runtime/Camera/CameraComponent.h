@@ -7,7 +7,8 @@
 #include "Camera/MinimalViewInfo.h"
 
 
-class UCameraComponent : public USceneComponent {
+class UCameraComponent : public USceneComponent
+{
 	DECLARE_CLASS(UCameraComponent, USceneComponent)
 	REFLECT_START(UCameraComponent)
 		PROPERTY(mFieldOfView)
@@ -16,17 +17,12 @@ class UCameraComponent : public USceneComponent {
 		PROPERTY(mFarClipPlane)
 		PROPERTY(mIsOrthogonal)
 		PROPERTY(mOrthoWidth)
-		PROPERTY(mMoveSpeed)
-		PROPERTY(mMouseSensitivity)
-		PROPERTY(mWheelSpeed)
 	REFLECT_END()
 
 public:
-	UCameraComponent();   // 이동·회전 입력을 매 프레임 처리한다
+	UCameraComponent() = default;
 
-public:
-	// 매 프레임 카메라 입력/이동 처리
-	virtual void TickComponent(float DeltaTime) override;
+	// 시점 데이터만 가진다. 에디터 카메라 조작은 FEditorViewportClient가 맡는다.
 	void GetCameraView(FMinimalViewInfo& OutView) const;
 
 	// Camera 행렬 계산
@@ -59,24 +55,6 @@ public:
 	float GetOrthoWidth() const;
 	void SetOrthoWidth(float InOrthoWidth);
 
-	// 마우스 조작 설정
-	float GetMoveSpeed() const;
-	void SetMoveSpeed(float InMoveSpeed);
-
-	float GetMouseSensitivity() const;
-	void SetMouseSensitivity(float InMouseSensitivity);
-
-	float GetWheelSpeed() const;
-	void SetWheelSpeed(float InWheelSpeed);
-	// 외부 Adapter가 View별 입력을 처리할 때 기본 카메라의 중복 입력 갱신을 끈다.
-	void SetExternalInputManaged(bool InValue);
-	bool IsExternalInputManaged() const;
-
-	// 마우스 조작 업데이트
-	void UpdateMovement(float DeltaTime); // 마우스 이동
-	void UpdateRotation(float DeltaTime); // 마우스 우클릭 회전
-	void UpdateZoom(float DeltaTime);     // 마우스 휠 줌
-
 private:
 	virtual void OnUnregister() override;
 
@@ -88,11 +66,4 @@ private:
 
 	bool mIsOrthogonal{};
 	float mOrthoWidth{ 16.0f };
-
-	float mMoveSpeed{ 10.0f };
-	float mMouseSensitivity{ 0.05f };
-	float mWheelSpeed{ 0.1f };
-	bool mExternalInputManaged{};
-
 };
-

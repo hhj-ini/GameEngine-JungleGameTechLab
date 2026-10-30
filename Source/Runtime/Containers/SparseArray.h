@@ -85,5 +85,3 @@ private:
 	int32 mFreeIndex = -1;
 	int32 mNumElements = 0;
 };
-
-

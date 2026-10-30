@@ -16,11 +16,10 @@ public:
 	ASpotLightActor();
 	virtual ~ASpotLightActor() override = default;
 
-    virtual ULightComponent* GetLightComponent() const { return SpotLightComponent; }
-    USpotLightComponent* GetSpotLightComponent() const { return SpotLightComponent; }
+	virtual ULightComponentBase* GetLightComponent() const { return SpotLightComponent; }
+	USpotLightComponent* GetSpotLightComponent() const { return SpotLightComponent; }
 
 private:
-    USpotLightComponent* SpotLightComponent = nullptr;
+	USpotLightComponent* SpotLightComponent = nullptr;
 	UStaticMeshComponent* ArrowComponent = nullptr;
-
 };

@@ -23,12 +23,12 @@
 
 namespace
 {
-	// CPU Frame이 Present보다 크면 CPU 병목, Present가 크면 CPU가 GPU를 기다리는 GPU 병목이다.
-	DECLARE_CYCLE_STAT("Present", STAT_Present);
-	DECLARE_CYCLE_STAT("CPU Frame (Engine Tick)", STAT_EngineTick);
+// CPU Frame이 Present보다 크면 CPU 병목, Present가 크면 CPU가 GPU를 기다리는 GPU 병목이다.
+DECLARE_CYCLE_STAT("Present", STAT_Present);
+DECLARE_CYCLE_STAT("CPU Frame (Engine Tick)", STAT_EngineTick);
 
-	// 이 간격마다 FPS 평균을 갱신한다.
-	constexpr double FrameStatsWindowSeconds = 0.5;
+// 이 간격마다 FPS 평균을 갱신한다.
+constexpr double FrameStatsWindowSeconds = 0.5;
 }
 
 // 엔진 생성자에서도 사이클 카운터를 쓸 수 있게 가장 먼저 초기화한다.
@@ -102,8 +102,7 @@ bool FEngineLoop::PreInit(HINSTANCE hInstance, UClass* EngineClass)
 	UAssetManager::Init([](int32 Loaded, int32 Total, const FString& Path)
 		{
 			FSplashScreen::SetText("Loading " + Path);
-			FSplashScreen::SetProgress(AssetStart + (AssetEnd - AssetStart) * Loaded / Total);
-		});
+			FSplashScreen::SetProgress(AssetStart + (AssetEnd - AssetStart) * Loaded / Total); });
 
 	FSplashScreen::SetText(L"Initializing Engine...");
 	FSplashScreen::SetProgress(0.8f);
@@ -157,9 +156,8 @@ bool FEngineLoop::Tick()
 	{
 		SCOPE_CYCLE_COUNTER(STAT_EngineTick);
 		GEngine->Tick(EngineTimer::GetDeltaTime());
-#if defined(EXECUTABLE)
+		// 마우스를 잠근 게임 화면이 있을 때만 커서를 가운데로 되돌린다.
 		FMouseCapture::Center();
-#endif
 
 		if (FAudioSystem* AudioSystem = GEngine->GetAudioSystem())
 		{
@@ -182,9 +180,7 @@ bool FEngineLoop::Tick()
 // UObject(에셋 포함)의 GPU 자원은 Device가 살아 있을 때 해제한다.
 void FEngineLoop::Exit()
 {
-#if defined(EXECUTABLE)
 	FMouseCapture::Release();
-#endif
 	FTaskPool::Get().Shutdown();
 
 
@@ -273,10 +269,10 @@ void FEngineLoop::CreateDepthBuffer(uint32 Width, uint32 Height)
 	Desc.Height = Height;
 	Desc.MipLevels = 1;
 	Desc.ArraySize = 1;
-	Desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;   // 깊이 24bit + 스텐실 8bit
-	Desc.SampleDesc.Count = 1;                     // 백버퍼와 동일해야 함 (MSAA 없음)
+	Desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; // 깊이 24bit + 스텐실 8bit
+	Desc.SampleDesc.Count = 1;                   // 백버퍼와 동일해야 함 (MSAA 없음)
 	Desc.Usage = D3D11_USAGE_DEFAULT;
-	Desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;     // FTexture2D가 DSV를 만들어 준다
+	Desc.BindFlags = D3D11_BIND_DEPTH_STENCIL; // FTexture2D가 DSV를 만들어 준다
 
 	DepthBuffer = RenderCommand::CreateTexture2D(Desc);
 }
@@ -285,6 +281,20 @@ void FEngineLoop::CreateDepthBuffer(uint32 Width, uint32 Height)
 // 액터가 컴포넌트를 함께 지워도 배열 크기를 다시 읽으므로 안전하다.
 void FEngineLoop::DestroyAllObjectsExceptEngine()
 {
+	// World가 자신의 Level·액터를 지우므로, 그것들이 먼저 지워져 이중 삭제되지 않게 World부터 지운다.
+	TArray<UWorld*> Worlds;
+	for (UObject* Object : GUObjectArray)
+	{
+		if (UWorld* World = Cast<UWorld>(Object))
+		{
+			Worlds.Add(World);
+		}
+	}
+	for (UWorld* World : Worlds)
+	{
+		delete World;
+	}
+
 	while (true)
 	{
 		int32 Index = GUObjectArray.Num() - 1;

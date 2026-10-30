@@ -1,19 +1,22 @@
 #pragma once
 
 // 쉐이크 재생 시간 설정
-struct FCameraShakeStateParams {
-	float Duration{ 1.0f };		// 0 이하이면 Stop을 호출할 때까지 무한 재생
+struct FCameraShakeStateParams
+{
+	float Duration{ 1.0f }; // 0 이하이면 Stop을 호출할 때까지 무한 재생
 	float BlendInTime{ 0.2f };
 	float BlendOutTime{ 0.2f };
 
-	bool IsInfinite() const {
+	bool IsInfinite() const
+	{
 		return Duration <= 0.0f;
 	}
 };
 
 // 경과 시간, BlendIn/Out 가중치, 종료 판정을 맡는다.
 // 패턴은 매 프레임 Update가 돌려준 가중치를 결과에 곱하기만 하면 된다.
-class FCameraShakeState {
+class FCameraShakeState
+{
 public:
 	void Initialize(const FCameraShakeStateParams& InParams);
 
@@ -41,10 +44,10 @@ private:
 	FCameraShakeStateParams mParams{};
 
 	float mElapsedTime{};
-	float mBlendOutElapsedTime{};	// Stop으로 시작한 블렌드아웃의 경과 시간
+	float mBlendOutElapsedTime{}; // Stop으로 시작한 블렌드아웃의 경과 시간
 	float mCurrentWeight{};
 
 	bool mIsActive{};
 	bool mIsBlendingIn{};
-	bool mIsBlendingOut{};			// Stop으로 시작한 블렌드아웃 중인지
+	bool mIsBlendingOut{}; // Stop으로 시작한 블렌드아웃 중인지
 };

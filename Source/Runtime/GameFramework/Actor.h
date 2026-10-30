@@ -15,7 +15,7 @@ class AActor : public UObject
 {
 	DECLARE_CLASS(AActor, UObject)
 	REFLECT_START(ClassName)
-		REFLECT_END()
+	REFLECT_END()
 public:
 	AActor();
 	virtual ~AActor();
@@ -31,7 +31,8 @@ public:
 	// FActorTickFunction이 호출하는 진입점
 	void TickActor(float DeltaTime) { Tick(DeltaTime); }
 
-	UWorld* GetWorld() const { return World; }
+	// UE처럼 소속 Level을 통해 World를 찾는다. World를 따로 들고 있으면 Level과 어긋날 수 있다.
+	UWorld* GetWorld() const;
 	ULevel* GetLevel() const { return Level; }
 
 	const TArray<UActorComponent*>& GetComponents() const { return Components; }
@@ -49,17 +50,17 @@ public:
 	void DetachFromActor(EAttachmentRule Rule);
 	AActor* GetAttachParentActor() const;
 	void GetAttachedActors(TArray<AActor*>& OutActors) const;
-	
+
 	FVector GetActorLocation() const;
 	FRotator GetActorRotation() const;
 	FVector GetActorScale3D() const;
-	FQuat GetActorQuat() const;           //xx 타입명변경
+	FQuat GetActorQuat() const; // xx 타입명변경
 	FTransform GetActorTransform() const;
 	bool TryGetActorBounds(FBox& OutBounds) const;
 
 	bool Destroy();
-	
-	//xx삭제 예정
+
+	// xx삭제 예정
 	friend class UWorld;
 
 	UActorComponent* AddComponent(UClass* ComponentClass, FName Name);
@@ -79,18 +80,16 @@ public:
 	virtual void RegisterAllComponents();
 	// Parameter : 바로 다시 Register 할껀지
 	virtual void UnregisterAllComponents();
+
 protected:
 	virtual void OnDefaultSubobjectCreated(UObject* Subobject) override;
 
-	//TSet<TObjectPtr<UActorComponent>> OwnedComponents;
 	TArray<UActorComponent*> Components;
 	USceneComponent* RootComponent = nullptr;
 
-	UWorld* World = nullptr;
 	ULevel* Level = nullptr;
+
 private:
 	bool bActorHasBegunPlay = false;
 	bool bActorIsBeingDestroyed = false;
-	
-
 };

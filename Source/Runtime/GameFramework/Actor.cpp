@@ -30,11 +30,6 @@ AActor::~AActor()
 
 void AActor::BeginPlay()
 {
-	//if (UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(RootComponent))
-	//{
-	//	World->AddPrimitive(Cast<UPrimitiveComponent>(RootComponent));
-	//}
-
 	for (UActorComponent* Component : Components)
 	{
 		Component->InitializeComponent();
@@ -52,7 +47,9 @@ void AActor::BeginPlay()
 void AActor::EndPlay()
 {
 	if (!bActorHasBegunPlay)
+	{
 		return;
+	}
 
 	bActorHasBegunPlay = false;
 	RegisterAllActorTickFunctions(false);
@@ -60,35 +57,51 @@ void AActor::EndPlay()
 	for (UActorComponent* Component : Components)
 	{
 		if (Component)
+		{
 			Component->EndPlay();
+		}
 	}
+}
+
+UWorld* AActor::GetWorld() const
+{
+	return Level ? Level->GetWorld() : nullptr;
 }
 
 void AActor::RegisterAllActorTickFunctions(bool bRegister)
 {
+	UWorld* World = GetWorld();
 	if (bRegister && !World)
+	{
 		return;
+	}
 
 	// bCanEverTick이 꺼진 함수는 등록하지 않으므로 정적 메시 액터는 매 프레임 순회 대상에서 빠진다.
 	auto Apply = [&](FTickFunction& Function)
+	{
+		if (bRegister)
 		{
-			if (bRegister)
-				Function.RegisterTickFunction(World->GetTickTaskManager());
-			else
-				Function.UnRegisterTickFunction();
-		};
+			Function.RegisterTickFunction(World->GetTickTaskManager());
+		}
+		else
+		{
+			Function.UnRegisterTickFunction();
+		}
+	};
 
 	Apply(PrimaryActorTick);
 	for (UActorComponent* Component : Components)
 	{
 		if (Component)
+		{
 			Apply(Component->PrimaryComponentTick);
+		}
 	}
 }
 
 void AActor::Serialize(FStructuredArchive::FRecord Record)
 {
-	Super::Serialize(Record);   // "Properties"
+	Super::Serialize(Record); // "Properties"
 
 	FArchive& Ar = Record.GetUnderlyingArchive();
 
@@ -97,7 +110,9 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 		int32 Num = Components.Num();
 		FStructuredArchive::FArray ActorArray = Record.EnterArray("Components", Num);
 		if (Ar.IsLoading())
+		{
 			Components.SetNum(Num);
+		}
 		for (int32 i = 0; i < Num; ++i)
 		{
 			UObject* Obj = Components[i];
@@ -105,13 +120,10 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 			Components[i] = static_cast<UActorComponent*>(Obj);
 		}
 
-		UObject* WorldObj = World;
 		UObject* LevelObj = Level;
 		UObject* RootObj = RootComponent;
-		Record << SA_VALUE("OwningWorld", WorldObj);
 		Record << SA_VALUE("OwningLevel", LevelObj);
 		Record << SA_VALUE("RootComponent", RootObj);
-		World = static_cast<UWorld*>(WorldObj);
 		Level = static_cast<ULevel*>(LevelObj);
 		RootComponent = static_cast<USceneComponent*>(RootObj);
 		return;
@@ -126,7 +138,6 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 			{
 				SavedComponents.Add(Component);
 			}
-
 		}
 	}
 
@@ -219,8 +230,7 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 		}
 	}
 
-	if (Ar.IsLoading() && PreviousRoot != RootComponent
-		&& IsDefaultSceneRoot(PreviousRoot) && LoadedComponents.Find(PreviousRoot) == -1)
+	if (Ar.IsLoading() && PreviousRoot != RootComponent && IsDefaultSceneRoot(PreviousRoot) && LoadedComponents.Find(PreviousRoot) == -1)
 	{
 		DestroyComponent(PreviousRoot);
 	}
@@ -229,13 +239,17 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 bool AActor::SetRootComponent(USceneComponent* NewRootComponent)
 {
 	if (NewRootComponent && NewRootComponent->GetOwner() != this)
+	{
 		return false;
+	}
 
 	if (RootComponent != NewRootComponent)
 	{
 		RootComponent = NewRootComponent;
 		if (RootComponent)
+		{
 			RootComponent->MarkTransformDirty();
+		}
 	}
 	return true;
 }
@@ -244,19 +258,27 @@ void AActor::ReplaceRootComponent(USceneComponent* NewRootComponent)
 {
 	USceneComponent* OldRoot = RootComponent;
 	if (!NewRootComponent || NewRootComponent == OldRoot || NewRootComponent->GetOwner() != this)
+	{
 		return;
+	}
 
 	USceneComponent* ExternalParent = OldRoot ? OldRoot->GetAttachParent() : nullptr;
 	if (OldRoot)
+	{
 		OldRoot->DetachFromComponent(EAttachmentRule::KeepWorld);
+	}
 
 	NewRootComponent->DetachFromComponent(EAttachmentRule::KeepWorld);
 	SetRootComponent(NewRootComponent);
 
 	if (OldRoot)
+	{
 		OldRoot->AttachToComponent(NewRootComponent, EAttachmentRule::KeepWorld);
+	}
 	if (ExternalParent)
+	{
 		NewRootComponent->AttachToComponent(ExternalParent, EAttachmentRule::KeepWorld);
+	}
 }
 
 USceneComponent* AActor::CreateDefaultSceneRoot()
@@ -266,16 +288,15 @@ USceneComponent* AActor::CreateDefaultSceneRoot()
 
 bool AActor::IsDefaultSceneRoot(const UActorComponent* Component) const
 {
-	return Component
-		&& Component->GetOwner() == this
-		&& Component->GetClass() == USceneComponent::StaticClass()
-		&& Component->GetFName() == FName("DefaultSceneRoot");
+	return Component && Component->GetOwner() == this && Component->GetClass() == USceneComponent::StaticClass() && Component->GetFName() == FName("DefaultSceneRoot");
 }
 
 void AActor::AddOwnedComponent(UActorComponent* Component)
 {
 	if (!Component || Components.Find(Component) != -1)
+	{
 		return;
+	}
 
 	Component->SetOwner(this);
 	Components.Add(Component);
@@ -294,7 +315,9 @@ bool AActor::AttachToActor(AActor* ParentActor, EAttachmentRule Rule)
 void AActor::DetachFromActor(EAttachmentRule Rule)
 {
 	if (RootComponent && GetAttachParentActor())
+	{
 		RootComponent->DetachFromComponent(Rule);
+	}
 }
 
 AActor* AActor::GetAttachParentActor() const
@@ -309,13 +332,17 @@ void AActor::GetAttachedActors(TArray<AActor*>& OutActors) const
 	{
 		USceneComponent* SceneComponent = Cast<USceneComponent>(Component);
 		if (!SceneComponent)
+		{
 			continue;
+		}
 
 		for (USceneComponent* Child : SceneComponent->GetAttachChildren())
 		{
 			AActor* ChildOwner = Child ? Child->GetOwner() : nullptr;
 			if (ChildOwner && ChildOwner != this && OutActors.Find(ChildOwner) == -1)
+			{
 				OutActors.Add(ChildOwner);
+			}
 		}
 	}
 }
@@ -381,18 +408,18 @@ FTransform AActor::GetActorTransform() const
 		return FTransform(
 			RootComponent->GetWorldRotation(),
 			RootComponent->GetWorldLocation(),
-			RootComponent->GetWorldScale3D()
-		);
-
-		// return FTransform(RootComponent->GetWorldMatrix());
+			RootComponent->GetWorldScale3D());
 	}
 	return FTransform::Identity;
 }
 
 bool AActor::Destroy()
 {
+	UWorld* World = GetWorld();
 	if (!World)
+	{
 		return false;
+	}
 
 	return World->DestroyActor(this);
 }
@@ -411,23 +438,30 @@ UActorComponent* AActor::AddComponent(UClass* ComponentClass, FName Name)
 	}
 
 	UActorComponent* NewComponent = NewObject<UActorComponent>(this, ComponentClass, Name);
-	if (!NewComponent){return nullptr;}
+	if (!NewComponent)
+	{
+		return nullptr;
+	}
 
 	AddOwnedComponent(NewComponent);
 
 	if (USceneComponent* SceneComponent = Cast<USceneComponent>(NewComponent))
 	{
 		if (RootComponent)
+		{
 			SceneComponent->SetupAttachment(RootComponent);
+		}
 		else
+		{
 			SetRootComponent(SceneComponent);
+		}
 	}
 
 	NewComponent->InitializeComponent();
 	NewComponent->RegisterComponent();
 
 	// 에디터 월드에도 World는 있으므로, 게임이 시작된 액터에만 BeginPlay를 보낸다 (UE의 HasActorBegunPlay 검사).
-	if (World && HasActorBegunPlay())
+	if (GetWorld() && HasActorBegunPlay())
 	{
 		NewComponent->BeginPlay();
 		RegisterAllActorTickFunctions(true);
@@ -439,14 +473,22 @@ UActorComponent* AActor::AddComponent(UClass* ComponentClass, FName Name)
 bool AActor::CanDestroyComponent(const UActorComponent* Component) const
 {
 	if (!Component || Component->GetOwner() != this)
+	{
 		return false;
+	}
 
 	if (Component != RootComponent || !IsDefaultSceneRoot(Component))
+	{
 		return true;
+	}
 
 	for (USceneComponent* Child : RootComponent->GetAttachChildren())
+	{
 		if (Child && Child->GetOwner() == this && !Child->IsHiddenInDetails())
+		{
 			return true;
+		}
+	}
 
 	return false;
 }
@@ -460,17 +502,25 @@ bool AActor::DestroyComponent(UActorComponent* Component)
 	}
 
 	if (HasActorBegunPlay())
+	{
 		Component->EndPlay();
+	}
 
 	if (USceneComponent* SceneComponent = Cast<USceneComponent>(Component))
 	{
 		TArray<USceneComponent*> HiddenChildren;
 		for (USceneComponent* Child : SceneComponent->GetAttachChildren())
+		{
 			if (Child && Child->GetOwner() == this && Child->IsHiddenInDetails())
+			{
 				HiddenChildren.Add(Child);
+			}
+		}
 
 		for (USceneComponent* Child : HiddenChildren)
+		{
 			DestroyComponent(Child);
+		}
 
 		if (SceneComponent == RootComponent)
 		{
@@ -485,7 +535,9 @@ bool AActor::DestroyComponent(UActorComponent* Component)
 			}
 
 			if (!NewRoot)
+			{
 				NewRoot = CreateDefaultSceneRoot();
+			}
 
 			ReplaceRootComponent(NewRoot);
 		}
@@ -495,16 +547,24 @@ bool AActor::DestroyComponent(UActorComponent* Component)
 		for (USceneComponent* Child : Children)
 		{
 			if (!Child)
+			{
 				continue;
+			}
 
 			if (!Parent || !Child->AttachToComponent(Parent, EAttachmentRule::KeepWorld))
+			{
 				Child->DetachFromComponent(EAttachmentRule::KeepWorld);
+			}
 		}
 	}
 
 	for (UActorComponent* Other : Components)
+	{
 		if (Other && Other != Component)
+		{
 			Other->OnSiblingComponentDestroyed(Component);
+		}
+	}
 
 	Component->UnregisterComponent();
 	RemoveOwnedComponent(Component);
@@ -520,19 +580,29 @@ void AActor::OnDefaultSubobjectCreated(UObject* Subobject)
 UActorComponent* AActor::FindComponentByName(FName Name) const
 {
 	for (UActorComponent* Component : Components)
+	{
 		if (Component && Component->GetFName() == Name)
+		{
 			return Component;
+		}
+	}
 	return nullptr;
 }
 
 void AActor::RegisterAllComponents()
 {
-	if (!World) return;
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
 
 	for (UActorComponent* Component : Components)
 	{
 		if (Component && !Component->IsRegistered())
+		{
 			Component->RegisterComponentWithWorld(World);
+		}
 	}
 }
 
@@ -541,7 +611,9 @@ void AActor::UnregisterAllComponents()
 	for (UActorComponent* Component : Components)
 	{
 		if (Component && Component->IsRegistered())
+		{
 			Component->UnregisterComponent();
+		}
 	}
 }
 
@@ -553,7 +625,9 @@ bool AActor::TryGetActorBounds(FBox& OutBounds) const
 	{
 		UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Component);
 		if (!Primitive)
+		{
 			continue;
+		}
 
 		FBox PrimitiveBounds = Primitive->CalcBounds();
 		if (bHasBounds)

@@ -99,7 +99,9 @@ void UMeshComponent::Serialize(FStructuredArchive::FRecord Record)
 
 	FArchive& Ar = Record.GetUnderlyingArchive();
 	if (Ar.IsLoading())
+	{
 		ClearOverrideMaterials();
+	}
 
 	int32 Num = OverrideMaterials.Num();
 	FStructuredArchive::FArray SlotArray = Record.EnterArray("OverrideMaterials", Num);
@@ -109,6 +111,8 @@ void UMeshComponent::Serialize(FStructuredArchive::FRecord Record)
 		UMaterial::SerializeMaterialReference(SlotArray.EnterElement(), Material);
 
 		if (Ar.IsLoading() && Material)
-			SetMaterial(i, Material);   // null이면 덮어쓰기 없음 = 메시 기본값
+		{
+			SetMaterial(i, Material); // null이면 덮어쓰기 없음 = 메시 기본값
+		}
 	}
 }

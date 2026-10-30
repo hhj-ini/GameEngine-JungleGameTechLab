@@ -20,14 +20,14 @@ enum class EGizmoSpace
 	World,
 };
 
-class FGizmo   // 상태 + 로직
+class FGizmo // 상태 + 로직
 {
 public:
 	// Gizmo 대상 설정
 	void SetTarget(USceneComponent* InTarget, bool InbUseActorBounds = false)
-	{ 
-		Target = InTarget; 
-		bUseActorBounds = InbUseActorBounds; 
+	{
+		Target = InTarget;
+		bUseActorBounds = InbUseActorBounds;
 	}
 	USceneComponent* GetTarget() const { return Target; }
 
@@ -70,6 +70,7 @@ public:
 	float GetRenderScaleForView(const FMatrix& ViewProj, bool bCameraOrthographic) const;
 	FVector GetCameraLocation() const;
 	FVector GetAxisDirection(int Axis) const;
+
 private:
 	EGizmoMode Mode = EGizmoMode::Location;
 	EGizmoSpace Space = EGizmoSpace::Local;

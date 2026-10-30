@@ -14,7 +14,7 @@ public:
 
 	explicit FJsonArchiveInputFormatter(FArchive& InInner);
 	virtual ~FJsonArchiveInputFormatter();
-	
+
 	const FJsonObject* FindField(FArchiveFieldName Name);
 
 	inline virtual FArchive& GetUnderlyingArchive() override { return Inner; }
@@ -51,12 +51,14 @@ public:
 	virtual bool TryEnterAttribute(FArchiveFieldName AttributeName, bool bEnterWhenSavin) override;
 	virtual bool TryEnterAttributedValueValue() override;
 
-	template <typename T>
+	template<typename T>
 	bool Read(T& Out, const char* TypeName)
 	{
 		const json* Value = Top();
 		if (!Value || Value->is_null())
+		{
 			return false;
+		}
 
 		try
 		{
@@ -81,17 +83,9 @@ public:
 	virtual void Serialize(float& Value) override;
 	virtual void Serialize(double& Value) override;
 	virtual void Serialize(bool& Value) override;
-	//virtual void Serialize(UTF32CHAR& Value) override;
 	virtual void Serialize(FString& Value) override;
 	virtual void Serialize(FName& Value) override;
 	virtual void Serialize(UObject*& Value) override;
-	//virtual void Serialize(FText& Value) override;
-	//virtual void Serialize(FWeakObjectPtr& Value) override;
-	//virtual void Serialize(FSoftObjectPtr& Value) override;
-	//virtual void Serialize(FSoftObjectPath& Value) override;
-	//virtual void Serialize(FLazyObjectPtr& Value) override;
-	//virtual void Serialize(FObjectPtr& Value) override;
-	//virtual void Serialize(TArray<uint8>& Value) override;
 	virtual void Serialize(void* Data, uint64 DataSize) override;
 
 private:
@@ -103,20 +97,19 @@ private:
 			: JsonObject(InJsonObject)
 			, ValueCountOnCreation(InValueCount)
 		{
-
 		}
 
 		const FJsonObject* JsonObject;
-		int64 ValueCountOnCreation;	// For debugging purposes, so we can ensure all values have been consumed
+		int64 ValueCountOnCreation; // For debugging purposes, so we can ensure all values have been consumed
 	};
 
 	FArchive& Inner;
-	FJsonValue Root;                    // ← 생성자에서 파싱한 트리
+	FJsonValue Root; // ← 생성자에서 파싱한 트리
 	TArray<const FJsonValue*> ValueStack;
-	//지금 들어와 잇는 오브젝트
+	// 지금 들어와 잇는 오브젝트
 	TArray<FObjectRecord> ObjectStack;
-	//배열에서 읽지 않은 원소 개수
+	// 배열에서 읽지 않은 원소 개수
 	TArray<int32> RemainingStack;
-	//맵의 키 순횡용
+	// 맵의 키 순횡용
 	TArray<FString> KeyStack;
 };

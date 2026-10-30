@@ -11,30 +11,56 @@
 
 namespace
 {
-	TArray<uint32> DecodeUTF8(const FString& Str)
+TArray<uint32> DecodeUTF8(const FString& Str)
+{
+	TArray<uint32> Out;
+	const unsigned char* P = reinterpret_cast<const unsigned char*>(Str.c_str());
+	const unsigned char* End = P + Str.size();
+
+	while (P < End)
 	{
-		TArray<uint32> Out;
-		const unsigned char* P = reinterpret_cast<const unsigned char*>(Str.c_str());
-		const unsigned char* End = P + Str.size();
-
-		while (P < End)
+		uint32 CP = 0;
+		int Len = 0;
+		if (*P < 0x80)
 		{
-			uint32 CP = 0;
-			int Len = 0;
-			if (*P < 0x80) { CP = *P;        Len = 1; }
-			else if ((*P & 0xE0) == 0xC0) { CP = *P & 0x1F; Len = 2; }
-			else if ((*P & 0xF0) == 0xE0) { CP = *P & 0x0F; Len = 3; }
-			else if ((*P & 0xF8) == 0xF0) { CP = *P & 0x07; Len = 4; }
-			else { ++P; continue; }                         // 잘못된 바이트 스킵
-
-			if (P + Len > End) break;
-			for (int i = 1; i < Len; ++i) CP = (CP << 6) | (P[i] & 0x3F);
-
-			Out.Add(CP);
-			P += Len;
+			CP = *P;
+			Len = 1;
 		}
-		return Out;
+		else if ((*P & 0xE0) == 0xC0)
+		{
+			CP = *P & 0x1F;
+			Len = 2;
+		}
+		else if ((*P & 0xF0) == 0xE0)
+		{
+			CP = *P & 0x0F;
+			Len = 3;
+		}
+		else if ((*P & 0xF8) == 0xF0)
+		{
+			CP = *P & 0x07;
+			Len = 4;
+		}
+		else
+		{
+			++P;
+			continue;
+		} // 잘못된 바이트 스킵
+
+		if (P + Len > End)
+		{
+			break;
+		}
+		for (int i = 1; i < Len; ++i)
+		{
+			CP = (CP << 6) | (P[i] & 0x3F);
+		}
+
+		Out.Add(CP);
+		P += Len;
 	}
+	return Out;
+}
 }
 
 // 텍스트 Shader·상수 버퍼와 문자용 정점·인덱스 버퍼를 준비한다.
@@ -77,7 +103,7 @@ void FTextRenderer::BuildTextMesh(const FString& Text, float TextSize, const UFo
 	float StartY = -TotalWidth * 0.5f;
 	PenY = StartY;
 
-	for (uint32 CP : CodePoints)          // 메시 생성 루프
+	for (uint32 CP : CodePoints) // 메시 생성 루프
 	{
 		const FGlyphInfo* Glyph = Atlas.GlyphMap.Find(CP);
 		if (!Glyph)
@@ -99,10 +125,10 @@ void FTextRenderer::BuildTextMesh(const FString& Text, float TextSize, const UFo
 
 			uint32 BaseIndex = static_cast<uint32>(Vertices.Num());
 
-			Vertices.Add({ FVector(0.0f,Left, Bottom), FVector2(ULeft, VBottom) });
-			Vertices.Add({ FVector(0.0f,Left, Top), FVector2(ULeft, VTop) });
-			Vertices.Add({ FVector(0.0f, Right,  Top), FVector2(URight, VTop) });
-			Vertices.Add({ FVector(0.0f, Right, Bottom), FVector2(URight,VBottom) });
+			Vertices.Add({ FVector(0.0f, Left, Bottom), FVector2(ULeft, VBottom) });
+			Vertices.Add({ FVector(0.0f, Left, Top), FVector2(ULeft, VTop) });
+			Vertices.Add({ FVector(0.0f, Right, Top), FVector2(URight, VTop) });
+			Vertices.Add({ FVector(0.0f, Right, Bottom), FVector2(URight, VBottom) });
 
 			Indices.Add(BaseIndex + 0);
 			Indices.Add(BaseIndex + 1);
@@ -139,7 +165,7 @@ bool FTextRenderer::ComputeTextBounds(const FString& Text, float TextSize, const
 	float Right = -FLT_MAX;
 	float Top = -FLT_MAX;
 
-	for (uint32 CP : CodePoints)          // 메시 생성 루프
+	for (uint32 CP : CodePoints) // 메시 생성 루프
 	{
 		const FGlyphInfo* Glyph = Atlas.GlyphMap.Find(CP);
 		if (!Glyph)
@@ -159,8 +185,10 @@ bool FTextRenderer::ComputeTextBounds(const FString& Text, float TextSize, const
 	}
 
 
-	if (Left > Right)   // 한 번도 갱신 안 됨 = 그릴 글자 없음
+	if (Left > Right) // 한 번도 갱신 안 됨 = 그릴 글자 없음
+	{
 		return false;
+	}
 
 	OutMinY = Left;
 	OutMaxY = Right;
@@ -248,10 +276,22 @@ void FTextRenderer::OnRenderBillboard(const FString& Text, const FVector& WorldP
 	// 텍스트 로컬축: X = , Y = 글자 가로, Z = 글자 세로
 	FMatrix World;
 	World.SetIdentity();
-	World.M[0][0] = Forward.X;  World.M[0][1] = Forward.Y;  World.M[0][2] = Forward.Z;  World.M[0][3] = 0;
-	World.M[1][0] = Right.X;    World.M[1][1] = Right.Y;    World.M[1][2] = Right.Z;    World.M[1][3] = 0;
-	World.M[2][0] = Up.X;       World.M[2][1] = Up.Y;       World.M[2][2] = Up.Z;       World.M[2][3] = 0;
-	World.M[3][0] = WorldPos.X; World.M[3][1] = WorldPos.Y; World.M[3][2] = WorldPos.Z; World.M[3][3] = 1;
+	World.M[0][0] = Forward.X;
+	World.M[0][1] = Forward.Y;
+	World.M[0][2] = Forward.Z;
+	World.M[0][3] = 0;
+	World.M[1][0] = Right.X;
+	World.M[1][1] = Right.Y;
+	World.M[1][2] = Right.Z;
+	World.M[1][3] = 0;
+	World.M[2][0] = Up.X;
+	World.M[2][1] = Up.Y;
+	World.M[2][2] = Up.Z;
+	World.M[2][3] = 0;
+	World.M[3][0] = WorldPos.X;
+	World.M[3][1] = WorldPos.Y;
+	World.M[3][2] = WorldPos.Z;
+	World.M[3][3] = 1;
 
 	OnRender(Text, World, TextSize, Atlas, CameraComponent);
 }

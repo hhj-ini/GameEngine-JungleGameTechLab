@@ -20,7 +20,7 @@
 #include "Asset/AssetManager.h"
 
 #include "Engine/LightSceneProxy.h"
-#include "ProjectedShadowInfo.h"
+#include "Render/ProjectedShadowInfo.h"
 
 #include <algorithm>
 #include <chrono>
@@ -46,48 +46,47 @@ int32 FRenderer::GetShadowMapResolution() const
 
 namespace
 {
-	// VSSetConstantBuffers1의 오프셋은 16개 상수(256바이트) 단위여야 하므로 오브젝트마다 256바이트 칸을 쓴다.
-	constexpr uint32 PerObjectSlotConstants = 16;
-	static_assert(sizeof(FPerObjectConstants) <= ObjectSlotBytes);
+// VSSetConstantBuffers1의 오프셋은 16개 상수(256바이트) 단위여야 하므로 오브젝트마다 256바이트 칸을 쓴다.
+constexpr uint32 PerObjectSlotConstants = 16;
+static_assert(sizeof(FPerObjectConstants) <= ObjectSlotBytes);
 
-	constexpr uint32 MinPerObjectSlots = 1024;
+constexpr uint32 MinPerObjectSlots = 1024;
 
-	const FMatrix& GetPacketWorld(const FRenderPacket& Packet)
+const FMatrix& GetPacketWorld(const FRenderPacket& Packet)
+{
+	if (Packet.Proxy)
 	{
-		if (Packet.Proxy) return Packet.Proxy->GetLocalToWorld();
-		return Packet.Model ? *Packet.Model : FMatrix::Identity;
+		return Packet.Proxy->GetLocalToWorld();
+	}
+	return Packet.Model ? *Packet.Model : FMatrix::Identity;
+}
+
+uint64 MakeSortKey(const FRenderPacket& Packet)
+{
+	if (Packet.Material->BlendState != EBlendState::Opaque)
+	{
+		const uint32 DistanceBits = std::bit_cast<uint32>(Packet.CameraToParticleDistance);
+		return (1ull << 63) | static_cast<uint64>(~DistanceBits);
 	}
 
-	uint64 MakeSortKey(const FRenderPacket& Packet)
-	{
-		if (Packet.Material->BlendState != EBlendState::Opaque)
-		{
-			const uint32 DistanceBits = std::bit_cast<uint32>(Packet.CameraToParticleDistance);
-			return (1ull << 63) | static_cast<uint64>(~DistanceBits);
-		}
+	return (static_cast<uint64>(Packet.Material->SortID) << 47) | (static_cast<uint64>(Packet.Mesh->SortID) << 31) | (static_cast<uint64>(Packet.LODIndex & 0x3) << 29);
+}
 
-		return (static_cast<uint64>(Packet.Material->SortID) << 47)
-			| (static_cast<uint64>(Packet.Mesh->SortID) << 31)
-			| (static_cast<uint64>(Packet.LODIndex & 0x3) << 29);
-	}
+// 불투명 패킷과 같은 규칙의 키 (묶음은 전부 불투명)
+uint64 MakeGroupKey(const FStaticDrawGroup& Group)
+{
+	return (static_cast<uint64>(Group.Material->SortID) << 47) | (static_cast<uint64>(Group.Mesh->SortID) << 31) | (static_cast<uint64>(Group.LODIndex & 0x3) << 29);
+}
 
-	// 불투명 패킷과 같은 규칙의 키 (묶음은 전부 불투명)
-	uint64 MakeGroupKey(const FStaticDrawGroup& Group)
-	{
-		return (static_cast<uint64>(Group.Material->SortID) << 47)
-			| (static_cast<uint64>(Group.Mesh->SortID) << 31)
-			| (static_cast<uint64>(Group.LODIndex & 0x3) << 29);
-	}
-
-	void ExtractDepthRange(const FMatrix& P, float& OutNear, float& OutFar, bool& bOutOrtho)
-	{
-		const float ZScale = P.M[0][2];
-		const float ZOffset = P.M[3][2];
-		bOutOrtho = P.M[0][3] < 0.5f;                 // 원근: w = X (M[0][3] = 1), 직교: w = 1
-		OutNear = -ZOffset / ZScale;
-		OutFar = bOutOrtho ? OutNear + 1.0f / ZScale
-			: ZOffset / (1.0f - ZScale);
-	}
+void ExtractDepthRange(const FMatrix& P, float& OutNear, float& OutFar, bool& bOutOrtho)
+{
+	const float ZScale = P.M[0][2];
+	const float ZOffset = P.M[3][2];
+	bOutOrtho = P.M[0][3] < 0.5f; // 원근: w = X (M[0][3] = 1), 직교: w = 1
+	OutNear = -ZOffset / ZScale;
+	OutFar = bOutOrtho ? OutNear + 1.0f / ZScale
+					   : ZOffset / (1.0f - ZScale);
+}
 }
 
 bool FRenderer::Init()
@@ -105,7 +104,7 @@ bool FRenderer::Init()
 	RenderCommand::UpdateBufferData(GridLightingCB.get(), &GridConstants, sizeof(FLightGridConstants));
 	RenderCommand::UpdateBufferData(GridLightingFallbackCB.get(), &GridConstants, sizeof(FLightGridConstants));
 
-	GPUOcclusion.Init();   // 실패해도 오클루전만 못 쓸 뿐 렌더링은 된다
+	GPUOcclusion.Init(); // 실패해도 오클루전만 못 쓸 뿐 렌더링은 된다
 
 	return true;
 }
@@ -114,11 +113,15 @@ bool FRenderer::Init()
 void FRenderer::EnsurePerObjectSlotCapacity(uint32 SlotCount)
 {
 	if (SlotCount <= PerObjectSlotCapacity)
+	{
 		return;
+	}
 
 	uint32 NewCapacity = std::max(PerObjectSlotCapacity * 2, MinPerObjectSlots);
 	while (NewCapacity < SlotCount)
+	{
 		NewCapacity *= 2;
+	}
 
 	PerObjectSlotCB = RenderCommand::CreateConstantBuffer(NewCapacity * ObjectSlotBytes);
 	if (!PerObjectSlotCB || !PerObjectSlotCB->GetBuffer())
@@ -138,7 +141,9 @@ void FRenderer::UploadPerObjectConstants()
 
 	const uint32 Count = static_cast<uint32>(RenderPackets.size());
 	if (!bUsePerObjectSlots || Count == 0)
+	{
 		return;
+	}
 
 	EnsurePerObjectSlotCapacity(Count);
 	if (!PerObjectSlotCB)
@@ -251,7 +256,6 @@ void FRenderer::PrepareShadowParameters()
 
 	// 업로드 성공 후에만 현재 프레임의 유효 개수를 공개한다.
 	NumShadowParameters = Count;
-
 }
 
 void FRenderer::BindShadowResources()
@@ -321,9 +325,13 @@ void FRenderer::UpdateShadowStats()
 			{
 				DirectionalViewIds.Add(ShadowInfo.ViewId);
 				if (Group == ShadowStats::CSM)
+				{
 					CSMViewIds.Add(ShadowInfo.ViewId);
+				}
 				else
+				{
 					SingleViewIds.Add(ShadowInfo.ViewId);
+				}
 			}
 		}
 
@@ -348,7 +356,9 @@ void FRenderer::UpdateShadowStats()
 
 		// Map과 활성 타일 메모리는 실제 타깃이 있는 작업만 집계한다.
 		if (!ShadowInfo.HasDepthTarget())
+		{
 			continue;
+		}
 
 		++MapCount;
 		++GroupMapCounts[Group];
@@ -371,7 +381,8 @@ void FRenderer::UpdateShadowStats()
 
 	// 실제 사용 항목 수가 아니라 확보한 버퍼 용량이다.
 	const uint64 ParameterBytes = ShadowParameterBuffer
-		? ShadowParameterBuffer->GetBufferSize() : 0;
+		? ShadowParameterBuffer->GetBufferSize()
+		: 0;
 
 	FStatRegistry::SetCounter(ShadowStats::STAT_DirectionalLights, DirectionalLights);
 	FStatRegistry::SetCounter(ShadowStats::STAT_PointLights, PointLights);
@@ -420,7 +431,7 @@ void FRenderer::RenderOpaque(const FMatrix& ViewProjection)
 	RenderCommand::BindShaderResource(10, LocalLightBuffer.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
 	RenderCommand::BindShaderResource(12, TileIndexBuffer.get(), EShaderBindFlagBits::Pixel);
 	RenderCommand::BindConstantBuffer(5, GridLightingCB.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
-	RenderCommand::BindSamplerState(1, ESamplerState::ShadowPCF,EShaderBindFlagBits::Pixel);
+	RenderCommand::BindSamplerState(1, ESamplerState::ShadowPCF, EShaderBindFlagBits::Pixel);
 	BindShadowResources();
 	DrawStaticGroups();
 	DrawPackets(0, FirstTranslucentIndex, ViewProjection);
@@ -440,14 +451,16 @@ void FRenderer::RenderTranslucent(const FMatrix& ViewProjection)
 	DrawPackets(FirstTranslucentIndex, SortEntries.Num(), ViewProjection);
 	RenderPackets.Reset();
 	FirstTranslucentIndex = 0;
-	StaticGroups.clear();   // 묶음 메모리는 World 것이므로 이번 프레임이 끝나면 놓는다
+	StaticGroups.clear(); // 묶음 메모리는 World 것이므로 이번 프레임이 끝나면 놓는다
 }
 
 // 스태틱 메시 묶음을 정렬 키 순서로 그린다. 바인딩은 묶음마다 한 번, 항목마다는 칸 바인딩과 드로우만 한다.
 void FRenderer::DrawStaticGroups()
 {
 	if (StaticGroups.empty())
+	{
 		return;
+	}
 
 	SCOPE_CYCLE_COUNTER(STAT_DrawRenderPackets);
 	RenderCommand::BindConstantBuffer(0, ViewCB.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
@@ -460,7 +473,7 @@ void FRenderer::DrawStaticGroups()
 		{
 			BoundMaterial = Group->Material;
 			BindMaterial(BoundMaterial);
-			FRenderPacket MaterialOnly;           // 머티리얼 파라미터 갱신은 패킷을 받으므로 머티리얼만 채워 넘긴다
+			FRenderPacket MaterialOnly; // 머티리얼 파라미터 갱신은 패킷을 받으므로 머티리얼만 채워 넘긴다
 			MaterialOnly.Material = BoundMaterial;
 			UpdateMaterialParams(MaterialOnly);
 		}
@@ -512,27 +525,37 @@ void FRenderer::RenderQueueSorting(FRenderQueue& InQueue, const FViewConstants& 
 		for (uint32 i = 0; i < RenderPackets.Num(); ++i)
 		{
 			const FRenderPacket& P = RenderPackets[i];
-			if (!P.Mesh || !P.Material) continue;
+			if (!P.Mesh || !P.Material)
+			{
+				continue;
+			}
 			SortEntries.Add({ MakeSortKey(P), i });
 		}
 
 		// ② 16B 항목만 정렬
 		std::sort(SortEntries.begin(), SortEntries.end(),
-			[](const FSortEntry& A, const FSortEntry& B) { return A.Key < B.Key; });
+			[](const FSortEntry& A, const FSortEntry& B)
+			{ return A.Key < B.Key; });
 
 		// ③ 반투명 시작 위치 = 최상위 비트가 처음 1인 곳
 		FirstTranslucentIndex = 0;
 		while (FirstTranslucentIndex < SortEntries.Num() && !(SortEntries[FirstTranslucentIndex].Key >> 63))
+		{
 			++FirstTranslucentIndex;
+		}
 
 		// ④ 스태틱 메시 묶음: 빈 묶음을 빼고 키 순으로 정렬한다. 조각마다 같은 키 묶음이 있으므로 정렬하면 서로 붙는다.
-		std::erase_if(StaticGroups, [](const FStaticDrawGroup* Group) { return Group->Items.empty(); });
+		std::erase_if(StaticGroups, [](const FStaticDrawGroup* Group)
+			{ return Group->Items.empty(); });
 		std::sort(StaticGroups.begin(), StaticGroups.end(),
-			[](const FStaticDrawGroup* A, const FStaticDrawGroup* B) { return MakeGroupKey(*A) < MakeGroupKey(*B); });
+			[](const FStaticDrawGroup* A, const FStaticDrawGroup* B)
+			{ return MakeGroupKey(*A) < MakeGroupKey(*B); });
 	}
 	// Gather uploads group and packet slots together. Other queues need an upload here.
 	if (!bObjectConstantsPrepared)
+	{
 		UploadPerObjectConstants();
+	}
 	bObjectConstantsPrepared = false;
 }
 
@@ -551,35 +574,56 @@ void FRenderer::RenderDepth(const FMatrix& ViewProjection)
 
 namespace ShadowCachePrivate
 {
-	// operator== 한 번 대신 항목별로 비교해 미스 원인을 구분한다.
-	EShadowCacheResult ClassifyShadowCache(const FShadowData& Data, const FShadowCacheKey& Key)
+// operator== 한 번 대신 항목별로 비교해 미스 원인을 구분한다.
+EShadowCacheResult ClassifyShadowCache(const FShadowData& Data, const FShadowCacheKey& Key)
+{
+	if (!FShadowSettings::IsWholeSceneCacheEnabled())
 	{
-		if (!FShadowSettings::IsWholeSceneCacheEnabled())
-			return EShadowCacheResult::Disabled;
-		if (!Data.bIsValid)
-			return EShadowCacheResult::NewTile;
-		if (Data.CacheKey.CacheGeneration != Key.CacheGeneration)
-			return EShadowCacheResult::Generation;
-		if (std::memcmp(Data.CacheKey.LightViewProjection.M, Key.LightViewProjection.M,
+		return EShadowCacheResult::Disabled;
+	}
+	if (!Data.bIsValid)
+	{
+		return EShadowCacheResult::NewTile;
+	}
+	if (Data.CacheKey.CacheGeneration != Key.CacheGeneration)
+	{
+		return EShadowCacheResult::Generation;
+	}
+	if (std::memcmp(Data.CacheKey.LightViewProjection.M, Key.LightViewProjection.M,
 			sizeof(Key.LightViewProjection.M)) != 0)
-			return EShadowCacheResult::ViewProjection;
-		if (Data.CacheKey.CasterHash != Key.CasterHash)
-			return EShadowCacheResult::Casters;
-		return EShadowCacheResult::Hit;
-	}
-
-	void AddCacheMissStat(EShadowCacheResult Result)
 	{
-		switch (Result)
-		{
-		case EShadowCacheResult::Disabled:       FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissDisabled); break;
-		case EShadowCacheResult::NewTile:        FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissNewTile); break;
-		case EShadowCacheResult::Generation:     FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissGeneration); break;
-		case EShadowCacheResult::ViewProjection: FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissViewProjection); break;
-		case EShadowCacheResult::Casters:        FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissCasters); break;
-		default: break;
-		}
+		return EShadowCacheResult::ViewProjection;
 	}
+	if (Data.CacheKey.CasterHash != Key.CasterHash)
+	{
+		return EShadowCacheResult::Casters;
+	}
+	return EShadowCacheResult::Hit;
+}
+
+void AddCacheMissStat(EShadowCacheResult Result)
+{
+	switch (Result)
+	{
+	case EShadowCacheResult::Disabled:
+		FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissDisabled);
+		break;
+	case EShadowCacheResult::NewTile:
+		FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissNewTile);
+		break;
+	case EShadowCacheResult::Generation:
+		FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissGeneration);
+		break;
+	case EShadowCacheResult::ViewProjection:
+		FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissViewProjection);
+		break;
+	case EShadowCacheResult::Casters:
+		FStatRegistry::AddCounter(ShadowStats::STAT_CacheMissCasters);
+		break;
+	default:
+		break;
+	}
+}
 }
 
 // 유효한 프로젝션이 설정된 섀도우 맵 타깃을 준비한다.
@@ -620,7 +664,9 @@ void FRenderer::PrepareShadowDepthTargets(TArray<FProjectedShadowInfo>& ShadowIn
 		// 해상도 변경으로 반환되는 공간도 신규 배정 전에 모두 확보한다.
 		const FShadowData* ExistingData = ShadowViewRenderer->FindShadowInfo(Key);
 		if (ExistingData && ExistingData->Resolution != Resolution)
+		{
 			ShadowViewRenderer->ReleaseShadowInfo(Key);
+		}
 		AllocationOrder.Add(Index);
 	}
 
@@ -632,8 +678,7 @@ void FRenderer::PrepareShadowDepthTargets(TArray<FProjectedShadowInfo>& ShadowIn
 			const ULightComponent* RightLight = ShadowInfos[RightIndex].LightProxy->GetLightComponent();
 			const uint32 LeftResolution = static_cast<uint32>(FShadowSettings::GetEffectiveResolution(LeftLight->GetShadowMapResolution()));
 			const uint32 RightResolution = static_cast<uint32>(FShadowSettings::GetEffectiveResolution(RightLight->GetShadowMapResolution()));
-			return FTextureLayout::GetBlockSize(LeftResolution, LeftResolution)
-				> FTextureLayout::GetBlockSize(RightResolution, RightResolution);
+			return FTextureLayout::GetBlockSize(LeftResolution, LeftResolution) > FTextureLayout::GetBlockSize(RightResolution, RightResolution);
 		});
 
 	for (int32 Index : AllocationOrder)
@@ -646,7 +691,9 @@ void FRenderer::PrepareShadowDepthTargets(TArray<FProjectedShadowInfo>& ShadowIn
 		};
 		const FShadowData* Data = ShadowViewRenderer->AllocateShadowInfo(AllocKey, Resolution);
 		if (!Data)
+		{
 			continue;
+		}
 
 		// AtlasIndex는 물리 페이지 번호이며 Shader의 바인딩 번호와는 다르다.
 		FRenderingInfo RenderingInfo{};
@@ -716,7 +763,9 @@ void FRenderer::RenderShadowMaps(TArray<FProjectedShadowInfo>&& InShadows, FShad
 		}
 		// 타일 할당에 실패한 작업은 그리지도, 집계하지도 않는다.
 		if (!ShadowInfo.HasDepthTarget())
+		{
 			continue;
+		}
 
 		const ULightComponent* Light = ShadowInfo.LightProxy->GetLightComponent();
 		const ELightType Type = Light->GetLightType();
@@ -734,11 +783,17 @@ void FRenderer::RenderShadowMaps(TArray<FProjectedShadowInfo>&& InShadows, FShad
 		{
 			FStatRegistry::AddCounter(ShadowStats::STAT_CacheHits);
 			if (Type == ELightType::Directional)
+			{
 				FStatRegistry::AddCounter(ShadowStats::STAT_CacheHitsDirectional);
+			}
 			else if (Type == ELightType::Point)
+			{
 				FStatRegistry::AddCounter(ShadowStats::STAT_CacheHitsPoint);
+			}
 			else if (Type == ELightType::Spot)
+			{
 				FStatRegistry::AddCounter(ShadowStats::STAT_CacheHitsSpot);
+			}
 		}
 	}
 	PrepareShadowParameters();
@@ -753,9 +808,10 @@ int32 FRenderer::GetShadowIndex(
 	{
 		// 실제 Proxy와 투영·View를 함께 비교해 다른 작업의 GPU 번호를 반환하지 않는다.
 		const FProjectedShadowInfo& ShadowInfo = ProjectedShadows[Index];
-		if (ShadowInfo.LightProxy == &LightProxy
-			&& ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId)
+		if (ShadowInfo.LightProxy == &LightProxy && ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId)
+		{
 			return static_cast<int32>(Index);
+		}
 	}
 
 	return INDEX_NONE;
@@ -766,8 +822,7 @@ bool FRenderer::IsShadowKnownEmpty(const FLightSceneProxy& LightProxy, uint32 Pr
 	// 기존 조회를 재사용하고 소비된 큐 대신 수집 결과를 확인한다.
 	const int32 Index = GetShadowIndex(LightProxy, ProjectionIndex, ViewId);
 	// Receiver 생략과 Caster 부재를 미리보기에서도 구분한다.
-	return Index != INDEX_NONE && ProjectedShadows[Index].HasReceivers()
-		&& !ProjectedShadows[Index].HasCasters();
+	return Index != INDEX_NONE && ProjectedShadows[Index].HasReceivers() && !ProjectedShadows[Index].HasCasters();
 }
 
 const FTexture2D* FRenderer::GetShadowDepthTexture(
@@ -777,9 +832,7 @@ const FTexture2D* FRenderer::GetShadowDepthTexture(
 	for (const FProjectedShadowInfo& ShadowInfo : ProjectedShadows)
 	{
 		// EditorWorld와 PlayWorld의 라이트를 실제 Proxy로 구분한다.
-		if (ShadowInfo.LightProxy == &LightProxy
-			&& ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId
-			&& ShadowInfo.HasDepthTarget())
+		if (ShadowInfo.LightProxy == &LightProxy && ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId && ShadowInfo.HasDepthTarget())
 		{
 			return ShadowInfo.RenderingInfo.DepthStencil.Texture;
 		}
@@ -794,9 +847,7 @@ bool FRenderer::GetShadowCacheDebugInfo(const FLightSceneProxy& LightProxy, FSha
 {
 	for (const FProjectedShadowInfo& ShadowInfo : ProjectedShadows)
 	{
-		if (ShadowInfo.LightProxy == &LightProxy
-			&& ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId
-			&& ShadowInfo.HasDepthTarget())
+		if (ShadowInfo.LightProxy == &LightProxy && ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId && ShadowInfo.HasDepthTarget())
 		{
 			OutInfo.Result = ShadowInfo.CacheResult;
 			OutInfo.FramesSinceUpdate = ShadowFrameIndex - ShadowInfo.LastUpdatedFrame;
@@ -813,9 +864,7 @@ bool FRenderer::GetShadowDepthViewport(const FLightSceneProxy& LightProxy, FView
 	OutViewport = FViewportSettings{};
 	for (const FProjectedShadowInfo& ShadowInfo : ProjectedShadows)
 	{
-		if (ShadowInfo.LightProxy == &LightProxy
-			&& ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId
-			&& ShadowInfo.HasDepthTarget())
+		if (ShadowInfo.LightProxy == &LightProxy && ShadowInfo.ProjectionIndex == ProjectionIndex && ShadowInfo.ViewId == ViewId && ShadowInfo.HasDepthTarget())
 		{
 			OutViewport = ShadowInfo.RenderingInfo.ViewportSetting;
 			return true;
@@ -887,7 +936,6 @@ void FRenderer::RenderShadowDepth(FProjectedShadowInfo& ShadowInfo)
 	RenderPackets.Reset();
 	SortEntries.Reset();
 	FirstTranslucentIndex = 0;
-
 }
 
 // 정렬된 패킷 중 [Begin, End) 범위를 View 행렬과 Section 범위로 그린다.
@@ -902,19 +950,22 @@ void FRenderer::DrawPackets(uint32 Begin, uint32 End, const FMatrix& ViewProject
 	RenderCommand::BindConstantBuffer(0, ViewCB.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
 
 
-	for (uint32 k = Begin; k < End; ++k)          // k = 정렬된 위치
+	for (uint32 k = Begin; k < End; ++k) // k = 정렬된 위치
 	{
 		const uint32 PacketIndex = SortEntries[k].PacketIndex;
 		const FRenderPacket& RenderPacket = RenderPackets[PacketIndex];
-		//if (RenderPacket.Mesh == nullptr || RenderPacket.Material == nullptr) continue;
-		if (RenderPacket.Mesh != LastMesh || RenderPacket.LODIndex != LastLODIndex) {
+		if (RenderPacket.Mesh != LastMesh || RenderPacket.LODIndex != LastLODIndex)
+		{
 			RenderCommand::BindMesh(RenderPacket.Mesh, RenderPacket.LODIndex);
 		}
-		if (RenderPacket.Material != LastMaterial) {
+		if (RenderPacket.Material != LastMaterial)
+		{
 			BindMaterial(RenderPacket.Material);
 		}
 		if (RenderPacket.Material != LastMaterial || RenderPacket.MaterialParamData)
+		{
 			UpdateMaterialParams(RenderPacket);
+		}
 		if (bUsePerObjectSlots && RenderPacket.Slot != InvalidObjectSlot)
 		{
 			RenderCommand::BindConstantBufferRange(2, PerObjectSlotCB.get(), RenderPacket.Slot * PerObjectSlotConstants, PerObjectSlotConstants, EShaderBindFlagBits::Vertex);
@@ -927,8 +978,7 @@ void FRenderer::DrawPackets(uint32 Begin, uint32 End, const FMatrix& ViewProject
 
 		RenderCommand::DrawIndexed(
 			RenderPacket.IndexCount ? RenderPacket.IndexCount : RenderPacket.Mesh->GetIndexBuffer(RenderPacket.LODIndex)->GetIndexCount(),
-			RenderPacket.StartIndex
-		);
+			RenderPacket.StartIndex);
 		LastMaterial = RenderPacket.Material;
 		LastMesh = RenderPacket.Mesh;
 		LastLODIndex = RenderPacket.LODIndex;
@@ -948,16 +998,20 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 		uint32 Slot;
 		uint32 StartIndex;
 		uint32 IndexCount;
-		const FMatrix* World;       // 칸이 없을 때만 쓴다
-		const void* ObjectKey;      // 같은 물체의 섹션을 한 물체로 센다
+		const FMatrix* World;  // 칸이 없을 때만 쓴다
+		const void* ObjectKey; // 같은 물체의 섹션을 한 물체로 센다
 		bool bOccludedByGpu;
 		const FRenderPacket* Packet;
 	};
 	std::vector<FMeasureDraw> Draws;
 	for (const FStaticDrawGroup* Group : StaticGroups)
+	{
 		for (const FStaticDrawItem& Item : Group->Items)
+		{
 			Draws.push_back({ Group->Mesh, Group->Material, Group->LODIndex, Item.Slot, Item.StartIndex, Item.IndexCount,
 				&Item.Proxy->GetLocalToWorld(), Item.Proxy, Item.bOccludedByGpu != 0, nullptr });
+		}
+	}
 	for (uint32 k = 0; k < FirstTranslucentIndex; ++k)
 	{
 		const FRenderPacket& Packet = RenderPackets[SortEntries[k].PacketIndex];
@@ -970,7 +1024,9 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 
 	const uint32 Count = static_cast<uint32>(Draws.size());
 	if (Count == 0)
+	{
 		return Result;
+	}
 
 	const auto StartTime = std::chrono::high_resolution_clock::now();
 
@@ -986,7 +1042,9 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 		Desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
 		Desc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
 		if (FAILED(Device->CreateDepthStencilState(&Desc, DepthLessEqualReadOnly.GetAddressOf())))
+		{
 			return Result;
+		}
 	}
 
 	while (OcclusionQueries.Num() < Count)
@@ -994,13 +1052,17 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 		const D3D11_QUERY_DESC QueryDesc{ D3D11_QUERY_OCCLUSION, 0 };
 		ComPtr<ID3D11Query> Query;
 		if (FAILED(Device->CreateQuery(&QueryDesc, Query.GetAddressOf())))
+		{
 			return Result;
+		}
 		OcclusionQueries.Add(std::move(Query));
 	}
 
 	RenderCommand::BindConstantBuffer(0, ViewCB.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
 	if (!bUsePerObjectSlots)
+	{
 		RenderCommand::BindConstantBuffer(2, PerObjectCB.get(), EShaderBindFlagBits::Vertex);
+	}
 
 	UStaticMesh* BoundMesh = nullptr;
 	UMaterial* BoundMaterial = nullptr;
@@ -1012,7 +1074,9 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 		const FMeasureDraw& Draw = Draws[Index];
 
 		if (Draw.Mesh != BoundMesh || Draw.LODIndex != BoundLOD)
+		{
 			RenderCommand::BindMesh(Draw.Mesh, Draw.LODIndex);
+		}
 		if (Draw.Material != BoundMaterial)
 		{
 			BindMaterial(Draw.Material);
@@ -1021,11 +1085,15 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 			Context->OMSetDepthStencilState(DepthLessEqualReadOnly.Get(), 0);
 		}
 		if (Draw.Packet && (Draw.Material != BoundMaterial || Draw.Packet->MaterialParamData))
+		{
 			UpdateMaterialParams(*Draw.Packet);
+		}
 
 		if (bUsePerObjectSlots && Draw.Slot != InvalidObjectSlot)
+		{
 			RenderCommand::BindConstantBufferRange(2, PerObjectSlotCB.get(),
 				Draw.Slot * PerObjectSlotConstants, PerObjectSlotConstants, EShaderBindFlagBits::Vertex);
+		}
 		else
 		{
 			RenderCommand::BindConstantBuffer(2, PerObjectCB.get(), EShaderBindFlagBits::Vertex);
@@ -1050,7 +1118,9 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 		const FMeasureDraw& Draw = Draws[Index];
 
 		UINT64 Samples = 0;
-		while (Context->GetData(OcclusionQueries[Index].Get(), &Samples, sizeof(Samples), 0) == S_FALSE) {}
+		while (Context->GetData(OcclusionQueries[Index].Get(), &Samples, sizeof(Samples), 0) == S_FALSE)
+		{
+		}
 
 		const uint64 Triangles = Draw.IndexCount / 3;
 		const bool bVisible = Samples > 0;
@@ -1060,7 +1130,9 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 		{
 			++Result.GPUOccludedDraws;
 			if (bVisible)
+			{
 				++Result.FalseCulls;
+			}
 		}
 
 		++Result.TotalDraws;
@@ -1077,7 +1149,9 @@ FOcclusionMeasureResult FRenderer::MeasureOpaqueOcclusion(const FMatrix& ViewPro
 
 	Result.TotalObjects = static_cast<uint32>(ObjectVisible.size());
 	for (const auto& [Key, bVisible] : ObjectVisible)
+	{
 		Result.VisibleObjects += bVisible ? 1 : 0;
+	}
 
 	// 뒤따르는 Grid·반투명 패스를 위해 상태를 되돌린다.
 	RenderCommand::SetBlendState(EBlendState::Opaque);
@@ -1103,9 +1177,16 @@ void FRenderer::GetShadowViewIds(const FLightSceneProxy& LightProxy, TArray<uint
 uint8* FRenderer::BeginObjectConstants(uint32 MaxSlots)
 {
 	bObjectConstantsPrepared = false;
-	if (!bUsePerObjectSlots || MaxSlots == 0) return nullptr;
+	if (!bUsePerObjectSlots || MaxSlots == 0)
+	{
+		return nullptr;
+	}
 	EnsurePerObjectSlotCapacity(MaxSlots);
-	if (!PerObjectSlotCB) { bUsePerObjectSlots = false; return nullptr; }
+	if (!PerObjectSlotCB)
+	{
+		bUsePerObjectSlots = false;
+		return nullptr;
+	}
 	return static_cast<uint8*>(RenderCommand::MapWriteDiscard(PerObjectSlotCB.get()));
 }
 
@@ -1119,10 +1200,13 @@ void FRenderer::EndObjectConstants()
 }
 
 // Material마다 Shader/Texture/Sampler/State 꽂기
-void FRenderer::BindMaterial(UMaterial* Material) {
+void FRenderer::BindMaterial(UMaterial* Material)
+{
 	FShaderProgram* Program{ Material->Shader };
-	if (FRenderResourceManager::IsUberLitProgram(Program)) {
-		if (FShaderProgram* Variant{ FRenderResourceManager::GetUberLitProgram(CurrentViewMode) }) {
+	if (FRenderResourceManager::IsUberLitProgram(Program))
+	{
+		if (FShaderProgram * Variant{ FRenderResourceManager::GetUberLitProgram(CurrentViewMode) })
+		{
 			Program = Variant;
 		}
 	}
@@ -1130,7 +1214,7 @@ void FRenderer::BindMaterial(UMaterial* Material) {
 	RenderCommand::BindShaderProgram(Program);
 	if (bDepthOnly)
 	{
-		RenderCommand::GetContext()->PSSetShader(nullptr, nullptr, 0);   // 깊이만 쓰므로 조명 PS를 돌리지 않는다
+		RenderCommand::GetContext()->PSSetShader(nullptr, nullptr, 0); // 깊이만 쓰므로 조명 PS를 돌리지 않는다
 		RenderCommand::SetBlendState(EBlendState::Opaque);
 		RenderCommand::SetDepthStencilState(EDepthStencilState::Default);
 		return;
@@ -1141,12 +1225,15 @@ void FRenderer::BindMaterial(UMaterial* Material) {
 	RenderCommand::SetDepthStencilState(Translucent && Material->DepthStencilState == EDepthStencilState::Default ? EDepthStencilState::ReadOnly : Material->DepthStencilState);
 
 	const int32 TextureCount{ Material->ParamLayout == EMaterialParamLayout::StaticMesh ? std::max(2, Material->Textures.Num()) : Material->Textures.Num() };
-	for (int32 Index{}; Index < TextureCount; ++Index) {
+	for (int32 Index{}; Index < TextureCount; ++Index)
+	{
 		UTexture2D* Texture{ Index < Material->Textures.Num() ? Material->Textures[Index] : nullptr };
-		if (!Texture && Material->ParamLayout == EMaterialParamLayout::StaticMesh && Index < 2) {
+		if (!Texture && Material->ParamLayout == EMaterialParamLayout::StaticMesh && Index < 2)
+		{
 			Texture = UAssetManager::GetAssetByPath<UTexture2D>(Index == 0 ? "WhiteTexture" : "FlatNormalTexture");
 		}
-		if (Texture) {
+		if (Texture)
+		{
 			RenderCommand::BindShaderResource(Index, Texture, EShaderBindFlagBits::Pixel);
 		}
 	}
@@ -1156,12 +1243,15 @@ void FRenderer::BindMaterial(UMaterial* Material) {
 // b1 내용 채우고 꽂기
 void FRenderer::UpdateMaterialParams(const FRenderPacket& RenderPacket)
 {
-	if (bDepthOnly) return;
+	if (bDepthOnly)
+	{
+		return;
+	}
 	switch (RenderPacket.Material->ParamLayout)
 	{
 	case EMaterialParamLayout::StaticMesh:
 	{
-		//break; // 라이팅 적용 시 제거
+		// break; // 라이팅 적용 시 제거
 
 		const float TotalTime = EngineTimer::GetTotalTime();
 
@@ -1198,7 +1288,7 @@ void FRenderer::UpdatePerObjectConstants(const FRenderPacket& RenderPacket, cons
 	// rp.Transform 과 Camera VP 행렬 곱
 	// 행렬곱의 결과 (MVP Matrix) Constant Buffer 업데이트 필요
 
-	UpdatePerObjectConstants(GetPacketWorld(RenderPacket),	RenderPacket.Proxy && RenderPacket.Proxy->IsShadowReceiver());
+	UpdatePerObjectConstants(GetPacketWorld(RenderPacket), RenderPacket.Proxy && RenderPacket.Proxy->IsShadowReceiver());
 }
 
 void FRenderer::UpdatePerObjectConstants(const FMatrix& World, bool bReceiveShadow)
@@ -1214,7 +1304,9 @@ void FRenderer::UpdatePerObjectConstants(const FMatrix& World, bool bReceiveShad
 void FRenderer::SetViewMode(EViewMode InViewMode)
 {
 	if (CurrentViewMode == InViewMode)
+	{
 		return;
+	}
 	CurrentViewMode = InViewMode;
 	// 같은 머티리얼이라도 셰이더가 바뀌므로 다음 드로우에서 다시 바인딩하게 한다.
 	LastMaterial = nullptr;
@@ -1224,11 +1316,15 @@ void FRenderer::SetLighting(FLightingConstants& LightingConstants, const TArray<
 {
 	NumLocalLightsThisFrame = std::min<uint32>(InLocalLights.Num(), LocalLightBuffer->GetMaxCount());
 	if (NumLocalLightsThisFrame < static_cast<uint32>(InLocalLights.Num()))
+	{
 		HTR_LOG(Warning, "Local lights exceed capacity: {} / {}", InLocalLights.Num(), NumLocalLightsThisFrame);
+	}
 
 	if (NumLocalLightsThisFrame > 0)
+	{
 		RenderCommand::UpdateBufferData(LocalLightBuffer.get(), InLocalLights.GetData(),
 			NumLocalLightsThisFrame * sizeof(FLightRenderParameters));
+	}
 
 	LightingConstants.NumLocalLights = NumLocalLightsThisFrame;
 	RenderCommand::UpdateBufferData(LightingCB.get(), &LightingConstants, sizeof(FLightingConstants));
@@ -1252,7 +1348,8 @@ void FRenderer::CullLights(const FMatrix& View, const FMatrix& Projection, uint3
 		return;
 	}
 
-	float NearZ, FarZ; bool bOrtho;
+	float NearZ, FarZ;
+	bool bOrtho;
 	ExtractDepthRange(Projection, NearZ, FarZ, bOrtho);
 
 	// Tiled는 슬라이스 1개짜리 Clustered로 돌린다. 2.5D는 같은 형식(슬라이스 1개)을 깊이 버퍼로 채우는 별도 CS다.
@@ -1268,7 +1365,8 @@ void FRenderer::CullLights(const FMatrix& View, const FMatrix& Projection, uint3
 	const uint32 Required = NumCells * CellStride;
 
 	RenderCommand::UnbindShaderResource(12, EShaderBindFlagBits::Pixel);
-	if (!TileIndexBuffer || TileIndexBuffer->GetMaxCount() < Required) {
+	if (!TileIndexBuffer || TileIndexBuffer->GetMaxCount() < Required)
+	{
 		TileIndexBuffer = RenderCommand::CreateRWStructuredBuffer(sizeof(uint32), Required);
 	}
 
@@ -1287,8 +1385,8 @@ void FRenderer::CullLights(const FMatrix& View, const FMatrix& Projection, uint3
 	RenderCommand::UpdateBufferData(LightCullingCB.get(), &CB, sizeof(FLightCullingConstants));
 
 	FComputeShader* CullingShader = FRenderResourceManager::GetComputeShader(b25D
-		? "Resources/Shader/TiledLightCulling25D.hlsl"
-		: "Resources/Shader/TileBasedLightCulling.hlsl");
+			? "Resources/Shader/TiledLightCulling25D.hlsl"
+			: "Resources/Shader/TileBasedLightCulling.hlsl");
 	if (!CullingShader)
 	{
 		// 셰이더 컴파일 실패 시 셀 버퍼를 쓰지 않고 전체 순회로 그린다.
@@ -1300,14 +1398,18 @@ void FRenderer::CullLights(const FMatrix& View, const FMatrix& Projection, uint3
 	RenderCommand::BindConstantBuffer(0, LightCullingCB.get(), EShaderBindFlagBits::Compute);
 	RenderCommand::BindShaderResource(10, LocalLightBuffer.get(), EShaderBindFlagBits::Compute);
 	if (b25D)
+	{
 		RenderCommand::BindShaderResource(11, DepthTexture, EShaderBindFlagBits::Compute);
+	}
 	RenderCommand::BindUnorderedAccess(0, TileIndexBuffer.get());
 	RenderCommand::Dispatch(NumTilesX, NumTilesY, NumSlices);
 	RenderCommand::UnbindUnorderedAccess(0);
 	RenderCommand::UnbindShaderResource(10, EShaderBindFlagBits::Compute);
 	// 깊이 텍스처는 곧 본 패스에서 DSV로 다시 묶이므로 SRV를 풀어 둔다.
 	if (b25D)
+	{
 		RenderCommand::UnbindShaderResource(11, EShaderBindFlagBits::Compute);
+	}
 
 	// 원근은 로그 분포라 PS가 Slice = log(z) * SliceScale + SliceBias로 바로 구하게 미리 계산한다.
 	FLightGridConstants GridCB{};
@@ -1324,8 +1426,6 @@ void FRenderer::CullLights(const FMatrix& View, const FMatrix& Projection, uint3
 	RenderCommand::UpdateBufferData(GridLightingCB.get(), &GridCB, sizeof(FLightGridConstants));
 	RenderCommand::BindConstantBuffer(5, GridLightingCB.get(), EShaderBindFlagBits::Pixel);
 	RenderCommand::BindShaderResource(12, TileIndexBuffer.get(), EShaderBindFlagBits::Pixel);
-
-
 }
 
 void FRenderer::SetLightDebugMode(uint32 Mode)

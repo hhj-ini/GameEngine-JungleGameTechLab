@@ -17,25 +17,13 @@
 #include "Containers/Queue.h"
 #include "GameTime.h"
 
-//class ACameraActor;
 class ULevel;
 class APlayerCameraManager;
+class APlayerController;
 class UShapeComponent;
 class UBillboardComponent;
 class FProjectedShadowInfo;
 struct FLODViewContext;
-
-struct FRenderStats
-{
-	uint32 TotalPrimitives = 0;
-	uint32 VisiblePrimitives = 0;
-	uint32 DrawCalls = 0;
-	uint64 Triangles = 0;
-	uint32 LODCounts[4] = {};
-	uint64 LODTriangles[4] = {};
-
-	void Reset() { *this = FRenderStats(); }
-};
 
 struct FOverlapInfo
 {
@@ -44,8 +32,14 @@ struct FOverlapInfo
 
 	bool operator==(const FOverlapInfo& other) const
 	{
-		if (this->OverlapFirst == other.OverlapFirst && this->OverlapSecond == other.OverlapSecond) return true;
-		else return false;
+		if (this->OverlapFirst == other.OverlapFirst && this->OverlapSecond == other.OverlapSecond)
+		{
+			return true;
+		}
+		else
+		{
+			return false;
+		}
 	}
 };
 
@@ -74,7 +68,7 @@ public:
 	/*UPrimitiveComponent* SpawnPrimitive(FClass* Class);*/
 	AActor* SpawnActor(UClass* Class, FName InName = NAME_None, const FTransform* Transform = nullptr);
 
-	template <class T>
+	template<class T>
 	T* SpawnActor(FName InName = NAME_None, const FTransform* Transform = nullptr)
 	{
 		return CastChecked<T>(SpawnActor(T::StaticClass(), InName, Transform));
@@ -98,46 +92,20 @@ public:
 
 	void ClearWorld();
 
-	// 캡처 구간을 시작하고 첫 가시 View에서 동적 렌더 스냅샷을 준비하게 한다.
-	void BeginRenderViews();
-	// 메인 스레드에서 Proxy를 준비하고 World의 작업 버퍼로 동적 패킷을 추가한다.
-	bool GatherDynamicRenderPackets(FPrimitiveSceneProxy& Proxy, FRenderQueue& RenderQueue,
-		const FVector& CameraLocation, FBillboardMatrixBuilder ResolveBillboard,
-		const void* ViewContext, FRenderQueue* IconQueue = nullptr);
-	// Resolver가 있는 View 호출은 LODView와 사전 BeginRenderViews 호출을 전제로 한다.
-	void GatherRenderPackets(FRenderQueue& RenderArray, const FLODViewContext* LODView = nullptr,
-		const FFrustumPlanes* Frustum = nullptr, FRenderer* Renderer = nullptr,
-		FBillboardMatrixBuilder ResolveBillboard = nullptr,
-		const void* ViewContext = nullptr, FRenderQueue* IconQueue = nullptr,
-		FRenderQueue* ArrowQueue = nullptr);
-
-
-	// BeginRenderViews 이후 World 공유 지역광 작업을 한 번 추가한다.
-	void GatherLocalProjectedShadows(TArray<FProjectedShadowInfo>& OutShadows,
-		const TArray<FFrustumPlanes>& ActiveViewFrustums,
-		const TArray<FLODViewContext>& ActiveViews, float MinScreenRadiusSquared);
-
-	// 지정한 View·Cascade의 투영과 원래 논리 분할 개수를 보관하고 Caster를 수집한다.
-	void GatherDirectionalShadow(TArray<FProjectedShadowInfo>& OutShadows,
-		const TArray<FVector>& ReceiverCorners, const FLODViewContext& View,
-		float ReceiverNearDistance, float ReceiverFarDistance,
-		float MinScreenRadiusSquared, uint32 ProjectionIndex, uint32 ViewId,
-		uint32 LogicalCascadeCount = 1);
-
-	// BeginRenderViews와 SetupProjection 이후, 해당 작업에 한 번 호출한다.
-	// Light Frustum과 CastShadow 조건으로 정적 메시 Caster를 수집한다.
-	void GatherShadowCasters(FProjectedShadowInfo& ShadowInfo,const FLODViewContext* Views, 
-		int32 ViewCount, float MinScreenRadiusSquared, const FLightRenderParameters* LocalLight = nullptr,
-		float CasterSphereRadius = 0.0f);
-
-	void CreateMainCamera();
-
-	// 카메라 Get/Set
-	void SetMainCamera(ACameraActor* Camera);
-	ACameraActor* GetMainCamera() const { return MainCamera; }
-	UCameraComponent* GetMainCameraComponent();
-	void ResetMainCameraComponent(UCameraComponent* Camera);
+	// 게임·PIE 월드에서 화면을 담당하는 카메라. 씬에 카메라가 없으면 PlayStartView 위치에 하나 스폰한다.
+	// 에디터 월드는 View 카메라를 에디터(FEditorViewportClient)가 가지므로 nullptr이다.
+	UCameraComponent* GetPlayCameraComponent();
+	void ResetPlayCameraComponent(UCameraComponent* Camera);
+	// 게임·PIE World의 플레이어. 처음 요청할 때 만들고 bAutoPossessPlayer인 Pawn을 조종하게 한다. 에디터 World는 nullptr이다.
+	// UE에서 GameMode가 플레이어 접속 시 PlayerController를 스폰하는 일에 해당한다.
+	APlayerController* GetPlayerController();
+	// 플레이어의 PlayerCameraManager. 소유자는 PlayerController다.
 	APlayerCameraManager* GetPlayerCameraManager();
+
+	// 씬에 카메라가 없을 때 스폰할 기본 카메라의 시점. PIE는 시작 직전에 편집 중이던 View 시점을 넣는다.
+	// UE의 FRequestPlaySessionParams::StartLocation/StartRotation에 해당한다.
+	void SetPlayStartView(const FMinimalViewInfo& View) { PlayStartView = View; }
+	const FMinimalViewInfo& GetPlayStartView() const { return PlayStartView; }
 
 	// Level
 	ULevel* GetPersistentLevel() const { return PersistentLevel; }
@@ -153,7 +121,7 @@ public:
 	void FlushPendingDestroyActors();
 
 	// View별 Billboard 행렬 공급자는 이 동기 호출 동안만 사용하며 저장하지 않는다.
-	using FBillboardTraceTransform = FMatrix(*)(const UBillboardComponent&, const void*);
+	using FBillboardTraceTransform = FMatrix (*)(const UBillboardComponent&, const void*);
 	// 현재 World의 Component에 Ray를 전달하고 가장 가까운 유효 교차를 반환한다.
 	bool LineTraceSingle(const FRay& WorldRay, FHitResult& OutHit, FBillboardTraceTransform ResolveBillboard = nullptr, const void* ViewContext = nullptr, const AActor* IgnoreActor = nullptr);
 
@@ -163,7 +131,6 @@ public:
 	FScene& GetScene() { return Scene; }
 	FTickTaskManager& GetTickTaskManager() { return TickTaskManager; }
 
-	const FRenderStats& GetRenderStats() const { return RenderStats; }
 
 	void SetWorldType(EWorldType InType) { WorldType = InType; }
 	EWorldType GetWorldType() const { return WorldType; }
@@ -196,42 +163,16 @@ public:
 	void AddOverlap(uint32 OverlapFirst, uint32 OverlapSecond);
 	void ResetOverlap();
 	UShapeComponent* FindShapeByUUID(uint32 UUID);
+
 private:
 	void InitializePlayCamera();
 	void UpdateGameTime(float DeltaTime);
-
-	// 활성 Lit View 중 하나에서 Receiver 후보가 보이면 유지한다.
-	// LocalLight와 ReceiverFrustum은 지정한 경우에만 영향 구와 투영 범위를 제한한다.
-	bool HasVisibleShadowReceiver(const TArray<FFrustumPlanes>& ActiveViewFrustums,
-		const FLightRenderParameters* LocalLight = nullptr, const FFrustumPlanes* ReceiverFrustum = nullptr,
-		uint32 ReceiverPlaneMask = FrustumAllPlanesMask) const;
-
-	// 모든 전달 View에서 Bounds가 작을 때만 해당 투영의 제출을 생략한다.
-	static bool IsSmallShadowCaster(const FLODSphere& Sphere, const FLODViewContext* Views, int32 ViewCount, float MinScreenRadiusSquared);
 
 	EWorldType WorldType = EWorldType::None;
 
 	FGameTime GameTime;
 	float TimeScale = 1.0f;
 	FVignetteSettings VignetteSettings;
-
-	struct alignas(64) FGatherChunk
-	{
-		TArray<FRenderPacket> Packets;              // 스태틱 묶음에 못 들어가는 것 (반투명 섹션, Renderer 없는 호출)
-		TArray<uint32> SlowPathIndices;
-		std::vector<FStaticDrawGroup> Groups;       // 불투명 스태틱 메시: (머티리얼, 메시, LOD)별 묶음. 항목만 매 프레임 비운다
-		uint32 LastGroup = 0;                       // 바로 전 물체가 들어간 묶음 (연속한 물체는 대개 같은 묶음)
-		uint32 StaticDrawCount = 0;
-		uint32 LODCounts[4] = {};
-		uint64 LODTriangles[4] = {};
-	};
-
-
-	// 실제 사각 Projection 전체와 래스터 경계 여유를 포함한다.
-	// 0을 반환하면 추가 Sphere 검사를 사용하지 않는다.
-	static float GetLocalShadowCasterRadius(const ULightComponent& Light, const FLightRenderParameters& Parameters, float TanHalfFOV);
-
-	TArray<FGatherChunk> GatherChunks;
 
 	// 등록된 Tick 함수만 실행한다. Actor보다 먼저 사라져도 남은 함수와의 연결을 스스로 끊는다.
 	FTickTaskManager TickTaskManager;
@@ -242,10 +183,11 @@ private:
 	TArray<AActor*> PendingDestroyActors;
 	bool bInGameTick = false;
 
-	//메인 카메라 
-	ACameraActor* MainCamera = nullptr;
+	FMinimalViewInfo PlayStartView;
 	UCameraComponent* mPlayCameraComponent{};
-	APlayerCameraManager* mPlayerCameraManager{};
+	APlayerController* mPlayerController{};
+	// 지우기 전에 카메라 수정자와 시점을 정리한다. 없으면 만들지 않는다.
+	void ResetPlayerCameraManager();
 
 
 	ULevel* PersistentLevel = nullptr;
@@ -254,17 +196,9 @@ private:
 
 	FScene Scene;
 
-	// GatherRenderPackets가 매 프레임 채우는 컬링 결과. 용량을 재사용한다.
-	TArray<FPrimitiveSceneProxy*> VisibleProxies;
-	TArray<FLODSelectionInput> LODInputs;
-	TArray<uint8> SelectedLODs;
-	// 메인 스레드의 동적 수집에서 View마다 내용을 바꾸고 용량은 재사용한다.
-	TArray<int32> ParticleOrder;
-	TArray<float> ParticleDistances;
 	TArray<FOverlapInfo> OverlapInfo;
 	TArray<FOverlapInfo> LastFrameOverlapInfo;
 
-	FRenderStats RenderStats;
 
 	FString ScenePath;
 };

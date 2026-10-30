@@ -3,9 +3,9 @@
 
 enum class EMouseButton : int
 {
-    Left,
-    Right,
-    Middle,
-    Side1, 
-    Side2 
+	Left,
+	Right,
+	Middle,
+	Side1,
+	Side2
 };

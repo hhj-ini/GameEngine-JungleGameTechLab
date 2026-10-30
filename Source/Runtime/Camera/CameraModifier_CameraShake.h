@@ -5,7 +5,8 @@
 #include "Camera/CameraModifier.h"
 #include "Camera/Shake/CameraShakePattern.h"
 
-class UCameraModifier_CameraShake : public UCameraModifier {
+class UCameraModifier_CameraShake : public UCameraModifier
+{
 	DECLARE_CLASS(UCameraModifier_CameraShake, UCameraModifier)
 
 public:

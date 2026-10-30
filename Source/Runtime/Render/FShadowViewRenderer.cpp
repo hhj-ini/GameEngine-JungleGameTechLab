@@ -10,7 +10,9 @@
 bool FShadowViewRenderer::AddNewAtlas()
 {
 	if (ShadowAtlasArray.Num() >= static_cast<int32>(MaxAtlasPages))
+	{
 		return false;
+	}
 
 	D3D11_TEXTURE2D_DESC Desc{};
 	Desc.Width = AtlasSize;
@@ -66,12 +68,16 @@ bool FShadowViewRenderer::Init()
 const FShadowData* FShadowViewRenderer::AllocateShadowInfo(const FShadowAllocationKey& Key, uint32 Resolution)
 {
 	if (Resolution == 0 || Resolution > AtlasSize)
+	{
 		return nullptr;
+	}
 
 	if (const FShadowData* Data = ShadowInfoMap.Find(Key))
 	{
 		if (Data->Resolution == Resolution)
+		{
 			return Data;
+		}
 
 		ReleaseShadowInfo(Key);
 	}
@@ -82,15 +88,21 @@ const FShadowData* FShadowViewRenderer::AllocateShadowInfo(const FShadowAllocati
 	{
 		FShadowAtlas& Atlas = ShadowAtlasArray[AtlasIndex];
 		if (Atlas.Layout.AddElement(BaseX, BaseY, Resolution, Resolution))
+		{
 			return AddShadowInfo(Key, static_cast<uint32>(AtlasIndex), BaseX, BaseY, Resolution);
+		}
 	}
 
 	if (!AddNewAtlas())
+	{
 		return nullptr;
+	}
 
 	const uint32 AtlasIndex = static_cast<uint32>(ShadowAtlasArray.Num() - 1);
 	if (!ShadowAtlasArray[AtlasIndex].Layout.AddElement(BaseX, BaseY, Resolution, Resolution))
+	{
 		return nullptr;
+	}
 
 	return AddShadowInfo(Key, AtlasIndex, BaseX, BaseY, Resolution);
 }
@@ -100,14 +112,18 @@ void FShadowViewRenderer::ReleaseShadowInfo(const FShadowAllocationKey& Key)
 {
 	const FShadowData* Data = ShadowInfoMap.Find(Key);
 	if (!Data)
+	{
 		return;
+	}
 
 	FTextureLayout& Layout = ShadowAtlasArray[Data->AtlasIndex].Layout;
 	const bool bReleased = Layout.RemoveElement(Data->BaseX, Data->BaseY, Data->Resolution, Data->Resolution);
 	// 반환 호출은 Release 빌드에서도 실행해야 하므로 assert 밖에 둔다.
 	assert(bReleased);
 	if (bReleased)
+	{
 		ShadowInfoMap.Remove(Key);
+	}
 }
 
 // 전체 World와 View에서 이번 프레임에 사용하지 않는 할당만 반환한다.
@@ -117,12 +133,16 @@ void FShadowViewRenderer::ReleaseUnusedShadowInfos(const TSet<FShadowAllocationK
 	for (const auto& Entry : ShadowInfoMap)
 	{
 		if (!ActiveKeys.Contains(Entry.first))
+		{
 			RemovedKeys.Add(Entry.first);
+		}
 	}
 
 	// 맵 순회가 끝난 뒤 제거한다. 페이지 배열은 지우거나 재정렬하지 않는다.
 	for (const FShadowAllocationKey& Key : RemovedKeys)
+	{
 		ReleaseShadowInfo(Key);
+	}
 }
 
 // 실제 Depth 렌더링을 마친 작업에 대해서만 기존 캐시 정보를 갱신한다.
@@ -141,7 +161,9 @@ void FShadowViewRenderer::UpdateShadowCache(const FShadowAllocationKey& Key,
 void FShadowViewRenderer::ClearBoundTile()
 {
 	if (!ClearPipelineState.Shader)
+	{
 		return;
+	}
 	RenderCommand::BindPipelineState(ClearPipelineState);
 	RenderCommand::Draw(3);
 	RenderCommand::SetDepthStencilState(EDepthStencilState::Default);

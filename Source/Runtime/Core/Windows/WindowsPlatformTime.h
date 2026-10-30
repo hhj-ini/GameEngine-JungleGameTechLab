@@ -68,11 +68,9 @@ struct FWindowsPlatformTime
 	}
 
 private:
-
 	// 원래 FGenericPlatformTime에 있어야 하지만 현 상황에서는 멀티플랫폼을 고려하지 않는다.
 	static inline double SecondsPerCycle;
 	static inline double SecondsPerCycle64;
-	//static double LastIntervalCPUTimeInSeconds;
 };
 
 using FPlatformTime = FWindowsPlatformTime;

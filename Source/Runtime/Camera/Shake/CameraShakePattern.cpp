@@ -4,20 +4,24 @@
 // ---------------------------------------------------------------------------
 // FSimpleCameraShakePattern
 
-void FSimpleCameraShakePattern::StartShakePattern() {
+void FSimpleCameraShakePattern::StartShakePattern()
+{
 	const bool bWasActive{ mState.IsActive() };
-	if (!bWasActive) {
+	if (!bWasActive)
+	{
 		mState.Initialize(StateParams);
 		StartShakePatternImpl();
 	}
 	mState.Start();
 }
 
-void FSimpleCameraShakePattern::UpdateShakePattern(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult) {
+void FSimpleCameraShakePattern::UpdateShakePattern(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult)
+{
 	OutResult.Reset();
 
 	const float BlendWeight{ mState.Update(Params.DeltaTime) };
-	if (BlendWeight <= 0.0f) {
+	if (BlendWeight <= 0.0f)
+	{
 		return;
 	}
 
@@ -25,18 +29,21 @@ void FSimpleCameraShakePattern::UpdateShakePattern(const FCameraShakeUpdateParam
 	OutResult.ApplyScale(BlendWeight);
 }
 
-void FSimpleCameraShakePattern::StopShakePattern(bool bImmediately) {
+void FSimpleCameraShakePattern::StopShakePattern(bool bImmediately)
+{
 	mState.Stop(bImmediately);
 }
 
-bool FSimpleCameraShakePattern::IsFinished() const {
+bool FSimpleCameraShakePattern::IsFinished() const
+{
 	return !mState.IsActive();
 }
 
 // ---------------------------------------------------------------------------
 // FWaveOscillatorCameraShakePattern
 
-void FWaveOscillatorCameraShakePattern::StartShakePatternImpl() {
+void FWaveOscillatorCameraShakePattern::StartShakePatternImpl()
+{
 	X.Initialize(mCurrentLocationOffset.X);
 	Y.Initialize(mCurrentLocationOffset.Y);
 	Z.Initialize(mCurrentLocationOffset.Z);
@@ -46,7 +53,8 @@ void FWaveOscillatorCameraShakePattern::StartShakePatternImpl() {
 	FOV.Initialize(mCurrentFOVOffset);
 }
 
-void FWaveOscillatorCameraShakePattern::UpdateShakePatternImpl(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult) {
+void FWaveOscillatorCameraShakePattern::UpdateShakePatternImpl(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult)
+{
 	const float Dt{ Params.DeltaTime };
 
 	OutResult.Location.X = X.Update(Dt, LocationAmplitudeMultiplier, LocationFrequencyMultiplier, mCurrentLocationOffset.X);
@@ -63,7 +71,8 @@ void FWaveOscillatorCameraShakePattern::UpdateShakePatternImpl(const FCameraShak
 // ---------------------------------------------------------------------------
 // FPerlinNoiseCameraShakePattern
 
-void FPerlinNoiseCameraShakePattern::StartShakePatternImpl() {
+void FPerlinNoiseCameraShakePattern::StartShakePatternImpl()
+{
 	X.Initialize(mCurrentLocationOffset.X);
 	Y.Initialize(mCurrentLocationOffset.Y);
 	Z.Initialize(mCurrentLocationOffset.Z);
@@ -73,7 +82,8 @@ void FPerlinNoiseCameraShakePattern::StartShakePatternImpl() {
 	FOV.Initialize(mCurrentFOVOffset);
 }
 
-void FPerlinNoiseCameraShakePattern::UpdateShakePatternImpl(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult) {
+void FPerlinNoiseCameraShakePattern::UpdateShakePatternImpl(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult)
+{
 	const float Dt{ Params.DeltaTime };
 
 	OutResult.Location.X = X.Update(Dt, LocationAmplitudeMultiplier, LocationFrequencyMultiplier, mCurrentLocationOffset.X);
@@ -90,8 +100,10 @@ void FPerlinNoiseCameraShakePattern::UpdateShakePatternImpl(const FCameraShakeUp
 // ---------------------------------------------------------------------------
 // FCompositeCameraShakePattern
 
-FCameraShakePattern* FCompositeCameraShakePattern::AddChildPattern(std::unique_ptr<FCameraShakePattern> Pattern) {
-	if (!Pattern) {
+FCameraShakePattern* FCompositeCameraShakePattern::AddChildPattern(std::unique_ptr<FCameraShakePattern> Pattern)
+{
+	if (!Pattern)
+	{
 		return nullptr;
 	}
 	FCameraShakePattern* Raw{ Pattern.get() };
@@ -99,18 +111,23 @@ FCameraShakePattern* FCompositeCameraShakePattern::AddChildPattern(std::unique_p
 	return Raw;
 }
 
-void FCompositeCameraShakePattern::StartShakePattern() {
-	for (auto& Child : mChildPatterns) {
+void FCompositeCameraShakePattern::StartShakePattern()
+{
+	for (auto& Child : mChildPatterns)
+	{
 		Child->StartShakePattern();
 	}
 }
 
-void FCompositeCameraShakePattern::UpdateShakePattern(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult) {
+void FCompositeCameraShakePattern::UpdateShakePattern(const FCameraShakeUpdateParams& Params, FCameraShakeUpdateResult& OutResult)
+{
 	OutResult.Reset();
 
 	FCameraShakeUpdateResult ChildResult{};
-	for (auto& Child : mChildPatterns) {
-		if (Child->IsFinished()) {
+	for (auto& Child : mChildPatterns)
+	{
+		if (Child->IsFinished())
+		{
 			continue;
 		}
 		Child->UpdateShakePattern(Params, ChildResult);
@@ -118,15 +135,20 @@ void FCompositeCameraShakePattern::UpdateShakePattern(const FCameraShakeUpdatePa
 	}
 }
 
-void FCompositeCameraShakePattern::StopShakePattern(bool bImmediately) {
-	for (auto& Child : mChildPatterns) {
+void FCompositeCameraShakePattern::StopShakePattern(bool bImmediately)
+{
+	for (auto& Child : mChildPatterns)
+	{
 		Child->StopShakePattern(bImmediately);
 	}
 }
 
-bool FCompositeCameraShakePattern::IsFinished() const {
-	for (const auto& Child : mChildPatterns) {
-		if (!Child->IsFinished()) {
+bool FCompositeCameraShakePattern::IsFinished() const
+{
+	for (const auto& Child : mChildPatterns)
+	{
+		if (!Child->IsFinished())
+		{
 			return false;
 		}
 	}

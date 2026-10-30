@@ -1,4 +1,4 @@
-#include  "EnginePCH.h"
+#include "EnginePCH.h"
 #include "ExponentialHeightFogComponent.h"
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
@@ -32,12 +32,18 @@ void UExponentialHeightFogComponent::OnTransformDirty()
 void UExponentialHeightFogComponent::UpdateSceneFogInfo()
 {
 	AActor* OwnerActor = GetOwner();
-	if (!OwnerActor) return;
+	if (!OwnerActor)
+	{
+		return;
+	}
 
 	UWorld* World = OwnerActor->GetWorld();
-	if (!World) return;
+	if (!World)
+	{
+		return;
+	}
 
-	World->GetScene().UpdateFogInfo(GetUUID(),GetFogInfo());
+	World->GetScene().UpdateFogInfo(GetUUID(), GetFogInfo());
 }
 
 void UExponentialHeightFogComponent::CreateRenderState()

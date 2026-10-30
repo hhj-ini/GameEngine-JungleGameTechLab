@@ -11,11 +11,8 @@
 #include "Editor/Rendering/GridRenderer.h"
 #include "Editor/Gizmo/GizmoRenderer.h"
 #include "Render/LineBatcher.h"
-#include "Render/FogRenderer.h"
-#include "Render/FXAARenderer.h"
-#include "Render/ToneMapRenderer.h"
 #include "Render/DepthViewRenderer.h"
-#include "Render/FShadowViewRenderer.h"
+#include "Render/SceneRenderer.h"
 #include "Render/UIRenderer.h"
 
 
@@ -25,21 +22,19 @@
 #include "Editor/EditorControls/EditorControlsPanel.h"
 #include "Editor/Settings/SettingsPanel.h"
 #include "Editor/Viewports/ViewportsPanel.h"
-#include "Editor/LevelEditor/MultipleViewports/Adapter/MultipleViewportsAdapter.h"
 #include "Editor/ContentDrawer/ContentDrawerPanel.h"
 
 #include "Editor/Rendering/Outline.h"
 #include "Editor/Rendering/OutLineRenderer.h"
 #include "Editor/Outliner/OutlinerPanel.h"
 
-#include "Render/SkyboxRenderer.h"
 
 #include "PlayInEditorDataTypes.h"
 #include "Core/Misc/Optional.h"
 
 #include "Core/CoroutineScheduler.h"
 
-//Temp
+// Temp
 #include "Text/Font.h"
 #include "Text/TextRenderer.h"
 
@@ -52,25 +47,32 @@ public:
 	bool Init() override;
 	void Tick(float DeltaTime) override;
 	void PreExit() override;
-	FUIRenderer* GetUIRenderer() override { return UIRenderer.get(); }
-    FGameViewportInfo GetGameViewportInfo(const UWorld* InWorld) const override;
-    void RequestQuitGame(const UWorld* InWorld) override;
+	FGameViewportInfo GetGameViewportInfo(const UWorld* InWorld) const override;
+	void RequestQuitGame(const UWorld* InWorld) override;
+	// PIE 화면(별도 창 또는 패널 View)에 마우스를 가둔다. 일시정지 중에는 놓는다.
+	bool SetGameMouseCapture(const UWorld* InWorld, bool Enabled) override;
 
 	// Active View의 입력과 Picking 결과만 Gizmo 및 선택 상태에 반영한다.
 	void UpdateGizmoAndPicking();
-	// View 하나의 Scene·Grid·Gizmo·텍스트를 해당 ViewProjection으로 렌더한다.
-	void RenderFrame(int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo, const FMatrix& ViewProjection, const FVector& ViewCameraLocation, const FVector& ViewCameraForward, FRenderQueue& RenderQueue, FRenderQueue& IconQueue, FRenderQueue& ArrowQueue);
+	// View 하나의 장면을 FSceneRenderer로 그리고 그 위에 Grid·Gizmo·텍스트 같은 에디터 표시를 그린다.
+	void RenderFrame(int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo, const FSceneView& SceneView, FRenderQueue& RenderQueue, FRenderQueue& IconQueue, FRenderQueue& ArrowQueue);
+	// View의 ViewportClient와 에디터 공통 표시 설정으로 FSceneView를 만든다.
+	FSceneView MakeSceneView(int32 ViewIndex, const FRenderingInfo& ViewRenderingInfo) const;
 	// 네 View 결과와 ImGui를 메인 Swapchain 백버퍼에 합성한다. Present는 FEngineLoop가 한다.
 	void PresentFrame();
 	void DeleteActor(AActor* Actor);
 	void DeleteComponent(UActorComponent* Component);
 	void MakeRootComponent(USceneComponent* NewRoot);
 
-	//Play 버튼을 눌렀을때 Play Session 실행을 요청한다.
+	// Play 버튼을 눌렀을때 Play Session 실행을 요청한다.
 	inline void RequestPlaySession() { bPlaySessionRequested = true; }
-	inline void RequestEndPlayMap() { bRequestEndPlayMapQueued = true; bIsPaused = false; }
+	inline void RequestEndPlayMap()
+	{
+		bRequestEndPlayMapQueued = true;
+		bIsPaused = false;
+	}
 
-	//실제 PIE 를 실행
+	// 실제 PIE 를 실행
 	void StartPlayInEditorSession();
 	UWorld* CreatePIEWorldByDuplication(FWorldContext& PIEContext, UWorld* InEditorWorld);
 
@@ -80,23 +82,22 @@ public:
 
 	bool IsPlaying() const { return PlayWorld != nullptr; }
 
-	////FEditorDelegates::PrePIEEnded / EndPIE.Broadcast()
-	//void TeardownPlaySession(const FWorldContext& PIEContext);            // 액터 EndPlay, 월드 정리(CleanupWorld)
-	//void RestoreEditorWorld(UWorld* EditorWorld);            // GWorld를 에디터 월드로 복구
-	//void DestroyWorldContext(UWorld* PlayWorld);
-
 private:
+	// View 인덱스 0~3은 패널 View, PIEWindowViewIndex는 별도 PIE 창 View다.
+	static constexpr int32 PIEWindowViewIndex = FViewportsPanel::ViewCount;
+	static constexpr int32 MaxViewCount = PIEWindowViewIndex + 1;
+
 	bool ExecShadowCommand(const FString& CommandLine, FString& OutMessage);
 	bool ExecShadowResolutionCommand(const FString& CommandLine, FString& OutMessage);
 	// 이번 프레임 DeltaTime을 패널에 전달하고 에디터 단축키를 처리한다.
 	void BeginFrame(float DeltaTime);
-	// 패널 요청과 입력을 Core Adapter에 전달해 레이아웃·카메라 상태를 갱신한다.
-	void UpdateMultipleViewportState(float DeltaTime);
+	// 뷰포트 패널의 레이아웃과 카메라 입력을 갱신한다.
+	void UpdateViewports(float DeltaTime);
 	// 월드를 정확히 한 번 Tick·Capture한 뒤 에디터 상호작용을 갱신한다.
 	void TickWorldAndEditor(float DeltaTime);
 	// 한 번 캡처한 월드 결과를 재사용해 현재 레이아웃의 각 View를 렌더한다.
 	void RenderMultipleViewports();
-	// PIE View가 PlayWorld 메인 카메라로 보이도록 Adapter Override를 갱신하고 게임 카메라 입력을 켜고 끈다.
+	// PIE View가 PlayWorld 메인 카메라로 보이도록 ViewportClient Override를 갱신하고 게임 카메라 입력을 켜고 끈다.
 	void UpdatePIEViewCamera();
 
 	// 별도 PIE 창(New Editor Window)을 만들고 정리한다.
@@ -111,26 +112,19 @@ private:
 	FTexture2D* GetFxaaTargetForView(int32 ViewIndex) const;
 	// View별 HDR 임시 텍스처. 외부 View는 PIE 창 타깃을 쓴다.
 	FTexture2D* GetHDRTargetForView(int32 ViewIndex) const;
+	FEditorViewportClient& GetViewportClient(int32 ViewIndex);
+	const FEditorViewportClient& GetViewportClient(int32 ViewIndex) const;
+	// 패널 View는 레이아웃이, PIE 창 View는 창 크기와 게임 카메라가 활성 여부를 정한다.
+	bool IsViewActive(int32 ViewIndex) const;
+	// View 카메라로 컬링·LOD 입력을 준비하고 패킷 수집은 FSceneRenderer에 맡긴다.
+	void BuildRenderQueue(const FEditorViewportClient& Client, UWorld& World);
 	// 화면 합성과 View 설정 보관으로 프레임을 마무리한다.
 	void EndFrame();
 
-	//불투명 물체에 대한 Pass
-	void RenderOpaquePass(int32 ViewIndex, const FRenderingInfo& ViewRenderingInfo,	const FViewConstants& ViewConstants, FRenderQueue& RenderQueue);
-	//안개에 대한 Pass
-	void RenderFogPass(const int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo, const FVector& ViewCameraLocation,const FMatrix& ViewProjection, FRenderQueue& RenderQueue);
-	//Overlay Pass
+	// Overlay Pass
 	void RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo, const FMatrix& ViewProjection, const FVector& ViewCameraLocation, const FVector& ViewCameraForward, FRenderQueue& RenderQueue, FRenderQueue& IconQueue, FRenderQueue& ArrowQueue);
-	//FXAA Pass
-	void RenderFXAAPass(const int32 ViewIndex, const FRenderingInfo& ViewRenderingInfo);
-	//Depth Pass
+	// Depth Pass
 	void RenderDepthPass(const int32 ViewIndex, const FRenderingInfo& ViewRenderingInfo, const FMatrix& ViewProjection, const FVector& ViewCameraLocation, const FVector& ViewCameraForward);
-	//Normal Pass
-	void RenderNormalPass(const int32 ViewIndex, const FRenderingInfo& ViewRenderingInfo, const FMatrix& ViewProjection, const FVector& ViewCameraLocation, const FVector& ViewCameraForward);
-	//ToneMap Pass
-	void RenderToneMapPass(const int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo);
-
-	//Icon Pass
-	void RenderIconPass(int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo, const FMatrix& ViewProjection, const FVector& ViewCameraLocation, const FVector& ViewCameraForward, FRenderQueue& RenderIconQueue, FRenderQueue& ArrowQueue);
 
 	FWorldContext& GetEditorWorldContext();
 	FWorldContext* GetPIEWorldContext(int32 WorldPIEInstance = 0);
@@ -151,16 +145,13 @@ private:
 	TUniquePtr<FGridRenderer> GridRenderer;
 	TUniquePtr<FGizmoRenderer> GizmoRenderer;
 	TUniquePtr<FTextRenderer> TextRenderer;
-	TUniquePtr<FFogRenderer> FogRenderer;
 	TUniquePtr<FLineBatcher> LineBatcher;
 	TUniquePtr<FGizmo> Gizmo;
 	TUniquePtr<FOutline> Outline;
 	TUniquePtr<FOutlineRenderer> OutlineRenderer;
-	TUniquePtr<FSkyboxRenderer> SkyboxRenderer;
-	TUniquePtr<FFXAARenderer> FXAARenderer;
-	TUniquePtr<FToneMapRenderer> ToneMapRenderer;
+	// 장면 패스(그림자·스카이·불투명·반투명·안개·톤 매핑·FXAA). Executable과 같은 렌더러를 쓴다.
+	TUniquePtr<FSceneRenderer> SceneRenderer;
 	TUniquePtr<FDepthViewRenderer> DepthViewRenderer;
-	TUniquePtr<FShadowViewRenderer> ShadowViewRenderer;
 	TUniquePtr<FUIRenderer> UIRenderer;
 
 	UFont* SystemFont;
@@ -171,17 +162,18 @@ private:
 	FEditorControlsPanel* EditorControlsPanel = nullptr;
 	FSettingsPanel* SettingsPanel = nullptr;
 	FViewportsPanel* ViewportsPanel = nullptr;
-	FMultipleViewportsAdapter MultipleViewportsAdapter;
 	FRenderQueue RenderQueue;
-	FRenderQueue IconQueue;		// Light Icon Queue
+	FRenderQueue IconQueue; // Light Icon Queue
 	FRenderQueue ArrowQueue;
 	FOutlinerPanel* OutlinerPanel = nullptr;
 	FContentDrawerPanel* ContentDrawerPanel = nullptr;
 
 	UWorld* EditorWorld = nullptr;
 	UWorld* PlayWorld = nullptr;
-	// PIE 시작 시점의 편집 View. 별도 창이면 Adapter의 ExternalViewIndex다. PIE가 아니면 InvalidViewIndex다.
+	// PIE 시작 시점의 편집 View. 별도 창이면 PIEWindowViewIndex다. PIE가 아니면 InvalidViewIndex다.
 	int32 PIEViewIndex = InvalidViewIndex;
+	// 별도 PIE 창의 View. 패널 레이아웃·입력에 참여하지 않고 게임 카메라 Override로만 그린다.
+	FEditorViewportClient PIEWindowViewportClient;
 
 	// Play 버튼이 다음 세션을 띄울 위치
 	EPlayModeType PlayMode = EPlayModeType::InViewport;
@@ -219,5 +211,4 @@ private:
 	void OpenScene();
 	void SaveCurrentScene();
 	void SaveSceneAs();
-
 };

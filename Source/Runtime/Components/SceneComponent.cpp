@@ -3,12 +3,14 @@
 
 #include "GameFramework/Actor.h"
 
-namespace {
-	FQuat GetComponentWorldRotation(const USceneComponent& Component) {
-		const USceneComponent* Parent{ Component.GetAttachParent() };
-		const FQuat Rotation{ Component.GetRelativeRotationQuat() };
-		return Parent ? GetComponentWorldRotation(*Parent) * Rotation : Rotation;
-	}
+namespace
+{
+FQuat GetComponentWorldRotation(const USceneComponent& Component)
+{
+	const USceneComponent* Parent{ Component.GetAttachParent() };
+	const FQuat Rotation{ Component.GetRelativeRotationQuat() };
+	return Parent ? GetComponentWorldRotation(*Parent) * Rotation : Rotation;
+}
 }
 
 USceneComponent::~USceneComponent()
@@ -32,8 +34,10 @@ void USceneComponent::SetRelativeLocationAndRotation(const FVector& NewLocation,
 void USceneComponent::PostEditChangeProperty(const FProperty& Property)
 {
 	Super::PostEditChangeProperty(Property);
-	if (Property.Name == "Transform") 
+	if (Property.Name == "Transform")
+	{
 		MarkTransformDirty();
+	}
 }
 
 void USceneComponent::SetupAttachment(USceneComponent* InParent)
@@ -44,20 +48,30 @@ void USceneComponent::SetupAttachment(USceneComponent* InParent)
 bool USceneComponent::CanAttachTo(const USceneComponent* InParent) const
 {
 	if (!InParent || InParent == this)
+	{
 		return false;
+	}
 
 	for (const USceneComponent* Parent = InParent; Parent != nullptr; Parent = Parent->AttachParent)
+	{
 		if (Parent == this)
+		{
 			return false;
+		}
+	}
 
 	const AActor* MyOwner = GetOwner();
 	const AActor* ParentOwner = InParent->GetOwner();
 	if (!MyOwner || !ParentOwner)
+	{
 		return true;
+	}
 
 	const bool bIsRoot = MyOwner->GetRootComponent() == this;
 	if (MyOwner == ParentOwner)
+	{
 		return !bIsRoot;
+	}
 
 	return bIsRoot;
 }
@@ -65,10 +79,14 @@ bool USceneComponent::CanAttachTo(const USceneComponent* InParent) const
 bool USceneComponent::AttachToComponent(USceneComponent* InParent, EAttachmentRule Rule)
 {
 	if (!CanAttachTo(InParent))
+	{
 		return false;
+	}
 
 	if (AttachParent == InParent)
+	{
 		return true;
+	}
 
 	const FMatrix WorldMatrix = GetWorldMatrix();
 	RemoveFromAttachParent();
@@ -76,9 +94,13 @@ bool USceneComponent::AttachToComponent(USceneComponent* InParent, EAttachmentRu
 	AttachParent->AttachChildren.Add(this);
 
 	if (Rule == EAttachmentRule::KeepWorld)
+	{
 		SetWorldTransform(WorldMatrix, false);
+	}
 	else if (Rule == EAttachmentRule::SnapToTarget)
+	{
 		SetTransform(FTransform::Identity);
+	}
 
 	MarkTransformDirty();
 	return true;
@@ -87,13 +109,17 @@ bool USceneComponent::AttachToComponent(USceneComponent* InParent, EAttachmentRu
 void USceneComponent::DetachFromComponent(EAttachmentRule Rule)
 {
 	if (!AttachParent)
+	{
 		return;
+	}
 
 	const FMatrix WorldMatrix = GetWorldMatrix();
 	RemoveFromAttachParent();
 
 	if (Rule == EAttachmentRule::KeepWorld)
+	{
 		SetWorldTransform(WorldMatrix, false);
+	}
 
 	MarkTransformDirty();
 }
@@ -101,7 +127,9 @@ void USceneComponent::DetachFromComponent(EAttachmentRule Rule)
 void USceneComponent::RemoveFromAttachParent()
 {
 	if (!AttachParent)
+	{
 		return;
+	}
 
 	TArray<USceneComponent*>& Siblings = AttachParent->AttachChildren;
 	for (uint32 i = 0; i < Siblings.Num(); ++i)
@@ -144,15 +172,16 @@ FVector USceneComponent::GetWorldScale3D() const
 		return FVector(
 			Transform.Scale.X * ParentScale.X,
 			Transform.Scale.Y * ParentScale.Y,
-			Transform.Scale.Z * ParentScale.Z
-		);
+			Transform.Scale.Z * ParentScale.Z);
 	}
 
 	return Transform.Scale;
 }
 
-FMatrix USceneComponent::GetWorldMatrix() const {
-	if (!AttachParent) {
+FMatrix USceneComponent::GetWorldMatrix() const
+{
+	if (!AttachParent)
+	{
 		return Transform.GetLocalMatrix();
 	}
 
@@ -161,8 +190,10 @@ FMatrix USceneComponent::GetWorldMatrix() const {
 	const FVector WorldScale{ Transform.Scale * AttachParent->GetWorldScale3D() };
 	const float ScaleValues[]{ WorldScale.X, WorldScale.Y, WorldScale.Z };
 	FMatrix WorldMatrix{ WorldRotation.ToFMatrix() };
-	for (int32 Row{}; Row < 3; ++Row) {
-		for (int32 Column{}; Column < 3; ++Column) {
+	for (int32 Row{}; Row < 3; ++Row)
+	{
+		for (int32 Column{}; Column < 3; ++Column)
+		{
 			WorldMatrix.M[Row][Column] *= ScaleValues[Row];
 		}
 	}
@@ -203,7 +234,7 @@ void USceneComponent::SetWorldTransform(const FMatrix& InWorldMatrix, bool bSwee
 	RotationMatrix.SetAxis(2, ZAxis);
 
 	Transform.Rotation = MatrixToRotator(RotationMatrix);
-		
+
 	MarkTransformDirty();
 }
 
@@ -212,7 +243,7 @@ void USceneComponent::SetWorldLocation(FVector NewLocation, bool bSweep)
 	FVector NewRelLocation = NewLocation;
 
 	if (GetAttachParent() != nullptr)
-	{		
+	{
 		NewRelLocation = GetAttachParent()->GetWorldMatrix().Inverse().TransformPosition(NewRelLocation);
 	}
 
@@ -274,15 +305,17 @@ bool USceneComponent::MoveComponent(const FVector& Delta, const FRotator& NewRot
 
 void USceneComponent::MarkTransformDirty()
 {
-	OnTransformDirty();         
+	OnTransformDirty();
 
 	for (USceneComponent* Child : AttachChildren)
-		Child->MarkTransformDirty();      // 부모가 움직이면 자식의 월드 행렬도 바뀐다
+	{
+		Child->MarkTransformDirty(); // 부모가 움직이면 자식의 월드 행렬도 바뀐다
+	}
 }
 
 void USceneComponent::Serialize(FStructuredArchive::FRecord Record)
 {
-	Super::Serialize(Record);   // UActorComponent: Owner까지 처리됨
+	Super::Serialize(Record); // UActorComponent: Owner까지 처리됨
 
 	FArchive& Ar = Record.GetUnderlyingArchive();
 	if (Ar.HasAnyPortFlags(EPropertyPortFlags::PPF_Duplicate))
@@ -294,7 +327,9 @@ void USceneComponent::Serialize(FStructuredArchive::FRecord Record)
 		int32 Num = AttachChildren.Num();
 		FStructuredArchive::FArray ChildArray = Record.EnterArray("AttachChildren", Num);
 		if (Ar.IsLoading())
+		{
 			AttachChildren.SetNum(Num);
+		}
 		for (int32 i = 0; i < Num; ++i)
 		{
 			UObject* Obj = AttachChildren[i];
@@ -303,6 +338,3 @@ void USceneComponent::Serialize(FStructuredArchive::FRecord Record)
 		}
 	}
 }
-
-
-

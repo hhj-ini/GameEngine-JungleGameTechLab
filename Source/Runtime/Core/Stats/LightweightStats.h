@@ -12,7 +12,8 @@ struct TStatId
 
 	constexpr TStatId() = default;
 	constexpr TStatId(const char* InString)
-		: StatString(InString) {
+		: StatString(InString)
+	{
 	}
 	constexpr const char* GetName() const { return StatString; }
 	constexpr bool IsValidStat() const { return StatString != nullptr; }
@@ -54,10 +55,14 @@ struct FCycleStatData
 
 		NextIndex = (NextIndex + 1) % Duration;
 		if (SampleCount < Duration)
+		{
 			++SampleCount;
+		}
 
 		if (Cycles > MaxFrameCycles)
+		{
 			MaxFrameCycles = Cycles;
+		}
 	}
 };
 
@@ -134,9 +139,9 @@ public:
 private:
 	inline static bool bEnabled = true;
 	inline static TMap<const char*, FCycleStatData> Stats;
-	inline static TMap<const char*, uint64> PendingStatCycles;	// 시간
-	inline static TMap<const char*, uint64> Counters;		// 프레임 개수
-	inline static TMap<const char*, uint64> MemoryStats;	// 메모리
+	inline static TMap<const char*, uint64> PendingStatCycles; // 시간
+	inline static TMap<const char*, uint64> Counters;          // 프레임 개수
+	inline static TMap<const char*, uint64> MemoryStats;       // 메모리
 };
 
 // 생성 시 시작 사이클을 기록하고, 스코프를 벗어날 때 경과 사이클을 FStatRegistry에 보고한다.
@@ -162,18 +167,25 @@ public:
 
 	uint64 Finish()
 	{
-		if (bFinished) return FinishedCycles;
+		if (bFinished)
+		{
+			return FinishedCycles;
+		}
 		bFinished = true;
 		if (!bActive)
+		{
 			return 0;
+		}
 		FinishedCycles = FPlatformTime::GetCycles64() - StartCycles;
 		if (StatId.IsValidStat())
-			FStatRegistry::AddCycles(StatId, FinishedCycles);   // 사이클을 다시 읽지 않고 같은 값을 보고한다
+		{
+			FStatRegistry::AddCycles(StatId, FinishedCycles); // 사이클을 다시 읽지 않고 같은 값을 보고한다
+		}
 		return FinishedCycles;
 	}
 
 private:
-	bool bActive;          // StartCycles보다 먼저 초기화되도록 먼저 선언한다
+	bool bActive; // StartCycles보다 먼저 초기화되도록 먼저 선언한다
 	uint64 StartCycles;
 	TStatId StatId;
 
@@ -182,15 +194,15 @@ private:
 };
 
 // 이름 문자열을 inline 배열로 한 번만 만들어 모든 번역 단위가 같은 주소를 보게 한다.
-#define DECLARE_CYCLE_STAT(CounterName, StatId) \
+#define DECLARE_CYCLE_STAT(CounterName, StatId)          \
 	inline constexpr char StatId##_Name[] = CounterName; \
-	inline constexpr TStatId StatId{ StatId##_Name }
-#define DECLARE_COUNTER_STAT(CounterName, StatId) \
-    inline constexpr char StatId##_Name[] = CounterName; \
-    inline constexpr TStatId StatId{ StatId##_Name }
-#define DECLARE_MEMORY_STAT(CounterName, StatId) \
-    inline constexpr char StatId##_Name[] = CounterName; \
-    inline constexpr TStatId StatId{ StatId##_Name }
+	inline constexpr TStatId StatId { StatId##_Name }
+#define DECLARE_COUNTER_STAT(CounterName, StatId)        \
+	inline constexpr char StatId##_Name[] = CounterName; \
+	inline constexpr TStatId StatId { StatId##_Name }
+#define DECLARE_MEMORY_STAT(CounterName, StatId)         \
+	inline constexpr char StatId##_Name[] = CounterName; \
+	inline constexpr TStatId StatId { StatId##_Name }
 #define GET_STATID(StatId) (StatId)
 
 #define STATS_JOIN_INNER(A, B) A##B

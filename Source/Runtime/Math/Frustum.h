@@ -2,9 +2,20 @@
 
 #include "Box.h"
 
-struct FPlane { FVector Normal; float Distance; };
-struct FFrustumPlanes { FPlane Planes[6]; };
-struct FAABB { FVector Center; FVector Extent; };
+struct FPlane
+{
+	FVector Normal;
+	float Distance;
+};
+struct FFrustumPlanes
+{
+	FPlane Planes[6];
+};
+struct FAABB
+{
+	FVector Center;
+	FVector Extent;
+};
 
 static FPlane NormalizePlane(const FPlane Plane);
 FFrustumPlanes ExtractFrustumPlanes(const FMatrix& Matrix);
@@ -15,7 +26,12 @@ bool IsSphereInFrustum(const FVector& Center, float Radius, const FFrustumPlanes
 bool IsAABBInSphere(const FAABB& Bounds, const FVector& Center, float Radius);
 FAABB MakeWorldBounds(const FBox& Value);
 
-enum class EFrustumTest : uint8 { Outside, Intersect, Inside };
+enum class EFrustumTest : uint8
+{
+	Outside,
+	Intersect,
+	Inside
+};
 
 // 6개 평면 모두 검사해야 하는 초기 마스크. 비트 i가 켜져 있으면 평면 i를 아직 검사해야 한다.
 inline constexpr uint32 FrustumAllPlanesMask = 0x3F;
@@ -35,16 +51,22 @@ inline EFrustumTest ClassifyBoxInFrustum(const FBox& Box, const FFrustumPlanes& 
 	{
 		const uint32 Bit = 1u << PlaneIndex;
 		if (!(InOutPlaneMask & Bit))
+		{
 			continue;
+		}
 
 		const FPlane& Plane = Frustum.Planes[PlaneIndex];
 		const float Distance = Plane.Normal.X * CX + Plane.Normal.Y * CY + Plane.Normal.Z * CZ + Plane.Distance;
 		const float Radius = std::abs(Plane.Normal.X) * EX + std::abs(Plane.Normal.Y) * EY + std::abs(Plane.Normal.Z) * EZ;
 
 		if (Distance + Radius < 0.0f)
+		{
 			return EFrustumTest::Outside;
+		}
 		if (Distance - Radius >= 0.0f)
+		{
 			InOutPlaneMask &= ~Bit;
+		}
 	}
 
 	return InOutPlaneMask == 0 ? EFrustumTest::Inside : EFrustumTest::Intersect;

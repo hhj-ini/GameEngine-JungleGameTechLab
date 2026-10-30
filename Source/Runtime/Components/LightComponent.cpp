@@ -6,7 +6,6 @@
 
 ULightComponent::ULightComponent() {}
 ULightComponent::~ULightComponent() {}
-void ULightComponent::DrawDebug(FLineBatcher* LineBatcher) const {}
 
 void ULightComponent::PostEditChangeProperty(const FProperty& Property)
 {

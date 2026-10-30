@@ -5,18 +5,18 @@
 
 #undef GetObject
 
-template <typename T>
+template<typename T>
 class TObjectIterator
 {
 public:
 	TObjectIterator(bool bIncludeDerivedClasses = true)
-		:Index(-1)
+		: Index(-1)
 	{
 		GetObjectsOfClass(T::StaticClass(), ObjectArray, bIncludeDerivedClasses);
 		Advance();
 	}
 
-	inline explicit operator bool() const 
+	inline explicit operator bool() const
 	{
 		return ObjectArray.IsValidIndex(Index);
 	}
@@ -26,7 +26,7 @@ public:
 		return !(bool)*this;
 	}
 
-	inline T* operator*() const 
+	inline T* operator*() const
 	{
 		return (T*)GetObject();
 	};
@@ -61,7 +61,7 @@ protected:
 		}
 		return false;
 	}
-	
+
 protected:
 	TArray<UObject*> ObjectArray;
 	int32 Index;

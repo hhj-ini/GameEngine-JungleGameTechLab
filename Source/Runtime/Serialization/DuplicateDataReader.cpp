@@ -16,7 +16,7 @@ FArchive& FDuplicateDataReader::operator<<(FName& N)
 {
 	uint32 ComparisonIndex = 0;
 	uint32 DisplayIndex = 0;
-	int32  Number = 0;
+	int32 Number = 0;
 	Serialize(&ComparisonIndex, sizeof(ComparisonIndex));
 	Serialize(&DisplayIndex, sizeof(DisplayIndex));
 	Serialize(&Number, sizeof(Number));

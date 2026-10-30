@@ -28,6 +28,7 @@ public:
 	virtual void PostEditChangeProperty(const FProperty& Property) override;
 	// 안개 높이는 액터 Z라서 이동만 해도 Scene의 복사본을 갱신해야 한다.
 	virtual void OnTransformDirty() override;
+
 protected:
 	virtual bool ShouldCreateRenderState() const override
 	{
@@ -41,13 +42,11 @@ private:
 	// Scene이 들고 있는 FFogInfo 복사본을 현재 값으로 덮어쓴다. 아직 Scene에 등록 전이면 아무 일도 하지 않는다.
 	void UpdateSceneFogInfo();
 
-	//포그의 밀도, 높이에 따른 감소율, 시작 거리, 최대 불투명도, 색상 등을 설정하는 변수들
-	float    FogDensity = 0.02f;
-	float    FogHeightFalloff = 0.2f;
-	float    StartDistance = 10.0;
-	float    FogCutoffDistance = 0.0f;
-	float    FogMaxOpacity = 1.0f;
+	// 포그의 밀도, 높이에 따른 감소율, 시작 거리, 최대 불투명도, 색상 등을 설정하는 변수들
+	float FogDensity = 0.02f;
+	float FogHeightFalloff = 0.2f;
+	float StartDistance = 10.0;
+	float FogCutoffDistance = 0.0f;
+	float FogMaxOpacity = 1.0f;
 	FLinearColor FogColor = { 1.0f, 0.4f, 0.7f, 1.0f };
-
-
 };

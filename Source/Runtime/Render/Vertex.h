@@ -7,11 +7,11 @@
 // 이 메시를 그리는 셰이더의 VS_INPUT은 이 필드 순서와 같아야 한다.
 struct FVertex
 {
-	FVector Position = FVector(); // 0
-	FVector Normal = FVector(); // 12
+	FVector Position = FVector();                        // 0
+	FVector Normal = FVector();                          // 12
 	FVector4 Tangent = FVector4(1.0f, 0.0f, 0.0f, 1.0f); // 24  w = B 부호
-	FVector2 UV = FVector2(); // 40
-	FVector4 Color = FVector4(1.0f, 1.0f, 1.0f, 1.0f); // 48
+	FVector2 UV = FVector2();                            // 40
+	FVector4 Color = FVector4(1.0f, 1.0f, 1.0f, 1.0f);   // 48
 };
 
 struct FLineBatchVertex

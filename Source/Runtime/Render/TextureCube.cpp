@@ -47,7 +47,9 @@ void FTextureCube::CreateViews(ID3D11Device* Device, const D3D11_TEXTURE2D_DESC&
 
 		hr = Device->CreateShaderResourceView(Texture.Get(), &SrvDesc, SRV.GetAddressOf());
 		if (FAILED(hr))
+		{
 			HTR_LOG(Error, "[TextureCube] CreateShaderResourceView failed (hr=0x{:08X})", (uint32)hr);
+		}
 	}
 
 	if (InDesc.BindFlags & D3D11_BIND_RENDER_TARGET)
@@ -64,7 +66,9 @@ void FTextureCube::CreateViews(ID3D11Device* Device, const D3D11_TEXTURE2D_DESC&
 
 			hr = Device->CreateRenderTargetView(Texture.Get(), &RtvDesc, FaceRTVs[Face].GetAddressOf());
 			if (FAILED(hr))
+			{
 				HTR_LOG(Error, "[TextureCube] CreateRenderTargetView failed (face={}, hr=0x{:08X})", Face, (uint32)hr);
+			}
 		}
 	}
 }

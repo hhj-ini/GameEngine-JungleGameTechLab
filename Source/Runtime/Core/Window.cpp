@@ -7,8 +7,8 @@
 
 namespace
 {
-	// 등록 전에는 nullptr이며, 그 동안의 메시지는 창이 직접 처리한다.
-	FWndProcHook GWndProcHook = nullptr;
+// 등록 전에는 nullptr이며, 그 동안의 메시지는 창이 직접 처리한다.
+FWndProcHook GWndProcHook = nullptr;
 }
 
 void FWindow::SetWndProcHook(FWndProcHook Hook)
@@ -32,28 +32,33 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		window = reinterpret_cast<FWindow*>(GetWindowLongPtr(hWnd, GWLP_USERDATA));
 	}
 
-	// 훅을 받지 않는 창의 메시지는 ImGui 입력 상태에 섞이지 않게 바로 창이 처리한다.
-#if defined(EXECUTABLE)
-	if (msg == WM_KILLFOCUS || (msg == WM_ACTIVATEAPP && wParam == FALSE) || msg == WM_DESTROY) {
+	// 마우스 잠금 관련 메시지는 ImGui 입력 상태에 섞이지 않게 훅보다 먼저 처리한다. 잠금이 꺼져 있으면 아무 일도 하지 않는다.
+	if (msg == WM_KILLFOCUS || (msg == WM_ACTIVATEAPP && wParam == FALSE) || msg == WM_DESTROY)
+	{
 		FMouseCapture::Release(hWnd);
 	}
-	if (msg == WM_INPUT) {
+	if (msg == WM_INPUT)
+	{
 		FMouseCapture::ProcessRawInput(hWnd, reinterpret_cast<HRAWINPUT>(lParam));
 		return DefWindowProc(hWnd, msg, wParam, lParam);
 	}
-	if (msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT && FMouseCapture::IsActive(hWnd)) {
+	if (msg == WM_SETCURSOR && LOWORD(lParam) == HTCLIENT && FMouseCapture::IsActive(hWnd))
+	{
 		SetCursor(nullptr);
 		return TRUE;
 	}
-#endif
 	if ((!window || window->ReceivesWndProcHook()) &&
 		GWndProcHook && GWndProcHook(hWnd, msg, wParam, lParam))
+	{
 		return true;
+	}
 
 	if (window)
+	{
 		return window->HandleMessage(hWnd, msg, wParam, lParam);
+	}
 
-	return DefWindowProc(hWnd, msg, wParam, lParam);   // return 0 대신
+	return DefWindowProc(hWnd, msg, wParam, lParam); // return 0 대신
 }
 
 bool FWindow::Create(HINSTANCE hInstance, int InWidth, int InHeight, const wchar_t* Title, bool bBorderless)
@@ -67,16 +72,14 @@ bool FWindow::Create(HINSTANCE hInstance, int InWidth, int InHeight, const wchar
 	wc.hInstance = hInstance;
 	wc.lpszClassName = CLASS_NAME;
 	wc.hIcon = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON2));
-#if defined(EXECUTABLE)
 	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-#endif
 	RegisterClassW(&wc);
 
 	DWORD style = bBorderless ? WS_POPUP : WS_OVERLAPPEDWINDOW;
 
 	// 원하는 클라이언트 크기 -> 실제 윈도우 크기로 보정 (테두리 두께도 배율을 따른다)
 	RECT rc = { 0, 0, Width, Height };
-	AdjustWindowRectExForDpi(&rc, style, FALSE, 0, GetDpiForSystem());   // FALSE = 메뉴 없음
+	AdjustWindowRectExForDpi(&rc, style, FALSE, 0, GetDpiForSystem()); // FALSE = 메뉴 없음
 	int WindowWidth = rc.right - rc.left;
 	int WindowHeight = rc.bottom - rc.top;
 
@@ -98,7 +101,9 @@ bool FWindow::Create(HINSTANCE hInstance, int InWidth, int InHeight, const wchar
 		nullptr, nullptr, hInstance, this);
 
 	if (hWnd == nullptr)
+	{
 		return false;
+	}
 
 	// 작업 영역에 맞춰 줄었을 수 있으니 실제 클라이언트 크기로 맞춘다 (스왑체인이 이 크기로 만들어진다)
 	RECT Client;
@@ -120,7 +125,9 @@ void FWindow::Show()
 void FWindow::Destroy()
 {
 	if (!hWnd)
+	{
 		return;
+	}
 
 	DestroyWindow(hWnd);
 	hWnd = nullptr;
@@ -133,7 +140,10 @@ void FWindow::ProcessMessage(bool& bIsRunning)
 	{
 		TranslateMessage(&msg);
 		DispatchMessage(&msg);
-		if (msg.message == WM_QUIT) { bIsRunning = false; }
+		if (msg.message == WM_QUIT)
+		{
+			bIsRunning = false;
+		}
 	}
 }
 
@@ -163,9 +173,13 @@ LRESULT FWindow::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam
 	{
 		int Button = GET_XBUTTON_WPARAM(wParam); // XBUTTON1 또는 XBUTTON2 매크로
 		if (Button == XBUTTON1)
+		{
 			FInputSystem::OnMouseDown(EMouseButton::Side1);
+		}
 		else if (Button == XBUTTON2)
+		{
 			FInputSystem::OnMouseDown(EMouseButton::Side2);
+		}
 		break;
 	}
 
@@ -173,9 +187,13 @@ LRESULT FWindow::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam
 	{
 		int Button = GET_XBUTTON_WPARAM(wParam); // XBUTTON1 또는 XBUTTON2 매크로
 		if (Button == XBUTTON1)
+		{
 			FInputSystem::OnMouseUp(EMouseButton::Side1);
+		}
 		else if (Button == XBUTTON2)
+		{
 			FInputSystem::OnMouseUp(EMouseButton::Side2);
+		}
 		break;
 	}
 
@@ -207,7 +225,9 @@ LRESULT FWindow::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam
 
 	case WM_ACTIVATEAPP:
 		if (wParam == FALSE)
+		{
 			FInputSystem::ClearAllStates();
+		}
 		break;
 
 	// 포커스가 없는 동안 커서가 이동했어도 델타가 튀지 않도록 현재 위치로 맞춰준다.
@@ -215,27 +235,35 @@ LRESULT FWindow::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam
 	{
 		POINT Cursor;
 		if (GetCursorPos(&Cursor) && ScreenToClient(hWnd, &Cursor))
+		{
 			FInputSystem::SyncMousePosition(Cursor.x, Cursor.y);
+		}
 		break;
 	}
 
 	case WM_CLOSE:
 		if (bQuitOnClose)
+		{
 			return DefWindowProc(hWnd, msg, wParam, lParam);
+		}
 		// 소유자가 다음 프레임에 정리하도록 요청만 남기고 창은 아직 파괴하지 않는다.
 		bCloseRequested = true;
 		break;
 
 	case WM_DESTROY:
 		if (bQuitOnClose)
+		{
 			PostQuitMessage(0);
+		}
 		// 파괴 뒤에 오는 메시지가 해제된 FWindow를 가리키지 않게 연결을 끊는다.
 		SetWindowLongPtr(hWnd, GWLP_USERDATA, 0);
 		break;
 
 	case WM_SIZE:
 		if (wParam == SIZE_MINIMIZED)
+		{
 			break;
+		}
 
 		Width = LOWORD(lParam);
 		Height = HIWORD(lParam);
@@ -243,7 +271,9 @@ LRESULT FWindow::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam
 		if (wParam == SIZE_MAXIMIZED || wParam == SIZE_RESTORED)
 		{
 			if (!bIsInSizeMove)
+			{
 				bIsResized = true;
+			}
 		}
 		break;
 

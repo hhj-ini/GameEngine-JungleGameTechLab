@@ -5,24 +5,24 @@
 
 namespace
 {
-	constexpr int32 CircleSegment = 32;
+constexpr int32 CircleSegment = 32;
 
-	// 각도는 모두 라디안
-	void AddArc(FLineBatcher& LineBatcher, const FVector& C, const FVector& U, const FVector& V,
-	            float R, float StartAngleRad, float EndAngleRad, const FVector4& Color)
+// 각도는 모두 라디안
+void AddArc(FLineBatcher& LineBatcher, const FVector& C, const FVector& U, const FVector& V,
+	float R, float StartAngleRad, float EndAngleRad, const FVector4& Color)
+{
+	const int32 Segments = std::max(1, static_cast<int32>(CircleSegment * (EndAngleRad - StartAngleRad) / (2.0f * PI)));
+	const float StepRad = (EndAngleRad - StartAngleRad) / Segments;
+
+	FVector Prev = C + U * (std::cos(StartAngleRad) * R) + V * (std::sin(StartAngleRad) * R);
+	for (int32 i = 1; i <= Segments; ++i)
 	{
-		const int32 Segments = std::max(1, static_cast<int32>(CircleSegment * (EndAngleRad - StartAngleRad) / (2.0f * PI)));
-		const float StepRad = (EndAngleRad - StartAngleRad) / Segments;
-
-		FVector Prev = C + U * (std::cos(StartAngleRad) * R) + V * (std::sin(StartAngleRad) * R);
-		for (int32 i = 1; i <= Segments; ++i)
-		{
-			const float AngleRad = StartAngleRad + StepRad * i;
-			const FVector Point = C + U * (std::cos(AngleRad) * R) + V * (std::sin(AngleRad) * R);
-			LineBatcher.AddLine(Prev, Point, Color);
-			Prev = Point;
-		}
+		const float AngleRad = StartAngleRad + StepRad * i;
+		const FVector Point = C + U * (std::cos(AngleRad) * R) + V * (std::sin(AngleRad) * R);
+		LineBatcher.AddLine(Prev, Point, Color);
+		Prev = Point;
 	}
+}
 }
 
 UShapeComponent::UShapeComponent()
@@ -127,7 +127,7 @@ bool UShapeComponent::IsOverlapping(const UShapeComponent& Other) const
 	}
 
 	return Collision::Overlap(GetCollisionShape(), GetWorldLocation(), GetWorldRotation().Quaternion(),
-	                          Other.GetCollisionShape(), Other.GetWorldLocation(), Other.GetWorldRotation().Quaternion());
+		Other.GetCollisionShape(), Other.GetWorldLocation(), Other.GetWorldRotation().Quaternion());
 }
 
 bool UShapeComponent::ComputeContact(const UShapeComponent& Other, FCollisionContact& OutContact) const
@@ -138,8 +138,8 @@ bool UShapeComponent::ComputeContact(const UShapeComponent& Other, FCollisionCon
 	}
 
 	return Collision::Overlap(GetCollisionShape(), GetWorldLocation(), GetWorldRotation().Quaternion(),
-	                          Other.GetCollisionShape(), Other.GetWorldLocation(), Other.GetWorldRotation().Quaternion(),
-	                          &OutContact);
+		Other.GetCollisionShape(), Other.GetWorldLocation(), Other.GetWorldRotation().Quaternion(),
+		&OutContact);
 }
 
 bool UShapeComponent::ShouldDrawOnlyIfSelected() const

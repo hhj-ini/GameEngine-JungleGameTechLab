@@ -68,7 +68,8 @@ TUniquePtr<FTexture2D> RenderCommand::CreateTexture2D(const D3D11_TEXTURE2D_DESC
 	return RenderDevice->CreateTexture2D(Desc, InitialData);
 }
 
-TUniquePtr<FTexture2D> RenderCommand::LoadDDSTexture(const FString& Path) {
+TUniquePtr<FTexture2D> RenderCommand::LoadDDSTexture(const FString& Path)
+{
 	assert(RenderDevice);
 	return RenderDevice->LoadDDSTexture(Path);
 }
@@ -132,7 +133,6 @@ void RenderCommand::DrawIndexed(uint32 IndexCount, uint32 StartIndexLocation, in
 
 void RenderCommand::DrawInstance(uint32 IndexCount, uint32 StartIndexLocation, int32 BaseVertexLocation)
 {
-	//RenderDevice->GetContext()->DrawInstanced();
 }
 
 void RenderCommand::UpdateBufferData(FBuffer* InBuffer, const void* Data, uint32 DataSize)
@@ -166,12 +166,17 @@ void RenderCommand::BindConstantBuffer(uint32 Slot, FConstantBuffer* ConstantBuf
 {
 	ID3D11Buffer* Buffer = ConstantBuffer->GetBuffer();
 	if (HasFlag(FlagBits, EShaderBindFlagBits::Vertex))
+	{
 		RenderDevice->GetContext()->VSSetConstantBuffers(Slot, 1, &Buffer);
+	}
 	if (HasFlag(FlagBits, EShaderBindFlagBits::Pixel))
+	{
 		RenderDevice->GetContext()->PSSetConstantBuffers(Slot, 1, &Buffer);
+	}
 	if (HasFlag(FlagBits, EShaderBindFlagBits::Compute))
+	{
 		RenderDevice->GetContext()->CSSetConstantBuffers(Slot, 1, &Buffer);
-
+	}
 }
 
 bool RenderCommand::SupportsConstantBufferOffsets()
@@ -184,18 +189,26 @@ void RenderCommand::BindConstantBufferRange(uint32 Slot, FConstantBuffer* Consta
 	ID3D11DeviceContext1* Context = RenderDevice->GetContext1();
 	ID3D11Buffer* Buffer = ConstantBuffer->GetBuffer();
 	if (HasFlag(FlagBits, EShaderBindFlagBits::Vertex))
+	{
 		Context->VSSetConstantBuffers1(Slot, 1, &Buffer, &FirstConstant, &NumConstants);
+	}
 	if (HasFlag(FlagBits, EShaderBindFlagBits::Pixel))
+	{
 		Context->PSSetConstantBuffers1(Slot, 1, &Buffer, &FirstConstant, &NumConstants);
+	}
 	if (HasFlag(FlagBits, EShaderBindFlagBits::Compute))
+	{
 		Context->CSSetConstantBuffers1(Slot, 1, &Buffer, &FirstConstant, &NumConstants);
+	}
 }
 
 void* RenderCommand::MapWriteDiscard(FBuffer* InBuffer)
 {
 	D3D11_MAPPED_SUBRESOURCE MappedResource{};
 	if (FAILED(RenderDevice->GetContext()->Map(InBuffer->GetBuffer(), 0, D3D11_MAP_WRITE_DISCARD, 0, &MappedResource)))
+	{
 		return nullptr;
+	}
 	return MappedResource.pData;
 }
 
@@ -335,10 +348,10 @@ void RenderCommand::UnbindUnorderedAccess(uint32 Slot)
 {
 	ID3D11UnorderedAccessView* NullUAV = nullptr;
 	RenderDevice->GetContext()->CSSetUnorderedAccessViews(Slot, 1, &NullUAV, nullptr);
-
 }
 
-void RenderCommand::BindShaderResource(uint32 Slot, FStructuredBuffer* StructuredBuffer, EShaderBindFlagBits FlagBits) {
+void RenderCommand::BindShaderResource(uint32 Slot, FStructuredBuffer* StructuredBuffer, EShaderBindFlagBits FlagBits)
+{
 	ID3D11ShaderResourceView* SRV{ StructuredBuffer ? StructuredBuffer->GetSRV() : nullptr };
 	BindShaderResource(Slot, SRV, FlagBits);
 }
@@ -360,5 +373,3 @@ inline void RenderCommand::BindShaderResource(uint32 Slot, ID3D11ShaderResourceV
 		RenderDevice->GetContext()->CSSetShaderResources(Slot, 1, &SRV);
 	}
 }
-
-

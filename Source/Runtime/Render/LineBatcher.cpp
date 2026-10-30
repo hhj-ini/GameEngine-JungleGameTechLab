@@ -38,7 +38,9 @@ void FLineBatcher::BuildVertexBuffer(const UWorld& InWorld)
 	for (TObjectIterator<UPrimitiveComponent> Itr; Itr; ++Itr)
 	{
 		if (!Itr->GetOwner() || Itr->GetOwner()->GetWorld() != &InWorld)
+		{
 			continue;
+		}
 
 		// 로컬 AABB와 월드 행렬을 그대로 넘기고 변환은 AddOrientedBox가 한다.
 		// (월드 행렬이어야 부모에 붙은 컴포넌트도 제자리에 그려진다)
@@ -58,7 +60,9 @@ void FLineBatcher::BeginFrame()
 void FLineBatcher::AddLine(const FVector& A, const FVector& B, const FVector4& Color)
 {
 	if (VertexCount + 2 > MaxVertices)
-		return;   // 넘치면 버림
+	{
+		return; // 넘치면 버림
+	}
 
 	*VertexBufferPtr++ = { A, FVector2(), Color };
 	*VertexBufferPtr++ = { B, FVector2(), Color };
@@ -68,25 +72,34 @@ void FLineBatcher::AddLine(const FVector& A, const FVector& B, const FVector4& C
 
 namespace
 {
-	// 박스 모서리 12개. 코너 배열의 인덱스 쌍이며 AABB/OBB가 같은 순서를 쓴다.
-	const int BOX_EDGES[12][2] = {
-		{0,1},{1,2},{2,3},{3,0},      // 아랫면
-		{4,5},{5,6},{6,7},{7,4},      // 윗면
-		{0,4},{1,5},{2,6},{3,7},      // 기둥
-	};
+// 박스 모서리 12개. 코너 배열의 인덱스 쌍이며 AABB/OBB가 같은 순서를 쓴다.
+const int BOX_EDGES[12][2] = {
+	{ 0, 1 },
+	{ 1, 2 },
+	{ 2, 3 },
+	{ 3, 0 }, // 아랫면
+	{ 4, 5 },
+	{ 5, 6 },
+	{ 6, 7 },
+	{ 7, 4 }, // 윗면
+	{ 0, 4 },
+	{ 1, 5 },
+	{ 2, 6 },
+	{ 3, 7 }, // 기둥
+};
 
-	// Min/Max로 코너 8개를 만든다. BOX_EDGES가 기대하는 순서다.
-	void MakeCorners(const FVector& Min, const FVector& Max, FVector* OutCorners)
-	{
-		OutCorners[0] = { Min.X, Min.Y, Min.Z };
-		OutCorners[1] = { Max.X, Min.Y, Min.Z };
-		OutCorners[2] = { Max.X, Max.Y, Min.Z };
-		OutCorners[3] = { Min.X, Max.Y, Min.Z };
-		OutCorners[4] = { Min.X, Min.Y, Max.Z };
-		OutCorners[5] = { Max.X, Min.Y, Max.Z };
-		OutCorners[6] = { Max.X, Max.Y, Max.Z };
-		OutCorners[7] = { Min.X, Max.Y, Max.Z };
-	}
+// Min/Max로 코너 8개를 만든다. BOX_EDGES가 기대하는 순서다.
+void MakeCorners(const FVector& Min, const FVector& Max, FVector* OutCorners)
+{
+	OutCorners[0] = { Min.X, Min.Y, Min.Z };
+	OutCorners[1] = { Max.X, Min.Y, Min.Z };
+	OutCorners[2] = { Max.X, Max.Y, Min.Z };
+	OutCorners[3] = { Min.X, Max.Y, Min.Z };
+	OutCorners[4] = { Min.X, Min.Y, Max.Z };
+	OutCorners[5] = { Max.X, Min.Y, Max.Z };
+	OutCorners[6] = { Max.X, Max.Y, Max.Z };
+	OutCorners[7] = { Min.X, Max.Y, Max.Z };
+}
 }
 
 void FLineBatcher::AddBox(FBox BoundingBox, FVector4 Color)
@@ -117,7 +130,6 @@ void FLineBatcher::AddOrientedBox(const FBox& LocalBox, const FMatrix& WorldMatr
 	{
 		AddLine(C[Edge[0]], C[Edge[1]], Color);
 	}
-
 }
 void FLineBatcher::AddPath(const TArray<FVector>& Points, const FVector4& Color)
 {
@@ -125,7 +137,8 @@ void FLineBatcher::AddPath(const TArray<FVector>& Points, const FVector4& Color)
 	{
 		return;
 	}
-	for (size_t i = 0; i < Points.size() - 1; ++i) {
+	for (size_t i = 0; i < Points.size() - 1; ++i)
+	{
 		AddLine(Points[i], Points[i + 1], Color);
 	}
 }
@@ -141,12 +154,9 @@ void FLineBatcher::Flush()
 
 void FLineBatcher::OnRender(const FMatrix& ViewProjection)
 {
-	//BuildVertexBuffer();
-
 	FMatrix VP = ViewProjection;
 	RenderCommand::UpdateBufferData(VertexBuffer.get(), VertexBufferBase, sizeof(FLineBatchVertex) * VertexCount);
 	RenderCommand::UpdateBufferData(CB.get(), &VP, sizeof(FMatrix));
 
 	Flush();
 }
-

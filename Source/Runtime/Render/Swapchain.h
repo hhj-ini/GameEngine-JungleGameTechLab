@@ -21,6 +21,7 @@ public:
 	const FRenderingInfo& GetRenderingInfo() const { return RenderingInfo; }
 	// Tearing을 허용하면 보더리스 창에서도 주사율 상한 없이 Present한다.
 	bool IsTearingAllowed() const { return bAllowTearing; }
+
 private:
 	void ValidateRenderingInfo();
 

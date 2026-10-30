@@ -8,7 +8,8 @@ struct FDuplicatedObject
 	bool bIsDefault;
 	UObject* DuplicatedObject;
 
-	FDuplicatedObject() : bIsDefault(true) {};
+	FDuplicatedObject()
+		: bIsDefault(true) {};
 	FDuplicatedObject(UObject* InDuplicatedObject)
 		: bIsDefault(!InDuplicatedObject)
 		, DuplicatedObject(InDuplicatedObject != INVALID_OBJECT ? InDuplicatedObject : nullptr)

@@ -8,8 +8,8 @@
 class FDuplicateDataReader : public FArchiveUObject
 {
 public:
-	FDuplicateDataReader(FDuplicatedObjectAnnotation& InDuplicatedObjectAnnotation, 
-		const FLargeMemoryData& InObjectData, 
+	FDuplicateDataReader(FDuplicatedObjectAnnotation& InDuplicatedObjectAnnotation,
+		const FLargeMemoryData& InObjectData,
 		EPropertyPortFlags InPortFlags,
 		UObject* InDestOuter);
 	virtual void Seek(int64 InPos) override
@@ -31,9 +31,6 @@ public:
 private:
 	virtual FArchive& operator<<(FName& N) override;
 	virtual FArchive& operator<<(UObject*& Object) override;
-	//virtual FArchive& operator<<(FObjectPtr& Object) override;
-	//virtual FArchive& operator<<(FLazyObjectPtr& LazyObjectPtr) override;
-	//virtual FArchive& operator<<(FSoftObjectPath& SoftObjectPath) override;
 
 	void SerializeFail();
 

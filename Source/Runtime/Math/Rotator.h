@@ -22,12 +22,12 @@ struct FRotator
 
 	FQuat Quaternion() const;
 
-	float operator[] (int32 Index) const
+	float operator[](int32 Index) const
 	{
 		return V[Index];
 	}
 
-	float& operator[] (int32 Index)
+	float& operator[](int32 Index)
 	{
 		return V[Index];
 	}
@@ -44,6 +44,3 @@ struct FRotator
 };
 
 FRotator operator+(FRotator Rot, const FVector& Vec);
-
-
-

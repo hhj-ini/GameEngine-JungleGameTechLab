@@ -61,7 +61,7 @@ public:
 	static uint64 GetDrawIndexedCount() { return DrawIndexedCount; }
 	static void DrawInstance(uint32 IndexCount, uint32 StartIndexLocation = 0, int32 BaseVertexLocation = 0);
 
-	template <typename T>
+	template<typename T>
 	static void UpdateBufferData(FBuffer* InBuffer, T* Data)
 	{
 		UpdateBufferData(InBuffer, Data, sizeof(T));
@@ -82,7 +82,7 @@ public:
 	static void BindShaderResource(uint32 Slot, FTexture2D* Texture2D, EShaderBindFlagBits FlagBits);
 	static void BindShaderResource(uint32 Slot, UTexture2D* Texture2D, EShaderBindFlagBits FlagBits);
 	static void BindShaderResource(uint32 Slot, FStructuredBuffer* StructuredBuffer, EShaderBindFlagBits FlagBits);
-	
+
 
 	// 슬롯의 SRV를 비운다. 같은 텍스처를 다음 패스에서 RTV로 쓰기 전에 호출한다.
 	static void UnbindShaderResource(uint32 Slot, EShaderBindFlagBits FlagBits);
@@ -100,9 +100,9 @@ public:
 	static void SetDepthStencilState(EDepthStencilState State);
 	static void BindSamplerState(uint32 Slot, ESamplerState SamplerState, EShaderBindFlagBits FlagBits);
 
-	//Compute Shader Commands
+	// Compute Shader Commands
 	static void BindComputeShader(FComputeShader* ComputeShader);
-	static void Dispatch(UINT ThreadGroupCountX,UINT ThreadGroupCountY,UINT ThreadGroupCountZ);
+	static void Dispatch(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
 	static void BindUnorderedAccess(uint32 Slot, FStructuredBuffer* StructuredBuffer);
 	static void UnbindUnorderedAccess(uint32 Slot);
 
@@ -114,18 +114,6 @@ public:
 	// 래퍼가 없는 D3D 기능(쿼리 등)을 디버그·측정 코드에서 직접 쓸 때만 사용한다.
 	inline static ID3D11Device* GetDevice() { return RenderDevice->GetDevice(); }
 	inline static ID3D11DeviceContext* GetContext() { return RenderDevice->GetContext(); }
-
-	//inline static void BindTexture(uint32 Slot, UTexture2D* Texture2D, EShaderBindFlagBits FlagBits);
-
-	//inline static void SetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY Topology);
-
-	//inline static void SetDepthStencilEnabled(bool bEnabled);
-
-	//inline static void SetBlendStateEnabled(bool bEnabled);
-
-	//inline static void BindShader(FShader* InShader);
-
-	//inline static void BindMesh(UStaticMesh* InMesh);
 
 
 private:

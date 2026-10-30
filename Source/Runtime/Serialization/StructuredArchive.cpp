@@ -19,9 +19,11 @@ FStructuredArchiveSlot FStructuredArchive::Open()
 void FStructuredArchive::Close()
 {
 	if (CurrentScope.Num() == 0)
+	{
 		return;
+	}
 	SetScope(FSlot(*this, 0, RootElementId));
-	CurrentScope.RemoveLast();          // Root 제거 → Close를 다시 불러도 안전
+	CurrentScope.RemoveLast(); // Root 제거 → Close를 다시 불러도 안전
 }
 
 void FStructuredArchive::EnterSlot(const FSlotBase& Slot, bool bEnteringAttributedValue)
@@ -121,8 +123,6 @@ void FStructuredArchive::SetScope(const FSlotBase& Slot)
 
 		LeaveSlot();
 	}
-	//CurrentScope.RemoveAt(Slot.Depth + 1, CurrentScope.Num() - (Slot.Depth + 1));
-
 }
 
 FArchive& FSlotBase::GetUnderlyingArchive() const

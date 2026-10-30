@@ -6,14 +6,14 @@ class UMovementComponent : public UActorComponent
 {
 	DECLARE_CLASS(UMovementComponent, UActorComponent)
 	REFLECT_START(ClassName)
-		REFLECT_END()
+	REFLECT_END()
 
 protected:
 	USceneComponent* UpdatedComponent = nullptr;
 
 public:
 	FVector Velocity;
-	
+
 	float Gravity = 9.81f;
 
 	// ActorComponent  Interface

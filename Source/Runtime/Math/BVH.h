@@ -2,15 +2,21 @@
 
 #include "Box.h"
 
-enum class EBVHCullResult : uint8 { Outside, Intersect, Inside };
+enum class EBVHCullResult : uint8
+{
+	Outside,
+	Intersect,
+	Inside
+};
 
-template <typename T>
+template<typename T>
 class TBVH
 {
 public:
 	using FBoundsGetter = std::function<FBox(const T&)>;
 
-	explicit TBVH(FBoundsGetter BoundsGetter) : BoundsGetter(std::move(BoundsGetter))
+	explicit TBVH(FBoundsGetter BoundsGetter)
+		: BoundsGetter(std::move(BoundsGetter))
 	{
 		QueryStack.Reserve(MaxDepth + 1);
 		TraceStack.Reserve(MaxDepth + 1);
@@ -22,15 +28,15 @@ public:
 	// 루트노드부터 Bounding Box 재계산
 	void Refit();
 
-	template <typename TBoundsPredicate, typename TVisitor>
+	template<typename TBoundsPredicate, typename TVisitor>
 	void Query(TBoundsPredicate&& BoundsTest, TVisitor&& Visitor) const;
 
 	// Classify(const FBox&, uint32& Mask) -> EBVHCullResult.
 	// Inside인 노드는 하위 원소를 검사 없이 모두 방문하고, Mask는 부모에서 통과한 평면을 자식에게 넘긴다.
-	template <typename TClassify, typename TVisitor>
+	template<typename TClassify, typename TVisitor>
 	void QueryCull(uint32 InitialMask, TClassify&& Classify, TVisitor&& Visitor) const;
 
-	template <typename TBoundsPredicate, typename TRayHit>
+	template<typename TBoundsPredicate, typename TRayHit>
 	bool TraceClosest(TBoundsPredicate&& BoundsTrace, TRayHit&& LeafTrace, float& OutNearestT) const;
 
 	void Clear();
@@ -122,7 +128,7 @@ private:
 	TArray<uint32> PrefetchNodes;
 };
 
-template <typename T>
+template<typename T>
 void TBVH<T>::Build(std::span<T const> InElements)
 {
 	Clear();
@@ -142,7 +148,7 @@ void TBVH<T>::Build(std::span<T const> InElements)
 	CollectPrefetchNodes();
 }
 
-template <typename T>
+template<typename T>
 void TBVH<T>::Refit()
 {
 	if (Elements.IsEmpty())
@@ -152,8 +158,8 @@ void TBVH<T>::Refit()
 	RootBounds = RefitSlot(Root, 0);
 }
 
-template <typename T>
-template <typename TBoundsPredicate, typename TVisitor>
+template<typename T>
+template<typename TBoundsPredicate, typename TVisitor>
 void TBVH<T>::Query(TBoundsPredicate&& BoundsTest, TVisitor&& Visitor) const
 {
 	if (Elements.IsEmpty() || !BoundsTest(RootBounds))
@@ -193,8 +199,8 @@ void TBVH<T>::Query(TBoundsPredicate&& BoundsTest, TVisitor&& Visitor) const
 	}
 }
 
-template <typename T>
-template <typename TClassify, typename TVisitor>
+template<typename T>
+template<typename TClassify, typename TVisitor>
 void TBVH<T>::QueryCull(uint32 InitialMask, TClassify&& Classify, TVisitor&& Visitor) const
 {
 	if (Elements.IsEmpty())
@@ -252,8 +258,8 @@ void TBVH<T>::QueryCull(uint32 InitialMask, TClassify&& Classify, TVisitor&& Vis
 	}
 }
 
-template <typename T>
-template <typename TBoundsTrace, typename TLeafTrace>
+template<typename T>
+template<typename TBoundsTrace, typename TLeafTrace>
 bool TBVH<T>::TraceClosest(TBoundsTrace&& BoundsTrace, TLeafTrace&& LeafTrace, float& OutNearestT) const
 {
 	if (Elements.IsEmpty())
@@ -343,7 +349,7 @@ bool TBVH<T>::TraceClosest(TBoundsTrace&& BoundsTrace, TLeafTrace&& LeafTrace, f
 	return bHit;
 }
 
-template <typename T>
+template<typename T>
 void TBVH<T>::Clear()
 {
 	Nodes.Reset();
@@ -352,7 +358,7 @@ void TBVH<T>::Clear()
 	RootBounds = FBox{};
 }
 
-template <typename T>
+template<typename T>
 typename TBVH<T>::FSlot TBVH<T>::BuildNode(uint32 First, uint32 Count, uint32 Depth, FBox& OutBounds)
 {
 	OutBounds = ComputeBounds(First, Count);
@@ -391,14 +397,14 @@ typename TBVH<T>::FSlot TBVH<T>::BuildNode(uint32 First, uint32 Count, uint32 De
 	return FSlot{ Index, Count };
 }
 
-template <typename T>
+template<typename T>
 FBox TBVH<T>::ComputeBounds(uint32 First, uint32 Count) const
 {
 	FBox Result{ FVector{ std::numeric_limits<float>::max() }, FVector{ std::numeric_limits<float>::lowest() } };
 	for (uint32 i = First; i < First + Count; ++i)
 	{
 		const FElement& Element = Elements[i];
-		
+
 		Result.Min.X = std::min(Result.Min.X, Element.Bounds.Min.X);
 		Result.Min.Y = std::min(Result.Min.Y, Element.Bounds.Min.Y);
 		Result.Min.Z = std::min(Result.Min.Z, Element.Bounds.Min.Z);
@@ -411,7 +417,7 @@ FBox TBVH<T>::ComputeBounds(uint32 First, uint32 Count) const
 }
 
 // SAH(Surface Area Heuristic)
-template <typename T>
+template<typename T>
 typename TBVH<T>::FSplit TBVH<T>::FindBestSplit(uint32 First, uint32 Count, const FBox& Bounds) const
 {
 	const float ParentArea = SurfaceArea(Bounds);
@@ -498,21 +504,21 @@ typename TBVH<T>::FSplit TBVH<T>::FindBestSplit(uint32 First, uint32 Count, cons
 	return BestSplit;
 }
 
-template <typename T>
+template<typename T>
 uint32 TBVH<T>::Partition(uint32 First, uint32 Count, int32 Axis, float Position)
 {
 	auto Begin = Elements.begin() + First;
 	auto End = Begin + Count;
 
-	auto Middle = std::partition(Begin, End, [Axis, Position](const FElement& Element) {
+	auto Middle = std::partition(Begin, End, [Axis, Position](const FElement& Element)
+		{
 		float Center = (Element.Bounds.Min[Axis] + Element.Bounds.Max[Axis]) * 0.5f;
-		return Center < Position;
-	});
+		return Center < Position; });
 
 	return static_cast<uint32>(Middle - Elements.begin());
 }
 
-template <typename T>
+template<typename T>
 FBox TBVH<T>::RefitSlot(const FSlot& Slot, uint32 First)
 {
 	if (Slot.IsLeaf())
@@ -537,19 +543,21 @@ FBox TBVH<T>::RefitSlot(const FSlot& Slot, uint32 First)
 	return Bounds;
 }
 
-template <typename T>
+template<typename T>
 float TBVH<T>::SurfaceArea(const FBox& Box)
 {
 	const FVector Size = Box.Max - Box.Min;
 	return 2.0f * (Size.X * Size.Y + Size.Y * Size.Z + Size.Z * Size.X);
 }
 
-template <typename T>
+template<typename T>
 void TBVH<T>::CollectPrefetchNodes()
 {
 	PrefetchNodes.Reset();
 	if (Root.IsLeaf())
+	{
 		return;
+	}
 
 	TArray<uint32> Level;
 	Level.Add(Root.Child);
@@ -560,9 +568,13 @@ void TBVH<T>::CollectPrefetchNodes()
 		{
 			const FNode& Node = Nodes[NodeIndex];
 			if (!Node.Left.IsLeaf())
+			{
 				NextLevel.Add(Node.Left.Child);
+			}
 			if (!Node.Right.IsLeaf())
+			{
 				NextLevel.Add(Node.Right.Child);
+			}
 		}
 		PrefetchNodes.Append(NextLevel);
 		Level = std::move(NextLevel);

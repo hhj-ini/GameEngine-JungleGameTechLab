@@ -9,25 +9,31 @@
 
 namespace
 {
-	uint32 CountVertexCacheMisses(const uint32* Indices, uint32 IndexCount, uint32 CacheSize)
+uint32 CountVertexCacheMisses(const uint32* Indices, uint32 IndexCount, uint32 CacheSize)
+{
+	std::vector<uint32> Cache;
+	Cache.reserve(CacheSize);
+	uint32 Misses = 0;
+	for (uint32 I = 0; I < IndexCount; ++I)
 	{
-		std::vector<uint32> Cache;
-		Cache.reserve(CacheSize);
-		uint32 Misses = 0;
-		for (uint32 I = 0; I < IndexCount; ++I)
+		const uint32 Vertex = Indices[I];
+		const auto It = std::find(Cache.begin(), Cache.end(), Vertex);
+		if (It == Cache.end())
 		{
-			const uint32 Vertex = Indices[I];
-			const auto It = std::find(Cache.begin(), Cache.end(), Vertex);
-			if (It == Cache.end())
-				++Misses;
-			else
-				Cache.erase(It);
-			Cache.insert(Cache.begin(), Vertex);
-			if (Cache.size() > CacheSize)
-				Cache.pop_back();
+			++Misses;
 		}
-		return Misses;
+		else
+		{
+			Cache.erase(It);
+		}
+		Cache.insert(Cache.begin(), Vertex);
+		if (Cache.size() > CacheSize)
+		{
+			Cache.pop_back();
+		}
 	}
+	return Misses;
+}
 }
 
 bool FStaticMeshData::Validate(FString& OutError) const
@@ -91,7 +97,9 @@ void FStaticMeshData::OptimizeTriangleOrderForVertexCache()
 			Section.IndexCount % 3 != 0 ||
 			Section.StartIndex > static_cast<uint32>(Indices.Num()) ||
 			Section.IndexCount > static_cast<uint32>(Indices.Num()) - Section.StartIndex)
+		{
 			continue;
+		}
 
 		const uint32 TriangleCount = Section.IndexCount / 3;
 		const uint32* Source = Indices.GetData() + Section.StartIndex;
@@ -102,7 +110,10 @@ void FStaticMeshData::OptimizeTriangleOrderForVertexCache()
 			for (uint32 Corner = 0; Corner < 3; ++Corner)
 			{
 				const uint32 V = Source[T * 3 + Corner];
-				if (V >= VertexCount) return;
+				if (V >= VertexCount)
+				{
+					return;
+				}
 				Adjacent[V].push_back(T);
 				++Remaining[V];
 			}
@@ -127,7 +138,10 @@ void FStaticMeshData::OptimizeTriangleOrderForVertexCache()
 			{
 				for (uint32 T : Adjacent[CachedVertex])
 				{
-					if (Emitted[T] || Seen[T] == Pass) continue;
+					if (Emitted[T] || Seen[T] == Pass)
+					{
+						continue;
+					}
 					Seen[T] = Pass;
 					float Score = 0.0f;
 					for (uint32 Corner = 0; Corner < 3; ++Corner)
@@ -136,9 +150,7 @@ void FStaticMeshData::OptimizeTriangleOrderForVertexCache()
 						const int32 Position = CachePosition[V];
 						if (Position >= 0)
 						{
-							Score += Position < 3 ? 0.75f :
-								std::pow(static_cast<float>(CacheSize - Position) /
-									static_cast<float>(CacheSize - 3), 1.5f);
+							Score += Position < 3 ? 0.75f : std::pow(static_cast<float>(CacheSize - Position) / static_cast<float>(CacheSize - 3), 1.5f);
 						}
 						Score += 2.0f / std::sqrt(static_cast<float>(Remaining[V]));
 					}
@@ -152,10 +164,16 @@ void FStaticMeshData::OptimizeTriangleOrderForVertexCache()
 
 			if (Best == TriangleCount)
 			{
-				while (NextTriangle < TriangleCount && Emitted[NextTriangle]) ++NextTriangle;
+				while (NextTriangle < TriangleCount && Emitted[NextTriangle])
+				{
+					++NextTriangle;
+				}
 				Best = NextTriangle;
 			}
-			for (uint32 CachedVertex : Cache) CachePosition[CachedVertex] = -1;
+			for (uint32 CachedVertex : Cache)
+			{
+				CachePosition[CachedVertex] = -1;
+			}
 			Emitted[Best] = 1;
 			for (uint32 Corner = 0; Corner < 3; ++Corner)
 			{
@@ -163,12 +181,20 @@ void FStaticMeshData::OptimizeTriangleOrderForVertexCache()
 				Reordered.push_back(V);
 				--Remaining[V];
 				const auto It = std::find(Cache.begin(), Cache.end(), V);
-				if (It != Cache.end()) Cache.erase(It);
+				if (It != Cache.end())
+				{
+					Cache.erase(It);
+				}
 				Cache.insert(Cache.begin(), V);
-				if (Cache.size() > CacheSize) Cache.pop_back();
+				if (Cache.size() > CacheSize)
+				{
+					Cache.pop_back();
+				}
 			}
 			for (uint32 I = 0; I < Cache.size(); ++I)
+			{
 				CachePosition[Cache[I]] = static_cast<int32>(I);
+			}
 		}
 
 		const uint32 Old16 = CountVertexCacheMisses(Source, Section.IndexCount, 16);
@@ -178,7 +204,9 @@ void FStaticMeshData::OptimizeTriangleOrderForVertexCache()
 		if (New16 <= Old16 && New32 <= Old32 && (New16 < Old16 || New32 < Old32))
 		{
 			for (uint32 I = 0; I < Section.IndexCount; ++I)
+			{
 				Indices[Section.StartIndex + I] = Reordered[I];
+			}
 		}
 	}
 }
@@ -207,14 +235,14 @@ void FStaticMeshData::BuildTriangleBVH()
 		Elements.Add(Element);
 	}
 
-	TriangleBVH.emplace([](const FMeshTriangleElement& Element) {
-		return Element.Bounds;
-	});
+	TriangleBVH.emplace([](const FMeshTriangleElement& Element)
+		{ return Element.Bounds; });
 
 	TriangleBVH->Build(Elements);
 }
 
-void FStaticMeshData::BuildTangentSpace() {
+void FStaticMeshData::BuildTangentSpace()
+{
 	const int32 VertexCount{ Vertices.Num() };
 	const int32 IndexCount{ Indices.Num() };
 	constexpr float UVTolerance{ 1.0e-8f };
@@ -225,7 +253,8 @@ void FStaticMeshData::BuildTangentSpace() {
 	TangentSums.SetNum(VertexCount);
 	BitangentSums.SetNum(VertexCount);
 	// 삼각형마다 Tangent, Bitangent를 계산하고 각 정점에 합산
-	for (int32 Index{ 0 }; Index + 2 < IndexCount; Index += 3) {
+	for (int32 Index{ 0 }; Index + 2 < IndexCount; Index += 3)
+	{
 		const uint32 IndexA{ Indices[Index] };
 		const uint32 IndexB{ Indices[Index + 1] };
 		const uint32 IndexC{ Indices[Index + 2] };
@@ -240,7 +269,8 @@ void FStaticMeshData::BuildTangentSpace() {
 		const FVector2 DeltaUV2{ VertexC.UV - VertexA.UV };
 
 		const float Determinant{ DeltaUV1.X * DeltaUV2.Y - DeltaUV1.Y * DeltaUV2.X };
-		if (std::abs(Determinant) <= UVTolerance) {
+		if (std::abs(Determinant) <= UVTolerance)
+		{
 			continue;
 		}
 
@@ -257,18 +287,21 @@ void FStaticMeshData::BuildTangentSpace() {
 	}
 
 	// 각 정점마다 합산된 Tangent, Bitangent를 정규화하고 Handedness를 계산하여 최종 Tangent를 설정
-	for (int32 Index{ 0 }; Index < VertexCount; ++Index) {
+	for (int32 Index{ 0 }; Index < VertexCount; ++Index)
+	{
 		FVertex& Vertex{ Vertices[Index] };
 		const FVector Normal{ Vertex.Normal.GetSafeNormal(VectorToleranceSquared) };
 
-		if (Normal.SizeSquared() <= VectorToleranceSquared) {
+		if (Normal.SizeSquared() <= VectorToleranceSquared)
+		{
 			Vertex.Tangent = FVector4{ 1.0f, 0.0f, 0.0f, 1.0f };
 			continue;
 		}
 
 		FVector Tangent{ TangentSums[Index] - Normal * Normal.Dot(TangentSums[Index]) };
 
-		if (Tangent.SizeSquared() <= VectorToleranceSquared) {
+		if (Tangent.SizeSquared() <= VectorToleranceSquared)
+		{
 			const FVector Axis{ std::abs(Normal.X) < 0.9f ? FVector{ 1.0f, 0.0f, 0.0f } : FVector{ 0.0f, 1.0f, 0.0f } };
 			Tangent = Axis - Normal * Normal.Dot(Axis);
 		}

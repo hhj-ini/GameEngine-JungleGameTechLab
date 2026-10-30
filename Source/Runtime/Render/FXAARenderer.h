@@ -27,5 +27,4 @@ private:
 	FShaderProgram* fxaaShader = nullptr;
 	FPipelineState PipelineState;
 	TUniquePtr<FConstantBuffer> ConstantBuffer;
-
 };

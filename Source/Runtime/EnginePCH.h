@@ -14,7 +14,7 @@ using json = nlohmann::json;
 
 namespace fs = std::filesystem;
 
-#include <wrl.h> 
+#include <wrl.h>
 #include <d3d11.h>
 #include <dxgidebug.h>
 #include <d3dcompiler.h>
@@ -22,8 +22,8 @@ namespace fs = std::filesystem;
 #undef RegisterClass
 
 #pragma comment(lib, "d3d11")
-#pragma comment(lib, "d3dcompiler") 
-#pragma comment(lib, "DXGI") 
+#pragma comment(lib, "d3dcompiler")
+#pragma comment(lib, "DXGI")
 
 using namespace Microsoft::WRL;
 
@@ -34,5 +34,3 @@ using namespace Microsoft::WRL;
 #include "UObject/Casts.h"
 #include "Math/EngineMath.h"
 #include "Core/EngineLog.h"
-
-

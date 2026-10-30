@@ -5,7 +5,7 @@
 #include "Core/Types.h"
 
 
-template <typename T>
+template<typename T>
 class TSet
 {
 public:
@@ -23,7 +23,7 @@ public:
 	// Returns removed count
 	int32 Remove(const T& data);
 
-	int32  Num() const;
+	int32 Num() const;
 	void Reset();
 
 	bool Contains(const T& data) const;
@@ -56,17 +56,17 @@ inline bool TSet<T>::Add(const T& data) { return mSet.insert(data).second; }
 template<typename T>
 inline int32 TSet<T>::Remove(const T& data) { return static_cast<int32>(mSet.erase(data)); }
 
-template<typename T> 
+template<typename T>
 inline int32 TSet<T>::Num() const { return static_cast<int32>(mSet.size()); }
 
-template<typename T> 
+template<typename T>
 inline void TSet<T>::Reset() { mSet.clear(); }
 
-template<typename T> 
+template<typename T>
 inline bool TSet<T>::Contains(const T& data) const { return mSet.find(data) != mSet.end(); }
 
-template<typename T> 
+template<typename T>
 inline bool TSet<T>::IsEmpty() const { return mSet.empty(); }
 
-template<typename T> 
+template<typename T>
 inline void TSet<T>::Reserve(int32 capacity) { mSet.reserve(capacity); }

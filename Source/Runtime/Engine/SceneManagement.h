@@ -29,4 +29,4 @@ struct FLightRenderParameters
 	float SourceAngle = 0.0f;
 };
 
-static_assert(sizeof(FLightRenderParameters) == 112,"sizeof(UberLit / TileBasedLightCulling) == sizeof(FLightRenderParameters)");
+static_assert(sizeof(FLightRenderParameters) == 112, "sizeof(UberLit / TileBasedLightCulling) == sizeof(FLightRenderParameters)");

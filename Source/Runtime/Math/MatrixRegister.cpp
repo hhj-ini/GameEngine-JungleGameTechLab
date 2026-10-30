@@ -111,7 +111,7 @@ FMatrixRegister FMatrixRegister::Inverse() const
 
 	// cofactors
 
-	float C10 =-Determinant3x3(VectorSIMD::Swizzle<1, 2, 3, 3>(A), VectorSIMD::Swizzle<1, 2, 3, 3>(C), VectorSIMD::Swizzle<1, 2, 3, 3>(D));
+	float C10 = -Determinant3x3(VectorSIMD::Swizzle<1, 2, 3, 3>(A), VectorSIMD::Swizzle<1, 2, 3, 3>(C), VectorSIMD::Swizzle<1, 2, 3, 3>(D));
 	float C11 = Determinant3x3(VectorSIMD::Shuffle<0, 2, 3, 3>(A, A), VectorSIMD::Shuffle<0, 2, 3, 3>(C, C), VectorSIMD::Shuffle<0, 2, 3, 3>(D, D));
 	float C12 = -Determinant3x3(VectorSIMD::Shuffle<0, 1, 3, 3>(A, A), VectorSIMD::Shuffle<0, 1, 3, 3>(C, C), VectorSIMD::Shuffle<0, 1, 3, 3>(D, D));
 	float C13 = Determinant3x3(A, C, D);
@@ -123,14 +123,12 @@ FMatrixRegister FMatrixRegister::Inverse() const
 	float C31 = Determinant3x3(VectorSIMD::Shuffle<0, 2, 3, 3>(A, A), VectorSIMD::Shuffle<0, 2, 3, 3>(B, B), VectorSIMD::Shuffle<0, 2, 3, 3>(C, C));
 	float C32 = -Determinant3x3(VectorSIMD::Shuffle<0, 1, 3, 3>(A, A), VectorSIMD::Shuffle<0, 1, 3, 3>(B, B), VectorSIMD::Shuffle<0, 1, 3, 3>(C, C));
 	float C33 = Determinant3x3(A, B, C);
-	
+
 	return FMatrixRegister(
 		Mul(VectorSIMD::SetVal(C00, C10, C20, C30), VectorSIMD::SetVal(InvDet)),
 		Mul(VectorSIMD::SetVal(C01, C11, C21, C31), VectorSIMD::SetVal(InvDet)),
 		Mul(VectorSIMD::SetVal(C02, C12, C22, C32), VectorSIMD::SetVal(InvDet)),
-		Mul(VectorSIMD::SetVal(C03, C13, C23, C33), VectorSIMD::SetVal(InvDet))
-	);
-
+		Mul(VectorSIMD::SetVal(C03, C13, C23, C33), VectorSIMD::SetVal(InvDet)));
 }
 
 FMatrix FMatrixRegister::ToFMatrix() const

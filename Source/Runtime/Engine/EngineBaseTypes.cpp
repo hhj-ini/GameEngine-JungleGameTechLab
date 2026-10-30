@@ -7,20 +7,24 @@
 void FTickFunction::RegisterTickFunction(FTickTaskManager& InManager)
 {
 	if (!bCanEverTick || Manager == &InManager)
+	{
 		return;
+	}
 
-	//다른 매니저에 등록되어 있다면 빼기
+	// 다른 매니저에 등록되어 있다면 빼기
 	UnRegisterTickFunction();
-	//배열에 추가하고 Index 저장
+	// 배열에 추가하고 Index 저장
 	InManager.AddTickFunction(this);
-	//Enabled 상태 설정
+	// Enabled 상태 설정
 	SetTickFunctionEnable(bStartWithTickEnabled);
 }
 
 void FTickFunction::UnRegisterTickFunction()
 {
 	if (Manager)
+	{
 		Manager->RemoveTickFunction(this);
+	}
 }
 
 void FTickFunction::SetTickFunctionEnable(bool bEnable)
@@ -32,13 +36,17 @@ void FTickFunction::SetTickFunctionEnable(bool bEnable)
 void FActorTickFunction::ExecuteTick(float DeltaTime)
 {
 	if (Target)
+	{
 		Target->TickActor(DeltaTime);
+	}
 }
 
 void FActorComponentTickFunction::ExecuteTick(float DeltaTime)
 {
 	if (Target)
+	{
 		Target->TickComponent(DeltaTime);
+	}
 }
 
 FTickTaskManager::~FTickTaskManager()
@@ -47,7 +55,10 @@ FTickTaskManager::~FTickTaskManager()
 	{
 		for (FTickFunction* Function : Functions)
 		{
-			if (!Function) continue;
+			if (!Function)
+			{
+				continue;
+			}
 			Function->Manager = nullptr;
 			Function->ManagerIndex = INDEX_NONE;
 		}
@@ -71,7 +82,9 @@ void FTickTaskManager::RemoveTickFunction(FTickFunction* Function)
 	Function->TickState = FTickFunction::ETickState::Disabled;
 
 	if (Index < 0 || Index >= Functions.Num() || Functions[Index] != Function)
+	{
 		return;
+	}
 
 	if (bIsTicking)
 	{
@@ -83,7 +96,9 @@ void FTickTaskManager::RemoveTickFunction(FTickFunction* Function)
 
 	Functions.RemoveAtSwap(static_cast<uint32>(Index));
 	if (Index < Functions.Num() && Functions[Index])
+	{
 		Functions[Index]->ManagerIndex = Index;
+	}
 }
 
 void FTickTaskManager::RunTickGroup(ETickingGroup Group, float DeltaTime)
@@ -97,7 +112,9 @@ void FTickTaskManager::RunTickGroup(ETickingGroup Group, float DeltaTime)
 	{
 		FTickFunction* Function = Functions[i];
 		if (!Function || Function->TickState == FTickFunction::ETickState::Disabled)
+		{
 			continue;
+		}
 
 		float TickDelta = DeltaTime;
 		if (Function->TickInterval > 0.0f)
@@ -119,20 +136,26 @@ void FTickTaskManager::RunTickGroup(ETickingGroup Group, float DeltaTime)
 	bIsTicking = false;
 
 	if (bHasPendingRemovals)
+	{
 		FlushPendingRemovals();
+	}
 }
 
 void FTickTaskManager::RunAllTickGroups(float DeltaTime)
 {
 	for (uint8 Group = 0; Group < static_cast<uint8>(ETickingGroup::Max); ++Group)
+	{
 		RunTickGroup(static_cast<ETickingGroup>(Group), DeltaTime);
+	}
 }
 
 int32 FTickTaskManager::GetRegisteredCount() const
 {
 	int32 Count = 0;
 	for (const TArray<FTickFunction*>& Functions : Groups)
+	{
 		Count += Functions.Num();
+	}
 	return Count;
 }
 
@@ -145,7 +168,10 @@ void FTickTaskManager::FlushPendingRemovals()
 		for (int32 Read = 0; Read < Group.Num(); ++Read)
 		{
 			FTickFunction* Function = Group[Read];
-			if (!Function) continue;
+			if (!Function)
+			{
+				continue;
+			}
 			Function->ManagerIndex = Write;
 			Group[Write++] = Function;
 		}

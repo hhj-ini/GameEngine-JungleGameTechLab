@@ -35,7 +35,7 @@ public:
 	void SetReceivesWndProcHook(bool bValue) { bReceivesWndProcHook = bValue; }
 	bool ReceivesWndProcHook() const { return bReceivesWndProcHook; }
 
-	HWND GetHandle() const { return hWnd;  }
+	HWND GetHandle() const { return hWnd; }
 
 	uint32 GetWidth() const { return Width; }
 	uint32 GetHeight() const { return Height; }
@@ -63,5 +63,4 @@ private:
 
 	uint32 Width = 1280;
 	uint32 Height = 720;
- };
-
+};

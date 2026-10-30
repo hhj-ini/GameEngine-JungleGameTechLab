@@ -2,7 +2,7 @@
 
 #include "LocalLightComponent.h"
 
-class URectLightComponent :public ULocalLightComponent
+class URectLightComponent : public ULocalLightComponent
 {
 	DECLARE_CLASS(URectLightComponent, ULocalLightComponent)
 	REFLECT_START(URectLightComponent)
@@ -32,6 +32,6 @@ public:
 private:
 	float HalfWidth = 3.0f;
 	float HalfHeight = 3.0f;
-	float BarnDoorAngle = 88.0f;	// 도 단위
-	float BarnDoorLength = 2.0f;	
+	float BarnDoorAngle = 88.0f; // 도 단위
+	float BarnDoorLength = 2.0f;
 };

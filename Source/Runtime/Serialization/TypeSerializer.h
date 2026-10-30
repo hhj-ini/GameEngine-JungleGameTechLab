@@ -41,7 +41,7 @@ inline void from_json(const json& J, FVector4& V)
 
 inline void to_json(json& J, const FTransform& T)
 {
-	J = json{ {"Location", T.Location}, {"Rotation", T.Rotation}, {"Scale", T.Scale} };
+	J = json{ { "Location", T.Location }, { "Rotation", T.Rotation }, { "Scale", T.Scale } };
 }
 
 inline void from_json(const json& J, FTransform& T)

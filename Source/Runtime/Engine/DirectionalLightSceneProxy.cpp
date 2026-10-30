@@ -2,7 +2,7 @@
 #include "DirectionalLightSceneProxy.h"
 
 #include "Components/DirectionalLightComponent.h"
-#include "ProjectedShadowInfo.h"
+#include "Render/ProjectedShadowInfo.h"
 #include "Render/ShadowSettings.h"
 
 void FDirectionalLightSceneProxy::GetLightShaderParameters(FLightRenderParameters& Out) const
@@ -22,11 +22,13 @@ void FDirectionalLightSceneProxy::GetLightShaderParameters(FLightRenderParameter
 
 // 카메라의 Receiver 범위를 광원 축의 AABB로 감싸 단일 직교 투영을 만든다.
 bool FDirectionalLightSceneProxy::SetupShadowProjection(
-    const TArray<FVector>& ReceiverCorners, FProjectedShadowInfo& OutInfo,
+	const TArray<FVector>& ReceiverCorners, FProjectedShadowInfo& OutInfo,
 	uint32 ProjectionIndex, uint32 ViewId) const
 {
 	if (!ShouldCastShadow() || ReceiverCorners.Num() != 8)
+	{
 		return false;
+	}
 
 	// Directional 위치·Scale은 무시하고 회전으로 광원 축만 결정한다.
 	const FMatrix Rotation = LightComponent->GetWorldRotation().Quaternion().ToFMatrix();
@@ -113,8 +115,7 @@ bool FDirectionalLightSceneProxy::SetupShadowProjection(
 		0.0f, 0.0f, 1.0f / Size.X, 0.0f,
 		2.0f / Size.Y, 0.0f, 0.0f, 0.0f,
 		0.0f, 2.0f / Size.Z, 0.0f, 0.0f,
-		0.0f, 0.0f, 0.0f, 1.0f
-	);
+		0.0f, 0.0f, 0.0f, 1.0f);
 
 	// 단위 광원 축으로 월드 평면을 만들고 Near 검사만 제외한다.
 	// 화면 밖 광원 쪽 Caster는 포함하되 Depth 범위는 Receiver에 맞춘다.
@@ -179,5 +180,4 @@ bool FDirectionalLightSceneProxy::CalculateCascadeSplitDistances(float ViewNear,
 	// 마지막 경계는 입력 Far에 정확히 맞춰 누적 오차를 피한다.
 	OutSplitDistances.Add(FarDistance);
 	return true;
-
 }

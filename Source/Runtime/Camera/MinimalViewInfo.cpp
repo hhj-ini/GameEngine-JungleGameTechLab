@@ -4,82 +4,101 @@
 #include <algorithm>
 #include <cmath>
 
-FVector FMinimalViewInfo::GetLocation() const {
+FVector FMinimalViewInfo::GetLocation() const
+{
 	return mLocation;
 }
 
-void FMinimalViewInfo::SetLocation(const FVector& Location) {
+void FMinimalViewInfo::SetLocation(const FVector& Location)
+{
 	mLocation = Location;
 }
 
-FRotator FMinimalViewInfo::GetRotation() const {
+FRotator FMinimalViewInfo::GetRotation() const
+{
 	return mRotation;
 }
 
-void FMinimalViewInfo::SetRotation(const FRotator& Rotation) {
+void FMinimalViewInfo::SetRotation(const FRotator& Rotation)
+{
 	mRotation = Rotation;
 }
 
-float FMinimalViewInfo::GetFieldOfView() const {
+float FMinimalViewInfo::GetFieldOfView() const
+{
 	return mFieldOfView;
 }
 
-void FMinimalViewInfo::SetFieldOfView(float FieldOfView) {
+void FMinimalViewInfo::SetFieldOfView(float FieldOfView)
+{
 	mFieldOfView = std::clamp(FieldOfView, 1.0f, 179.0f);
 }
 
-float FMinimalViewInfo::GetAspectRatio() const {
+float FMinimalViewInfo::GetAspectRatio() const
+{
 	return mAspectRatio;
 }
 
-void FMinimalViewInfo::SetAspectRatio(float AspectRatio) {
+void FMinimalViewInfo::SetAspectRatio(float AspectRatio)
+{
 	mAspectRatio = std::max(AspectRatio, 0.001f);
 }
 
-float FMinimalViewInfo::GetNearZ() const {
+float FMinimalViewInfo::GetNearZ() const
+{
 	return mNearClipPlane;
 }
 
-void FMinimalViewInfo::SetNearZ(float NearZ) {
+void FMinimalViewInfo::SetNearZ(float NearZ)
+{
 	mNearClipPlane = std::max(NearZ, 0.001f);
 	mFarClipPlane = std::max(mFarClipPlane, mNearClipPlane + 0.001f);
 }
 
-float FMinimalViewInfo::GetFarZ() const {
+float FMinimalViewInfo::GetFarZ() const
+{
 	return mFarClipPlane;
 }
 
-void FMinimalViewInfo::SetFarZ(float FarZ) {
+void FMinimalViewInfo::SetFarZ(float FarZ)
+{
 	mFarClipPlane = std::max(FarZ, mNearClipPlane + 0.001f);
 }
 
-bool FMinimalViewInfo::GetIsOrthogonal() const {
+bool FMinimalViewInfo::GetIsOrthogonal() const
+{
 	return mIsOrthogonal;
 }
 
-void FMinimalViewInfo::SetIsOrthogonal(bool IsOrthogonal) {
+void FMinimalViewInfo::SetIsOrthogonal(bool IsOrthogonal)
+{
 	mIsOrthogonal = IsOrthogonal;
 }
 
-float FMinimalViewInfo::GetOrthoWidth() const {
+float FMinimalViewInfo::GetOrthoWidth() const
+{
 	return mOrthoWidth;
 }
 
-void FMinimalViewInfo::SetOrthoWidth(float OrthoWidth) {
+void FMinimalViewInfo::SetOrthoWidth(float OrthoWidth)
+{
 	mOrthoWidth = std::max(OrthoWidth, 0.001f);
 }
 
-FVector FMinimalViewInfo::GetForwardVector() const {
+FVector FMinimalViewInfo::GetForwardVector() const
+{
 	return mRotation.Quaternion().GetForwardVector().Normalized();
 }
 
-FMatrix FMinimalViewInfo::GetViewMatrix() const {
+FMatrix FMinimalViewInfo::GetViewMatrix() const
+{
 	const FMatrix InverseTranslation{ FMatrix::MakeTranslation(mLocation * -1.0f) };
 	const FMatrix InverseRotation{ mRotation.Quaternion().ToFMatrix().GetTransposed() };
 	return InverseTranslation * InverseRotation;
 }
 
-FMatrix FMinimalViewInfo::GetPerspectiveMatrix() const {
+FMatrix FMinimalViewInfo::GetPerspectiveMatrix() const
+{
 	const float HalfFOV{ FMath::DegreesToRadians(mFieldOfView) * 0.5f };
 	const float YScale{ 1.0f / std::tan(HalfFOV) };
 	const float XScale{ YScale / mAspectRatio };
@@ -93,7 +112,8 @@ FMatrix FMinimalViewInfo::GetPerspectiveMatrix() const {
 	};
 }
 
-FMatrix FMinimalViewInfo::GetOrthogonalMatrix() const {
+FMatrix FMinimalViewInfo::GetOrthogonalMatrix() const
+{
 	const float Height{ mOrthoWidth / mAspectRatio };
 	const float XScale{ 2.0f / mOrthoWidth };
 	const float YScale{ 2.0f / Height };
@@ -107,20 +127,25 @@ FMatrix FMinimalViewInfo::GetOrthogonalMatrix() const {
 	};
 }
 
-FMatrix FMinimalViewInfo::GetProjectionMatrix() const {
+FMatrix FMinimalViewInfo::GetProjectionMatrix() const
+{
 	return mIsOrthogonal ? GetOrthogonalMatrix() : GetPerspectiveMatrix();
 }
 
-FMatrix FMinimalViewInfo::GetViewProjectionMatrix() const {
+FMatrix FMinimalViewInfo::GetViewProjectionMatrix() const
+{
 	return GetViewMatrix() * GetProjectionMatrix();
 }
 
-void FMinimalViewInfo::BlendViewInfo(const FMinimalViewInfo& Other, float Weight) {
+void FMinimalViewInfo::BlendViewInfo(const FMinimalViewInfo& Other, float Weight)
+{
 	const float Alpha{ std::clamp(Weight, 0.0f, 1.0f) };
-	if (Alpha <= 0.0f) {
+	if (Alpha <= 0.0f)
+	{
 		return;
 	}
-	if (Alpha >= 1.0f) {
+	if (Alpha >= 1.0f)
+	{
 		*this = Other;
 		return;
 	}
@@ -138,7 +163,8 @@ void FMinimalViewInfo::BlendViewInfo(const FMinimalViewInfo& Other, float Weight
 	mNearClipPlane += (Other.mNearClipPlane - mNearClipPlane) * Alpha;
 	mFarClipPlane += (Other.mFarClipPlane - mFarClipPlane) * Alpha;
 	mOrthoWidth += (Other.mOrthoWidth - mOrthoWidth) * Alpha;
-	if (Alpha >= 0.5f) {
+	if (Alpha >= 0.5f)
+	{
 		mIsOrthogonal = Other.mIsOrthogonal;
 	}
 }

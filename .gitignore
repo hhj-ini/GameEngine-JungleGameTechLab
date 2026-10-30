@@ -431,15 +431,13 @@ FodyWeavers.xsd
 # Premake / VS generated
 /Build/
 /.vs/
+# editor.ini, imgui.ini 등 실행 중 저장되는 사용자 설정
 /Saved/
 *.sln
+*.slnx
 *.vcxproj
 *.vcxproj.filters
 *.vcxproj.user
-
-# ImGui
-imgui.ini
-editor.ini
 
 # 3D .obj 파일은 커밋 허용
 !Assets/**/*.obj
@@ -447,10 +445,8 @@ editor.ini
 # Bake 결과 (실행 시 자동 생성, 원본을 수정하면 지우고 다시 실행)
 *.obj.bin
 
-# 셰이더 컴파일 캐시 (실행 시 자동 생성)
+# 셰이더 컴파일 캐시, vcpkg 설치 결과(Intermediate/vcpkg_installed), 셰이더 보기용 프로젝트 파일
 /Intermediate/
 
-# vcpkg generated dependencies
-/vcpkg_installed/
 # 패키징 결과물 (Executable 빌드 + 에셋 복사본)
 /TestExport/

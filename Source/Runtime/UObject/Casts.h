@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Object.h"
-#include <cassert>	
+#include <cassert>
 
-template <typename T>
+template<typename T>
 T* Cast(UObject* Object)
 {
 	if (!Object || !Object->IsA<T>())
@@ -13,7 +13,7 @@ T* Cast(UObject* Object)
 	return static_cast<T*>(Object);
 }
 
-template <typename T>
+template<typename T>
 T* CastChecked(UObject* Object)
 {
 	T* Result = Cast<T>(Object);

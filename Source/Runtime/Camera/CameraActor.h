@@ -5,7 +5,6 @@
 
 #include "CameraComponent.h"
 
-//class UCameraComponent;
 
 class ACameraActor : public AActor
 {

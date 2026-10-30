@@ -11,18 +11,17 @@ class ASequenceActor;
 
 class FSequencePanel : public IEditorPanel
 {
-public:	
+public:
 	bool Init() override;
 	void Tick(float DeltaTime) override;
 	void OnRender() override;
 
 	const char* GetPanelName() const override { return "Sequence"; }
-	void SetViewportCameraProvider(std::function<bool(CameraKey&)> InProvider) { ViewportCameraProvider = std::move(InProvider); }	// 키 기록용 현재 뷰포트 카메라
+	void SetViewportCameraProvider(std::function<bool(CameraKey&)> InProvider) { ViewportCameraProvider = std::move(InProvider); } // 키 기록용 현재 뷰포트 카메라
 	void SetSequenceActorProvider(std::function<ASequenceActor*()> InProvider) { SequenceActorProvider = std::move(InProvider); }
 	void SetCreateSequenceActorCallback(std::function<void()> InCallback) { CreateSequenceActorCallback = std::move(InCallback); }
 
 private:
-
 	static bool IsFadeLayoutValid(const FFadeTimelineTrack& Track);
 	// EditorEngine에 요청해 편집할 Actor를 얻거나 새 Actor를 만든다. 패널이 Actor를 소유하지 않는다.
 	std::function<ASequenceActor*()> SequenceActorProvider;

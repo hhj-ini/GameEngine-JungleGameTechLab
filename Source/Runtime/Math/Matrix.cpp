@@ -6,31 +6,66 @@
 
 FMatrix::FMatrix()
 {
-	M[0][0] = 0; M[0][1] = 0; M[0][2] = 0; M[0][3] = 0;
-	M[1][0] = 0; M[1][1] = 0; M[1][2] = 0; M[1][3] = 0;
-	M[2][0] = 0; M[2][1] = 0; M[2][2] = 0; M[2][3] = 0;
-	M[3][0] = 0; M[3][1] = 0; M[3][2] = 0; M[3][3] = 0;
+	M[0][0] = 0;
+	M[0][1] = 0;
+	M[0][2] = 0;
+	M[0][3] = 0;
+	M[1][0] = 0;
+	M[1][1] = 0;
+	M[1][2] = 0;
+	M[1][3] = 0;
+	M[2][0] = 0;
+	M[2][1] = 0;
+	M[2][2] = 0;
+	M[2][3] = 0;
+	M[3][0] = 0;
+	M[3][1] = 0;
+	M[3][2] = 0;
+	M[3][3] = 0;
 }
 
 FMatrix::FMatrix(const FVector4& InX, const FVector4& InY, const FVector4& InZ, const FVector4& InW)
 {
-	M[0][0] = InX.X; M[0][1] = InX.Y; M[0][2] = InX.Z; M[0][3] = InX.W;
-	M[1][0] = InY.X; M[1][1] = InY.Y; M[1][2] = InY.Z; M[1][3] = InY.W;
-	M[2][0] = InZ.X; M[2][1] = InZ.Y; M[2][2] = InZ.Z; M[2][3] = InZ.W;
-	M[3][0] = InW.X; M[3][1] = InW.Y; M[3][2] = InW.Z; M[3][3] = InW.W;
+	M[0][0] = InX.X;
+	M[0][1] = InX.Y;
+	M[0][2] = InX.Z;
+	M[0][3] = InX.W;
+	M[1][0] = InY.X;
+	M[1][1] = InY.Y;
+	M[1][2] = InY.Z;
+	M[1][3] = InY.W;
+	M[2][0] = InZ.X;
+	M[2][1] = InZ.Y;
+	M[2][2] = InZ.Z;
+	M[2][3] = InZ.W;
+	M[3][0] = InW.X;
+	M[3][1] = InW.Y;
+	M[3][2] = InW.Z;
+	M[3][3] = InW.W;
 }
 
 FMatrix::FMatrix(
 	const float& f00, const float& f01, const float& f02, const float& f03,
 	const float& f10, const float& f11, const float& f12, const float& f13,
 	const float& f20, const float& f21, const float& f22, const float& f23,
-	const float& f30, const float& f31, const float& f32, const float& f33
-)
+	const float& f30, const float& f31, const float& f32, const float& f33)
 {
-	M[0][0] = f00; M[0][1] = f01; M[0][2] = f02; M[0][3] = f03;
-	M[1][0] = f10; M[1][1] = f11; M[1][2] = f12; M[1][3] = f13;
-	M[2][0] = f20; M[2][1] = f21; M[2][2] = f22; M[2][3] = f23;
-	M[3][0] = f30; M[3][1] = f31; M[3][2] = f32; M[3][3] = f33;
+	M[0][0] = f00;
+	M[0][1] = f01;
+	M[0][2] = f02;
+	M[0][3] = f03;
+	M[1][0] = f10;
+	M[1][1] = f11;
+	M[1][2] = f12;
+	M[1][3] = f13;
+	M[2][0] = f20;
+	M[2][1] = f21;
+	M[2][2] = f22;
+	M[2][3] = f23;
+	M[3][0] = f30;
+	M[3][1] = f31;
+	M[3][2] = f32;
+	M[3][3] = f33;
 }
 
 /* Functions */
@@ -41,8 +76,7 @@ FMatrix FMatrix::ApplyScale(float Scale) const
 		FVector4(M[0][0] * Scale, M[0][1], M[0][2], M[0][3]),
 		FVector4(M[1][0], M[1][1] * Scale, M[1][2], M[1][3]),
 		FVector4(M[2][0], M[2][1], M[2][2] * Scale, M[2][3]),
-		FVector4(M[3][0], M[3][1], M[3][2], M[3][3] * Scale)
-	);
+		FVector4(M[3][0], M[3][1], M[3][2], M[3][3] * Scale));
 }
 
 FVector4 FMatrix::GetOrigin()
@@ -86,10 +120,22 @@ void FMatrix::SetColumn(int32 i, FVector4 Value)
 
 void FMatrix::SetIdentity()
 {
-	M[0][0] = 1; M[0][1] = 0; M[0][2] = 0; M[0][3] = 0;
-	M[1][0] = 0; M[1][1] = 1; M[1][2] = 0; M[1][3] = 0;
-	M[2][0] = 0; M[2][1] = 0; M[2][2] = 1; M[2][3] = 0;
-	M[3][0] = 0; M[3][1] = 0; M[3][2] = 0; M[3][3] = 1;
+	M[0][0] = 1;
+	M[0][1] = 0;
+	M[0][2] = 0;
+	M[0][3] = 0;
+	M[1][0] = 0;
+	M[1][1] = 1;
+	M[1][2] = 0;
+	M[1][3] = 0;
+	M[2][0] = 0;
+	M[2][1] = 0;
+	M[2][2] = 1;
+	M[2][3] = 0;
+	M[3][0] = 0;
+	M[3][1] = 0;
+	M[3][2] = 0;
+	M[3][3] = 1;
 }
 
 void FMatrix::SetOrigin(const FVector& NewOrigin)
@@ -120,8 +166,7 @@ FVector4 FMatrix::TransformFVector4(const FVector4& V) const
 		VectorSIMD::Dot(MReg.R[0], VReg),
 		VectorSIMD::Dot(MReg.R[1], VReg),
 		VectorSIMD::Dot(MReg.R[2], VReg),
-		VectorSIMD::Dot(MReg.R[3], VReg)
-	);
+		VectorSIMD::Dot(MReg.R[3], VReg));
 }
 
 FVector4 FMatrix::TransformFVector4NoScale(const FVector4& V) const
@@ -129,14 +174,13 @@ FVector4 FMatrix::TransformFVector4NoScale(const FVector4& V) const
 	FMatrixRegister MReg = FMatrixRegister::Load(*this);
 	MReg = MReg.Transpose();
 
-	FVectorRegister VReg = VectorSIMD::SetVal(V.X, V.Y, V.Z, V.W);			
+	FVectorRegister VReg = VectorSIMD::SetVal(V.X, V.Y, V.Z, V.W);
 
 	return FVector4(
 		VectorSIMD::Dot(VectorSIMD::Normalized(MReg.R[0]), VReg),
 		VectorSIMD::Dot(VectorSIMD::Normalized(MReg.R[1]), VReg),
 		VectorSIMD::Dot(VectorSIMD::Normalized(MReg.R[2]), VReg),
-		VectorSIMD::Dot(MReg.R[3], VReg)
-	);
+		VectorSIMD::Dot(MReg.R[3], VReg));
 }
 
 FVector FMatrix::TransformPosition(const FVector& V) const
@@ -160,10 +204,22 @@ FVector FMatrix::TransformVectorNoScale(const FVector& V) const
 void FMatrix::SetAxes(const FVector4& Axis0, const FVector4& Axis1, const FVector4& Axis2, const FVector4& Axis3)
 {
 	// 수정 필요
-	M[0][0] = Axis0.X; M[0][1] = Axis0.Y; M[0][2] = Axis0.Z; M[0][3] = Axis0.W;
-	M[1][0] = Axis1.X; M[1][1] = Axis1.Y; M[1][2] = Axis1.Z; M[1][3] = Axis1.W;
-	M[2][0] = Axis2.X; M[2][1] = Axis2.Y; M[2][2] = Axis2.Z; M[2][3] = Axis2.W;
-	M[3][0] = Axis3.X; M[3][1] = Axis3.Y; M[3][2] = Axis3.Z; M[3][3] = Axis3.W;
+	M[0][0] = Axis0.X;
+	M[0][1] = Axis0.Y;
+	M[0][2] = Axis0.Z;
+	M[0][3] = Axis0.W;
+	M[1][0] = Axis1.X;
+	M[1][1] = Axis1.Y;
+	M[1][2] = Axis1.Z;
+	M[1][3] = Axis1.W;
+	M[2][0] = Axis2.X;
+	M[2][1] = Axis2.Y;
+	M[2][2] = Axis2.Z;
+	M[2][3] = Axis2.W;
+	M[3][0] = Axis3.X;
+	M[3][1] = Axis3.Y;
+	M[3][2] = Axis3.Z;
+	M[3][3] = Axis3.W;
 }
 
 void FMatrix::SetAxis(int32 i, const FVector& Axis)
@@ -202,17 +258,29 @@ FMatrix FMatrix::Multiply(const FMatrix& Other) const
 
 /* Operator */
 
-FMatrix& FMatrix::operator = (const FMatrix& Other)
+FMatrix& FMatrix::operator=(const FMatrix& Other)
 {
-	M[0][0] = Other[0][0]; M[0][1] = Other[0][1]; M[0][2] = Other[0][2]; M[0][3] = Other[0][3];
-	M[1][0] = Other[1][0]; M[1][1] = Other[1][1]; M[1][2] = Other[1][2]; M[1][3] = Other[1][3];
-	M[2][0] = Other[2][0]; M[2][1] = Other[2][1]; M[2][2] = Other[2][2]; M[2][3] = Other[2][3];
-	M[3][0] = Other[3][0]; M[3][1] = Other[3][1]; M[3][2] = Other[3][2]; M[3][3] = Other[3][3];
+	M[0][0] = Other[0][0];
+	M[0][1] = Other[0][1];
+	M[0][2] = Other[0][2];
+	M[0][3] = Other[0][3];
+	M[1][0] = Other[1][0];
+	M[1][1] = Other[1][1];
+	M[1][2] = Other[1][2];
+	M[1][3] = Other[1][3];
+	M[2][0] = Other[2][0];
+	M[2][1] = Other[2][1];
+	M[2][2] = Other[2][2];
+	M[2][3] = Other[2][3];
+	M[3][0] = Other[3][0];
+	M[3][1] = Other[3][1];
+	M[3][2] = Other[3][2];
+	M[3][3] = Other[3][3];
 
 	return *this;
 }
 
-FMatrix FMatrix::operator - ()
+FMatrix FMatrix::operator-()
 {
 	FMatrixRegister M = FMatrixRegister::Load(*this);
 
@@ -224,39 +292,38 @@ FMatrix FMatrix::operator - ()
 	return M.ToFMatrix();
 }
 
-const float* FMatrix::operator[] (int32 Index) const
+const float* FMatrix::operator[](int32 Index) const
 {
 	return M[Index];
 }
 
-float* FMatrix::operator[] (int32 Index)
+float* FMatrix::operator[](int32 Index)
 {
 	return M[Index];
 }
 
-bool FMatrix::operator == (const FMatrix& Other) const
+bool FMatrix::operator==(const FMatrix& Other) const
 {
 	FMatrixRegister A = FMatrixRegister::Load(*this);
 	FMatrixRegister B = FMatrixRegister::Load(Other);
 
-	return
-		VectorSIMD::IsNearlyEqual(A.R[0], B.R[0]) &&
+	return VectorSIMD::IsNearlyEqual(A.R[0], B.R[0]) &&
 		VectorSIMD::IsNearlyEqual(A.R[1], B.R[1]) &&
 		VectorSIMD::IsNearlyEqual(A.R[2], B.R[2]) &&
 		VectorSIMD::IsNearlyEqual(A.R[3], B.R[3]);
 }
 
-bool FMatrix::operator != (const FMatrix& Other) const
+bool FMatrix::operator!=(const FMatrix& Other) const
 {
 	return !(*this == Other);
 }
 
-FMatrix FMatrix::operator * (const FMatrix& Other) const
+FMatrix FMatrix::operator*(const FMatrix& Other) const
 {
 	return Multiply(Other);
 }
 
-FMatrix FMatrix::operator * (const float& Other) const
+FMatrix FMatrix::operator*(const float& Other) const
 {
 	FMatrixRegister M = FMatrixRegister::Load(*this);
 
@@ -268,27 +335,26 @@ FMatrix FMatrix::operator * (const float& Other) const
 	M.R[3] = VectorSIMD::Mul(M.R[3], Scalar);
 
 	return M.ToFMatrix();
-
 }
 
-FVector4 FMatrix::operator * (const FVector4& Other) const
+FVector4 FMatrix::operator*(const FVector4& Other) const
 {
 	return TransformFVector4(Other);
 }
 
-FMatrix& FMatrix::operator *= (const FMatrix& Other)
+FMatrix& FMatrix::operator*=(const FMatrix& Other)
 {
 	*this = *this * Other;
 	return *this;
 }
 
-FMatrix& FMatrix::operator *= (float Other)
+FMatrix& FMatrix::operator*=(float Other)
 {
 	*this = *this * Other;
 	return *this;
 }
 
-FMatrix FMatrix::operator + (const FMatrix& Other) const
+FMatrix FMatrix::operator+(const FMatrix& Other) const
 {
 	FMatrixRegister A = FMatrixRegister::Load(*this);
 	FMatrixRegister B = FMatrixRegister::Load(Other);
@@ -303,13 +369,13 @@ FMatrix FMatrix::operator + (const FMatrix& Other) const
 	return Result.ToFMatrix();
 }
 
-FMatrix& FMatrix::operator += (const FMatrix& Other)
+FMatrix& FMatrix::operator+=(const FMatrix& Other)
 {
 	*this = *this + Other;
 	return *this;
 }
 
-FMatrix FMatrix::operator - (const FMatrix& Other) const
+FMatrix FMatrix::operator-(const FMatrix& Other) const
 {
 	FMatrixRegister A = FMatrixRegister::Load(*this);
 	FMatrixRegister B = FMatrixRegister::Load(Other);
@@ -324,7 +390,7 @@ FMatrix FMatrix::operator - (const FMatrix& Other) const
 	return Result.ToFMatrix();
 }
 
-FMatrix& FMatrix::operator -= (const FMatrix& Other)
+FMatrix& FMatrix::operator-=(const FMatrix& Other)
 {
 	*this = *this - Other;
 	return *this;
@@ -335,11 +401,10 @@ FMatrix FMatrix::Identity = FMatrix(
 	1.0f, 0.0f, 0.0f, 0.0f,
 	0.0f, 1.0f, 0.0f, 0.0f,
 	0.0f, 0.0f, 1.0f, 0.0f,
-	0.0f, 0.0f, 0.0f, 1.0f
-);
+	0.0f, 0.0f, 0.0f, 1.0f);
 
 /* Global Operator */
-std::ostream& operator << (std::ostream& OS, const FMatrix& M)
+std::ostream& operator<<(std::ostream& OS, const FMatrix& M)
 {
 	OS << M[0][0] << " " << M[0][1] << " " << M[0][2] << " " << M[0][3] << "\n";
 	OS << M[1][0] << " " << M[1][1] << " " << M[1][2] << " " << M[1][3] << "\n";

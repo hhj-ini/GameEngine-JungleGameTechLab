@@ -88,7 +88,7 @@ float FVector4::Length()
 FVector4 FVector4::Normalized()
 {
 	float size = Size();
-	
+
 	if (!FMath::IsNearlyZero(size))
 	{
 		X /= size;
@@ -97,27 +97,51 @@ FVector4 FVector4::Normalized()
 		W /= size;
 	}
 
-	return* this;
+	return *this;
 }
 
 float& FVector4::Component(int32 index)
 {
 	assert(index >= 0 && index <= 2);
-	if (index == 0) return X;
-	if (index == 1) return Y;
-	if (index == 2) return Z;
-	if (index == 3) return W;
-	return X;					// 예외의 경우에서 X를 반환 (임시)
+	if (index == 0)
+	{
+		return X;
+	}
+	if (index == 1)
+	{
+		return Y;
+	}
+	if (index == 2)
+	{
+		return Z;
+	}
+	if (index == 3)
+	{
+		return W;
+	}
+	return X; // 예외의 경우에서 X를 반환 (임시)
 }
 
 float FVector4::Component(int32 index) const
 {
 	assert(index >= 0 && index <= 2);
-	if (index == 0) return X;
-	if (index == 1) return Y;
-	if (index == 2) return Z;
-	if (index == 3) return W;
-	return 0.0f;				// 이외의 경우에서 0을 반환 (임시)
+	if (index == 0)
+	{
+		return X;
+	}
+	if (index == 1)
+	{
+		return Y;
+	}
+	if (index == 2)
+	{
+		return Z;
+	}
+	if (index == 3)
+	{
+		return W;
+	}
+	return 0.0f; // 이외의 경우에서 0을 반환 (임시)
 }
 
 float FVector4::Dot(const FVector4& V1) const
@@ -131,31 +155,44 @@ FVector4 FVector4::Cross(const FVector4& V1) const
 }
 
 
-FVector4 FVector4::GetAbs() {
+FVector4 FVector4::GetAbs()
+{
 	float AbsX = X;
 	float AbsY = Y;
 	float AbsZ = Z;
 	float AbsW = W;
-	if (X < 0) AbsX = -X;
-	if (Y < 0) AbsY = -Y;
-	if (Z < 0) AbsZ = -Z;
-	if (W < 0) AbsW = -W;
+	if (X < 0)
+	{
+		AbsX = -X;
+	}
+	if (Y < 0)
+	{
+		AbsY = -Y;
+	}
+	if (Z < 0)
+	{
+		AbsZ = -Z;
+	}
+	if (W < 0)
+	{
+		AbsW = -W;
+	}
 	return FVector4(AbsX, AbsY, AbsZ, AbsW);
 }
 
 /* Operator */
 
-FVector4 FVector4::operator - ()
+FVector4 FVector4::operator-()
 {
 	return FVector4(-X, -Y, -Z, -W);
 }
 
-FVector4 FVector4::operator - (const FVector4& V1) const
+FVector4 FVector4::operator-(const FVector4& V1) const
 {
 	return FVector4(X - V1.X, Y - V1.Y, Z - V1.Z, W - V1.W);
 }
 
-FVector4& FVector4::operator -= (const FVector4& V1)
+FVector4& FVector4::operator-=(const FVector4& V1)
 {
 	X -= V1.X;
 	Y -= V1.Y;
@@ -164,12 +201,12 @@ FVector4& FVector4::operator -= (const FVector4& V1)
 	return *this;
 }
 
-FVector4 FVector4::operator + (const FVector4& V1) const
+FVector4 FVector4::operator+(const FVector4& V1) const
 {
 	return FVector4(X + V1.X, Y + V1.Y, Z + V1.Z, W + V1.W);
 }
 
-FVector4& FVector4::operator += (const FVector4& V1)
+FVector4& FVector4::operator+=(const FVector4& V1)
 {
 	X += V1.X;
 	Y += V1.Y;
@@ -178,17 +215,17 @@ FVector4& FVector4::operator += (const FVector4& V1)
 	return *this;
 }
 
-FVector4 FVector4::operator * (const FVector4& V1) const
+FVector4 FVector4::operator*(const FVector4& V1) const
 {
 	return FVector4(X * V1.X, Y * V1.Y, Z * V1.Z, W * V1.W);
 }
 
-FVector4 FVector4::operator * (const float& f) const
+FVector4 FVector4::operator*(const float& f) const
 {
 	return FVector4(X * f, Y * f, Z * f, W * f);
 }
 
-FVector4 FVector4::operator * (const FMatrix& M) const
+FVector4 FVector4::operator*(const FMatrix& M) const
 {
 
 	return M.TransformFVector4(*this);
@@ -200,7 +237,7 @@ FVector4 FVector4::operator * (const FMatrix& M) const
 	);*/
 }
 
-FVector4& FVector4::operator *= (const FVector4& V1)
+FVector4& FVector4::operator*=(const FVector4& V1)
 {
 	X *= V1.X;
 	Y *= V1.Y;
@@ -209,7 +246,7 @@ FVector4& FVector4::operator *= (const FVector4& V1)
 	return *this;
 }
 
-FVector4& FVector4::operator *= (const float& f)
+FVector4& FVector4::operator*=(const float& f)
 {
 	X *= f;
 	Y *= f;
@@ -218,18 +255,18 @@ FVector4& FVector4::operator *= (const float& f)
 	return *this;
 }
 
-FVector4 FVector4::operator / (const FVector4& V1) const
+FVector4 FVector4::operator/(const FVector4& V1) const
 {
 	assert(V1.X != 0 && V1.Y != 0 && V1.Z != 0 && V1.W != 0);
 	return FVector4(X / V1.X, Y / V1.Y, Z / V1.Z, W / V1.W);
 }
 
-FVector4 FVector4::operator / (const float& f) const
+FVector4 FVector4::operator/(const float& f) const
 {
 	return FVector4(X / f, Y / f, Z / f, W / f);
 }
 
-FVector4& FVector4::operator /= (const FVector4& V1)
+FVector4& FVector4::operator/=(const FVector4& V1)
 {
 	X /= V1.X;
 	Y /= V1.Y;
@@ -238,7 +275,7 @@ FVector4& FVector4::operator /= (const FVector4& V1)
 	return *this;
 }
 
-FVector4& FVector4::operator /= (const float& f)
+FVector4& FVector4::operator/=(const float& f)
 {
 	X /= f;
 	Y /= f;
@@ -248,33 +285,33 @@ FVector4& FVector4::operator /= (const float& f)
 }
 
 // 스트림 출력 연산자와 함께 사용할 시 괄호로 묶을 것
-FVector4 FVector4::operator ^ (const FVector4& V1) const
+FVector4 FVector4::operator^(const FVector4& V1) const
 {
 	return Cross(V1);
 }
 
-bool FVector4::operator == (const FVector4& V1) const
+bool FVector4::operator==(const FVector4& V1) const
 {
 	return (X == V1.X) && (Y == V1.Y) && (Z == V1.Z) && (W == V1.W);
 }
 
-bool FVector4::operator != (const FVector4& V1) const
+bool FVector4::operator!=(const FVector4& V1) const
 {
 	return !(*this == V1);
 }
 
-float FVector4::operator[] (int32 Index) const
+float FVector4::operator[](int32 Index) const
 {
 	return V[Index];
 }
 
-float& FVector4::operator[] (int32 Index)
+float& FVector4::operator[](int32 Index)
 {
 	return V[Index];
 }
 
 /* Global Operator */
-std::ostream& operator << (std::ostream& OS, const FVector4& V)
+std::ostream& operator<<(std::ostream& OS, const FVector4& V)
 {
 	OS << "(" << V.X << ", " << V.Y << ", " << V.Z << ", " << V.W << ")";
 	return OS;

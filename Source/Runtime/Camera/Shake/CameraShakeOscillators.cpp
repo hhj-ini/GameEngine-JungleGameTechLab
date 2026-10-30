@@ -2,16 +2,19 @@
 #include "CameraShakeOscillators.h"
 #include "Math/Noise.h"
 
-float FWaveOscillator::Initialize(float& OutOffset) const {
+float FWaveOscillator::Initialize(float& OutOffset) const
+{
 	OutOffset = (InitialOffsetType == EInitialWaveOscillatorOffsetType::Random)
 		? FMath::FRand() * (2.0f * PI)
 		: 0.0f;
 	return Amplitude * std::sin(OutOffset);
 }
 
-float FWaveOscillator::Update(float DeltaTime, float AmplitudeMultiplier, float FrequencyMultiplier, float& InOutOffset) const {
+float FWaveOscillator::Update(float DeltaTime, float AmplitudeMultiplier, float FrequencyMultiplier, float& InOutOffset) const
+{
 	const float TotalAmplitude{ Amplitude * AmplitudeMultiplier };
-	if (TotalAmplitude == 0.0f) {
+	if (TotalAmplitude == 0.0f)
+	{
 		return 0.0f;
 	}
 
@@ -21,13 +24,16 @@ float FWaveOscillator::Update(float DeltaTime, float AmplitudeMultiplier, float 
 	return TotalAmplitude * std::sin(InOutOffset);
 }
 
-void FPerlinNoiseShaker::Initialize(float& OutOffset) const {
+void FPerlinNoiseShaker::Initialize(float& OutOffset) const
+{
 	OutOffset = FMath::FRandRange(0.0f, 256.0f);
 }
 
-float FPerlinNoiseShaker::Update(float DeltaTime, float AmplitudeMultiplier, float FrequencyMultiplier, float& InOutOffset) const {
+float FPerlinNoiseShaker::Update(float DeltaTime, float AmplitudeMultiplier, float FrequencyMultiplier, float& InOutOffset) const
+{
 	const float TotalAmplitude{ Amplitude * AmplitudeMultiplier };
-	if (TotalAmplitude == 0.0f) {
+	if (TotalAmplitude == 0.0f)
+	{
 		return 0.0f;
 	}
 

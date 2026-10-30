@@ -9,14 +9,26 @@ class UActorComponent;
 class FTickTaskManager;
 
 // 같은 그룹 안에서는 등록 순서대로, 그룹끼리는 선언 순서대로 실행
-enum class ETickingGroup : uint8 { PrePhysics, DuringPhysics, PostPhysics, PostUpdateWork, Max };
+enum class ETickingGroup : uint8
+{
+	PrePhysics,
+	DuringPhysics,
+	PostPhysics,
+	PostUpdateWork,
+	Max
+};
 
 // UE의 FTickFunction 축소판. bCanEverTick이 켜진 함수만 FTickTaskManager에 등록되어
 // 등록되지 않은 Actor·Component는 매 프레임 순회 대상에서 빠진다.
 struct FTickFunction
 {
 public:
-	enum class ETickState : uint8 { Disabled, Enabled, CoolingDown };
+	enum class ETickState : uint8
+	{
+		Disabled,
+		Enabled,
+		CoolingDown
+	};
 
 	FTickFunction() = default;
 	// 소멸 시 자동 해제해 매니저가 해제된 포인터를 호출하지 않게 한다.
@@ -35,22 +47,22 @@ public:
 	bool IsTickFunctionEnabled() const { return TickState != ETickState::Disabled; }
 
 	uint8 bTickEvenWhenPaused : 1 = false;
-	uint8 bCanEverTick : 1 = false;          // UE 기본값
-	uint8 bStartWithTickEnabled : 1 = true;  // 등록할때 바로 Tick을 켤 껀지?
+	uint8 bCanEverTick : 1 = false;         // UE 기본값
+	uint8 bStartWithTickEnabled : 1 = true; // 등록할때 바로 Tick을 켤 껀지?
 
 	ETickingGroup TickGroup = ETickingGroup::PrePhysics; // 실행 순서 그룹
-	float TickInterval = 0.0f;               // 0이면 매 프레임 Tick을 몇초마다 실행할 것인가?
+	float TickInterval = 0.0f;                           // 0이면 매 프레임 Tick을 몇초마다 실행할 것인가?
 
 private:
 	friend class FTickTaskManager;
 	// 현재 Tick의 상태
 	ETickState TickState = ETickState::Disabled;
 	// 다음 Tick 실행까지 남은 시간
-	float RelativeTickCooldown = 0.0f; 
+	float RelativeTickCooldown = 0.0f;
 	// Tick이 등록되어 있는 매니저
 	FTickTaskManager* Manager = nullptr;
 	// 매니저 배열 상의 위치
-	int32 ManagerIndex = INDEX_NONE;          // 해제 시 O(1) RemoveAtSwap
+	int32 ManagerIndex = INDEX_NONE; // 해제 시 O(1) RemoveAtSwap
 };
 
 struct FActorTickFunction : public FTickFunction

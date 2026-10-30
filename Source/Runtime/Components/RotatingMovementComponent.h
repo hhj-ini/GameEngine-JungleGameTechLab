@@ -5,14 +5,14 @@ class URotatingMovementComponent : public UMovementComponent
 {
 	DECLARE_CLASS(URotatingMovementComponent, UMovementComponent)
 
-		REFLECT_START(ClassName)
-			PROPERTY(RotationRate)
-			PROPERTY(PivotTranslation)
-			PROPERTY(bRotationInLocalSpace)									
-		REFLECT_END()
+	REFLECT_START(ClassName)
+		PROPERTY(RotationRate)
+		PROPERTY(PivotTranslation)
+		PROPERTY(bRotationInLocalSpace)
+	REFLECT_END()
 
-public:	
-	FRotator RotationRate = FRotator(0,0,0);
+public:
+	FRotator RotationRate = FRotator(0, 0, 0);
 	FVector PivotTranslation = FVector::ZeroVector; // Rotate Pivot or Orbit
 	bool bRotationInLocalSpace = true;
 

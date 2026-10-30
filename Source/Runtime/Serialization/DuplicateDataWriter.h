@@ -19,9 +19,6 @@ public:
 
 	virtual FArchive& operator<<(FName& Value) override;
 	virtual FArchive& operator<<(UObject*& Object) override;
-	//virtual FArchive& operator<<(FLazyObjectPtr& LazyObjectPtr) override;
-	//virtual FArchive& operator<<(FField*& Field) override;
-	//virtual FArchive& operator<<(FObjectPtr& Object) override;
 
 	virtual void Serialize(void* Data, int64 Num) override
 	{
@@ -47,16 +44,14 @@ public:
 	virtual int64 Tell() { return Offset; }
 	virtual int64 TotalSize() { return ObjectData.GetSize(); }
 
-	TArray<UObject*>	UnserializedObjects;
+	TArray<UObject*> UnserializedObjects;
 
 	UObject* GetDuplicatedObject(UObject* Object, bool bCreateIfMissing = true);
+
 private:
 	FDuplicatedObjectAnnotation& DuplicatedObjectAnnotation;
-	FLargeMemoryData&						ObjectData;
-	int64									Offset;
-	EObjectFlags							FlagMask;
-	EObjectFlags							ApplyFlags;
-	//EInternalObjectFlags InternalFlagMask;
-	//EInternalObjectFlags ApplyInternalFlags;
-	//bool bAssignExternalPackages;
+	FLargeMemoryData& ObjectData;
+	int64 Offset;
+	EObjectFlags FlagMask;
+	EObjectFlags ApplyFlags;
 };

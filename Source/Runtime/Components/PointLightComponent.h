@@ -27,6 +27,7 @@ public:
 
 protected:
 	float LightFalloffExponent = 1.0f;
+
 private:
 	// 월드 단위 발광 반지름. Spot도 이 속성을 상속한다.
 	float SourceRadius = 0.03f;

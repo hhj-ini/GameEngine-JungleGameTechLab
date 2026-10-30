@@ -4,8 +4,6 @@
 
 using FQuatRegister = FVectorRegister;
 
-//template<typename T>
-//struct TVector;
 struct FVector;
 struct FMatrix;
 struct FRotator;
@@ -15,7 +13,8 @@ struct FQuat
 	union
 	{
 		float V[4];
-		struct {
+		struct
+		{
 			float X;
 			float Y;
 			float Z;
@@ -28,7 +27,7 @@ struct FQuat
 	FQuat(FRotator InRotator);
 
 	/* Function */
-	FQuat operator * (const FQuat& Other) const;
+	FQuat operator*(const FQuat& Other) const;
 	FQuat Conjugate() const;
 	FQuat UnitInverse() const;
 	FQuat Inverse() const;
@@ -47,5 +46,3 @@ struct FQuat
 	static FQuat MakeFromAxisAngle(const FVector& Axis, float AngleRadians);
 	static FQuat MakeFromEuler(float Roll, float Pitch, float Yaw);
 };
-
-

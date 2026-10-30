@@ -38,9 +38,9 @@ public:
 
 protected:
 	FMemoryArchive()
-		:FArchive(), Offset(0)
+		: FArchive()
+		, Offset(0)
 	{
-
 	}
 	int64 Offset;
 };

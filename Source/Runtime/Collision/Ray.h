@@ -25,7 +25,8 @@ struct FPreparedRay
 	explicit FPreparedRay(const FRay& Ray)
 		: Origin(VectorSIMD::LoadFloat3(&Ray.Origin.X))
 		, InvDirection(VectorSIMD::Reciprocal(VectorSIMD::LoadFloat3(&Ray.Direction.X)))
-	{}
+	{
+	}
 };
 
 // 월드 레이를 로컬로. 방향은 정규화하지 않는다 (t가 월드 거리로 유지되도록)

@@ -13,7 +13,7 @@ static const FVector AxisDirs[3] = {
 static const int AXIS_PLANE_YZ = 3;
 static const int AXIS_PLANE_ZX = 4;
 static const int AXIS_PLANE_XY = 5;
-static const int AXIS_SCREEN = 6;   // 3축 자유 이동
+static const int AXIS_SCREEN = 6; // 3축 자유 이동
 
 static const float AxisLength = 1.5f;
 static const float HitPixels = 12.0f;
@@ -30,7 +30,7 @@ void FGizmo::Update(const FRay& MouseRay, const FVector2& MousePos, const FMatri
 	bViewCameraOrthographic = bCameraOrthographic;
 	ViewRenderScale = GetRenderScaleForView(ViewProj, bCameraOrthographic);
 
-	if (!Target) // 만약 현재 타겟이 없다면 
+	if (!Target) // 만약 현재 타겟이 없다면
 	{
 		HoveredAxis = -1;
 		DraggingAxis = -1;
@@ -40,25 +40,31 @@ void FGizmo::Update(const FRay& MouseRay, const FVector2& MousePos, const FMatri
 	if (DraggingAxis >= 0) // 만약 드래그 중인 축이 있다면
 	{
 		if (bMouseDown)
+		{
 			UpdateDrag(MouseRay, MousePos);
+		}
 		else
+		{
 			EndDrag();
+		}
 		return;
 	}
 
 	HoveredAxis = PickAxis(MousePos, ViewProj, ScreenW, ScreenH); // 현재 마우스가 올라간 기즈모 축이 있으면
 
 	if (bMouseDown && HoveredAxis >= 0) // 마우스가 올라간 축이 있고 마우스가 눌렸으면
+	{
 		BeginDrag(HoveredAxis, MouseRay, MousePos);
-
-
+	}
 }
 
 // 모드에 따라 선형 축 또는 회전 링 피킹을 선택한다.
 int FGizmo::PickAxis(const FVector2& MousePos, const FMatrix& ViewProj, int ScreenW, int ScreenH)
 {
 	if (Mode == EGizmoMode::Rotation)
+	{
 		return PickRotationAxis(MousePos, ViewProj, ScreenW, ScreenH);
+	}
 
 	return PickLinearAxis(MousePos, ViewProj, ScreenW, ScreenH);
 }
@@ -71,7 +77,9 @@ int FGizmo::PickLinearAxis(const FVector2& MousePos, const FMatrix& ViewProj, in
 	FVector2 Center = WorldToScreen(Origin, ViewProj, ScreenW, ScreenH);
 	FVector2 d = MousePos - Center;
 	if (sqrtf(d.X * d.X + d.Y * d.Y) < 15.0f)
+	{
 		return AXIS_SCREEN;
+	}
 
 	int Best = -1;
 	float BestDist = HitPixels;
@@ -112,9 +120,7 @@ int FGizmo::PickRotationAxis(const FVector2& MousePos, const FMatrix& ViewProj, 
 		for (int s = 0; s <= Segments; ++s)
 		{
 			float theta = (float)s / Segments * 2.0f * PI;
-			FVector worldPos = Origin
-				+ u * (AxisRingRadius * cosf(theta))
-				+ v * (AxisRingRadius * sinf(theta));
+			FVector worldPos = Origin + u * (AxisRingRadius * cosf(theta)) + v * (AxisRingRadius * sinf(theta));
 
 			FVector2 screenPos = WorldToScreen(worldPos, ViewProj, ScreenW, ScreenH);
 
@@ -146,9 +152,7 @@ int FGizmo::PickRotationAxis(const FVector2& MousePos, const FMatrix& ViewProj, 
 	for (int s = 0; s <= Segments; ++s)
 	{
 		float theta = (float)s / Segments * 2.0f * PI;
-		FVector worldPos = Origin
-			+ u * (ScreenRingRadius * cosf(theta))
-			+ v * (ScreenRingRadius * sinf(theta));
+		FVector worldPos = Origin + u * (ScreenRingRadius * cosf(theta)) + v * (ScreenRingRadius * sinf(theta));
 
 		FVector2 screenPos = WorldToScreen(worldPos, ViewProj, ScreenW, ScreenH);
 
@@ -172,18 +176,24 @@ int FGizmo::PickRotationAxis(const FVector2& MousePos, const FMatrix& ViewProj, 
 // LocalLightComponet 가져오기 (Rect, Point, Spot 등 Radius를 파라미터로 것들)
 ULocalLightComponent* FGizmo::GetTargetLight() const
 {
-    if (!Target) return nullptr;
-    ALightActorBase* Actor = Cast<ALightActorBase>(Target->GetOwner());
-    return Actor ? Cast<ULocalLightComponent>(Actor->GetLightComponent()) : nullptr;
+	if (!Target)
+	{
+		return nullptr;
+	}
+	ALightActorBase* Actor = Cast<ALightActorBase>(Target->GetOwner());
+	return Actor ? Cast<ULocalLightComponent>(Actor->GetLightComponent()) : nullptr;
 }
 
 // 조명이면 radius만 바꾸고 true를 반환
 bool FGizmo::ApplyScaleToLight(float Factor)
 {
-    ULocalLightComponent* Light = GetTargetLight();
-    if (!Light) return false;
-    Light->SetAttenuationRadius(DragStartRadius * Factor);
-    return true;
+	ULocalLightComponent* Light = GetTargetLight();
+	if (!Light)
+	{
+		return false;
+	}
+	Light->SetAttenuationRadius(DragStartRadius * Factor);
+	return true;
 }
 
 // 시작 Transform·교차점을 저장하고 조작 축의 드래그 평면을 정한다.
@@ -198,7 +208,9 @@ void FGizmo::BeginDrag(int Axis, const FRay& MouseRay, const FVector2& MousePos)
 
 	// Local LightComponent면 Radius 가져와서 저장해놓기
 	if (ULocalLightComponent* Light = GetTargetLight())
-    	DragStartRadius = Light->GetAttenuationRadius();
+	{
+		DragStartRadius = Light->GetAttenuationRadius();
+	}
 
 	DragAxisDirection = GetAxisDirection(Axis);
 	FVector axis = DragAxisDirection;
@@ -219,7 +231,9 @@ void FGizmo::BeginDrag(int Axis, const FRay& MouseRay, const FVector2& MousePos)
 	{
 		FVector ToCamera = (GetCameraLocation() - GetRenderLocation()).Normalized();
 		if (DragAxisDirection.Dot(ToCamera) < 0.0f)
+		{
 			DragAxisDirection = -DragAxisDirection;
+		}
 
 		DragPlaneNormal = DragAxisDirection;
 	}
@@ -232,12 +246,18 @@ void FGizmo::BeginDrag(int Axis, const FRay& MouseRay, const FVector2& MousePos)
 
 	float t;
 	if (RayIntersectsPlane(MouseRay, DragStartRenderLocation, DragPlaneNormal, t))
+	{
 		DragStartPoint = MouseRay.Origin + MouseRay.Direction * t;
+	}
 	else
+	{
 		DragStartPoint = DragStartRenderLocation;
+	}
 
 	if (Mode == EGizmoMode::Rotation)
+	{
 		DragStartAngle = ComputeAngleOnPlane(DragStartPoint, Axis);
+	}
 }
 
 // 평면 교차점 변화를 이동·회전·크기에 반영한다.
@@ -245,25 +265,34 @@ void FGizmo::UpdateDrag(const FRay& MouseRay, const FVector2& MousePos)
 {
 	float t;
 	if (!RayIntersectsPlane(MouseRay, DragStartRenderLocation, DragPlaneNormal, t))
+	{
 		return;
+	}
 
 	FVector current = MouseRay.Origin + MouseRay.Direction * t;
 
 	if (DraggingAxis == AXIS_SCREEN && Mode != EGizmoMode::Rotation)
 	{
 		if (Mode == EGizmoMode::Location)
+		{
 			Target->SetWorldLocation(DragStartLocation + (current - DragStartPoint), false);
+		}
 		else
 		{
 			float dx = MousePos.X - DragStartMousePos.X;
-			float dy = DragStartMousePos.Y - MousePos.Y;   // 화면 Y는 아래가 +
+			float dy = DragStartMousePos.Y - MousePos.Y; // 화면 Y는 아래가 +
 			float scaleDelta = (dx + dy) * 0.005f;
 
 			float factor = 1.0f + scaleDelta;
-			if (factor < 0.01f) factor = 0.01f;
+			if (factor < 0.01f)
+			{
+				factor = 0.01f;
+			}
 
-			if (!ApplyScaleToLight(factor)) 	// 조명이면 여기서 radius만 변경하고 return
+			if (!ApplyScaleToLight(factor)) // 조명이면 여기서 radius만 변경하고 return
+			{
 				Target->SetRelativeScale3D(DragStartScale * factor);
+			}
 		}
 		return;
 	}
@@ -286,20 +315,37 @@ void FGizmo::UpdateDrag(const FRay& MouseRay, const FVector2& MousePos)
 	float amount = delta.Dot(DragAxisDirection);
 
 	if (Mode == EGizmoMode::Location)
+	{
 		Target->SetWorldLocation(DragStartLocation + DragAxisDirection * amount, false);
-	else   // Scale
+	}
+	else // Scale
 	{
 		// 기즈모 크기 기준으로 나눠 직교 줌과 상관없이 같은 화면 드래그에 같은 배율이 되게 한다.
 		float factor = 1.0f + amount / ViewRenderScale;
-		if (factor < 0.01f) factor = 0.01f;
+		if (factor < 0.01f)
+		{
+			factor = 0.01f;
+		}
 
 		// 조명이면 여기서 radius만 반영하고 return
-		if (ApplyScaleToLight(factor)) return;
+		if (ApplyScaleToLight(factor))
+		{
+			return;
+		}
 
 		FVector NewScale = DragStartScale;
-		if (DraggingAxis == 0)      NewScale.X *= factor;
-		else if (DraggingAxis == 1) NewScale.Y *= factor;
-		else                        NewScale.Z *= factor;
+		if (DraggingAxis == 0)
+		{
+			NewScale.X *= factor;
+		}
+		else if (DraggingAxis == 1)
+		{
+			NewScale.Y *= factor;
+		}
+		else
+		{
+			NewScale.Z *= factor;
+		}
 
 		Target->SetRelativeScale3D(NewScale);
 	}
@@ -341,7 +387,10 @@ float FGizmo::ComputeAngleOnPlane(const FVector& Point, int Axis) const
 // 월드 축 또는 로컬 회전으로 변환한 정규화 축을 반환한다.
 FVector FGizmo::GetAxisDirection(int Axis) const
 {
-	if (Axis < 0 || Axis > 2) return FVector(0, 0, 0);
+	if (Axis < 0 || Axis > 2)
+	{
+		return FVector(0, 0, 0);
+	}
 	bool bUseLocal = (Space == EGizmoSpace::Local) || (Mode == EGizmoMode::Scale);
 
 	if (bUseLocal && Target)
@@ -362,7 +411,10 @@ FVector FGizmo::GetRenderLocation() const
 // 직교에서는 대상 위치, 원근에서는 카메라 앞 일정 거리로 표시 위치를 정한다.
 FVector FGizmo::GetRenderLocationForView(const FVector& CameraLocation, const bool bCameraOrthographic) const
 {
-	if (!Target) return FVector(0, 0, 0);
+	if (!Target)
+	{
+		return FVector(0, 0, 0);
+	}
 
 	FVector PivotLocation = Target->GetWorldLocation();
 
@@ -373,26 +425,34 @@ FVector FGizmo::GetRenderLocationForView(const FVector& CameraLocation, const bo
 		if (Target->GetOwner()->TryGetActorBounds(Bounds))
 		{
 			PivotLocation = (Bounds.Min + Bounds.Max) * 0.5f;
-			
+
 		}
 	}*/
 
-	if (bCameraOrthographic) return PivotLocation;
+	if (bCameraOrthographic)
+	{
+		return PivotLocation;
+	}
 
 	return (PivotLocation - CameraLocation).Normalized() * PerspectiveGizmoDistance + CameraLocation;
-
 }
 
 float FGizmo::GetRenderScaleForView(const FMatrix& ViewProj, const bool bCameraOrthographic) const
 {
-	if (!bCameraOrthographic) return 1.0f;
+	if (!bCameraOrthographic)
+	{
+		return 1.0f;
+	}
 
 	// 행 벡터 규약(v * VP)에서 Y 열은 월드 1유닛당 NDC Y 변화량이고, 직교에서는 그 길이가 2 / View 높이다.
 	const float NdcPerUnitY = sqrtf(
 		ViewProj.M[0][1] * ViewProj.M[0][1] +
 		ViewProj.M[1][1] * ViewProj.M[1][1] +
 		ViewProj.M[2][1] * ViewProj.M[2][1]);
-	if (NdcPerUnitY <= 1.0e-8f) return 1.0f;
+	if (NdcPerUnitY <= 1.0e-8f)
+	{
+		return 1.0f;
+	}
 
 	const float ViewHeight = 2.0f / NdcPerUnitY;
 	return ViewHeight * OrthoGizmoViewHeightRatio;

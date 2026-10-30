@@ -2,19 +2,18 @@
 
 #include "Array.h"
 
-template <typename T>
+template<typename T>
 class TIndirectArray
 {
 public:
 	using ElementType = T;
 	using InternalArrayType = TArray<void*>;
-	//using AllocatorType = Allocator;
 
-	//default ctor
+	// default ctor
 	[[nodiscard]] TIndirectArray() = default;
 	[[nodiscard]] TIndirectArray(TIndirectArray&&) = default;
 
-	//copy
+	// copy
 	[[nodiscard]] TIndirectArray(const TIndirectArray& Other)
 	{
 		for (auto& Item : Other)
@@ -48,7 +47,7 @@ public:
 		return *this;
 	}
 
-	//Destructor
+	// Destructor
 	~TIndirectArray()
 	{
 		Empty();
@@ -110,7 +109,7 @@ public:
 		assert(Index >= 0);
 		assert(Index < Array.Num());
 		T** Element = GetData() + Index;
-		delete* Element;
+		delete *Element;
 		Array.RemoveAt(Index);
 	}
 
@@ -122,7 +121,7 @@ public:
 		T** Element = GetData() + Index;
 		for (int32 ElementId = Count; ElementId; --ElementId)
 		{
-			delete* Element;
+			delete *Element;
 			++Element;
 		}
 		Array.RemoveAt(Index, Count);
@@ -133,7 +132,7 @@ public:
 		assert(Index >= 0);
 		assert(Index < Array.Num());
 		T** Element = GetData() + Index;
-		delete* Element;
+		delete *Element;
 		Array.RemoveAtSwap(Index);
 	}
 
@@ -193,7 +192,7 @@ private:
 		T** Element = GetData();
 		for (int32 Index = Array.Num(); Index; --Index)
 		{
-			delete* Element;
+			delete *Element;
 			++Element;
 		}
 	}

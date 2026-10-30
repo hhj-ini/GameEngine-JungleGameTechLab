@@ -9,8 +9,10 @@
 
 class UCameraComponent;
 
-class APlayerCameraManager : public AActor {
+class APlayerCameraManager : public AActor
+{
 	friend class UWorld;
+	friend class APlayerController;
 
 	DECLARE_CLASS(APlayerCameraManager, AActor)
 
@@ -45,7 +47,8 @@ public:
 
 	UCameraModifier* AddCameraModifier(UClass* ModifierClass);
 
-	template <typename T, typename... Args> requires std::is_base_of_v<UCameraModifier, T>
+	template<typename T, typename... Args>
+		requires std::is_base_of_v<UCameraModifier, T>
 	T* AddCameraModifier(Args&&... Arguments);
 
 	UCameraModifier* FindCameraModifierByClass(const UClass* ModifierClass) const;
@@ -81,10 +84,13 @@ private:
 	TArray<UCameraModifier*> mRemovedModifiers{};
 };
 
-template <typename T, typename... Args> requires std::is_base_of_v<UCameraModifier, T>
-T* APlayerCameraManager::AddCameraModifier(Args&&... Arguments) {
+template<typename T, typename... Args>
+	requires std::is_base_of_v<UCameraModifier, T>
+T* APlayerCameraManager::AddCameraModifier(Args&&... Arguments)
+{
 	T* Modifier{ static_cast<T*>(CreateCameraModifier(T::StaticClass())) };
-	if (!Modifier) {
+	if (!Modifier)
+	{
 		return nullptr;
 	}
 	Modifier->Initialize(std::forward<Args>(Arguments)...);

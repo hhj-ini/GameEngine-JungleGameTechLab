@@ -38,7 +38,7 @@ struct FClearValue
 struct FRenderingDesc
 {
 	FTexture2D* Texture = nullptr;
-	ERenderTargetLoadOp  LoadOp = ERenderTargetLoadOp::Clear;
+	ERenderTargetLoadOp LoadOp = ERenderTargetLoadOp::Clear;
 	ERenderTargetStoreOp StoreOp = ERenderTargetStoreOp::Store;
 	FClearValue ClearValue = FClearValue();
 };

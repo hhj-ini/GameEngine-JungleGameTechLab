@@ -13,14 +13,14 @@ public:
 	void Tick(float DeltaTime);
 	void OnRender();
 
-	template <typename T>
+	template<typename T>
 	T* AddEditorPanel()
 	{
 		TUniquePtr<T> newPanel = MakeUnique<T>();
 		T* Ret = newPanel.get();
 		Ret->Init();
 		Panels.Add(std::move(newPanel));
-		
+
 		return Ret;
 	}
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "EnginePCH.h"
-#include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
 #include "UObject/Class.h"
 
 #include "Components/ShapeComponent.h"
@@ -9,9 +9,10 @@
 #include "Components/ScriptComponent.h"
 
 
-class APlayerActor : public AActor
+// 플레이어가 조종하는 기본 Pawn. 게임 시작 시 PlayerController가 자동으로 조종한다.
+class APlayerActor : public APawn
 {
-	DECLARE_CLASS(APlayerActor, AActor)
+	DECLARE_CLASS(APlayerActor, APawn)
 
 public:
 	APlayerActor();

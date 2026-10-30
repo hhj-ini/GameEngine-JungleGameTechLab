@@ -24,7 +24,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 	EngineLoop.Exit();
 
 	if (FEngineStatics::TotalAllocationCount > 0)
+	{
 		OutputDebugStringA("leaked UObjects\n");
+	}
 
 	return 0;
 }

@@ -34,6 +34,4 @@ private:
 	std::function<EPlayModeType()> GetPlayMode;
 	std::function<void(EPlayModeType)> SetPlayMode;
 	std::function<bool()> CanChangePlayMode;
-
-
 };

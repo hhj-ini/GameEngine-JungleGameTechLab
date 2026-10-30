@@ -5,7 +5,8 @@ APlayerActor::APlayerActor()
 {
 	StaticMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>("StaticMeshComponent");
 	ScriptComponent = CreateDefaultSubobject<UScriptComponent>("ScriptComponent");
-	SetRootComponent(StaticMeshComponent);	// Shape를 선택하기 전에는 메시를 임시 루트로 지정
+	SetRootComponent(StaticMeshComponent); // Shape를 선택하기 전에는 메시를 임시 루트로 지정
+	bAutoPossessPlayer = true;
 }
 
 void APlayerActor::BeginPlay()

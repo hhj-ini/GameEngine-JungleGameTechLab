@@ -3,18 +3,16 @@
 
 #include "Launch/EntryPoint.h"
 
+#if defined(EXECUTABLE)
+#include "Engine/GameEngine.h"
+#else
 #include "Editor/HitoriEd/EditorEngine.h"
-#include "Programs/ObjViewer/ObjViewerApp.h"
-#include "Programs/Benchmark/BenchmarkApp.h"
-#include "Programs/Executable/ExecutableApp.h"
+#endif
 
-UClass* GetEngineClass() {
-#ifdef OBJ_VIEWER
-	return UObjViewerEngine::StaticClass();
-#elif BENCHMARK
-	return UBenchmarkEngine::StaticClass();
-#elif defined(EXECUTABLE)
-	return UExecutableEngine::StaticClass();
+UClass* GetEngineClass()
+{
+#if defined(EXECUTABLE)
+	return UGameEngine::StaticClass();
 #else
 	return UEditorEngine::StaticClass();
 #endif

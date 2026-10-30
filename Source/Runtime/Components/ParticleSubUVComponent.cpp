@@ -6,10 +6,13 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 
-#include "BillboardComponent.h"
+#include "Serialization/TypeSerializer.h"
 
 #include "Engine/World.h"
 #include "Engine/ParticleSceneProxy.h"
+
+#include <algorithm>
+#include <cmath>
 
 const float UParticleSubUVComponent::MAX_NORMALIZED_VALUE = 1.0f;
 
@@ -18,23 +21,86 @@ UParticleSubUVComponent::UParticleSubUVComponent()
 	// 파티클 시뮬레이션을 매 프레임 진행한다.
 	PrimaryComponentTick.bCanEverTick = true;
 
+	QuadMesh = UAssetManager::GetAssetByPath<UStaticMesh>("ParticleQuad");
+	Material = UAssetManager::GetAssetByPath<UMaterial>("SubUVMaterial");
+
 	ColSize = 8;
 	RowSize = 8;
 	FrameRate = 12.0f;
-
-	// Todo: Default setting, set value from arguments
-	//AtlasTexturePath = "ParticleAtlas.png";
-	
-	// AtlasTexture = nullptr;
-
-	//Shader = RenderCommand::CreateShader(L"Resources/Shader/ParticleSubUVShader.hlsl", FParticleVertex::GetLayout());
-	//Material = UAssetManager::GetAssetByPath<UMaterial>("SubUVMaterial");	
 }
 
 // 파티클 렌더 스냅샷은 Scene이 관리하는 전용 Proxy가 소유한다.
 FPrimitiveSceneProxy* UParticleSubUVComponent::CreateSceneProxy()
 {
 	return new FParticleSceneProxy(this);
+}
+
+FBox UParticleSubUVComponent::CalcLocalBounds() const
+{
+	if (!QuadMesh)
+	{
+		return Super::CalcLocalBounds();
+	}
+
+	const FBox& Quad = QuadMesh->GetMeshData().AABB;
+	const FVector Scale = GetWorldScale3D();
+	const float HalfWidth = std::max(std::fabs(Quad.Min.Y), std::fabs(Quad.Max.Y)) * std::fabs(Scale.Y);
+	const float HalfHeight = std::max(std::fabs(Quad.Min.Z), std::fabs(Quad.Max.Z)) * std::fabs(Scale.Z);
+	const float Radius = std::sqrt(HalfWidth * HalfWidth + HalfHeight * HalfHeight);
+
+	// 프록시가 이 상자에 컴포넌트 월드 행렬(스케일 포함)을 곱하므로 축마다 스케일을 미리 나눈다.
+	constexpr float MinScale = 1.0e-4f;
+	const FVector Half(
+		Radius / std::max(std::fabs(Scale.X), MinScale),
+		Radius / std::max(std::fabs(Scale.Y), MinScale),
+		Radius / std::max(std::fabs(Scale.Z), MinScale));
+	return FBox{ Half * -1.0f, Half };
+}
+
+bool UParticleSubUVComponent::LineTraceComponent(const FRay& WorldRay, FHitResult& OutHit)
+{
+	if (!QuadMesh)
+	{
+		return false;
+	}
+
+	UWorld* World = GetOwner() ? GetOwner()->GetWorld() : nullptr;
+	const FMatrix FacingMatrix = MakePlayCameraFacingMatrix(World, GetWorldRotation(), GetWorldLocation(), GetWorldScale3D());
+	return TraceMesh(WorldRay, QuadMesh->GetMeshData(), FacingMatrix, OutHit);
+}
+
+void UParticleSubUVComponent::Serialize(json& Handle, bool bIsLoading)
+{
+	Super::Serialize(Handle, bIsLoading);
+
+	if (bIsLoading)
+	{
+		if (Handle.contains("Material") && Handle["Material"].is_object())
+		{
+			if (UMaterial* Loaded = UMaterial::LoadMaterial(Handle["Material"]))
+			{
+				Material = Loaded; // 못 만들었으면 생성자 기본값 유지
+			}
+		}
+	}
+	else
+	{
+		Handle["Material"] = Material ? UMaterial::SaveMaterial(Material) : json(nullptr);
+	}
+}
+
+void UParticleSubUVComponent::Serialize(FStructuredArchive::FRecord Record)
+{
+	Super::Serialize(Record);
+
+	UMaterial* Loaded = Material;
+	UMaterial::SerializeMaterialReference(Record.EnterField("Material"), Loaded);
+
+	// 불러오기에 실패하면(null) 생성자가 넣어 둔 기본 머티리얼을 유지한다
+	if (Record.GetUnderlyingArchive().IsLoading() && Loaded)
+	{
+		Material = Loaded;
+	}
 }
 
 // 파티클 에셋과 배열을 준비하고 초기 상태를 채운다.
@@ -95,7 +161,7 @@ void UParticleSubUVComponent::TickComponent(float DeltaTime)
 		}
 
 		const float LifeRatio = Particle.Age / Particle.LifeTime;
-		
+
 		Particle.Scale = Lerp(StartScale, EndScale, LifeRatio);
 
 		if (LifeRatio > FadeStart)
@@ -126,11 +192,13 @@ void UParticleSubUVComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue)
 {
 	assert(QuadMesh != nullptr);
 	assert(Material != nullptr);
-	
+
 	Constants.Reset();
 	Constants.Reserve(Particles.Num());
 
-	const FVector CameraPos = GetOwner()->GetWorld()->GetMainCamera()->GetCameraComponent()->GetWorldLocation();
+	UWorld* World = GetOwner() ? GetOwner()->GetWorld() : nullptr;
+	const UCameraComponent* Camera = World ? World->GetPlayCameraComponent() : nullptr;
+	const FVector CameraPos = Camera ? Camera->GetWorldLocation() : GetWorldLocation();
 	for (FParticle& Particle : Particles)
 	{
 		if (Particle.bAlive == false)
@@ -139,8 +207,7 @@ void UParticleSubUVComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue)
 		}
 
 
-		FMatrix WorldMatrix = FMatrix::Identity; 
-		Super::GetWorldTransformedMatrix(&WorldMatrix);
+		FMatrix WorldMatrix = MakePlayCameraFacingMatrix(World, GetWorldRotation(), GetWorldLocation(), GetWorldScale3D());
 
 		// Scale, Move
 		WorldMatrix.M[0][0] *= Particle.Scale;
@@ -166,15 +233,15 @@ void UParticleSubUVComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue)
 		const FVector ParticlePos = Particle.Location;
 		const FVector CameraToParticleVec = ParticlePos - CameraPos;
 
-		const float CameraToParticleDistance = 
+		const float CameraToParticleDistance =
 			CameraToParticleVec.X *
-			CameraToParticleVec.X +
+				CameraToParticleVec.X +
 
 			CameraToParticleVec.Y *
-			CameraToParticleVec.Y +
+				CameraToParticleVec.Y +
 
 			CameraToParticleVec.Z *
-			CameraToParticleVec.Z;
+				CameraToParticleVec.Z;
 
 		FRenderPacket Packet;
 		Packet.Model = RenderQueue.StoreWorldMatrix(WorldMatrix);
@@ -182,7 +249,7 @@ void UParticleSubUVComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue)
 		Packet.Material = Material;
 
 		FSubUVConstants C;
-		C.CurrentFrame =  Particle.SubUVFrame;
+		C.CurrentFrame = Particle.SubUVFrame;
 		C.AtlasColSize = ColSize;
 		C.AtlasRowSize = RowSize;
 		C.Alpha = Particle.Alpha;
@@ -229,12 +296,11 @@ float UParticleSubUVComponent::GetRandomNumberBetween(float start, float end) co
 // 두 값을 alpha 비율로 선형 보간한다.
 float UParticleSubUVComponent::Lerp(float left, float right, float alpha) const
 {
-	//assert(alpha >= 0.0f && alpha <= 1.0f);
 	if (alpha < 0.0f)
 	{
 		alpha = 0.0f;
 	}
-	
+
 	if (alpha > 1.0f)
 	{
 		alpha = 1.0f;
@@ -247,7 +313,6 @@ float UParticleSubUVComponent::Lerp(float left, float right, float alpha) const
 float UParticleSubUVComponent::GedSmoothStepedRatio(float start, float end, float value) const
 {
 	float normedValue = (value - start) / (end - start);
-	//assert(normedValue >= 0.0f && normedValue <= 1.0f);
 
 	if (normedValue < 0.0f)
 	{

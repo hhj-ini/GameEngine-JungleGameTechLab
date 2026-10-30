@@ -5,18 +5,18 @@
 
 namespace
 {
-	std::wstring ToWide(const FString& Utf8)
+std::wstring ToWide(const FString& Utf8)
+{
+	if (Utf8.empty())
 	{
-		if (Utf8.empty())
-		{
-			return {};
-		}
-
-		const int32 Length = MultiByteToWideChar(CP_UTF8, 0, Utf8.data(), static_cast<int32>(Utf8.size()), nullptr, 0);
-		std::wstring Wide(static_cast<size_t>(Length), L'\0');
-		MultiByteToWideChar(CP_UTF8, 0, Utf8.data(), static_cast<int32>(Utf8.size()), Wide.data(), Length);
-		return Wide;
+		return {};
 	}
+
+	const int32 Length = MultiByteToWideChar(CP_UTF8, 0, Utf8.data(), static_cast<int32>(Utf8.size()), nullptr, 0);
+	std::wstring Wide(static_cast<size_t>(Length), L'\0');
+	MultiByteToWideChar(CP_UTF8, 0, Utf8.data(), static_cast<int32>(Utf8.size()), Wide.data(), Length);
+	return Wide;
+}
 }
 
 FAudioSystem::FAudioSystem() = default;

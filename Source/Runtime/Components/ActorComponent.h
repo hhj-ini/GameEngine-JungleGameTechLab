@@ -12,7 +12,7 @@ class UActorComponent : public UObject
 	DECLARE_CLASS(UActorComponent, UObject)
 
 	REFLECT_START(ClassName)
-		REFLECT_END()
+	REFLECT_END()
 
 public:
 	UActorComponent() { PrimaryComponentTick.Target = this; }
@@ -21,8 +21,7 @@ public:
 	virtual void InitializeComponent() {};
 	virtual void BeginPlay() {};
 	virtual void EndPlay() {};
-	virtual void TickComponent(float DeltaTime)
-	{
+	virtual void TickComponent(float DeltaTime) {
 	};
 	virtual void OnSiblingComponentDestroyed(UActorComponent* DestroyedComponent) {}
 
@@ -50,16 +49,16 @@ public:
 	bool IsRenderStateCreated() const { return bRenderStateCreated; }
 
 	UWorld* GetWorld() const { return WorldPrivate; }
-protected:
 
+protected:
 	virtual void OnRegister();
 	virtual void OnUnregister();
 	virtual bool ShouldCreateRenderState() const
 	{
 		return false;
 	}
-	
-	//원래는 _Concurrent 병렬처리 -> 현재 엔진에서는 멀티 스레드 사용 X 
+
+	// 원래는 _Concurrent 병렬처리 -> 현재 엔진에서는 멀티 스레드 사용 X
 	virtual void CreateRenderState();
 	virtual void DestroyRenderState();
 

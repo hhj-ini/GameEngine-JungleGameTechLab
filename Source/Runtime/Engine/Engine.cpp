@@ -67,8 +67,6 @@ void UEngine::DestroyWorldContext(UWorld* InWorld)
 	{
 		if (WorldList[idx].World() == InWorld)
 		{
-			//WorldContextDestroyedEvent.Broadcast(WorldList[idx]);
-
 			WorldList[idx].SetCurrentWorld(NULL);
 			WorldList.RemoveAt(idx);
 			break;
@@ -83,65 +81,32 @@ void FWorldContext::SetCurrentWorld(UWorld* World)
 
 FGameViewportInfo UEngine::GetGameViewportInfo(const UWorld* InWorld) const
 {
-    FGameViewportInfo Info;
-    if (!InWorld || InWorld->GetWorldType() == EWorldType::Editor)
-        return Info;
+	FGameViewportInfo Info;
+	if (!InWorld || InWorld->GetWorldType() == EWorldType::Editor)
+	{
+		return Info;
+	}
 
-    FWindow* Window = GetEngineLoop().GetMainWindow();
-    if (!Window)
-        return Info;
+	FWindow* Window = GetEngineLoop().GetMainWindow();
+	if (!Window)
+	{
+		return Info;
+	}
 
-    Info.Size = FVector2(static_cast<float>(Window->GetWidth()), static_cast<float>(Window->GetHeight()));
-    POINT Mouse{};
-    if (::GetCursorPos(&Mouse) && ::ScreenToClient(Window->GetHandle(), &Mouse))
-    {
-        Info.MousePosition = FVector2(static_cast<float>(Mouse.x), static_cast<float>(Mouse.y));
-        Info.bAcceptsMouseInput = ::GetForegroundWindow() == Window->GetHandle()
-            && Mouse.x >= 0 && Mouse.y >= 0 && Mouse.x < Info.Size.X && Mouse.y < Info.Size.Y;
-    }
-    return Info;
+	Info.Size = FVector2(static_cast<float>(Window->GetWidth()), static_cast<float>(Window->GetHeight()));
+	POINT Mouse{};
+	if (::GetCursorPos(&Mouse) && ::ScreenToClient(Window->GetHandle(), &Mouse))
+	{
+		Info.MousePosition = FVector2(static_cast<float>(Mouse.x), static_cast<float>(Mouse.y));
+		Info.bAcceptsMouseInput = ::GetForegroundWindow() == Window->GetHandle() && Mouse.x >= 0 && Mouse.y >= 0 && Mouse.x < Info.Size.X && Mouse.y < Info.Size.Y;
+	}
+	return Info;
 }
 
 void UEngine::RequestQuitGame(const UWorld* InWorld)
 {
-    if (InWorld && InWorld->GetWorldType() == EWorldType::Game)
-        GetEngineLoop().RequestExit();
-}
-
-bool UEngine::SetGameMouseCapture(const UWorld* InWorld, bool Enabled) {
-#if defined(EXECUTABLE)
-	FWindow* Window{ EngineLoop ? EngineLoop->GetMainWindow() : nullptr };
-	if (!Window || !InWorld || InWorld->GetWorldType() != EWorldType::Game) {
-		return false;
+	if (InWorld && InWorld->GetWorldType() == EWorldType::Game)
+	{
+		GetEngineLoop().RequestExit();
 	}
-	RECT Bounds{};
-	::GetClientRect(Window->GetHandle(), &Bounds);
-	::MapWindowPoints(Window->GetHandle(), nullptr, reinterpret_cast<POINT*>(&Bounds), 2);
-	return FMouseCapture::Update(Window->GetHandle(), Bounds, Enabled);
-#else
-	return false;
-#endif
-}
-
-void UEngine::SetCursorMode(ECursorMode Mode) {
-#if defined(EXECUTABLE)
-	mCursorMode = Mode;
-	for (FWorldContext& Context : WorldList) {
-		UWorld* World{ Context.World() };
-		if (World && World->GetWorldType() == EWorldType::Game) {
-			SetGameMouseCapture(World, Mode == ECursorMode::Locked);
-		}
-	}
-	if (Mode == ECursorMode::Free) {
-		FMouseCapture::Release();
-	}
-#endif
-}
-
-ECursorMode UEngine::GetCursorMode() const {
-#if defined(EXECUTABLE)
-	return mCursorMode;
-#else
-	return ECursorMode::Free;
-#endif
 }

@@ -12,8 +12,7 @@ enum class EViewMode : uint8
 	Count
 };
 
-inline constexpr const char* ViewModeNames[] =
-{
+inline constexpr const char* ViewModeNames[] = {
 #define MAKE_VIEW_MODE_NAME(Symbol, Label) Label,
 	VIEW_MODE_LIST(MAKE_VIEW_MODE_NAME)
 #undef MAKE_VIEW_MODE_NAME
@@ -23,5 +22,5 @@ inline constexpr const char* ViewModeNames[] =
 inline const char* GetViewModeName(EViewMode Mode)
 {
 	const uint32 Index = static_cast<uint32>(Mode);
-	return Index < static_cast<uint32>(EViewMode::Count)? ViewModeNames[Index] : "Unknown";
+	return Index < static_cast<uint32>(EViewMode::Count) ? ViewModeNames[Index] : "Unknown";
 }

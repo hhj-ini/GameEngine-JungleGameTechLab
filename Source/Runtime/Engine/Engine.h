@@ -41,9 +41,9 @@ private:
 
 struct FGameViewportInfo
 {
-    FVector2 Size;
-    FVector2 MousePosition = FVector2(-1.0f, -1.0f);
-    bool bAcceptsMouseInput = false;
+	FVector2 Size;
+	FVector2 MousePosition = FVector2(-1.0f, -1.0f);
+	bool bAcceptsMouseInput = false;
 };
 class FEngineLoop;
 class FUIRenderer;
@@ -56,9 +56,9 @@ struct FEngineConfig
 	uint32 Width = 0;
 	uint32 Height = 0;
 	bool bBorderless = true;
-	uint32 SyncInterval = 0;   // 0 = VSync 끔 (FPS 측정용)
-	bool bCreateDepthBuffer = true;   // 백버퍼에 3D를 직접 그리지 않는 엔진(에디터)은 끈다.
-	bool bExitOnEscape = true;        // 테두리 없는 창에는 닫기 버튼이 없다.
+	uint32 SyncInterval = 0;        // 0 = VSync 끔 (FPS 측정용)
+	bool bCreateDepthBuffer = true; // 백버퍼에 3D를 직접 그리지 않는 엔진(에디터)은 끈다.
+	bool bExitOnEscape = true;      // 테두리 없는 창에는 닫기 버튼이 없다.
 	const char* SplashImage = nullptr;
 };
 
@@ -68,6 +68,7 @@ class UEngine : public UObject
 {
 	DECLARE_CLASS(UEngine, UObject)
 	friend class FEngineLoop;
+
 public:
 	virtual ~UEngine() override;
 
@@ -82,7 +83,7 @@ public:
 	// UObject 일괄 정리와 GPU 자원 해제 전에 호출된다.
 	virtual void PreExit() {};
 
-	//UWorld* GetWorld() const { return World; }
+	// UWorld* GetWorld() const { return World; }
 
 	FWorldContext& CreateNewWorldContext(EWorldType WorldType);
 	FWorldContext* GetWorldContextFromWorld(const UWorld* InWorld);
@@ -90,12 +91,11 @@ public:
 
 	FLuaVM* GetLuaVM() const { return LuaVM.get(); }
 	FAudioSystem* GetAudioSystem() const { return AudioSystem.get(); }
-	virtual FUIRenderer* GetUIRenderer() { return nullptr; }
-    virtual FGameViewportInfo GetGameViewportInfo(const UWorld* InWorld) const;
-    virtual void RequestQuitGame(const UWorld* InWorld);
-	virtual bool SetGameMouseCapture(const UWorld* InWorld, bool Enabled);
-	void SetCursorMode(ECursorMode Mode);
-	ECursorMode GetCursorMode() const;
+	virtual FGameViewportInfo GetGameViewportInfo(const UWorld* InWorld) const;
+	virtual void RequestQuitGame(const UWorld* InWorld);
+	// InWorld의 게임 화면에 마우스를 가두거나 놓는다. 게임 창(UGameEngine)과 PIE View(UEditorEngine)가 각자 구현한다.
+	// 커서 모드 상태는 PlayerController가 가진다.
+	virtual bool SetGameMouseCapture(const UWorld* InWorld, bool Enabled) { return false; }
 	FSceneTransitionManager* GetSceneTransitionManager() const { return SceneTransitionManager.get(); }
 
 protected:
@@ -107,11 +107,10 @@ protected:
 	FEngineLoop& GetEngineLoop() const { return *EngineLoop; }
 
 	TIndirectArray<FWorldContext> WorldList;
-	//UWorld* World = nullptr;
 	int32 NextWorldContextHandle = 0;
+
 private:
 	FEngineLoop* EngineLoop = nullptr;
-	ECursorMode mCursorMode{ ECursorMode::Free };
 };
 
 // FEngineLoop::PreInit에서 설정되고 Exit에서 해제된다.

@@ -4,7 +4,7 @@
 
 #include <functional>
 
-#define DECLARE_DELEGATE(Name, ...) TDelegate<__VA_ARGS__> Name;	// Delegate 객체 이름, 전체 Parameter를 매크로에 넘기면 해당 TDelegate 객체 생성
+#define DECLARE_DELEGATE(Name, ...) TDelegate<__VA_ARGS__> Name; // Delegate 객체 이름, 전체 Parameter를 매크로에 넘기면 해당 TDelegate 객체 생성
 
 template<typename... Args>
 
@@ -14,15 +14,20 @@ public:
 	using HandlerType = std::function<void(Args...)>;
 
 	TDelegate() = default;
-	TDelegate(const TDelegate& Other) : CurrentHandleNum(Other.CurrentHandleNum)
+	TDelegate(const TDelegate& Other)
+		: CurrentHandleNum(Other.CurrentHandleNum)
 	{
 		for (const auto& Entry : Other.Handlers)
+		{
 			Handlers.Add(Entry.first, MakeShared<HandlerType>(*Entry.second));
+		}
 	}
 	TDelegate& operator=(const TDelegate& Other)
 	{
 		if (this != &Other)
+		{
 			*this = TDelegate(Other);
+		}
 		return *this;
 	}
 	TDelegate(TDelegate&&) = default;
@@ -38,9 +43,10 @@ public:
 
 	// 클래스 멤버 함수 바인딩, 람다로 handler 생성후 목록에 저장, 등록 후 해당 Handle에 대한 번호 return
 	template<typename T>
-	uint32 AddDynamic(T* Instance, void (T::* Func)(Args...))
+	uint32 AddDynamic(T* Instance, void (T::*Func)(Args...))
 	{
-		HandlerType handler = [Instance, Func](Args... args) -> void {(Instance->*Func)(args...);};
+		HandlerType handler = [Instance, Func](Args... args) -> void
+		{ (Instance->*Func)(args...); };
 		return Add(handler);
 	}
 
@@ -72,7 +78,10 @@ public:
 	// Handlers 목록에서 HandleNum을 기반으로 해당 Number의 함수 삭제
 	void RemoveHandler(uint32 HandleNumber)
 	{
-		if (Handlers.Num() == 0 || Handlers.Find(HandleNumber)==nullptr) return;
+		if (Handlers.Num() == 0 || Handlers.Find(HandleNumber) == nullptr)
+		{
+			return;
+		}
 		Handlers.Remove(HandleNumber);
 	}
 

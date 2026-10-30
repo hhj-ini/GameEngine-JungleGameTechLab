@@ -13,8 +13,8 @@ struct FImageData
 	TArray<uint8> Pixels;
 	uint32 Width = 0;
 	uint32 Height = 0;
-	uint32 BytesPerPixel = 0;   // BC 압축 포맷이면 0
-	uint32 RowPitch = 0;        // 0이면 Width * BytesPerPixel
+	uint32 BytesPerPixel = 0; // BC 압축 포맷이면 0
+	uint32 RowPitch = 0;      // 0이면 Width * BytesPerPixel
 	DXGI_FORMAT Format = DXGI_FORMAT_UNKNOWN;
 };
 

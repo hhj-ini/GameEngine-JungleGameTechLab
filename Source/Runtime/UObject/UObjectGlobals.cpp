@@ -15,34 +15,30 @@
 
 namespace
 {
-	FObjectDuplicationParameters InitStaticDuplicateObjectParams(UObject const* SourceObject, UObject* DestOuter,
-		const FName DestName, EObjectFlags FlagMask, UClass* DestClass)
+FObjectDuplicationParameters InitStaticDuplicateObjectParams(UObject const* SourceObject, UObject* DestOuter,
+	const FName DestName, EObjectFlags FlagMask, UClass* DestClass)
+{
+	FObjectDuplicationParameters Parameters(const_cast<UObject*>(SourceObject), DestOuter);
+	if (!DestName.IsNone())
 	{
-		FObjectDuplicationParameters Parameters(const_cast<UObject*>(SourceObject), DestOuter);
-		if (!DestName.IsNone())
-		{
-			Parameters.DestName = DestName;
-		}
-		else if (SourceObject->GetOuter() != DestOuter)
-		{
-			// try to keep the object name consistent if possible
-			if (FindObjectFast<UObject>(DestOuter, SourceObject->GetFName()) == nullptr)
-			{
-				Parameters.DestName = SourceObject->GetFName();
-			}
-		}
-
-		Parameters.DestClass = DestClass ? DestClass : SourceObject->GetClass();
-		Parameters.FlagMask = FlagMask;
-		// do not allow duplication of the Mark flags nor the HasExternalPackage flag
-		//Parameters.FlagMask = FlagMask & ~(RF_MarkAsRootSet | RF_MarkAsNative | RF_HasExternalPackage);
-		//Parameters.InternalFlagMask = InternalFlagsMask;
-		//Parameters.DuplicateMode = DuplicateMode;
-
-		Parameters.PortFlags = EPropertyPortFlags::PPF_DuplicateForPIE;
-
-		return Parameters;
+		Parameters.DestName = DestName;
 	}
+	else if (SourceObject->GetOuter() != DestOuter)
+	{
+		// try to keep the object name consistent if possible
+		if (FindObjectFast<UObject>(DestOuter, SourceObject->GetFName()) == nullptr)
+		{
+			Parameters.DestName = SourceObject->GetFName();
+		}
+	}
+
+	Parameters.DestClass = DestClass ? DestClass : SourceObject->GetClass();
+	Parameters.FlagMask = FlagMask;
+
+	Parameters.PortFlags = EPropertyPortFlags::PPF_DuplicateForPIE;
+
+	return Parameters;
+}
 }
 
 UObject* StaticConstructObject_Internal(const FStaticConstructObjectParameters& Params)
@@ -50,7 +46,9 @@ UObject* StaticConstructObject_Internal(const FStaticConstructObjectParameters& 
 	bool bRecycled = false;
 	const UClass* Class = Params.Class;
 	if (!Class || !Class->Constructor)
+	{
 		return nullptr;
+	}
 
 	FName Name = Params.Name;
 	if (Name == NAME_None)
@@ -59,7 +57,10 @@ UObject* StaticConstructObject_Internal(const FStaticConstructObjectParameters& 
 	}
 
 	UObject* Object = StaticAllocateObject(Class, Params.Outer, Name, Params.SetFlags, true, &bRecycled);
-	if (!Object) return nullptr;
+	if (!Object)
+	{
+		return nullptr;
+	}
 
 	if (!bRecycled)
 	{
@@ -69,25 +70,31 @@ UObject* StaticConstructObject_Internal(const FStaticConstructObjectParameters& 
 		Object->SetOuter(Params.Outer);
 		Object->SetName(Name);
 		if (Params.SetFlags != EObjectFlags::RF_NoFlags)
+		{
 			Object->SetFlags(Params.SetFlags);
+		}
 	}
 
 	return Object;
 }
 
-FName MakeUniqueObjectName(UObject* Outer, const UClass* Class, FName BaseName) {
-	if (!Class) {
+FName MakeUniqueObjectName(UObject* Outer, const UClass* Class, FName BaseName)
+{
+	if (!Class)
+	{
 		return FName{};
 	}
 
 	// 이름을 따로 안 줬으면 Class 이름을 기본 이름으로 사용
-	if (BaseName == NAME_None) {
+	if (BaseName == NAME_None)
+	{
 		BaseName = FName{ Class->Name };
 	}
 
 	const FString Base{ BaseName.ToString() };
 	FName Candidate{};
-	do {
+	do
+	{
 		Candidate = FName{ Base + "_" + std::to_string(Class->ClassUnique++) };
 	} while (StaticFindObjectFast(nullptr, Outer, Candidate) != nullptr);
 	return Candidate;
@@ -102,7 +109,10 @@ UObject* StaticDuplicateObject(UObject const* SourceObject, UObject* DestOuter, 
 UObject* StaticDuplicateObjectEx(FObjectDuplicationParameters& Parameters)
 {
 	UObject* Source = Parameters.SourceObject;
-	if (!Source) return nullptr;
+	if (!Source)
+	{
+		return nullptr;
+	}
 
 	UObject* DupRootObject = Parameters.DuplicationSeed.FindRef(Parameters.SourceObject);
 	if (DupRootObject == nullptr)
@@ -117,7 +127,7 @@ UObject* StaticDuplicateObjectEx(FObjectDuplicationParameters& Parameters)
 
 	FDuplicatedObjectAnnotation DuplicatedObjectAnnotation;
 	FLargeMemoryData ObjectData;
-	TArray<UObject*> SerializedObjects;   // Reader가 같은 순서로 읽도록 기록
+	TArray<UObject*> SerializedObjects; // Reader가 같은 순서로 읽도록 기록
 
 	{
 		FDuplicateDataWriter Writer(DuplicatedObjectAnnotation, ObjectData,
@@ -125,8 +135,12 @@ UObject* StaticDuplicateObjectEx(FObjectDuplicationParameters& Parameters)
 
 		// Seed는 대응표에만 등록 (직렬화하지 않음). 루트는 Writer 생성자에서 이미 등록됨
 		for (const auto& [SeedSource, SeedDup] : Parameters.DuplicationSeed)
+		{
 			if (SeedSource != Source)
+			{
 				DuplicatedObjectAnnotation.AddAnnotation(SeedSource, FDuplicatedObject(SeedDup));
+			}
+		}
 
 		// 직렬화 중에 GetDuplicatedObject가 큐에 객체를 계속 추가하므로 Num()을 매번 확인
 		for (int32 i = 0; i < Writer.UnserializedObjects.Num(); ++i)
@@ -146,21 +160,27 @@ UObject* StaticDuplicateObjectEx(FObjectDuplicationParameters& Parameters)
 			Dup->Serialize(Reader);
 		}
 		if (Reader.IsError())
+		{
 			HTR_LOG(Error, "StaticDuplicateObjectEx: read failed for {}", Source->GetName());
+		}
 	}
 
 	const bool bDuplicateForPIE = HasFlag(Parameters.PortFlags, EPropertyPortFlags::PPF_DuplicateForPIE);
 	for (UObject* Src : SerializedObjects)
 	{
 		if (UObject* Dup = DuplicatedObjectAnnotation.GetAnnotation(Src).DuplicatedObject)
+		{
 			Dup->PostDuplicate(bDuplicateForPIE);
+		}
 	}
 
 	// 4. 결과
 	if (Parameters.CreatedObjects)
 	{
 		for (UObject* Src : SerializedObjects)
+		{
 			Parameters.CreatedObjects->Add(Src, DuplicatedObjectAnnotation.GetAnnotation(Src).DuplicatedObject);
+		}
 	}
 
 	return DupRootObject;
@@ -170,21 +190,27 @@ UObject* StaticFindObjectFast(UClass* Class, UObject* InOuter, FName InName, EFi
 {
 	const bool bExactClass = HasFlag(Flags, EFindObjectFlags::ExactClass);
 
-	for (UObject* Obj : GUObjectArray)            
+	for (UObject* Obj : GUObjectArray)
 	{
 		// Outer와 이름이 같은지: 이 두 개가 같은 객체인가 조건
 		if (!Obj || Obj->GetOuter() != InOuter || Obj->GetFName() != InName)
+		{
 			continue;
+		}
 
 		// 제외 플래그: 이 플래그를 가진 객체는 못 찾은 것으로 친다
 		if (Obj->HasAnyFlags(ExclusiveFlags))
+		{
 			continue;
+		}
 
 		// 클래스 검사: Class가 nullptr이면 클래스 무관
 		if (Class && (bExactClass ? Obj->GetClass() != Class : !Obj->GetClass()->IsChildOf(Class)))
+		{
 			continue;
+		}
 
-		return Obj;                               // 처음 찾은 객체 반환
+		return Obj; // 처음 찾은 객체 반환
 	}
 	return nullptr;
 }
@@ -210,24 +236,28 @@ UObject* StaticAllocateObject(const UClass* InClass, UObject* InOuter, FName InN
 	bool bSubObject = false;
 	if (!Obj)
 	{
-		//GUObjectAllocator.AllocateUObject
+		// GUObjectAllocator.AllocateUObject
 		Obj = static_cast<UObject*>(UObject::operator new(InClass->ClassSize));
 	}
 	else if (bCanRecycleSubobjects && Obj->HasAnyFlags(EObjectFlags::RF_DefaultSubObject))
 	{
-		bSubObject = true;                    // 재활용: 파괴하지 않음
+		bSubObject = true; // 재활용: 파괴하지 않음
 		Obj->SetFlags(InFlags);
 	}
 	else
 	{
-		Obj->~UObject();                      // 교체: 같은 메모리에 다시 생성
+		Obj->~UObject(); // 교체: 같은 메모리에 다시 생성
 	}
 
 	if (!bSubObject)
+	{
 		FMemory::Memzero(Obj, InClass->ClassSize);
+	}
 
 	if (bOutRecycledSubobject)
+	{
 		*bOutRecycledSubobject = bSubObject;
+	}
 
 	return Obj;
 }

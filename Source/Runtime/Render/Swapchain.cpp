@@ -7,20 +7,24 @@
 
 namespace
 {
-	// 보더리스 창은 DWM이 합성하므로 SyncInterval 0만으로는 주사율에 묶인다.
-	// Tearing을 허용하면 합성기를 기다리지 않고 Present할 수 있다.
-	bool QueryTearingSupport(IDXGIFactory* Factory)
+// 보더리스 창은 DWM이 합성하므로 SyncInterval 0만으로는 주사율에 묶인다.
+// Tearing을 허용하면 합성기를 기다리지 않고 Present할 수 있다.
+bool QueryTearingSupport(IDXGIFactory* Factory)
+{
+	ComPtr<IDXGIFactory5> Factory5;
+	if (!Factory || FAILED(Factory->QueryInterface(IID_PPV_ARGS(Factory5.GetAddressOf()))))
 	{
-		ComPtr<IDXGIFactory5> Factory5;
-		if (!Factory || FAILED(Factory->QueryInterface(IID_PPV_ARGS(Factory5.GetAddressOf()))))
-			return false;
-
-		BOOL bSupported = FALSE;
-		if (FAILED(Factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &bSupported, sizeof(bSupported))))
-			return false;
-
-		return bSupported == TRUE;
+		return false;
 	}
+
+	BOOL bSupported = FALSE;
+	if (FAILED(Factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &bSupported, sizeof(bSupported))))
+	{
+		return false;
+	}
+
+	return bSupported == TRUE;
+}
 }
 
 FSwapchain::FSwapchain(FRenderDevice* InRenderDevice, FWindow* InWindow)
@@ -62,9 +66,13 @@ FSwapchain::FSwapchain(FRenderDevice* InRenderDevice, FWindow* InWindow)
 	}
 
 	if (FAILED(hr))
+	{
 		HTR_LOG(Error, "Failed To Create Swapchain!");
+	}
 	else
+	{
 		HTR_LOG(Info, "Swapchain created. Tearing {}", bAllowTearing ? "allowed" : "not allowed");
+	}
 
 	CreateBackbuffer();
 
@@ -77,8 +85,7 @@ void FSwapchain::CreateBackbuffer()
 	ComPtr<ID3D11Texture2D> Backbuffer;
 	Swapchain->GetBuffer(
 		0,
-		IID_PPV_ARGS(&Backbuffer)
-	);
+		IID_PPV_ARGS(&Backbuffer));
 
 	D3D11_TEXTURE2D_DESC TextureDesc;
 	Backbuffer->GetDesc(&TextureDesc);
@@ -100,10 +107,9 @@ void FSwapchain::Resize(int32 InWidth, int32 InHeight)
 		InWidth,
 		InHeight,
 		DXGI_FORMAT_UNKNOWN,
-		Desc.Flags
-	);
+		Desc.Flags);
 
-	//Update Desc
+	// Update Desc
 	Swapchain->GetDesc(&Desc);
 
 	CreateBackbuffer();
@@ -115,7 +121,9 @@ void FSwapchain::SwapBuffers(uint32 SyncInterval, uint32 Flags)
 {
 	// ALLOW_TEARING은 SyncInterval이 0일 때만 유효하다. 1과 함께 넘기면 Present가 실패한다.
 	if (bAllowTearing && SyncInterval == 0)
+	{
 		Flags |= DXGI_PRESENT_ALLOW_TEARING;
+	}
 
 	Swapchain->Present(SyncInterval, Flags);
 }

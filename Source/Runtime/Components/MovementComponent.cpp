@@ -22,7 +22,7 @@ void UMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
 }
-  
+
 void UMovementComponent::TickComponent(float DeltaTime)
 {
 	Super::TickComponent(DeltaTime);
@@ -33,7 +33,9 @@ void UMovementComponent::OnSiblingComponentDestroyed(UActorComponent* DestroyedC
 	Super::OnSiblingComponentDestroyed(DestroyedComponent);
 
 	if (UpdatedComponent != DestroyedComponent)
+	{
 		return;
+	}
 
 	USceneComponent* Root = GetOwner() ? GetOwner()->GetRootComponent() : nullptr;
 	UpdatedComponent = Root != DestroyedComponent ? Root : nullptr;
@@ -59,14 +61,13 @@ void UMovementComponent::UpdateComponentVelocity()
 
 void UMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)
 {
-
 }
 
 FVector UMovementComponent::ComputeSlideVector(const FVector& Delta, const float Time, const FVector& Normal, const FHitResult& HIt) const
 {
 	if (!bConstrainToPlane)
 	{
-		return FVector::VectorPlaneProject(Delta, Normal) * Time;		
+		return FVector::VectorPlaneProject(Delta, Normal) * Time;
 	}
 	else
 	{
@@ -92,7 +93,7 @@ bool UMovementComponent::MoveUpdatedComponent(const FVector& Delta, const FRotat
 			}
 		}
 
-		return UpdatedComponent->MoveComponent(Delta, NewRotation, bSweep, Hit);		
+		return UpdatedComponent->MoveComponent(Delta, NewRotation, bSweep, Hit);
 	}
 
 	return false;

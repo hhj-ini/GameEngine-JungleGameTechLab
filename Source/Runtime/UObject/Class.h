@@ -3,7 +3,7 @@
 #include "Property.h"
 #include "Object.h"
 
-using ClassConstructor = UObject * (*)(void* Memory);
+using ClassConstructor = UObject* (*)(void* Memory);
 
 class UClass : public UObject
 {
@@ -29,7 +29,7 @@ public:
 		return CastChecked<T>(GetDefaultObject());
 	}
 
-	template <typename T>
+	template<typename T>
 	void AddProperty(const FString& InName, uint64 InOffset, uint32 InFlags = CPF_Default)
 	{
 		UClass* ObjClass = nullptr;
@@ -42,20 +42,25 @@ public:
 		Properties.Add({ InName, GetPropertyType<T>(), InOffset, sizeof(T), ObjClass, InFlags });
 	}
 
-	template <typename T>
+	template<typename T>
 	void AddProperty(const FString& InName, uint64 InOffset, EPropertyType InType, uint32 InFlags = CPF_Default)
 	{
 		Properties.Add({ InName, InType, InOffset, sizeof(T), nullptr, InFlags });
 	}
+
 private:
 	mutable int32 ClassUnique = 0;
 	friend FName MakeUniqueObjectName(UObject*, const UClass*, FName);
 };
 
-//보류
+// 보류
 inline void CopyProperties(UObject* Src, UObject* Dst, UClass* FromClass)
 {
 	for (UClass* c = FromClass; c; c = c->Super)
+	{
 		for (const FProperty& p : c->Properties)
+		{
 			memcpy((char*)Dst + p.Offset, (char*)Src + p.Offset, p.Size);
+		}
+	}
 }

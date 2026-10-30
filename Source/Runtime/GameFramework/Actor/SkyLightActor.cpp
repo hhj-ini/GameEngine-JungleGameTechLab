@@ -4,6 +4,6 @@
 
 ASkyLightActor::ASkyLightActor()
 {
-    SkyLightComponent = CreateDefaultSubobject<USkyLightComponent>("USkyLightComponent");
+	SkyLightComponent = CreateDefaultSubobject<USkyLightComponent>("USkyLightComponent");
 	SetupLightRoot(SkyLightComponent, ResourcePaths::SkyLightIcon);
 }

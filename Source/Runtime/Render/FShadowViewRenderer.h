@@ -51,11 +51,11 @@ struct FShadowCacheKey
 enum class EShadowCacheResult : uint8
 {
 	Hit,
-	Disabled,        // r.shadow.CacheWholeSceneShadows 0
-	NewTile,         // 새 할당·재할당이라 내용이 없음
-	Generation,      // 전체 무효화(콘솔 토글 등)
-	ViewProjection,  // 라이트 이동·회전·Cone·Cascade 변화
-	Casters,         // Caster 집합 또는 ShadowVersion 변화
+	Disabled,       // r.shadow.CacheWholeSceneShadows 0
+	NewTile,        // 새 할당·재할당이라 내용이 없음
+	Generation,     // 전체 무효화(콘솔 토글 등)
+	ViewProjection, // 라이트 이동·회전·Cone·Cascade 변화
+	Casters,        // Caster 집합 또는 ShadowVersion 변화
 	Count
 };
 
@@ -63,13 +63,20 @@ inline const char* GetShadowCacheResultName(EShadowCacheResult Result)
 {
 	switch (Result)
 	{
-	case EShadowCacheResult::Hit:            return "Hit";
-	case EShadowCacheResult::Disabled:       return "Cache disabled";
-	case EShadowCacheResult::NewTile:        return "New tile";
-	case EShadowCacheResult::Generation:     return "Generation changed";
-	case EShadowCacheResult::ViewProjection: return "View projection changed";
-	case EShadowCacheResult::Casters:        return "Casters changed";
-	default:                                 return "Unknown";
+	case EShadowCacheResult::Hit:
+		return "Hit";
+	case EShadowCacheResult::Disabled:
+		return "Cache disabled";
+	case EShadowCacheResult::NewTile:
+		return "New tile";
+	case EShadowCacheResult::Generation:
+		return "Generation changed";
+	case EShadowCacheResult::ViewProjection:
+		return "View projection changed";
+	case EShadowCacheResult::Casters:
+		return "Casters changed";
+	default:
+		return "Unknown";
 	}
 }
 

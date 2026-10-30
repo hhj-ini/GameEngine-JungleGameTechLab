@@ -11,7 +11,6 @@ class AExponentialHeightFogActor final : public AActor
 
 
 
-
 public:
 	AExponentialHeightFogActor();
 	virtual ~AExponentialHeightFogActor() override = default;
