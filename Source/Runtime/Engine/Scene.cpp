@@ -332,6 +332,28 @@ void FScene::RemoveAllFogInfo()
 	ResetFogOverride();
 }
 
+void FScene::AddDecal(UDecalComponent* Component)
+{
+	if (Component && Decals.Find(Component) == INDEX_NONE)
+	{
+		Decals.Add(Component);
+	}
+}
+
+void FScene::RemoveDecal(UDecalComponent* Component)
+{
+	const int32 Found = Decals.Find(Component);
+	if (Found != INDEX_NONE)
+	{
+		Decals.RemoveAtSwap(Found);
+	}
+}
+
+void FScene::RemoveAllDecals()
+{
+	Decals.Reset();
+}
+
 void FScene::SetFogOverride(const FFogInfo& FogInfo)
 {
 	mFogOverride = FogInfo;

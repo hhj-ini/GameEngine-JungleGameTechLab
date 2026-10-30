@@ -17,6 +17,7 @@
 #include "GameFramework/Actor/BoxActor.h"
 #include "GameFramework/Actor/SphereActor.h"
 #include "GameFramework/Actor/CapsuleActor.h"
+#include "GameFramework/Actor/DecalActor.h"
 #include "Sequence/SequenceActor.h"
 
 class FViewportsPanel;
@@ -40,10 +41,11 @@ public:
 
 	int32 SelectedIndex = 0;
 
-	const char* Items[15] = {
+	const char* Items[16] = {
 		"Actor",
 		"Box",
 		"Capsule",
+		"Decal",
 		"DirectionalLight",
 		"ExponentialHeightFog",
 		"Particle",
@@ -69,6 +71,7 @@ public:
 		AActor::StaticClass(),
 		ABoxActor::StaticClass(),
 		ACapsuleActor::StaticClass(),
+		ADecalActor::StaticClass(),
 		ADirectionalLightActor::StaticClass(),
 		AExponentialHeightFogActor::StaticClass(),
 		AParticleActor::StaticClass(),

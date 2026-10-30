@@ -13,6 +13,8 @@
 #include "Render/FogInfo.h"
 #include "Render/Renderer.h"
 
+class UDecalComponent;
+
 struct FExponentialHeightFogSceneInfo
 {
 	uint32 Id;
@@ -44,6 +46,11 @@ public:
 	bool HasFogOverride() const;
 	const FFogInfo* GetFogInfo() const;
 
+	// 데칼은 렌더러가 매 프레임 컴포넌트에서 행렬을 읽으므로 복사본 없이 포인터만 둔다.
+	void AddDecal(UDecalComponent* Component);
+	void RemoveDecal(UDecalComponent* Component);
+	void RemoveAllDecals();
+
 	void UpdateAllTransforms();
 
 	void BuildBVH();
@@ -58,6 +65,9 @@ public:
 	TArray<uint8> PrimitiveFlags;
 
 	TArray<FExponentialHeightFogSceneInfo> FogInfos;
+
+	// 그리는 순서는 Decal Pass가 SortOrder로 정렬해서 정하므로 이 배열의 순서는 의미가 없다.
+	TArray<UDecalComponent*> Decals;
 
 	// 컬링 결과로 프록시를 바로 내보내 컴포넌트를 역참조하지 않는다. 경계는 Build/Refit 때만 계산한다.
 	TBVH<FPrimitiveSceneProxy*> BVH{

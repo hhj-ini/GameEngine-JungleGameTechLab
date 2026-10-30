@@ -49,6 +49,7 @@
 #include "Core/CoroutineScheduler.h"
 #include <sol/sol.hpp>
 #include "Components/ShapeComponent.h"
+#include "Components/DecalComponent.h"
 
 namespace
 {
@@ -865,6 +866,17 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 			}
 
 			Shape->DrawDebug(*LineBatcher, bOverlapping);
+		}
+
+		// 데칼 상자(Decal Volume)와 투영 방향(X축)을 주황색 선으로 표시한다.
+		const FVector4 DecalColor(1.0f, 0.55f, 0.1f, 1.0f);
+		for (UDecalComponent* Decal : ViewWorld.GetScene().Decals)
+		{
+			// CalcLocalBounds()가 {-DecalSize, DecalSize}라서 컴포넌트 월드 행렬만 곱하면 된다.
+			LineBatcher->AddOrientedBox(Decal->CalcLocalBounds(), Decal->GetWorldMatrix(), DecalColor);
+
+			const Collision::FOrientedBox Box = Decal->GetOrientedBox();
+			LineBatcher->AddLine(Box.Center, Box.Center + Box.Axis[0] * Box.Extent.X, DecalColor);
 		}
 
 		LineBatcher->OnRender(ViewProjection);
