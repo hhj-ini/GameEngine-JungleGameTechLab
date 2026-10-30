@@ -871,7 +871,11 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 		// 데칼 상자(Decal Volume)와 투영 방향(X축)을 주황색 선으로 표시한다.
 		const FVector4 DecalColor(1.0f, 0.55f, 0.1f, 1.0f);
 		const FVector4 ReceiverColor(1.0f, 0.15f, 0.15f, 1.0f);
+		const FVector4 TriangleColor(1.0f, 0.9f, 0.1f, 1.0f);
+		// 큰 메시에서 선이 너무 많아지지 않도록 표시할 삼각형 수를 제한한다.
+		constexpr int32 MaxDebugTriangles = 2048;
 		TArray<FPrimitiveSceneProxy*> DecalReceivers;
+		TArray<uint32> DecalTriangleIndices;
 		for (UDecalComponent* Decal : ViewWorld.GetScene().Decals)
 		{
 			// CalcLocalBounds()가 {-DecalSize, DecalSize}라서 컴포넌트 월드 행렬만 곱하면 된다.
@@ -888,6 +892,25 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 				for (FPrimitiveSceneProxy* Receiver : DecalReceivers)
 				{
 					LineBatcher->AddOrientedBox(Receiver->GetComponent()->CalcLocalBounds(), Receiver->GetLocalToWorld(), ReceiverColor);
+
+					// OBBTree가 고른 삼각형만 노란 선으로 그린다. 데칼 근처에만 보여야 정상이다.
+					DecalTriangleIndices.Reset();
+					if (!FScene::GatherDecalTriangles(*Decal, *Receiver, DecalTriangleIndices))
+					{
+						continue;
+					}
+					const FStaticMeshData& Data = Receiver->GetComponent()->GetRenderMesh()->MeshData;
+					const FMatrix& LocalToWorld = Receiver->GetLocalToWorld();
+					const int32 IndexCount = std::min(DecalTriangleIndices.Num(), MaxDebugTriangles * 3);
+					for (int32 i = 0; i + 2 < IndexCount; i += 3)
+					{
+						const FVector P0 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i]].Position);
+						const FVector P1 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i + 1]].Position);
+						const FVector P2 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i + 2]].Position);
+						LineBatcher->AddLine(P0, P1, TriangleColor);
+						LineBatcher->AddLine(P1, P2, TriangleColor);
+						LineBatcher->AddLine(P2, P0, TriangleColor);
+					}
 				}
 			}
 		}

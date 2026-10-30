@@ -53,6 +53,9 @@ public:
 	// 데칼 상자와 겹쳐서 Decal Pass로 다시 그릴 프록시를 모은다.
 	// Broad Phase(BVH + AABB)로 후보를 추리고, Narrow Phase(OBB 대 OBB SAT)로 실제 겹침만 남긴다.
 	void GatherDecalReceivers(const UDecalComponent& Decal, TArray<FPrimitiveSceneProxy*>& OutReceivers) const;
+	// 받는 메시 안에서 데칼과 겹치는 삼각형의 인덱스만 OutIndices에 3개씩 붙인다 (OBBTree 질의).
+	// 메시에 삼각형 BVH가 없으면 false를 돌려주고, 호출한 쪽은 메시 전체를 그린다.
+	static bool GatherDecalTriangles(const UDecalComponent& Decal, const FPrimitiveSceneProxy& Receiver, TArray<uint32>& OutIndices);
 
 	void UpdateAllTransforms();
 

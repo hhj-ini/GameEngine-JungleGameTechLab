@@ -33,6 +33,7 @@ struct FMeshTriangleElement
 	FVector Edge1; // V1 - V0
 	FVector Edge2; // V2 - V0
 	FBox Bounds;
+	uint32 FirstIndex = 0; // Indices에서 이 삼각형이 시작하는 위치. 데칼이 고른 삼각형만 다시 그릴 때 쓴다
 };
 
 struct FStaticMeshData
