@@ -870,6 +870,8 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 
 		// 데칼 상자(Decal Volume)와 투영 방향(X축)을 주황색 선으로 표시한다.
 		const FVector4 DecalColor(1.0f, 0.55f, 0.1f, 1.0f);
+		const FVector4 ReceiverColor(1.0f, 0.15f, 0.15f, 1.0f);
+		TArray<FPrimitiveSceneProxy*> DecalReceivers;
 		for (UDecalComponent* Decal : ViewWorld.GetScene().Decals)
 		{
 			// CalcLocalBounds()가 {-DecalSize, DecalSize}라서 컴포넌트 월드 행렬만 곱하면 된다.
@@ -877,6 +879,17 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 
 			const Collision::FOrientedBox Box = Decal->GetOrientedBox();
 			LineBatcher->AddLine(Box.Center, Box.Center + Box.Axis[0] * Box.Extent.X, DecalColor);
+
+			// 선택한 데칼이 데칼을 받을 메시로 고른 것을 빨간 상자로 보여 준다.
+			if (Decal->GetOwner() == SelectedActor)
+			{
+				DecalReceivers.Reset();
+				ViewWorld.GetScene().GatherDecalReceivers(*Decal, DecalReceivers);
+				for (FPrimitiveSceneProxy* Receiver : DecalReceivers)
+				{
+					LineBatcher->AddOrientedBox(Receiver->GetComponent()->CalcLocalBounds(), Receiver->GetLocalToWorld(), ReceiverColor);
+				}
+			}
 		}
 
 		LineBatcher->OnRender(ViewProjection);

@@ -50,6 +50,9 @@ public:
 	void AddDecal(UDecalComponent* Component);
 	void RemoveDecal(UDecalComponent* Component);
 	void RemoveAllDecals();
+	// 데칼 상자와 겹쳐서 Decal Pass로 다시 그릴 프록시를 모은다.
+	// Broad Phase(BVH + AABB)로 후보를 추리고, Narrow Phase(OBB 대 OBB SAT)로 실제 겹침만 남긴다.
+	void GatherDecalReceivers(const UDecalComponent& Decal, TArray<FPrimitiveSceneProxy*>& OutReceivers) const;
 
 	void UpdateAllTransforms();
 

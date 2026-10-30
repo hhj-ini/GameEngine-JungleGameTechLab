@@ -5,6 +5,9 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Components/DecalComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Collision/CollisionShape.h"
 
 void FScene::AddPrimitive(UPrimitiveComponent* Component)
 {
@@ -352,6 +355,70 @@ void FScene::RemoveDecal(UDecalComponent* Component)
 void FScene::RemoveAllDecals()
 {
 	Decals.Reset();
+}
+
+namespace
+{
+// 로컬 상자에 월드 행렬을 적용한 OBB. 행렬의 0~2행은 회전된 축 × 스케일, 3행은 위치다.
+Collision::FOrientedBox MakeWorldOrientedBox(const FBox& LocalBox, const FMatrix& LocalToWorld)
+{
+	constexpr float Epsilon = 1e-6f;
+	const FVector LocalCenter = (LocalBox.Min + LocalBox.Max) * 0.5f;
+	const FVector LocalExtent = (LocalBox.Max - LocalBox.Min) * 0.5f;
+	const FVector DefaultAxes[3] = { FVector(1.0f, 0.0f, 0.0f), FVector(0.0f, 1.0f, 0.0f), FVector(0.0f, 0.0f, 1.0f) };
+
+	Collision::FOrientedBox Box;
+	Box.Center = LocalToWorld.TransformPosition(LocalCenter);
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const FVector Row(LocalToWorld.M[i][0], LocalToWorld.M[i][1], LocalToWorld.M[i][2]);
+		const float Scale = Row.Length();
+		// 스케일이 0인 축은 방향을 알 수 없으므로 기본 축에 두께 0으로 둔다.
+		Box.Axis[i] = Scale > Epsilon ? Row / Scale : DefaultAxes[i];
+		Box.Extent[i] = LocalExtent[i] * Scale;
+	}
+	return Box;
+}
+} // namespace
+
+void FScene::GatherDecalReceivers(const UDecalComponent& Decal, TArray<FPrimitiveSceneProxy*>& OutReceivers) const
+{
+	const FBox DecalBounds = Decal.CalcBounds();
+	const Collision::FOrientedBox DecalBox = Decal.GetOrientedBox();
+
+	// Broad Phase: 데칼의 월드 AABB와 안 겹치는 BVH 노드는 자식까지 통째로 버린다 (Pruning).
+	BVH.Query(
+		[&DecalBounds](const FBox& Bounds) { return Bounds.Intersects(DecalBounds); },
+		[&](FPrimitiveSceneProxy* Proxy)
+		{
+			UPrimitiveComponent* Component = Proxy->GetComponent();
+			if (!Proxy->IsVisible() || !Component || !Component->ReceivesDecals())
+			{
+				return;
+			}
+
+			// Decal Pass는 이 메시를 한 번 더 그리므로 GPU 메시가 없는 텍스트·빌보드·파티클은 받을 수 없다.
+			UStaticMesh* Mesh = Component->GetRenderMesh();
+			if (!Mesh || !Mesh->IndexBuffer)
+			{
+				return;
+			}
+			// 라이트 화살표 같은 에디터 전용 메시에는 찍지 않는다.
+			if (const UStaticMeshComponent* StaticMeshComponent = Cast<UStaticMeshComponent>(Component))
+			{
+				if (StaticMeshComponent->IsEditorIcon())
+				{
+					return;
+				}
+			}
+
+			// Narrow Phase: 메시의 로컬 상자를 월드 OBB로 옮겨 15축 SAT로 검사한다.
+			const Collision::FOrientedBox MeshBox = MakeWorldOrientedBox(Component->CalcLocalBounds(), Proxy->GetLocalToWorld());
+			if (Collision::OverlapBoxBox(DecalBox, MeshBox, nullptr))
+			{
+				OutReceivers.Add(Proxy);
+			}
+		});
 }
 
 void FScene::SetFogOverride(const FFogInfo& FogInfo)
