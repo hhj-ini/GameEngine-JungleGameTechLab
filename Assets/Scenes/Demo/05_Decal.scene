@@ -31,7 +31,10 @@
                                             0.0,
                                             0.0
                                         ],
-                                        "WorldUVTileSize": 1.0
+                                        "WorldUVTile": [
+                                            1.0,
+                                            1.0
+                                        ]
                                     }
                                 }
                             ],
@@ -110,10 +113,10 @@
                                     "Y": 1.0,
                                     "Z": 1.0
                                 },
-                                "FadeDuration": 0.0,
-                                "FadeInDuration": 0.0,
-                                "FadeInStartDelay": 0.0,
-                                "FadeStartDelay": 0.0,
+                                "FadeDuration": 2.0,
+                                "FadeInDuration": 2.0,
+                                "FadeInStartDelay": 2.0,
+                                "FadeStartDelay": 6.0,
                                 "SortOrder": 0,
                                 "Transform": {
                                     "Location": {

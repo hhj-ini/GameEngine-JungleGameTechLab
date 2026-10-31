@@ -25,6 +25,12 @@ class UDecalComponent : public USceneComponent
 	REFLECT_END()
 
 public:
+	UDecalComponent();
+
+	virtual void BeginPlay() override;
+	// 게임 월드에서만 불린다. 에디터 월드에서는 FadeAlpha가 1로 남아 항상 보인다.
+	virtual void TickComponent(float DeltaTime) override;
+
 	void SetDecalMaterial(UMaterial* NewDecalMaterial);
 	UMaterial* GetDecalMaterial() const;
 
@@ -81,6 +87,9 @@ protected:
 	bool bDestroyOwnerAfterFade = true;
 
 private:
+	// FadeElapsedTime으로 페이드 인·아웃 값을 계산해 FadeAlpha에 넣는다. 페이드 아웃이 끝났으면 true.
+	bool UpdateFadeAlpha();
+
 	float FadeElapsedTime = 0.0f;
 	float FadeAlpha = 1.0f;
 };

@@ -27,6 +27,7 @@ enum class EBlendState : uint8
 {
 	Opaque,
 	AlphaBlend,
+	Additive,
 	NoColorWrite,
 	Count
 };

@@ -46,6 +46,7 @@ struct FSceneView
 	bool bDrawPrimitives = true;
 	bool bDynamicShadows = true;
 	bool bFog = true;
+	bool bDecals = true;
 	bool bVisualizeShadowCascades = false;
 	// 라이트 히트맵처럼 셰이더가 디버그 값을 쓰는 View는 톤 매핑 없이 그대로 출력한다.
 	bool bDebugLightView = false;

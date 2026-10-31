@@ -7,7 +7,6 @@
 #include "Render/Renderer.h"
 #include "Render/ShadowSettings.h"
 #include "Engine/World.h"
-#include "Editor/EditorUI/ShowFlagUI.h"
 
 // 종료 시 렌더·에디터·뷰포트 설정을 함께 저장한다.
 FSettingsPanel::~FSettingsPanel()
@@ -41,8 +40,7 @@ void FSettingsPanel::OnRender()
 	// 렌더링 옵션 (Toggles)
 	ImGui::SeparatorText("Rendering");
 
-	ImGui::TextDisabled("Fill mode is configured per viewport.");
-	ShowFlagUI::DrawFlags(Settings.ShowFlags, EShowFlagScope::Global, EShowFlagGroup::Rendering);
+	ImGui::TextDisabled("Show flags are configured per viewport.");
 	ImGui::SliderFloat("Exposure", &Settings.Exposure, 0.1f, 5.0f, "%.2f");
 	if (World)
 	{
