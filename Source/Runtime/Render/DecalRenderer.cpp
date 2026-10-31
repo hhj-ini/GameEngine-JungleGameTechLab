@@ -66,14 +66,30 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 	}
 	PipelineState.Shader = Shader;
 
+	// Additive(빛)는 맨 뒤에 그린다. 빛을 먼저 더하면 그 위의 Alpha Blend 데칼이 빛을 덮는다.
+	// Additive끼리는 더하는 순서가 결과를 바꾸지 않는다.
+	auto IsAdditive = [](const UDecalComponent* Decal)
+	{
+		const UMaterial* Material = Decal->GetDecalMaterial();
+		return Material && Material->BlendState == EBlendState::Additive;
+	};
 	SortedDecals = Scene.Decals;
 	std::stable_sort(SortedDecals.begin(), SortedDecals.end(),
-		[](const UDecalComponent* A, const UDecalComponent* B)
-		{ return A->GetSortOrder() < B->GetSortOrder(); });
+		[&IsAdditive](const UDecalComponent* A, const UDecalComponent* B)
+		{
+			const bool bAdditiveA = IsAdditive(A);
+			const bool bAdditiveB = IsAdditive(B);
+			if (bAdditiveA != bAdditiveB)
+			{
+				return bAdditiveB;
+			}
+			return A->GetSortOrder() < B->GetSortOrder();
+		});
 
 	FDecalConstants Constants;
 
 	bool bPipelineBound = false;
+	EBlendState CurrentBlend = PipelineState.BlendState;
 	for (UDecalComponent* Decal : SortedDecals)
 	{
 		UMaterial* Material = Decal->GetDecalMaterial();
@@ -109,6 +125,14 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 			bPipelineBound = true;
 		}
 
+		const bool bAdditive = Material->BlendState == EBlendState::Additive;
+		const EBlendState Blend = bAdditive ? EBlendState::Additive : EBlendState::AlphaBlend;
+		if (Blend != CurrentBlend)
+		{
+			RenderCommand::SetBlendState(Blend);
+			CurrentBlend = Blend;
+		}
+
 		RenderCommand::BindShaderResource(0, Material->Textures[0], EShaderBindFlagBits::Pixel);
 
 		const FVector4 ComponentColor(Decal->GetDecalColor());
@@ -119,7 +143,7 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 			Material->BaseColor.W * ComponentColor.W);
 		Constants.DecalVP = Decal->GetDecalViewProjection();
 		Constants.FadeAlpha = Decal->GetFadeAlpha();
-		Constants.bAdditive = 0.0f;
+		Constants.bAdditive = bAdditive ? 1.0f : 0.0f;
 		Constants.Shininess = Material->Shininess;
 
 		for (FPrimitiveSceneProxy* Receiver : Receivers)

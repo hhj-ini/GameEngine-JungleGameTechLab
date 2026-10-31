@@ -23,4 +23,7 @@ constexpr const char* RectLightIcon = "Resources/Icons/Rect.png";
 constexpr const char* SkyLightIcon = "Resources/Icons/Sky.png";
 constexpr const char* FogIcon = "Resources/Icons/Fog.png";
 constexpr const char* DecalIcon = "Resources/Icons/Decal.png";
+
+// Fake Spot Light가 바닥에 더하는 빛 모양. 가운데가 불투명하고 가장자리로 갈수록 알파가 0이 된다.
+constexpr const char* FakeSpotLightTexture = "Resources/Decal/FakeSpotLight.png";
 }

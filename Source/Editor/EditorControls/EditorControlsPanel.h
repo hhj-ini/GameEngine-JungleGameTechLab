@@ -18,6 +18,7 @@
 #include "GameFramework/Actor/SphereActor.h"
 #include "GameFramework/Actor/CapsuleActor.h"
 #include "GameFramework/Actor/DecalActor.h"
+#include "GameFramework/Actor/FakeSpotLightActor.h"
 #include "Sequence/SequenceActor.h"
 
 class FViewportsPanel;
@@ -41,13 +42,15 @@ public:
 
 	int32 SelectedIndex = 0;
 
-	const char* Items[16] = {
+	// 아래 Classes와 같은 순서여야 한다. 고른 인덱스로 Classes[Index]를 스폰한다.
+	const char* Items[17] = {
 		"Actor",
 		"Box",
 		"Capsule",
 		"Decal",
 		"DirectionalLight",
 		"ExponentialHeightFog",
+		"FakeSpotLight",
 		"Particle",
 		"Player",
 		"PointLight",
@@ -74,6 +77,7 @@ public:
 		ADecalActor::StaticClass(),
 		ADirectionalLightActor::StaticClass(),
 		AExponentialHeightFogActor::StaticClass(),
+		AFakeSpotLightActor::StaticClass(),
 		AParticleActor::StaticClass(),
 		APlayerActor::StaticClass(),
 		APointLightActor::StaticClass(),
