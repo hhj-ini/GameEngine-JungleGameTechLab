@@ -42,6 +42,9 @@ public:
 	std::array<float, 3> ScreenThresholds{ 0.30f, 0.10f, 0.03f };
 	FString SourceObjPath;
 
+	// 기즈모·빌보드처럼 엔진 내부에서만 쓰는 메시. 에디터의 메시 선택 목록에 보이지 않는다.
+	bool bInternalOnly = false;
+
 	uint32 GetLODCount() const
 	{
 		return 1u + static_cast<uint32>(AdditionalLODs.Num());

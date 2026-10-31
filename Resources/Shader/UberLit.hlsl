@@ -95,7 +95,9 @@ cbuffer MaterialParams : register(b1)
     float2 UVOffset;
     float bOpaque;
     float Shininess; // Blinn-Phong 광택 지수 (Material.h FStaticMeshMaterialParams::Shininess)
-    float WorldUVTileSize;
+    float2 WorldUVTileSize; // 텍스처 한 장의 월드 크기 (가로, 세로). X가 0이면 꺼짐, Y가 0이면 X와 같게 본다
+    float2 UVTiling;        // 메시 UV 반복 횟수 (Material.h FStaticMeshMaterialParams::UVTiling)
+    float WorldUVLocalSpace; // 1이면 World Tile을 메시 로컬 축 기준으로 깐다
     float3 MaterialPadding;
 };
 
@@ -191,6 +193,12 @@ struct VS_OUTPUT
     float4 Tangent : TANGENT;
     float2 UV : TEXCOORD0;
     float4 Color : COLOR;
+    // World Tile 로컬 모드용. b2(물체 행렬)는 VS에만 묶이므로 VS에서 계산해 넘긴다.
+    float3 ObjectPos : TEXCOORD3;    // 로컬 위치 × 물체 스케일 (월드 단위 크기, 로컬 축 방향)
+    float3 ObjectNormal : TEXCOORD4; // 로컬 법선 (어느 로컬 축을 향한 면인지 고를 때)
+    nointerpolation float3 ObjectAxisX : TEXCOORD5; // 메시 로컬 X·Y·Z 축의 월드 방향 (노멀맵 TBN용)
+    nointerpolation float3 ObjectAxisY : TEXCOORD6;
+    nointerpolation float3 ObjectAxisZ : TEXCOORD7;
 #if defined(LIGHTING_MODEL_LAMBERT) || defined(LIGHTING_MODEL_BLINN_PHONG)
     // 물체별 정수 설정은 삼각형 내부에서 보간하지 않는다.
     nointerpolation uint ReceivesShadow : TEXCOORD2;
@@ -827,6 +835,14 @@ VS_OUTPUT mainVS(VS_INPUT Input)
 
     Output.UV = Input.UV;
     Output.Color = Input.Color;
+
+    // World 행렬의 0~2행 = 로컬 X·Y·Z 축 × 스케일. 길이가 스케일, 정규화하면 축의 월드 방향이다.
+    const float3 ObjectScale = float3(length(World[0].xyz), length(World[1].xyz), length(World[2].xyz));
+    Output.ObjectPos = Input.Position * ObjectScale;
+    Output.ObjectNormal = Input.Normal;
+    Output.ObjectAxisX = World[0].xyz / max(ObjectScale.x, 1e-6f);
+    Output.ObjectAxisY = World[1].xyz / max(ObjectScale.y, 1e-6f);
+    Output.ObjectAxisZ = World[2].xyz / max(ObjectScale.z, 1e-6f);
 #if defined(LIGHTING_MODEL_LAMBERT) || defined(LIGHTING_MODEL_BLINN_PHONG)
     // 기존 b2의 VS 전용 바인딩을 유지하면서 PS에 전달한다.
     Output.ReceivesShadow = ReceiveShadow;
@@ -843,30 +859,39 @@ VS_OUTPUT mainVS(VS_INPUT Input)
 
 float4 mainPS(VS_OUTPUT Input) : SV_TARGET
 {
-    float2 UV = Input.UV + UVOffset;
+    float2 UV = Input.UV * UVTiling + UVOffset;
     float3 WorldUVTangent = float3(0.0f, 0.0f, 0.0f);
     float3 WorldUVBitangent = float3(0.0f, 0.0f, 0.0f);
-    if (WorldUVTileSize > 0.0f)
+    if (WorldUVTileSize.x > 0.0f)
     {
-        const float3 AxisWeight = abs(normalize(Input.Normal));
-        const float3 TilePos = Input.WorldPos / WorldUVTileSize;
+        // 가로(U)는 X 크기로, 세로(V)는 Y 크기로 나눈다. Y가 0이면 정사각형으로 본다.
+        const float2 TileSize = float2(WorldUVTileSize.x, WorldUVTileSize.y > 0.0f ? WorldUVTileSize.y : WorldUVTileSize.x);
+
+        // 월드 모드는 월드 위치·월드 축, 로컬 모드는 (스케일된) 로컬 위치·메시 로컬 축으로 같은 투영을 한다.
+        const bool bLocal = WorldUVLocalSpace > 0.5f;
+        const float3 P = bLocal ? Input.ObjectPos : Input.WorldPos;
+        const float3 AxisWeight = abs(normalize(bLocal ? Input.ObjectNormal : Input.Normal));
+        const float3 AxisX = bLocal ? normalize(Input.ObjectAxisX) : float3(1.0f, 0.0f, 0.0f);
+        const float3 AxisY = bLocal ? normalize(Input.ObjectAxisY) : float3(0.0f, 1.0f, 0.0f);
+        const float3 AxisZ = bLocal ? normalize(Input.ObjectAxisZ) : float3(0.0f, 0.0f, 1.0f);
+
         if (AxisWeight.z >= AxisWeight.x && AxisWeight.z >= AxisWeight.y)
         {
-            UV = float2(TilePos.y, TilePos.x);
-            WorldUVTangent = float3(0.0f, 1.0f, 0.0f);
-            WorldUVBitangent = float3(1.0f, 0.0f, 0.0f);
+            UV = float2(P.y, P.x) / TileSize;
+            WorldUVTangent = AxisY;
+            WorldUVBitangent = AxisX;
         }
         else if (AxisWeight.x >= AxisWeight.y)
         {
-            UV = float2(TilePos.y, -TilePos.z);
-            WorldUVTangent = float3(0.0f, 1.0f, 0.0f);
-            WorldUVBitangent = float3(0.0f, 0.0f, -1.0f);
+            UV = float2(P.y, -P.z) / TileSize;
+            WorldUVTangent = AxisY;
+            WorldUVBitangent = -AxisZ;
         }
         else
         {
-            UV = float2(TilePos.x, -TilePos.z);
-            WorldUVTangent = float3(1.0f, 0.0f, 0.0f);
-            WorldUVBitangent = float3(0.0f, 0.0f, -1.0f);
+            UV = float2(P.x, -P.z) / TileSize;
+            WorldUVTangent = AxisX;
+            WorldUVBitangent = -AxisZ;
         }
     }
     const float4 TexColor = DiffuseTexture.Sample(MaterialSampler, UV);
@@ -893,7 +918,7 @@ float4 mainPS(VS_OUTPUT Input) : SV_TARGET
     const float3 VertexNormal = { normalize(Input.Normal) };
 #if defined(LIGHTING_MODEL_LAMBERT) || defined(LIGHTING_MODEL_BLINN_PHONG) || defined(WORLD_NORMAL)
     // TBN: 노멀맵의 탄젠트 공간 노멀을 월드 공간으로 옮긴다.
-    const bool bWorldUV = WorldUVTileSize > 0.0f;
+    const bool bWorldUV = WorldUVTileSize.x > 0.0f;
     const float3 MeshT = { normalize(Input.Tangent.xyz - VertexNormal * dot(VertexNormal, Input.Tangent.xyz)) };
     const float3 T = { bWorldUV ? WorldUVTangent : MeshT };
     const float3 B = { bWorldUV ? WorldUVBitangent : cross(VertexNormal, MeshT) * (Input.Tangent.w < 0.0f ? -1.0f : 1.0f) };

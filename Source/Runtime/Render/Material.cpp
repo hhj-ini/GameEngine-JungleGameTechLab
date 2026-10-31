@@ -55,7 +55,9 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 	Instance->SamplerState = Source->SamplerState;
 	Instance->BaseColor = Source->BaseColor;
 	Instance->UVScrollSpeed = Source->UVScrollSpeed;
+	Instance->UVTiling = Source->UVTiling;
 	Instance->WorldUVTileSize = Source->WorldUVTileSize;
+	Instance->bWorldUVLocalSpace = Source->bWorldUVLocalSpace;
 	Instance->Shininess = Source->Shininess;
 
 	// ParamBuffer는 TUniquePtr라 복사할 수 없다.
@@ -105,7 +107,15 @@ json UMaterial::SaveMaterial(const UMaterial* Material)
 		Material->UVScrollSpeed.Y
 	};
 	Out["Shininess"] = Material->Shininess;
-	Out["WorldUVTileSize"] = Material->WorldUVTileSize;
+	Out["UVTiling"] = {
+		Material->UVTiling.X,
+		Material->UVTiling.Y
+	};
+	Out["WorldUVTileSize"] = {
+		Material->WorldUVTileSize.X,
+		Material->WorldUVTileSize.Y
+	};
+	Out["WorldUVLocalSpace"] = Material->bWorldUVLocalSpace;
 	Out["SamplerState"] = Material->SamplerState == ESamplerState::LinearWrap ? "LinearWrap" : "LinearClamp";
 	Out["BlendState"] = Material->BlendState == EBlendState::AlphaBlend ? "AlphaBlend" : "Opaque";
 
@@ -176,9 +186,28 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	{
 		Instance->Shininess = In["Shininess"].get<float>();
 	}
+	if (In.contains("UVTiling"))
+	{
+		const auto& Tiling = In["UVTiling"];
+		Instance->UVTiling = FVector2(Tiling[0].get<float>(), Tiling[1].get<float>());
+	}
 	if (In.contains("WorldUVTileSize"))
 	{
-		Instance->WorldUVTileSize = In["WorldUVTileSize"].get<float>();
+		// 예전 파일은 숫자 하나(정사각형)로 저장되어 있다.
+		const auto& Tile = In["WorldUVTileSize"];
+		if (Tile.is_number())
+		{
+			const float Size = Tile.get<float>();
+			Instance->WorldUVTileSize = FVector2(Size, Size);
+		}
+		else
+		{
+			Instance->WorldUVTileSize = FVector2(Tile[0].get<float>(), Tile[1].get<float>());
+		}
+	}
+	if (In.contains("WorldUVLocalSpace"))
+	{
+		Instance->bWorldUVLocalSpace = In["WorldUVLocalSpace"].get<bool>();
 	}
 	if (In.contains("SamplerState"))
 	{
@@ -261,9 +290,29 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 		   << SA_VALUE("Shininess", Shininess)
 		   << SA_VALUE("UVScrollSpeed", UVScrollSpeed);
 
-	if (TOptional<FStructuredArchive::FSlot> TileSlot = Record.TryEnterField("WorldUVTileSize", Ar.IsSaving() && WorldUVTileSize > 0.0f))
+	// 기본값(1, 1)이면 저장하지 않아, 이 값이 없던 예전 씬도 그대로 읽힌다.
+	const bool bCustomTiling = UVTiling.X != 1.0f || UVTiling.Y != 1.0f;
+	if (TOptional<FStructuredArchive::FSlot> TilingSlot = Record.TryEnterField("UVTiling", Ar.IsSaving() && bCustomTiling))
+	{
+		TilingSlot.GetValue() << UVTiling;
+	}
+
+	if (TOptional<FStructuredArchive::FSlot> TileSlot = Record.TryEnterField("WorldUVTile", Ar.IsSaving() && WorldUVTileSize.X > 0.0f))
 	{
 		TileSlot.GetValue() << WorldUVTileSize;
+	}
+	// 예전 씬은 "WorldUVTileSize"에 숫자 하나로 저장했다. 저장할 때는 쓰지 않고, 불러올 때 있으면 정사각형으로 읽는다.
+	// 저장·불러오기가 같은 순서로 TryEnterField를 불러야 바이너리 포맷에서도 맞는다.
+	if (TOptional<FStructuredArchive::FSlot> LegacyTileSlot = Record.TryEnterField("WorldUVTileSize", false))
+	{
+		float LegacySize = 0.0f;
+		LegacyTileSlot.GetValue() << LegacySize;
+		WorldUVTileSize = FVector2(LegacySize, LegacySize);
+	}
+	// 기본값(월드 축)이면 저장하지 않는다.
+	if (TOptional<FStructuredArchive::FSlot> SpaceSlot = Record.TryEnterField("WorldUVLocalSpace", Ar.IsSaving() && bWorldUVLocalSpace))
+	{
+		SpaceSlot.GetValue() << bWorldUVLocalSpace;
 	}
 
 	// enum은 이름 문자열로 (UE 텍스트 포맷도 enum을 이름으로 쓴다)

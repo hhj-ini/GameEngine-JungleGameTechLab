@@ -132,9 +132,52 @@ bool DrawRotatorAsXYZ(const FString& _label, FRotator& _rotator)
 	return isChanged;
 }
 
+FString GetAssetDisplayName(const FString& Path)
+{
+	fs::path AssetPath(Path);
+	if (AssetPath.stem() == "Atlas")
+	{
+		return AssetPath.parent_path().filename().string();
+	}
+	return AssetPath.stem().string();
+}
+
+// 머티리얼 참조(UMaterial*)의 텍스처 슬롯 하나를 바꾼다. 드래그 앤 드롭과 드롭다운이 같이 쓴다.
+void SetTextureOnMaterialRef(UMaterial** MaterialPtr, int32 SlotIndex, UTexture2D* Texture)
+{
+	UMaterial* Material = *MaterialPtr;
+
+	// 머티리얼이 없으면 기본 머티리얼에서 시작한다
+	if (!Material)
+	{
+		Material = UMaterial::CreateInstance(UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial"));
+		*MaterialPtr = Material;
+	}
+	// 공유 에셋이면 지금 복제한다.
+	// 이 시점까지 미루면 손대지 않은 오브젝트는 계속 공유 에셋을 쓴다.
+	else if (Material->bIsInstance == false)
+	{
+		Material = UMaterial::CreateInstance(Material);
+		*MaterialPtr = Material;
+	}
+
+	if (!Material)
+	{
+		return;
+	}
+
+	// 슬롯이 배열 범위 밖이면 그 자리까지 늘려 준다
+	while (static_cast<int32>(Material->Textures.Num()) <= SlotIndex)
+	{
+		Material->Textures.Add(nullptr);
+	}
+	Material->Textures[SlotIndex] = Texture;
+}
+
 void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex)
 {
 	const float ThumbnailSize = 64.0f;
+	const float ItemThumbnailSize = 24.0f;
 
 	UMaterial* Material = *MaterialPtr;
 	UTexture2D* Texture = nullptr;
@@ -162,32 +205,8 @@ void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex)
 		if (const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload(EditorDragDrop::Texture))
 		{
 			UTexture2D* DroppedTexture = *static_cast<UTexture2D**>(Payload->Data);
-
-			// 머티리얼이 없으면 기본 머티리얼에서 시작한다
-			if (!Material)
-			{
-				Material = UMaterial::CreateInstance(UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial"));
-				*MaterialPtr = Material;
-			}
-			// 공유 에셋이면 지금 복제한다.
-			// 이 시점까지 미루면 손대지 않은 오브젝트는 계속 공유 에셋을 쓴다.
-			else if (Material->bIsInstance == false)
-			{
-				Material = UMaterial::CreateInstance(Material);
-				*MaterialPtr = Material;
-			}
-
-			if (Material)
-			{
-				// 슬롯이 배열 범위 밖이면 그 자리까지 늘려 준다
-				while (static_cast<int32>(Material->Textures.Num()) <= SlotIndex)
-				{
-					Material->Textures.Add(nullptr);
-				}
-
-				Material->Textures[SlotIndex] = DroppedTexture;
-				Texture = DroppedTexture;
-			}
+			SetTextureOnMaterialRef(MaterialPtr, SlotIndex, DroppedTexture);
+			Texture = DroppedTexture;
 		}
 		ImGui::EndDragDropTarget();
 	}
@@ -197,27 +216,55 @@ void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex)
 	ImGui::BeginGroup();
 	ImGui::Text("Slot %d", SlotIndex);
 
-	if (Texture)
+	// 메시 머티리얼 탭(DrawMaterialTextureSlot)과 같은 텍스처 드롭다운
+	const FString CurrentPath = Texture ? Texture->GetPath() : "";
+	const FString CurrentFileName = Texture ? GetAssetDisplayName(CurrentPath) : "None";
+	ImGui::SetNextItemWidth(-1.0f);
+	const bool bOpen = ImGui::BeginCombo("##Texture", CurrentFileName.c_str());
+	if (ImGui::IsItemHovered() && Texture)
 	{
-		ImGui::TextWrapped("%s", Texture->GetPath().c_str());
+		ImGui::SetTooltip("%s", CurrentPath.c_str());
 	}
-	else
+
+	if (bOpen)
 	{
-		ImGui::TextDisabled("(비어 있음)");
+		if (ImGui::Selectable("None", Texture == nullptr) && Texture)
+		{
+			SetTextureOnMaterialRef(MaterialPtr, SlotIndex, nullptr);
+		}
+
+		for (TObjectIterator<UTexture2D> Iterator; Iterator; ++Iterator)
+		{
+			UTexture2D* ItemTexture = *Iterator;
+			if (!ItemTexture->GetResource() || ItemTexture->GetPath().empty())
+			{
+				continue;
+			}
+
+			const bool bSelected = ItemTexture == Texture;
+			const FString ItemPath = ItemTexture->GetPath();
+			ImGui::PushID(ItemTexture);
+			ImGui::Image((ImTextureID)ItemTexture->GetResource()->GetSRV(), { ItemThumbnailSize, ItemThumbnailSize });
+			ImGui::SameLine();
+			if (ImGui::Selectable(GetAssetDisplayName(ItemPath).c_str(), bSelected, ImGuiSelectableFlags_None, { 0.0f, ItemThumbnailSize }) && !bSelected)
+			{
+				SetTextureOnMaterialRef(MaterialPtr, SlotIndex, ItemTexture);
+			}
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("%s", ItemPath.c_str());
+			}
+			if (bSelected)
+			{
+				ImGui::SetItemDefaultFocus();
+			}
+			ImGui::PopID();
+		}
+		ImGui::EndCombo();
 	}
 	ImGui::EndGroup();
 
 	ImGui::PopID();
-}
-
-FString GetAssetDisplayName(const FString& Path)
-{
-	fs::path AssetPath(Path);
-	if (AssetPath.stem() == "Atlas")
-	{
-		return AssetPath.parent_path().filename().string();
-	}
-	return AssetPath.stem().string();
 }
 
 void DrawFontSlot(UObject* Owner, UFont** FontPtr)
@@ -303,6 +350,11 @@ void DrawMeshSlot(UObject* Owner, UStaticMesh** StaticMeshPtr)
 		TArray<FMeshItem> Items;
 		for (TObjectIterator<UStaticMesh> Itr; Itr; ++Itr)
 		{
+			// 기즈모·빌보드용 내부 메시는 고를 수 없게 숨긴다.
+			if (Itr->bInternalOnly)
+			{
+				continue;
+			}
 			FString ItemPath = Itr->GetPath();
 			Items.Add({ GetAssetDisplayName(ItemPath), ItemPath, *Itr });
 		}
@@ -694,6 +746,84 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				ImGui::TableNextRow();
 
+				// UV Tiling: 메시 UV에 곱하는 반복 횟수. 반복해 보이려면 Sampler가 Linear Wrap이어야 한다.
+				ImGui::TableSetColumnIndex(0);
+				ImGui::Text("UV Tiling");
+
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+
+				FVector2 TempUVTiling = Effective ? Effective->UVTiling : FVector2(1.0f, 1.0f);
+				if (ImGui::DragFloat2("##UVTiling", &TempUVTiling.X, 0.05f, 0.01f, 1000.0f))
+				{
+					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+					if (Override)
+					{
+						Override->UVTiling = TempUVTiling;
+						Effective = Override;
+					}
+				}
+
+				ImGui::TableNextRow();
+
+				// World Tile Size: 0보다 크면 메시 UV 대신 월드 좌표로 이 크기마다 한 장씩 깐다.
+				ImGui::TableSetColumnIndex(0);
+				ImGui::Text("World Tile");
+
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+
+				// (가로, 세로) 월드 크기. X가 0이면 꺼지고, Y가 0이면 X와 같은 정사각형으로 깐다.
+				FVector2 TempWorldUVTileSize = Effective ? Effective->WorldUVTileSize : FVector2(0.0f, 0.0f);
+				const char* WorldTileFormat = TempWorldUVTileSize.X > 0.0f ? "%.2f" : "Off";
+				if (ImGui::DragFloat2("##WorldUVTileSize", &TempWorldUVTileSize.X, 0.05f, 0.0f, 1000.0f, WorldTileFormat))
+				{
+					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+					if (Override)
+					{
+						Override->WorldUVTileSize = FVector2(std::max(TempWorldUVTileSize.X, 0.0f), std::max(TempWorldUVTileSize.Y, 0.0f));
+						Effective = Override;
+					}
+				}
+				if (ImGui::IsItemHovered())
+				{
+					ImGui::SetTooltip("텍스처 한 장이 덮는 월드 크기 (가로, 세로)\nX가 0이면 꺼짐, Y가 0이면 X와 같게");
+				}
+
+				ImGui::TableNextRow();
+
+				// World Tile Space: 무늬를 월드 축에 고정할지, 메시 로컬 축을 따라 돌릴지
+				ImGui::TableSetColumnIndex(0);
+				ImGui::Text("World Tile Space");
+
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+
+				const char* TileSpaceItems[] = { "World", "Local" };
+				int TileSpaceIndex = (Effective && Effective->bWorldUVLocalSpace) ? 1 : 0;
+				if (ImGui::BeginCombo("##WorldUVTileSpace", TileSpaceItems[TileSpaceIndex]))
+				{
+					for (int i = 0; i < IM_ARRAYSIZE(TileSpaceItems); ++i)
+					{
+						if (ImGui::Selectable(TileSpaceItems[i], TileSpaceIndex == i) && TileSpaceIndex != i)
+						{
+							Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+							if (Override)
+							{
+								Override->bWorldUVLocalSpace = (i == 1);
+								Effective = Override;
+							}
+						}
+					}
+					ImGui::EndCombo();
+				}
+				if (ImGui::IsItemHovered())
+				{
+					ImGui::SetTooltip("World: 메시를 돌려도 무늬는 월드에 고정\nLocal: 무늬가 메시를 따라 돈다");
+				}
+
+				ImGui::TableNextRow();
+
 				// 5: Sampler State
 				ImGui::TableSetColumnIndex(0);
 				ImGui::Text("Sampler");
@@ -701,11 +831,16 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 
+				// ESamplerState에는 그림자 전용(ShadowPCF)도 있어서 Count가 아니라 이 목록 길이만큼만 보여 준다.
 				const char* SamplerItems[] = { "Linear Clamp", "Linear Wrap" };
 				int SamplerIndex = Effective ? static_cast<int>(Effective->SamplerState) : static_cast<int>(ESamplerState::LinearClamp);
+				if (SamplerIndex < 0 || SamplerIndex >= IM_ARRAYSIZE(SamplerItems))
+				{
+					SamplerIndex = static_cast<int>(ESamplerState::LinearClamp);
+				}
 				if (ImGui::BeginCombo("##SamplerState", SamplerItems[SamplerIndex]))
 				{
-					for (int i = 0; i < static_cast<int>(ESamplerState::Count); ++i)
+					for (int i = 0; i < IM_ARRAYSIZE(SamplerItems); ++i)
 					{
 						if (ImGui::Selectable(SamplerItems[i], SamplerIndex == i))
 						{
@@ -731,6 +866,11 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				const char* BlendItems[] = { "Opaque", "Alpha Blend" };
 				int BlendIndex = Effective ? static_cast<int>(Effective->BlendState) : static_cast<int>(EBlendState::Opaque);
+				// 목록에 없는 블렌드 상태(NoColorWrite 등)면 배열 밖을 읽지 않도록 Opaque로 보여 준다.
+				if (BlendIndex < 0 || BlendIndex >= IM_ARRAYSIZE(BlendItems))
+				{
+					BlendIndex = static_cast<int>(EBlendState::Opaque);
+				}
 				if (ImGui::BeginCombo("##BlendState", BlendItems[BlendIndex]))
 				{
 					for (int i = 0; i < IM_ARRAYSIZE(BlendItems); ++i)
@@ -1345,6 +1485,12 @@ bool FDetailsPanel::Init()
 	const char* fontPath = EditorResourcePaths::UIFont;
 	float fontSize = 15.0f;
 	const ImWchar* koreanRanges = io.Fonts->GetGlyphRangesKorean();
+
+	// 기본 폰트(영문 전용)에 한글 글리프만 합친다. PushFont 없이 그리는 툴팁·콤보 같은 곳에서도 한글이 나오게 한다.
+	// 기본 폰트에 이미 있는 영문은 그대로 쓰고, 없는 글자만 이 폰트에서 가져온다. 크기 0 = 기본 폰트 크기에 맞춤.
+	ImFontConfig KoreanMergeConfig;
+	KoreanMergeConfig.MergeMode = true;
+	io.Fonts->AddFontFromFileTTF(fontPath, 0.0f, &KoreanMergeConfig, koreanRanges);
 
 	CustomFont = io.Fonts->AddFontFromFileTTF(fontPath, fontSize, nullptr, koreanRanges);
 	assert(CustomFont != nullptr);

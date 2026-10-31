@@ -281,6 +281,7 @@ void UWorld::ClearWorld()
 	Scene.RemoveAllLights();
 	Scene.RemoveAllPrimitives();
 	Scene.RemoveAllFogInfo();
+	Scene.RemoveAllDecals();
 	HTR_LOG(Info, "{} : ", PersistentLevel->GetActorNum());
 }
 

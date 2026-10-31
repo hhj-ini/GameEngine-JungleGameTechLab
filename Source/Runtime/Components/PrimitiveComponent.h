@@ -30,6 +30,7 @@ class UPrimitiveComponent : public USceneComponent
 		PROPERTY(bVisible)
 		PROPERTY(bCastShadow)
 		PROPERTY(bReceiveShadow)
+		PROPERTY(bReceivesDecals)
 		PROPERTY(bGenerateOverlapEvents)
 		PROPERTY(bBlockComponent)
 	REFLECT_END()
@@ -79,6 +80,10 @@ public:
 		MarkRenderStateDirty();
 	}
 
+	// 꺼져 있으면 데칼 박스와 겹쳐도 Decal Pass 대상에서 빠진다.
+	bool ReceivesDecals() const { return bReceivesDecals; }
+	void SetReceivesDecals(bool bInReceivesDecals) { bReceivesDecals = bInReceivesDecals; }
+
 	// Details에서 직접 바꾼 가시성도 Proxy의 렌더 상태에 반영한다.
 	void PostEditChangeProperty(const FProperty& Property) override;
 
@@ -122,4 +127,5 @@ private:
 	FPrimitiveSceneProxy* SceneProxy = nullptr;
 	bool bCastShadow = true;
 	bool bReceiveShadow = true;
+	bool bReceivesDecals = true;
 };
