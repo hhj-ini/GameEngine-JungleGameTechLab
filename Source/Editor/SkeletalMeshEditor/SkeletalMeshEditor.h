@@ -57,8 +57,12 @@ private:
     float ComputeFloorHeight() const;
     // 뷰포트 칸 크기가 바뀌었으면 렌더 타깃을 다시 만든다
     void UpdateRenderTargets();
-    // 메시를 정면(+X)에서 바라보는 고정 카메라. 오빗 카메라로 교체 예정
+    // 오빗 값(Target, Yaw, Pitch, Distance)으로 카메라 위치와 방향 설정
     void UpdatePreviewCamera();
+    // 메시 높이 가운데를 대상으로, 키의 2배 거리에서 보도록 초기화 (생성 시, F키)
+    void FocusOnMesh();
+    // 프리뷰 이미지 위의 마우스 입력으로 오빗 값 갱신
+    void HandleViewportInput();
 
     FString AssetName;
     int32 EditorId = 0;
@@ -79,6 +83,12 @@ private:
     uint32 TargetHeight = 0;
     uint32 DesiredWidth = 0;                // 지난 프레임 뷰포트 칸 크기
     uint32 DesiredHeight = 0;
+
+    // 오빗 카메라. 각도는 도 단위, Yaw 180 = +X 쪽에서 -X를 바라봄
+    FVector OrbitTarget{ 0.0f, 0.0f, 0.0f };
+    float OrbitYaw = 180.0f;
+    float OrbitPitch = -10.0f;
+    float OrbitDistance = 300.0f;
 
     int32 SelectedBoneIndex = -1;
     bool bIsOpen = true;

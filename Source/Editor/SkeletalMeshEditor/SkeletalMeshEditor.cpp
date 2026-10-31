@@ -12,6 +12,7 @@
 
 #include <imgui.h>
 #include <cfloat>
+#include <cmath>
 #include <format>
 
 FSkeletalMeshEditor::FSkeletalMeshEditor(const FString& InAssetName, FMockSkinnedMesh InMesh, int32 InEditorId)
@@ -21,6 +22,7 @@ FSkeletalMeshEditor::FSkeletalMeshEditor(const FString& InAssetName, FMockSkinne
 	, WindowTitle(std::format("{} - Skeletal Mesh Editor###SkeletalMeshEditor{}", InAssetName, InEditorId))
 {
 	CreatePreviewScene();
+	FocusOnMesh();
 }
 
 FSkeletalMeshEditor::~FSkeletalMeshEditor()
@@ -96,7 +98,7 @@ void FSkeletalMeshEditor::UpdateRenderTargets()
 	ViewportClient.SetViewRect({ 0.0f, 0.0f, static_cast<float>(TargetWidth), static_cast<float>(TargetHeight) });
 }
 
-void FSkeletalMeshEditor::UpdatePreviewCamera()
+void FSkeletalMeshEditor::FocusOnMesh()
 {
 	// 메시 높이의 가운데를 본다. 정점이 없으면(Humanoid) 키 170cm 기준
 	float MinZ = 0.0f;
@@ -113,12 +115,68 @@ void FSkeletalMeshEditor::UpdatePreviewCamera()
 	}
 
 	const float Height = MaxZ - MinZ > 1.0f ? MaxZ - MinZ : 1.0f;
-	const FVector Target(0.0f, 0.0f, (MinZ + MaxZ) * 0.5f);
-	// 캐릭터가 +X를 바라보므로 +X 쪽에서 -X 방향으로 본다
-	const FVector Location = Target + FVector(Height * 2.0f, 0.0f, Height * 0.2f);
+	OrbitTarget = FVector(0.0f, 0.0f, (MinZ + MaxZ) * 0.5f);
+	// 캐릭터가 +X를 바라보므로 +X 쪽에서 살짝 내려다본다
+	OrbitYaw = 180.0f;
+	OrbitPitch = -10.0f;
+	OrbitDistance = Height * 2.0f;
+}
+
+void FSkeletalMeshEditor::UpdatePreviewCamera()
+{
+	// 구면좌표 → 바라보는 방향. 카메라 위치 계산에 쓴다
+	const float YawRad = OrbitYaw * (3.14159265f / 180.0f);
+	const float PitchRad = OrbitPitch * (3.14159265f / 180.0f);
+	const FVector Forward(std::cos(PitchRad) * std::cos(YawRad), std::cos(PitchRad) * std::sin(YawRad), std::sin(PitchRad));
+	const FVector Location = OrbitTarget - Forward * OrbitDistance;
+
+	// 이 엔진의 FRotator는 Pitch +가 아래라서 부호를 뒤집는다
+	const FQuat Rotation = FRotator(-OrbitPitch, OrbitYaw, 0.0f).Quaternion();
 
 	const FCameraProjection Projection{ EProjectionMode::Perspective, 60.0f, 1000.0f, 1.0f, 10000.0f };
-	ViewportClient.SetCameraOverride(Location, Target - Location, Projection);
+	ViewportClient.SetCameraOverride(Location, Forward, Projection, &Rotation);
+}
+
+void FSkeletalMeshEditor::HandleViewportInput()
+{
+	const ImGuiIO& IO = ImGui::GetIO();
+
+	// 이미지 위에서 누른 채 드래그 중일 때만
+	if (ImGui::IsItemActive())
+	{
+		// 언리얼처럼 Alt + 좌클릭만 오빗. 그냥 좌클릭은 본 선택 / 기즈모용으로 남겨 둔다
+		if (IO.KeyAlt && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+		{
+			OrbitYaw += IO.MouseDelta.x * 0.3f;
+			OrbitPitch -= IO.MouseDelta.y * 0.3f;
+			// 꼭대기 / 바닥을 넘어가면 화면이 뒤집히므로 막는다
+			OrbitPitch = OrbitPitch > 89.0f ? 89.0f : (OrbitPitch < -89.0f ? -89.0f : OrbitPitch);
+		}
+		else if (ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+		{
+			// 화면 기준 오른쪽, 위쪽으로 대상 점을 옮긴다. 멀리 있을수록 크게 움직인다
+			const float YawRad = OrbitYaw * (3.14159265f / 180.0f);
+			const float PitchRad = OrbitPitch * (3.14159265f / 180.0f);
+			const FVector Right(-std::sin(YawRad), std::cos(YawRad), 0.0f);
+			const FVector Up(-std::sin(PitchRad) * std::cos(YawRad), -std::sin(PitchRad) * std::sin(YawRad), std::cos(PitchRad));
+			const float PanSpeed = OrbitDistance * 0.02f;
+			OrbitTarget = OrbitTarget - Right * (IO.MouseDelta.x * PanSpeed) + Up * (IO.MouseDelta.y * PanSpeed);
+		}
+	}
+
+	if (ImGui::IsItemHovered())
+	{
+		if (IO.MouseWheel != 0.0f)
+		{
+			// 한 칸마다 10%씩. 대상을 뚫고 지나가지 않게 최소 거리 유지
+			OrbitDistance *= std::pow(0.9f, IO.MouseWheel);
+			OrbitDistance = OrbitDistance < 10.0f ? 10.0f : OrbitDistance;
+		}
+		if (ImGui::IsKeyPressed(ImGuiKey_F))
+		{
+			FocusOnMesh();
+		}
+	}
 }
 
 void FSkeletalMeshEditor::CreatePreviewScene()
@@ -228,7 +286,15 @@ void FSkeletalMeshEditor::DrawViewport()
 
 	if (ColorTarget)
 	{
-		ImGui::Image((ImTextureID)ColorTarget->GetSRV(), ImVec2(static_cast<float>(TargetWidth), static_cast<float>(TargetHeight)));
+		const ImVec2 ImageSize(static_cast<float>(TargetWidth), static_cast<float>(TargetHeight));
+		const ImVec2 ImagePos = ImGui::GetCursorScreenPos();
+		ImGui::Image((ImTextureID)ColorTarget->GetSRV(), ImageSize);
+
+		// Image는 입력을 받지 않으므로 같은 자리에 같은 크기의 투명 버튼을 올려 마우스 입력을 받는다
+		ImGui::SetCursorScreenPos(ImagePos);
+		ImGui::InvisibleButton("##PreviewViewportInput", ImageSize,
+			ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+		HandleViewportInput();
 	}
 }
 
