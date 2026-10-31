@@ -2,7 +2,15 @@
 
 #include "Editor/SkeletalMeshEditor/SkeletalMeshEditor.h"
 
+#include "Asset/AssetManager.h"
+#include "Engine/Level.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor/DirectionalLightActor.h"
+#include "GameFramework/Actor/StaticMeshActor.h"
+#include "Render/Mesh.h"
+
 #include <imgui.h>
+#include <cfloat>
 #include <format>
 
 FSkeletalMeshEditor::FSkeletalMeshEditor(const FString& InAssetName, FMockSkinnedMesh InMesh, int32 InEditorId)
@@ -10,6 +18,20 @@ FSkeletalMeshEditor::FSkeletalMeshEditor(const FString& InAssetName, FMockSkinne
 	, Mesh(std::move(InMesh))
 	, WindowTitle(std::format("{} - Skeletal Mesh Editor###SkeletalMeshEditor{}", InAssetName, InEditorId))
 {
+	CreatePreviewScene();
+}
+
+FSkeletalMeshEditor::~FSkeletalMeshEditor()
+{
+	// PIE 종료와 같은 순서. 액터는 월드가 지운다
+	// TODO: 렌더가 붙으면 GPU가 이 월드의 자원을 쓰는 중에 지우지 않는지 확인
+	if (PreviewWorld)
+	{
+		PreviewWorld->ClearWorld();
+		delete PreviewWorld;
+		PreviewWorld = nullptr;
+		FloorActor = nullptr;
+	}
 }
 
 void FSkeletalMeshEditor::Tick(float DeltaTime)
@@ -19,6 +41,43 @@ void FSkeletalMeshEditor::Tick(float DeltaTime)
 	{
 		return;
 	}
+
+	// Editor 타입이라 게임 Tick 없이 Transform 갱신만 한다
+	PreviewWorld->Tick(DeltaTime);
+}
+
+void FSkeletalMeshEditor::CreatePreviewScene()
+{
+	// 게임 Tick이 돌지 않는 Editor 타입
+	PreviewWorld = UWorld::CreateWorld(EWorldType::Editor, false);
+
+	// -X 방향으로 40도 내려 비춘다.
+	const FTransform LightTransform(FRotator(40.0f, 180.0f, 0.0f), FVector(0.0f, 0.0f, 300.0f));
+	PreviewWorld->SpawnActor<ADirectionalLightActor>(NAME_None, &LightTransform);
+
+	// 10m x 10m
+	const FTransform FloorTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, ComputeFloorHeight()), FVector(1000.0f, 1000.0f, 1.0f));
+	FloorActor = PreviewWorld->SpawnActor<AStaticMeshActor>(NAME_None, &FloorTransform);
+	// AStaticMeshActor::SetPrimitiveType은 비어 있어서 메시를 직접 지정한다
+	FloorActor->GetStaticMeshComponent()->SetStaticMesh(UAssetManager::GetAssetByPath<UStaticMesh>("Plane"));
+	FloorActor->GetStaticMeshComponent()->SetVisible(bShowFloor);
+
+	// TODO: USkeletalMeshComponent가 생기면 여기서 메시 액터 배치
+}
+
+float FSkeletalMeshEditor::ComputeFloorHeight() const
+{
+	if (Mesh.Vertices.Num() == 0)
+	{
+		return 0.0f;
+	}
+
+	float MinZ = FLT_MAX;
+	for (const FMockSkinnedVertex& Vertex : Mesh.Vertices)
+	{
+		MinZ = Vertex.Position.Z < MinZ ? Vertex.Position.Z : MinZ;
+	}
+	return MinZ;
 }
 
 void FSkeletalMeshEditor::OnRender()
@@ -82,6 +141,13 @@ void FSkeletalMeshEditor::DrawViewport()
 	ImGui::Text("Viewport (B4)");
 	ImGui::Text("Bones: %d  Vertices: %d  Triangles: %d",
 		Mesh.Bones.Num(), Mesh.Vertices.Num(), Mesh.Indices.Num() / 3);
+
+	// TODO: 렌더가 붙으면 뷰포트 툴바로 옮긴다
+	if (ImGui::Checkbox("Show Floor", &bShowFloor))
+	{
+		FloorActor->GetStaticMeshComponent()->SetVisible(bShowFloor);
+	}
+	ImGui::Text("Preview actors: %d", PreviewWorld->GetPersistentLevel()->GetActors().Num());
 }
 
 // B8에서 Transform 편집으로 바꾼다.

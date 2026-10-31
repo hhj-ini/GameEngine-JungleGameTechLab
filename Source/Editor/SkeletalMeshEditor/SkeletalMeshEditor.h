@@ -1,6 +1,9 @@
 #pragma once
 #include "Editor/SkeletalMeshEditor/Mock/MockSkeleton.h"
 
+class UWorld;
+class AStaticMeshActor;
+
 // Asset 하나에 대응하는 편집창 하나
 // Todo : FBX Importer가 생기면 FMockSkinnedMesh ->s USkeletalMesh* 로 수정
 class FSkeletalMeshEditor
@@ -8,6 +11,12 @@ class FSkeletalMeshEditor
 public:
     // 에셋 이름, Mesh, 고유 ID로 창 제목(이름###ID) 생성
     FSkeletalMeshEditor(const FString& InAssetName, FMockSkinnedMesh InMesh, int32 InEditorId);
+    // PreviewWorld 정리
+    ~FSkeletalMeshEditor();
+
+    // PreviewWorld를 raw pointer로 소유하므로 복사 금지
+    FSkeletalMeshEditor(const FSkeletalMeshEditor&) = delete;
+    FSkeletalMeshEditor& operator=(const FSkeletalMeshEditor&) = delete;
 
     // 안 보이면 skip. 월드, 카메라, 스키닝 갱신이 들어올 곳
     void Tick(float DeltaTime);
@@ -29,9 +38,18 @@ private:
     // 선택한 본의 이름, 부모, Local 위치 표시
     void DrawDetails();
 
+    // 프리뷰 월드 생성 + 라이트, 바닥 배치
+    void CreatePreviewScene();
+    // 메시에서 가장 낮은 정점의 Z. 바닥 높이
+    float ComputeFloorHeight() const;
+
     FString AssetName;
     FMockSkinnedMesh Mesh;
     FString WindowTitle;    // 이름###고유ID
+
+    UWorld* PreviewWorld = nullptr;         // 이 에디터 전용 월드. 엔진 WorldList에 넣지 않는다
+    AStaticMeshActor* FloorActor = nullptr; // 소유는 PreviewWorld
+    bool bShowFloor = true;
 
     int32 SelectedBoneIndex = -1;
     bool bIsOpen = true;
