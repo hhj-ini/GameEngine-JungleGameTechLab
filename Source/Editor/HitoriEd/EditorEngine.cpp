@@ -712,6 +712,41 @@ void UEditorEngine::RenderMultipleViewports()
 			RenderQueue, IconQueue, ArrowQueue);
 		CopyPIEWindowToBackbuffer();
 	}
+
+	// Skeletal Mesh Editor 프리뷰는 레벨 View와 월드가 달라 따로 그린다. ImGui가 그리기 전에 끝나야 한다.
+	RenderSkeletalMeshPreviews();
+}
+
+void UEditorEngine::RenderSkeletalMeshPreviews()
+{
+	TArray<const FSkeletalMeshEditor*> Previews;
+	SkeletalMeshEditorManager->GetPreviewsToRender(Previews);
+
+	for (const FSkeletalMeshEditor* Preview : Previews)
+	{
+		UWorld& PreviewWorld = *Preview->GetPreviewWorld();
+		const FEditorViewportClient& Client = Preview->GetViewportClient();
+		const FRenderingInfo& PreviewRenderingInfo = Preview->GetRenderingInfo();
+
+		// 레벨 View 뒤라 라이트 버퍼를 이 월드 것으로 다시 채운다. 다음 프레임 레벨 View도 다시 채운다.
+		SceneRenderer->BeginRenderViews(PreviewWorld);
+		PreviewWorld.GetScene().UpdateLights(Renderer);
+
+		// MakeSceneView와 같지만 ViewIndex 대신 에디터 값을 쓴다
+		FSceneView View{};
+		Client.CalcSceneView(View);
+		View.ViewId = Preview->GetViewId();
+		View.SceneTargets = PreviewRenderingInfo;
+		View.SceneTargets.ColorRenderTargets[0].Texture = Preview->GetHDRTarget();
+		View.bDrawPrimitives = true;
+		// 그림자는 프레임 시작에 레벨 View와 한 번에 그리므로 프리뷰는 끈다
+		View.bDynamicShadows = false;
+		View.bFog = false;
+		View.Exposure = SettingsPanel->GetSettings().Exposure;
+
+		BuildRenderQueue(Client, PreviewWorld);
+		SceneRenderer->RenderView(PreviewWorld, View, RenderQueue, PreviewRenderingInfo.ColorRenderTargets[0].Texture);
+	}
 }
 
 void UEditorEngine::UpdatePIEViewCamera()
@@ -1186,6 +1221,10 @@ void UEditorEngine::PresentFrame()
 // ImGui를 정리한다. UObject 일괄 삭제와 공용 자원·Device 정리는 FEngineLoop가 이어서 한다.
 void UEditorEngine::PreExit()
 {
+	// 프리뷰 월드도 UObject라 FEngineLoop::Exit의 일괄 삭제에 먼저 지워진다.
+	// 그 뒤 EditorUI 소멸 때 에디터가 같은 월드를 다시 지우지 않도록 여기서 먼저 닫는다.
+	SkeletalMeshEditorManager->CloseAllEditors();
+
 	EndPlayMap();
 	EditorWorld->ClearWorld();
 	// PIE 창이 열린 채 종료하면 Device가 살아 있을 때 Swapchain과 타깃을 먼저 정리한다.

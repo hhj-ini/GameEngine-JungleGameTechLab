@@ -20,6 +20,12 @@ public:
 	// 같은 에셋이 열려 있으면 그 창에 Focus, 없으면 새로 생성
 	void OpenEditor(const FString& AssetName, FMockSkinnedMesh Mesh);
 
+	// 열린 에디터를 모두 닫는다. 엔진 종료 시 UObject 일괄 삭제 전에 불러야 한다
+	void CloseAllEditors() { Editors.Reset(); }
+
+	// 이번 프레임에 프리뷰를 그릴 에디터들. 패널이 꺼져 있으면 비어 있다
+	void GetPreviewsToRender(TArray<const FSkeletalMeshEditor*>& OutEditors) const;
+
 private:
 	// Mock 데이터를 여는 임시 버튼 창
 	// TODO: 콘텐츠 브라우저에서 에셋을 열 수 있게 되면 삭제

@@ -1,5 +1,8 @@
 #pragma once
 #include "Editor/SkeletalMeshEditor/Mock/MockSkeleton.h"
+#include "Editor/Viewports/EditorViewportClient.h"
+#include "Render/RenderingInfo.h"
+#include "Render/Texture2D.h"
 
 class UWorld;
 class AStaticMeshActor;
@@ -30,6 +33,16 @@ public:
     // 같은 에셋이 이미 열려 있는지 비교할 때 씀
     const FString& GetAssetName() const { return AssetName; }
 
+    // 이번 프레임에 프리뷰를 그려야 하는지. 창이 보이고 렌더 타깃이 있을 때만
+    bool ShouldRenderPreview() const { return bIsVisible && ColorTarget != nullptr; }
+    // UEditorEngine이 프리뷰 View를 그릴 때 쓰는 값들
+    UWorld* GetPreviewWorld() const { return PreviewWorld; }
+    const FEditorViewportClient& GetViewportClient() const { return ViewportClient; }
+    const FRenderingInfo& GetRenderingInfo() const { return RenderingInfo; }
+    FTexture2D* GetHDRTarget() const { return HDRTarget.get(); }
+    // 레벨 View(1~5)와 겹치지 않는 그림자 / 라이트 캐시 키
+    uint32 GetViewId() const { return 100u + static_cast<uint32>(EditorId); }
+
 private:
     // 본 목록을 그리고, 클릭하면 SelectedBoneIndex 갱신
     void DrawSkeletonTree();
@@ -42,14 +55,30 @@ private:
     void CreatePreviewScene();
     // 메시에서 가장 낮은 정점의 Z. 바닥 높이
     float ComputeFloorHeight() const;
+    // 뷰포트 칸 크기가 바뀌었으면 렌더 타깃을 다시 만든다
+    void UpdateRenderTargets();
+    // 메시를 정면(+X)에서 바라보는 고정 카메라. 오빗 카메라로 교체 예정
+    void UpdatePreviewCamera();
 
     FString AssetName;
+    int32 EditorId = 0;
     FMockSkinnedMesh Mesh;
     FString WindowTitle;    // 이름###고유ID
 
     UWorld* PreviewWorld = nullptr;         // 이 에디터 전용 월드. 엔진 WorldList에 넣지 않는다
     AStaticMeshActor* FloorActor = nullptr; // 소유는 PreviewWorld
     bool bShowFloor = true;
+
+    // 레벨 뷰포트 슬롯 / PIE 창과 같은 구성 (EditorEngine::UpdatePIEWindowTargets)
+    FEditorViewportClient ViewportClient;
+    TUniquePtr<FTexture2D> ColorTarget;     // 톤 매핑 결과. ImGui::Image로 표시
+    TUniquePtr<FTexture2D> DepthTarget;
+    TUniquePtr<FTexture2D> HDRTarget;       // 장면을 먼저 그리는 곳
+    FRenderingInfo RenderingInfo{};
+    uint32 TargetWidth = 0;
+    uint32 TargetHeight = 0;
+    uint32 DesiredWidth = 0;                // 지난 프레임 뷰포트 칸 크기
+    uint32 DesiredHeight = 0;
 
     int32 SelectedBoneIndex = -1;
     bool bIsOpen = true;

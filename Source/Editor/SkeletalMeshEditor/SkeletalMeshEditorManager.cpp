@@ -57,6 +57,25 @@ void FSkeletalMeshEditorManager::OpenEditor(const FString& AssetName, FMockSkinn
 	Editors.Add(MakeUnique<FSkeletalMeshEditor>(AssetName, std::move(Mesh), NextEditorId++));
 }
 
+void FSkeletalMeshEditorManager::GetPreviewsToRender(TArray<const FSkeletalMeshEditor*>& OutEditors) const
+{
+	OutEditors.Reset();
+
+	// 패널이 꺼지면 OnRender가 안 불려 에디터의 가시성이 갱신되지 않으므로 여기서 막는다
+	if (!IsOpen())
+	{
+		return;
+	}
+
+	for (const auto& Editor : Editors)
+	{
+		if (Editor->ShouldRenderPreview())
+		{
+			OutEditors.Add(Editor.get());
+		}
+	}
+}
+
 void FSkeletalMeshEditorManager::DrawDebugLauncher()
 {
 	ImGui::SetNextWindowSize(ImVec2(260, 120), ImGuiCond_FirstUseEver);
