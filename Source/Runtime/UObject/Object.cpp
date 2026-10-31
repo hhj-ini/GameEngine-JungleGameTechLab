@@ -285,6 +285,12 @@ void UObject::SerializeScriptProperties(FStructuredArchive::FSlot Slot)
 	{
 		for (const FProperty& Property : c->GetProperties())
 		{
+			// json 경로와 같이 직렬화에서 제외한 프로퍼티는 건너뛴다. 저장은 클래스의 Serialize가 따로 맡는다.
+			if (Property.HasAnyFlags(CPF_Transient))
+			{
+				continue;
+			}
+
 			TOptional<FStructuredArchive::FSlot> Slot = Properties.TryEnterField(Property.Name.c_str(), true);
 			if (!Slot.IsSet())
 			{

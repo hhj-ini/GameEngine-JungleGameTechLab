@@ -269,17 +269,20 @@ void UAssetManager::CreateDefaultMeshes()
 	FStaticMeshData* PlaneData = FGeometryGenerator::GetMeshData("Plane");
 	RegisterAsset("Plane", CreateStaticMesh(PlaneData));
 
-	FStaticMeshData* ArrowMeshData = FGeometryGenerator::GetMeshData("Arrow");
-	RegisterAsset("Arrow", CreateStaticMesh(ArrowMeshData));
-
-	FStaticMeshData* RingMeshData = FGeometryGenerator::GetMeshData("Ring");
-	RegisterAsset("Ring", CreateStaticMesh(RingMeshData));
-
-	FStaticMeshData* ScaleBarData = FGeometryGenerator::GetMeshData("ScaleBar");
-	RegisterAsset("ScaleBar", CreateStaticMesh(ScaleBarData));
-
-	FStaticMeshData* GizmoSphereData = FGeometryGenerator::GetMeshData("GizmoSphere");
-	RegisterAsset("GizmoSphere", CreateStaticMesh(GizmoSphereData));
+	// 아래는 기즈모·라이트 화살표 같은 엔진 내부용 메시라 에디터 메시 선택 목록에서 숨긴다.
+	const auto RegisterInternalMesh = [this](const char* Name)
+	{
+		UStaticMesh* Mesh = CreateStaticMesh(FGeometryGenerator::GetMeshData(Name));
+		if (Mesh)
+		{
+			Mesh->bInternalOnly = true;
+		}
+		RegisterAsset(Name, Mesh);
+	};
+	RegisterInternalMesh("Arrow");
+	RegisterInternalMesh("Ring");
+	RegisterInternalMesh("ScaleBar");
+	RegisterInternalMesh("GizmoSphere");
 
 	const FParticleVertex Vertices[] = {
 		{ FVector(0.0f, -0.5f, 0.5f), FVector2(0.0f, 0.0f) },
@@ -316,6 +319,7 @@ void UAssetManager::CreateDefaultMeshes()
 	Mesh->MeshData.AABB.Min = FVector(-0.001f, -0.5, -0.5);
 	Mesh->MeshData.AABB.Max = FVector(0.001f, 0.5, 0.5);
 	Mesh->RebuildRenderData();
+	Mesh->bInternalOnly = true; // 빌보드·파티클 전용 쿼드
 
 	RegisterAsset("ParticleQuad", Mesh);
 }
