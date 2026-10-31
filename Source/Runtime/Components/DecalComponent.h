@@ -5,13 +5,15 @@
 #include "Math/Color.h"
 #include "Math/Matrix.h"
 #include "Collision/CollisionShape.h"
-
-class UMaterial;
+// PROPERTY가 UMaterial이 UObject 파생인지 검사하므로 완전한 타입이 필요하다.
+#include "Render/Material.h"
 
 class UDecalComponent : public USceneComponent
 {
 	DECLARE_CLASS(UDecalComponent, USceneComponent)
 	REFLECT_START(UDecalComponent)
+		// 디테일 패널의 텍스처 슬롯으로 편집한다. 저장은 머티리얼 인스턴스까지 다루는 Serialize가 따로 한다.
+		PROPERTY_FLAGS(DecalMaterial, CPF_EditAnywhere | CPF_Transient)
 		PROPERTY(DecalSize)
 		PROPERTY_TYPE(DecalColor, LinearColor)
 		PROPERTY(SortOrder)
@@ -59,6 +61,9 @@ public:
 
 	Collision::FOrientedBox GetOrientedBox() const;
 	virtual FBox CalcLocalBounds() const override;
+
+	using Super::Serialize;
+	virtual void Serialize(FStructuredArchive::FRecord Record) override;
 
 protected:
 	virtual bool ShouldCreateRenderState() const override;

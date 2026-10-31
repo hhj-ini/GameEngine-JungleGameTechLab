@@ -7,6 +7,20 @@ void UDecalComponent::SetDecalMaterial(UMaterial* NewDecalMaterial)
 	DecalMaterial = NewDecalMaterial;
 }
 
+void UDecalComponent::Serialize(FStructuredArchive::FRecord Record)
+{
+	Super::Serialize(Record);
+
+	// 디테일 패널에서 텍스처를 넣으면 머티리얼 인스턴스가 생기므로, 에셋 경로만 저장하는 리플렉션 대신
+	// 기준 에셋 + 값을 함께 저장하는 SerializeMaterialReference를 쓴다 (BillboardComponent와 같은 방식).
+	UMaterial* Loaded = DecalMaterial;
+	UMaterial::SerializeMaterialReference(Record.EnterField("DecalMaterial"), Loaded);
+	if (Record.GetUnderlyingArchive().IsLoading())
+	{
+		DecalMaterial = Loaded;
+	}
+}
+
 UMaterial* UDecalComponent::GetDecalMaterial() const
 {
 	return DecalMaterial;

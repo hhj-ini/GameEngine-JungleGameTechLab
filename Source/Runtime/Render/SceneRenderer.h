@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Asset/LOD/StaticMeshLODSelector.h"
+#include "Render/DecalRenderer.h"
 #include "Render/FogRenderer.h"
 #include "Render/FShadowViewRenderer.h"
 #include "Render/FXAARenderer.h"
@@ -64,7 +65,7 @@ struct FSceneShadowViews
 };
 
 // World 하나를 View마다 그리는 장면 렌더 파이프라인. UE의 FSceneRenderer에 해당한다.
-// 그림자 → 스카이·불투명·반투명 → 안개 → 톤 매핑 → FXAA 순서이며, 에디터 표시(Grid·Gizmo 등)는 호출자가 그 위에 그린다.
+// 그림자 → 스카이·불투명·반투명 → 데칼 → 안개 → 톤 매핑 → FXAA 순서이며, 에디터 표시(Grid·Gizmo 등)는 호출자가 그 위에 그린다.
 class FSceneRenderer
 {
 public:
@@ -88,6 +89,8 @@ public:
 	// RenderView를 나눠 쓰는 경우(에디터 Depth View 등)를 위한 단계별 함수.
 	FViewConstants BuildViewConstants(UWorld& World, const FSceneView& View) const;
 	void RenderBasePass(const FSceneView& View, const FViewConstants& ViewConstants, FRenderQueue& RenderQueue);
+	// Base Pass 결과 위에 데칼과 겹치는 메시를 데칼 셰이더로 한 번 더 그린다.
+	void RenderDecals(UWorld& World, const FSceneView& View);
 	void RenderFog(UWorld& World, const FSceneView& View);
 	void RenderToneMap(UWorld& World, const FSceneView& View, FTexture2D* LDRTarget);
 
@@ -104,6 +107,7 @@ private:
 	FRenderer* Renderer = nullptr;
 	FSceneGatherer Gatherer;
 	FSkyboxRenderer SkyboxRenderer;
+	FDecalRenderer DecalRenderer;
 	FFogRenderer FogRenderer;
 	FShadowViewRenderer ShadowViewRenderer;
 	FToneMapRenderer ToneMapRenderer;

@@ -22,7 +22,7 @@ bool FSceneView::NeedsShadows() const
 bool FSceneRenderer::Init(FRenderer* InRenderer)
 {
 	Renderer = InRenderer;
-	return Renderer && SkyboxRenderer.Init(ResourcePaths::DefaultSkyPanorama) && FogRenderer.Init(Renderer) && ShadowViewRenderer.Init() && ToneMapRenderer.Init() && FXAARenderer.Init();
+	return Renderer && SkyboxRenderer.Init(ResourcePaths::DefaultSkyPanorama) && DecalRenderer.Init() && FogRenderer.Init(Renderer) && ShadowViewRenderer.Init() && ToneMapRenderer.Init() && FXAARenderer.Init();
 }
 
 void FSceneRenderer::BeginRenderViews(UWorld& World)
@@ -265,6 +265,26 @@ void FSceneRenderer::RenderBasePass(const FSceneView& View, const FViewConstants
 	RenderCommand::EndRenderPass(SceneInfo);
 }
 
+void FSceneRenderer::RenderDecals(UWorld& World, const FSceneView& View)
+{
+	const FScene& Scene = World.GetScene();
+	if (!View.bDrawPrimitives || View.bWireframe || Scene.Decals.IsEmpty())
+	{
+		return;
+	}
+
+	FRenderingInfo PassInfo = View.SceneTargets;
+	for (FRenderingDesc& Color : PassInfo.ColorRenderTargets)
+	{
+		Color.LoadOp = ERenderTargetLoadOp::Load;
+	}
+	PassInfo.DepthStencil.LoadOp = ERenderTargetLoadOp::Load;
+
+	RenderCommand::BeginRenderPass(PassInfo);
+	DecalRenderer.OnRender(Scene, View.ViewProjection);
+	RenderCommand::EndRenderPass(PassInfo);
+}
+
 void FSceneRenderer::RenderFog(UWorld& World, const FSceneView& View)
 {
 	// 직교 View에는 안개를 그리지 않는다. 스크립트 오버라이드는 표시 설정과 무관하게 적용한다.
@@ -280,7 +300,6 @@ void FSceneRenderer::RenderFog(UWorld& World, const FSceneView& View)
 		return;
 	}
 
-	// 장면 색 위에 덮어 그리고, 깊이는 입력으로만 읽는다.
 	FRenderingInfo PassInfo = View.SceneTargets;
 	for (FRenderingDesc& Color : PassInfo.ColorRenderTargets)
 	{
@@ -338,6 +357,7 @@ void FSceneRenderer::RenderView(UWorld& World, const FSceneView& View, FRenderQu
 {
 	const FViewConstants ViewConstants = BuildViewConstants(World, View);
 	RenderBasePass(View, ViewConstants, RenderQueue);
+	RenderDecals(World, View);
 	RenderFog(World, View);
 	RenderToneMap(World, View, LDRTarget);
 }

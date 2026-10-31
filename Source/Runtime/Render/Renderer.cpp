@@ -1261,6 +1261,8 @@ void FRenderer::UpdateMaterialParams(const FRenderPacket& RenderPacket)
 		Params.bOpaque = RenderPacket.Material->BlendState == EBlendState::Opaque ? 1.0f : 0.0f;
 		Params.Shininess = RenderPacket.Material->Shininess;
 		Params.WorldUVTileSize = RenderPacket.Material->WorldUVTileSize;
+		Params.UVTiling = RenderPacket.Material->UVTiling;
+		Params.WorldUVLocalSpace = RenderPacket.Material->bWorldUVLocalSpace ? 1.0f : 0.0f;
 
 		RenderCommand::UpdateBufferData(RenderPacket.Material->ParamBuffer.get(), &Params, sizeof(FStaticMeshMaterialParams));
 		RenderCommand::BindConstantBuffer(1, RenderPacket.Material->ParamBuffer.get(), EShaderBindFlagBits::Pixel);

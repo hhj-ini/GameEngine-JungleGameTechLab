@@ -417,4 +417,17 @@ void FRenderDevice::CreateStates()
 		Desc.CullMode = D3D11_CULL_FRONT;
 		Device->CreateRasterizerState(&Desc, RasterizerStates[(uint8)ERasterizerState::DirectionalShadowDepthFrontCull].GetAddressOf());
 	}
+
+	// ---------- Decal ----------
+	{
+		D3D11_RASTERIZER_DESC Desc = {};
+		Desc.FillMode = D3D11_FILL_SOLID;
+		Desc.CullMode = D3D11_CULL_BACK;
+		Desc.DepthClipEnable = TRUE;
+		Desc.DepthBias = -16;              // 음수 = 카메라 쪽. 깜빡이면 키우고, 데칼이 떠 보이면 줄인다
+		Desc.SlopeScaledDepthBias = -1.0f; // 비스듬한 면에서 더 당긴다
+		Desc.DepthBiasClamp = 0.0f;
+
+		Device->CreateRasterizerState(&Desc, RasterizerStates[(uint8)ERasterizerState::DecalDepthBias].GetAddressOf());
+	}
 }

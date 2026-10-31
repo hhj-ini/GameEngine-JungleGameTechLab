@@ -10,6 +10,7 @@ enum class ERasterizerState : uint8
 	ShadowDepthFrontCull,
 	DirectionalShadowDepth,
 	DirectionalShadowDepthFrontCull,
+	DecalDepthBias,
 	Count
 };
 enum class EDepthStencilState : uint8
