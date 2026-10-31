@@ -268,7 +268,7 @@ void FSceneRenderer::RenderBasePass(const FSceneView& View, const FViewConstants
 void FSceneRenderer::RenderDecals(UWorld& World, const FSceneView& View)
 {
 	const FScene& Scene = World.GetScene();
-	if (!View.bDrawPrimitives || View.bWireframe || Scene.Decals.IsEmpty())
+	if (!View.bDecals || !View.bDrawPrimitives || View.bWireframe || Scene.Decals.IsEmpty())
 	{
 		return;
 	}
@@ -339,7 +339,7 @@ void FSceneRenderer::RenderToneMap(UWorld& World, const FSceneView& View, FTextu
 	{
 		ToneMapMode = EToneMapMode::Passthrough;
 	}
-	else if (View.ViewMode == EViewMode::Unlit)
+	else if (View.ViewMode == EViewMode::Unlit || View.ViewMode == EViewMode::Wireframe)
 	{
 		ToneMapMode = EToneMapMode::EncodeOnly;
 	}

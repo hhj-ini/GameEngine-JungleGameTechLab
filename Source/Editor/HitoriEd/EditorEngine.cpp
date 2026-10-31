@@ -805,7 +805,7 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 	// 별도 PIE 창은 편집 입력이 없으므로 일시정지 중에도 게임 화면만 보인다.
 	const bool bShowEditorOverlay = !IsPlayingView(ViewIndex) && ViewIndex != PIEWindowViewIndex;
 	const FEditorViewportClient& ViewportClient = GetViewportClient(ViewIndex);
-	const FEngineShowFlags& ShowFlags = SettingsPanel->GetSettings().ShowFlags;
+	const FEngineShowFlags& ShowFlags = ViewportClient.GetShowFlags();
 	FRenderingInfo PassInfo = ViewRenderingInfo;
 
 	for (FRenderingDesc& Color : PassInfo.ColorRenderTargets)
@@ -818,7 +818,7 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 
 	RenderCommand::BeginRenderPass(PassInfo);
 
-	if (bShowEditorOverlay && !ShowFlags.IsEnabled(EEngineShowFlag::DepthView))
+	if (bShowEditorOverlay && ViewportClient.GetViewMode() != EViewMode::SceneDepth)
 	{
 		// 라인 배처는 매 프레임 한 번만 비우고 한 번만 그린다.
 		// 바운딩박스는 그 안에 쌓이는 여러 항목 중 하나일 뿐이다.
@@ -876,40 +876,44 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 		constexpr int32 MaxDebugTriangles = 2048;
 		TArray<FPrimitiveSceneProxy*> DecalReceivers;
 		TArray<uint32> DecalTriangleIndices;
-		for (UDecalComponent* Decal : ViewWorld.GetScene().Decals)
+
+		if (ShowFlags.IsEnabled(EEngineShowFlag::Decals))
 		{
-			// CalcLocalBounds()가 {-DecalSize, DecalSize}라서 컴포넌트 월드 행렬만 곱하면 된다.
-			LineBatcher->AddOrientedBox(Decal->CalcLocalBounds(), Decal->GetWorldMatrix(), DecalColor);
-
-			const Collision::FOrientedBox Box = Decal->GetOrientedBox();
-			LineBatcher->AddLine(Box.Center, Box.Center + Box.Axis[0] * Box.Extent.X, DecalColor);
-
-			// 선택한 데칼이 데칼을 받을 메시로 고른 것을 빨간 상자로 보여 준다.
-			if (Decal->GetOwner() == SelectedActor)
+			for (UDecalComponent* Decal : ViewWorld.GetScene().Decals)
 			{
-				DecalReceivers.Reset();
-				ViewWorld.GetScene().GatherDecalReceivers(*Decal, DecalReceivers);
-				for (FPrimitiveSceneProxy* Receiver : DecalReceivers)
-				{
-					LineBatcher->AddOrientedBox(Receiver->GetComponent()->CalcLocalBounds(), Receiver->GetLocalToWorld(), ReceiverColor);
+				// CalcLocalBounds()가 {-DecalSize, DecalSize}라서 컴포넌트 월드 행렬만 곱하면 된다.
+				LineBatcher->AddOrientedBox(Decal->CalcLocalBounds(), Decal->GetWorldMatrix(), DecalColor);
 
-					// OBBTree가 고른 삼각형만 노란 선으로 그린다. 데칼 근처에만 보여야 정상이다.
-					DecalTriangleIndices.Reset();
-					if (!FScene::GatherDecalTriangles(*Decal, *Receiver, DecalTriangleIndices))
+				const Collision::FOrientedBox Box = Decal->GetOrientedBox();
+				LineBatcher->AddLine(Box.Center, Box.Center + Box.Axis[0] * Box.Extent.X, DecalColor);
+
+				// 선택한 데칼이 데칼을 받을 메시로 고른 것을 빨간 상자로 보여 준다.
+				if (Decal->GetOwner() == SelectedActor)
+				{
+					DecalReceivers.Reset();
+					ViewWorld.GetScene().GatherDecalReceivers(*Decal, DecalReceivers);
+					for (FPrimitiveSceneProxy* Receiver : DecalReceivers)
 					{
-						continue;
-					}
-					const FStaticMeshData& Data = Receiver->GetComponent()->GetRenderMesh()->MeshData;
-					const FMatrix& LocalToWorld = Receiver->GetLocalToWorld();
-					const int32 IndexCount = std::min(DecalTriangleIndices.Num(), MaxDebugTriangles * 3);
-					for (int32 i = 0; i + 2 < IndexCount; i += 3)
-					{
-						const FVector P0 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i]].Position);
-						const FVector P1 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i + 1]].Position);
-						const FVector P2 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i + 2]].Position);
-						LineBatcher->AddLine(P0, P1, TriangleColor);
-						LineBatcher->AddLine(P1, P2, TriangleColor);
-						LineBatcher->AddLine(P2, P0, TriangleColor);
+						LineBatcher->AddOrientedBox(Receiver->GetComponent()->CalcLocalBounds(), Receiver->GetLocalToWorld(), ReceiverColor);
+
+						// OBBTree가 고른 삼각형만 노란 선으로 그린다. 데칼 근처에만 보여야 정상이다.
+						DecalTriangleIndices.Reset();
+						if (!FScene::GatherDecalTriangles(*Decal, *Receiver, DecalTriangleIndices))
+						{
+							continue;
+						}
+						const FStaticMeshData& Data = Receiver->GetComponent()->GetRenderMesh()->MeshData;
+						const FMatrix& LocalToWorld = Receiver->GetLocalToWorld();
+						const int32 IndexCount = std::min(DecalTriangleIndices.Num(), MaxDebugTriangles * 3);
+						for (int32 i = 0; i + 2 < IndexCount; i += 3)
+						{
+							const FVector P0 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i]].Position);
+							const FVector P1 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i + 1]].Position);
+							const FVector P2 = LocalToWorld.TransformPosition(Data.Vertices[DecalTriangleIndices[i + 2]].Position);
+							LineBatcher->AddLine(P0, P1, TriangleColor);
+							LineBatcher->AddLine(P1, P2, TriangleColor);
+							LineBatcher->AddLine(P2, P0, TriangleColor);
+						}
 					}
 				}
 			}
@@ -1144,7 +1148,7 @@ void UEditorEngine::UpdateGizmoAndPicking()
 FSceneView UEditorEngine::MakeSceneView(const int32 ViewIndex, const FRenderingInfo& ViewRenderingInfo) const
 {
 	const auto& Settings = SettingsPanel->GetSettings();
-	const FEngineShowFlags& ShowFlags = Settings.ShowFlags;
+	const FEngineShowFlags& ShowFlags = GetViewportClient(ViewIndex).GetShowFlags();
 
 	FSceneView View{};
 	GetViewportClient(ViewIndex).CalcSceneView(View);
@@ -1158,6 +1162,7 @@ FSceneView UEditorEngine::MakeSceneView(const int32 ViewIndex, const FRenderingI
 	View.bDrawPrimitives = ShowFlags.IsEnabled(EEngineShowFlag::Primitives);
 	View.bDynamicShadows = ShowFlags.IsEnabled(EEngineShowFlag::DynamicShadows);
 	View.bFog = ShowFlags.IsEnabled(EEngineShowFlag::Fog);
+	View.bDecals = ShowFlags.IsEnabled(EEngineShowFlag::Decals);
 	View.bDebugLightView = Settings.LightDebugMode == 1;
 	View.Exposure = Settings.Exposure;
 	return View;
@@ -1188,9 +1193,9 @@ void UEditorEngine::BuildRenderQueue(const FEditorViewportClient& Client, UWorld
 void UEditorEngine::RenderFrame(const int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo,
 	const FSceneView& SceneView, FRenderQueue& RenderQueue, FRenderQueue& IconQueue, FRenderQueue& ArrowQueue)
 {
-	const FEngineShowFlags& ShowFlags = SettingsPanel->GetSettings().ShowFlags;
+	const FEngineShowFlags& ShowFlags = GetViewportClient(ViewIndex).GetShowFlags();
 
-	if (ShowFlags.IsEnabled(EEngineShowFlag::DepthView))
+	if (GetViewportClient(ViewIndex).GetViewMode() == EViewMode::SceneDepth)
 	{
 		// 깊이 시각화는 톤 매핑 대신 장면 깊이를 그대로 보여준다.
 		SceneRenderer->RenderBasePass(SceneView, SceneRenderer->BuildViewConstants(ViewWorld, SceneView), RenderQueue);

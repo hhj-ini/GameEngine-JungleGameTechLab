@@ -4,7 +4,6 @@
 #include "Editor/EditorUI/EditorPanel.h"
 #include "Math/Quat.h"
 #include "Math/Vector.h"
-#include "Render/EngineShowFlags.h"
 class FViewportsPanel;
 
 class UWorld;
@@ -13,8 +12,7 @@ class UWorld;
 struct FEditorSettings
 {
 	// 에디터 렌더 옵션과 Multiple Viewports 레이아웃의 영구 설정을 한곳에 담는다.
-	// Toggles
-	FEngineShowFlags ShowFlags{ EShowFlagScope::Global };
+	// Show Flag는 뷰포트마다 FEditorViewportClient가 가진다.
 	float Exposure = 1.0f;
 
 	// Values

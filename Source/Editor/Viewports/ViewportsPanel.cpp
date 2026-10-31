@@ -444,17 +444,34 @@ void FViewportsPanel::OnRender()
 			ImGui::SetNextItemWidth(PlaceToolbarItem(ComboWidth(LongestViewModeName)));
 			if (ImGui::BeginCombo("##ViewMode", GetViewModeName(CurrentViewMode)))
 			{
-				for (int32 ModeIndex = 0; ModeIndex < static_cast<int32>(EViewMode::Count); ++ModeIndex)
+				// UE처럼 묶음은 오른쪽으로 펼쳐지는 서브메뉴로, 묶음이 없는 모드는 최상위 항목으로 그린다.
+				// MenuItem은 서브메뉴 안에서 눌러도 콤보까지 함께 닫는다.
+				for (int32 GroupIndex = 0; GroupIndex < static_cast<int32>(EViewModeGroup::Count); ++GroupIndex)
 				{
-					const EViewMode Candidate = static_cast<EViewMode>(ModeIndex);
-					const bool bSelected = Candidate == CurrentViewMode;
-					if (ImGui::Selectable(GetViewModeName(Candidate), bSelected))
+					const EViewModeGroup Group = static_cast<EViewModeGroup>(GroupIndex);
+					const bool bSubMenu = Group != EViewModeGroup::None;
+					if (bSubMenu && !ImGui::BeginMenu(ViewModeGroupNames[GroupIndex]))
 					{
-						Client.SetViewMode(Candidate);
+						continue;
 					}
-					if (bSelected)
+
+					for (int32 ModeIndex = 0; ModeIndex < static_cast<int32>(EViewMode::Count); ++ModeIndex)
 					{
-						ImGui::SetItemDefaultFocus();
+						const EViewMode Candidate = static_cast<EViewMode>(ModeIndex);
+						if (GetViewModeGroup(Candidate) != Group)
+						{
+							continue;
+						}
+						const char* Name = bSubMenu ? GetViewModeMenuName(Candidate) : GetViewModeName(Candidate);
+						if (ImGui::MenuItem(Name, nullptr, Candidate == CurrentViewMode))
+						{
+							Client.SetViewMode(Candidate);
+						}
+					}
+
+					if (bSubMenu)
+					{
+						ImGui::EndMenu();
 					}
 				}
 				ImGui::EndCombo();
