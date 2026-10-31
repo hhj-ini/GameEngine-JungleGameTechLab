@@ -10,8 +10,18 @@
 
 bool FDecalRenderer::Init()
 {
-	Shader = FRenderResourceManager::GetShaderProgram("Resources/Shader/DecalShader.hlsl");
-	if (!Shader)
+	// UberLit처럼 같은 파일을 조명 모델 매크로별로 따로 컴파일한다.
+	static const D3D_SHADER_MACRO Unlit[] = { { "LIGHTING_MODEL_UNLIT", "1" }, { nullptr, nullptr } };
+	static const D3D_SHADER_MACRO Lambert[] = { { "LIGHTING_MODEL_LAMBERT", "1" }, { nullptr, nullptr } };
+	static const D3D_SHADER_MACRO BlinnPhong[] = { { "LIGHTING_MODEL_BLINN_PHONG", "1" }, { nullptr, nullptr } };
+
+	const FString Path = "Resources/Shader/DecalShader.hlsl";
+	FShaderProgram* LambertShader = FRenderResourceManager::FindOrLoadShaderProgram(Path, Lambert);
+	Shaders[static_cast<int32>(EViewMode::Lit_Gouraud)] = LambertShader;
+	Shaders[static_cast<int32>(EViewMode::Lit_Lambert)] = LambertShader;
+	Shaders[static_cast<int32>(EViewMode::Lit_BlinnPhong)] = FRenderResourceManager::FindOrLoadShaderProgram(Path, BlinnPhong);
+	Shaders[static_cast<int32>(EViewMode::Unlit)] = FRenderResourceManager::FindOrLoadShaderProgram(Path, Unlit);
+	if (!LambertShader)
 	{
 		HTR_LOG(Error, "[Decal] shader not found");
 		return false;
@@ -19,7 +29,6 @@ bool FDecalRenderer::Init()
 
 	ConstantBuffer = RenderCommand::CreateConstantBuffer(sizeof(FDecalConstants));
 
-	PipelineState.Shader = Shader;
 	PipelineState.Topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 	PipelineState.RasterizerState = ERasterizerState::DecalDepthBias;
 	PipelineState.DepthStencilState = EDepthStencilState::ReadOnly;
@@ -44,25 +53,33 @@ void FDecalRenderer::EnsureTriangleIndexCapacity(uint32 Count)
 	TriangleIndexCapacity = TriangleIndexBuffer ? NewCapacity : 0;
 }
 
-void FDecalRenderer::OnRender(const FScene& Scene, const FMatrix& ViewProjection)
+void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 {
-	if (Scene.Decals.IsEmpty())
+	const int32 ModeIndex = static_cast<int32>(ViewMode);
+	FShaderProgram* Shader = ModeIndex >= 0 && ModeIndex < static_cast<int32>(EViewMode::Count) ? Shaders[ModeIndex] : nullptr;
+	if (Scene.Decals.IsEmpty() || !Shader)
 	{
 		return;
 	}
+	PipelineState.Shader = Shader;
 
 	SortedDecals = Scene.Decals;
 	std::stable_sort(SortedDecals.begin(), SortedDecals.end(),
 		[](const UDecalComponent* A, const UDecalComponent* B) { return A->GetSortOrder() < B->GetSortOrder(); });
 
 	FDecalConstants Constants;
-	Constants.ViewProjection = ViewProjection;
 
 	bool bPipelineBound = false;
 	for (UDecalComponent* Decal : SortedDecals)
 	{
 		UMaterial* Material = Decal->GetDecalMaterial();
 		if (!Material || Material->Textures.IsEmpty() || !Material->Textures[0])
+		{
+			continue;
+		}
+
+		// 페이드 인 전이거나 페이드 아웃이 끝난 데칼은 수신자를 찾을 필요도 없다.
+		if (Decal->GetFadeAlpha() <= 0.0f)
 		{
 			continue;
 		}
@@ -78,7 +95,7 @@ void FDecalRenderer::OnRender(const FScene& Scene, const FMatrix& ViewProjection
 		{
 			RenderCommand::BindPipelineState(PipelineState);
 			RenderCommand::BindSamplerState(0, ESamplerState::LinearClamp, EShaderBindFlagBits::Pixel);
-			RenderCommand::BindConstantBuffer(0, ConstantBuffer.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
+			RenderCommand::BindConstantBuffer(3, ConstantBuffer.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
 			bPipelineBound = true;
 		}
 
@@ -93,12 +110,16 @@ void FDecalRenderer::OnRender(const FScene& Scene, const FMatrix& ViewProjection
 		Constants.DecalVP = Decal->GetDecalViewProjection();
 		Constants.FadeAlpha = Decal->GetFadeAlpha();
 		Constants.bAdditive = 0.0f;
+		Constants.Shininess = Material->Shininess;
 
 		for (FPrimitiveSceneProxy* Receiver : Receivers)
 		{
 			UStaticMesh* Mesh = Receiver->GetComponent()->GetRenderMesh();
 
 			Constants.World = Receiver->GetLocalToWorld();
+			// 노멀은 (World^-1)^T로 옮긴다. 프록시가 역행렬을 들고 있으니 전치만 한다.
+			Constants.WorldInverseTranspose = Receiver->GetWorldToLocal().GetTransposed();
+			Constants.ReceiveShadow = Receiver->IsShadowReceiver() ? 1u : 0u;
 			RenderCommand::UpdateBufferData(ConstantBuffer.get(), &Constants, sizeof(Constants));
 			RenderCommand::BindVertexBuffer(Mesh->GetVertexBuffer(0));
 

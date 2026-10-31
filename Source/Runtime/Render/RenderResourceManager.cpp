@@ -152,9 +152,9 @@ FShaderProgram* FRenderResourceManager::GetShaderProgram(const FString& InPath, 
 	return nullptr;
 }
 
-FShaderProgram* FRenderResourceManager::FindOrLoadShaderProgram(const FString& InPath)
+FShaderProgram* FRenderResourceManager::FindOrLoadShaderProgram(const FString& InPath, const D3D_SHADER_MACRO* Macro)
 {
-	const FString Key = MakeShaderKey(InPath, nullptr);
+	const FString Key = MakeShaderKey(InPath, Macro);
 	FRenderResourceManager& Manager = Get();
 	if (TUniquePtr<FShaderProgram>* Found = Manager.ShaderProgramMap.Find(Key))
 	{
@@ -167,7 +167,7 @@ FShaderProgram* FRenderResourceManager::FindOrLoadShaderProgram(const FString& I
 		return nullptr;
 	}
 
-	Manager.LoadOrCompileShader(InPath);
+	Manager.LoadOrCompileShader(InPath, Macro);
 	if (TUniquePtr<FShaderProgram>* Loaded = Manager.ShaderProgramMap.Find(Key))
 	{
 		return Loaded->get();

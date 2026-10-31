@@ -281,7 +281,9 @@ void FSceneRenderer::RenderDecals(UWorld& World, const FSceneView& View)
 	PassInfo.DepthStencil.LoadOp = ERenderTargetLoadOp::Load;
 
 	RenderCommand::BeginRenderPass(PassInfo);
-	DecalRenderer.OnRender(Scene, View.ViewProjection);
+	// 데칼도 UberLit과 같은 라이트·그림자로 조명한다.
+	Renderer->BindLightingResources();
+	DecalRenderer.OnRender(Scene, View.ViewMode);
 	RenderCommand::EndRenderPass(PassInfo);
 }
 
