@@ -12,6 +12,7 @@
 
 #include "Core/Stats/EditorStats.h"
 #include "Core/Stats/ShadowStats.h"
+#include "Core/Stats/DecalStats.h"
 #include "Render/ShadowSettings.h"
 
 namespace
@@ -569,6 +570,26 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 			ValueColor });
 		Lines.Add({ std::format("  Process {:.2f} MB",
 						static_cast<double>(FStatOverlay::GetProcessWorkingSetBytes()) / BytesPerMegabyte),
+			ValueColor });
+	}
+
+	// 데칼 패스는 View마다 돌므로 값은 이번 프레임 전체 View의 합이다.
+	if (FStatOverlay::IsEnabled(EStatFlags::Decal))
+	{
+		Lines.Add({ "Decal", TitleColor });
+		Lines.Add({ std::format("  CPU Pass: {:.3f} ms  Receivers: {:.3f} ms  Triangles: {:.3f} ms",
+						FStatRegistry::GetCurrentFrameMs(DecalStats::STAT_PassCPU),
+						FStatRegistry::GetCurrentFrameMs(DecalStats::STAT_ReceiverCPU),
+						FStatRegistry::GetCurrentFrameMs(DecalStats::STAT_TriangleCPU)),
+			ValueColor });
+		Lines.Add({ std::format("  Decals: {} / {}  Receivers: {}",
+						FStatRegistry::GetCounter(DecalStats::STAT_RenderedDecals),
+						FStatRegistry::GetCounter(DecalStats::STAT_SceneDecals),
+						FStatRegistry::GetCounter(DecalStats::STAT_Receivers)),
+			ValueColor });
+		Lines.Add({ std::format("  Draw Calls: {}  Triangles: {}",
+						FStatRegistry::GetCounter(DecalStats::STAT_DrawCalls),
+						FStatRegistry::GetCounter(DecalStats::STAT_Triangles)),
 			ValueColor });
 	}
 

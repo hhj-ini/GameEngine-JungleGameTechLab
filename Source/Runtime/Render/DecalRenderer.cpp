@@ -5,6 +5,7 @@
 #include "Render/Material.h"
 #include "Engine/Scene.h"
 #include "Components/DecalComponent.h"
+#include "Core/Stats/DecalStats.h"
 
 #include <algorithm>
 
@@ -55,6 +56,8 @@ void FDecalRenderer::EnsureTriangleIndexCapacity(uint32 Count)
 
 void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 {
+	SCOPE_CYCLE_COUNTER(DecalStats::STAT_PassCPU);
+	FStatRegistry::AddCounter(DecalStats::STAT_SceneDecals, Scene.Decals.Num());
 	const int32 ModeIndex = static_cast<int32>(ViewMode);
 	FShaderProgram* Shader = ModeIndex >= 0 && ModeIndex < static_cast<int32>(EViewMode::Count) ? Shaders[ModeIndex] : nullptr;
 	if (Scene.Decals.IsEmpty() || !Shader)
@@ -65,7 +68,8 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 
 	SortedDecals = Scene.Decals;
 	std::stable_sort(SortedDecals.begin(), SortedDecals.end(),
-		[](const UDecalComponent* A, const UDecalComponent* B) { return A->GetSortOrder() < B->GetSortOrder(); });
+		[](const UDecalComponent* A, const UDecalComponent* B)
+		{ return A->GetSortOrder() < B->GetSortOrder(); });
 
 	FDecalConstants Constants;
 
@@ -85,11 +89,17 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 		}
 
 		Receivers.Reset();
-		Scene.GatherDecalReceivers(*Decal, Receivers);
+		{
+			SCOPE_CYCLE_COUNTER(DecalStats::STAT_ReceiverCPU);
+			Scene.GatherDecalReceivers(*Decal, Receivers);
+		}
 		if (Receivers.IsEmpty())
 		{
 			continue;
 		}
+
+		FStatRegistry::AddCounter(DecalStats::STAT_RenderedDecals);
+		FStatRegistry::AddCounter(DecalStats::STAT_Receivers, Receivers.Num());
 
 		if (!bPipelineBound)
 		{
@@ -125,7 +135,12 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 
 			// OBBTree로 데칼과 겹치는 삼각형만 골라 그린다. 삼각형 BVH가 없는 메시는 통째로 그린다.
 			TriangleIndices.Reset();
-			if (FScene::GatherDecalTriangles(*Decal, *Receiver, TriangleIndices))
+			bool bGatheredTriangles = false;
+			{
+				SCOPE_CYCLE_COUNTER(DecalStats::STAT_TriangleCPU);
+				bGatheredTriangles = FScene::GatherDecalTriangles(*Decal, *Receiver, TriangleIndices);
+			}
+			if (bGatheredTriangles)
 			{
 				if (TriangleIndices.IsEmpty())
 				{
@@ -140,12 +155,16 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 				RenderCommand::UpdateBufferData(TriangleIndexBuffer.get(), TriangleIndices.GetData(), sizeof(uint32) * IndexCount);
 				RenderCommand::BindIndexBuffer(TriangleIndexBuffer.get());
 				RenderCommand::DrawIndexed(IndexCount);
+				FStatRegistry::AddCounter(DecalStats::STAT_DrawCalls);
+				FStatRegistry::AddCounter(DecalStats::STAT_Triangles, IndexCount / 3);
 			}
 			else
 			{
 				FIndexBuffer* IndexBuffer = Mesh->GetIndexBuffer(0);
 				RenderCommand::BindIndexBuffer(IndexBuffer);
 				RenderCommand::DrawIndexed(IndexBuffer->GetIndexCount());
+				FStatRegistry::AddCounter(DecalStats::STAT_DrawCalls);
+				FStatRegistry::AddCounter(DecalStats::STAT_Triangles, IndexBuffer->GetIndexCount() / 3);
 			}
 		}
 	}
