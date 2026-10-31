@@ -184,6 +184,7 @@ bool UEditorEngine::Init()
 	EditorControlsPanel = EditorUI->AddEditorPanel<FEditorControlsPanel>();
 	ViewportsPanel = EditorUI->AddEditorPanel<FViewportsPanel>();
 	ContentDrawerPanel = EditorUI->AddEditorPanel<FContentDrawerPanel>();
+	SkeletalMeshEditorManager = EditorUI->AddEditorPanel<FSkeletalMeshEditorManager>();
 	FSequencePanel* SequencePanel = EditorUI->AddEditorPanel<FSequencePanel>();
 	SequencePanel->SetSequenceActorProvider([this]() -> ASequenceActor*
 		{

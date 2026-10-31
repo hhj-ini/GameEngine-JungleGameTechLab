@@ -27,6 +27,7 @@
 #include "Editor/Rendering/Outline.h"
 #include "Editor/Rendering/OutLineRenderer.h"
 #include "Editor/Outliner/OutlinerPanel.h"
+#include "Editor/SkeletalMeshEditor/SkeletalMeshEditorManager.h"
 
 
 #include "PlayInEditorDataTypes.h"
@@ -167,6 +168,7 @@ private:
 	FRenderQueue ArrowQueue;
 	FOutlinerPanel* OutlinerPanel = nullptr;
 	FContentDrawerPanel* ContentDrawerPanel = nullptr;
+	FSkeletalMeshEditorManager* SkeletalMeshEditorManager = nullptr;
 
 	UWorld* EditorWorld = nullptr;
 	UWorld* PlayWorld = nullptr;

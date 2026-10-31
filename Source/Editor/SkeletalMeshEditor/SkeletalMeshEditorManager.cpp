@@ -1,0 +1,82 @@
+#include "EnginePCH.h"
+
+#include "Editor/SkeletalMeshEditor/SkeletalMeshEditorManager.h"
+
+#include <imgui.h>
+
+bool FSkeletalMeshEditorManager::Init()
+{
+	return true;
+}
+
+void FSkeletalMeshEditorManager::Tick(float DeltaTime)
+{
+	// FEditorUI는 Window 메뉴로 꺼진 패널도 Tick을 부르므로 여기서 막는다
+	if (!IsOpen())
+	{
+		return;
+	}
+
+	for (auto& Editor : Editors)
+	{
+		Editor->Tick(DeltaTime);
+	}
+}
+
+void FSkeletalMeshEditorManager::OnRender()
+{
+	DrawDebugLauncher();
+
+	for (auto& Editor : Editors)
+	{
+		Editor->OnRender();
+	}
+
+	// 순회 중에 지우면 반복자가 깨지므로, 다 그린 뒤 뒤에서부터 닫힌 창을 정리한다.
+	for (int32 i = Editors.Num() - 1; i >= 0; --i)
+	{
+		if (!Editors[i]->IsOpen())
+		{
+			Editors.RemoveAt(i);
+		}
+	}
+}
+
+void FSkeletalMeshEditorManager::OpenEditor(const FString& AssetName, FMockSkinnedMesh Mesh)
+{
+	for (auto& Editor : Editors)
+	{	
+		// TODO : 포인터 비교로 수정
+		if (Editor->GetAssetName() == AssetName)
+		{
+			Editor->Focus();
+			return;
+		}
+	}
+
+	Editors.Add(MakeUnique<FSkeletalMeshEditor>(AssetName, std::move(Mesh), NextEditorId++));
+}
+
+void FSkeletalMeshEditorManager::DrawDebugLauncher()
+{
+	ImGui::SetNextWindowSize(ImVec2(260, 120), ImGuiCond_FirstUseEver);
+	if (!ImGui::Begin(GetPanelName()))
+	{
+		ImGui::End();
+		return;
+	}
+
+	if (ImGui::Button("Open Mock Humanoid"))
+	{
+		FMockSkinnedMesh Mesh;
+		Mesh.Bones = MockSkeleton::MakeHumanoid();
+		OpenEditor("MockHumanoid", std::move(Mesh));
+	}
+	if (ImGui::Button("Open Mock Cylinder"))
+	{
+		OpenEditor("MockCylinder", MockSkeleton::MakeCylinder());
+	}
+	ImGui::Text("Open editors: %d", Editors.Num());
+
+	ImGui::End();
+}
