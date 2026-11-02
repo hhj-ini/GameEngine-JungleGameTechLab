@@ -12,6 +12,8 @@
 #include "Asset/ObjImporter/ObjImporter.h"
 
 #include "Render/GeometryGenerator.h"
+#include "Render/Mesh.h"
+#include "Render/SkeletalMeshGenerator.h"
 #include "UObject/UObjectGlobals.h"
 
 #include "Render/ImageLoader.h"
@@ -322,6 +324,23 @@ void UAssetManager::CreateDefaultMeshes()
 	Mesh->bInternalOnly = true; // 빌보드·파티클 전용 쿼드
 
 	RegisterAsset("ParticleQuad", Mesh);
+
+	// 스키닝 테스트용 팔 메시 (본 3개). FBX 없이 스켈레탈 파이프라인을 검증한다.
+	{
+		USkeletalMesh* TestArm = NewObject<USkeletalMesh>();
+		FString Error;
+		if (TestArm->Initialize(FSkeletalMeshGenerator::CreateTestArm(), Error))
+		{
+			// Initialize 후에 찍어야 역바인드 행렬까지 확인할 수 있다
+			// Test 용 Log호출
+			//FSkeletalMeshGenerator::LogSkinData(TestArm->GetMeshData());
+			RegisterAsset("TestArm", TestArm);
+		}
+		else
+		{
+			HTR_LOG(Error, "[SkelTest] TestArm Initialize failed: {}", Error);
+		}
+	}
 }
 
 void UAssetManager::CreateDefaultMaterial()

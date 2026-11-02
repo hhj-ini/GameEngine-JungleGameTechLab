@@ -173,7 +173,7 @@ bool USkeletalMesh::Initialize(FSkeletalMeshData&& InData, FString& OutError)
 		}
 
 		Material->BaseColor = Slot.BaseColor;
-		Material->SetBlendState(Material->BaseColor.W > 1.0f ? EBlendState::AlphaBlend : EBlendState::Opaque);
+		Material->SetBlendState(Material->BaseColor.W < 1.0f ? EBlendState::AlphaBlend : EBlendState::Opaque);
 
 		if (!Slot.NormalTexturePath.empty())
 		{
