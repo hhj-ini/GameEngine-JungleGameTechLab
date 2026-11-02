@@ -662,12 +662,6 @@ void FSkeletalMeshEditor::HandleViewportInput()
 
 	if (ImGui::IsItemHovered())
 	{
-		// 레벨 에디터(FEditorControlsPanel)와 같이 Space로 이동
-		if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !BoneGizmo.IsUsing())
-		{
-			const int NextMode = (static_cast<int>(BoneGizmo.GetMode()) + 1) % 3;
-			BoneGizmo.SetMode(static_cast<EGizmoMode>(NextMode));
-		}
 
 		if (IO.MouseWheel != 0.0f)
 		{
@@ -733,25 +727,44 @@ void FSkeletalMeshEditor::OnRender()
 		return;
 	}
 
-	// 왼쪽 트리 | 가운데 뷰포트 | 오른쪽 디테일
-	const float TreeWidth = 250.0f;
-	const float DetailsWidth = 300.0f;
-	const float AvailWidth = ImGui::GetContentRegionAvail().x;
-	const float ViewportWidth = AvailWidth - TreeWidth - DetailsWidth - ImGui::GetStyle().ItemSpacing.x * 2.0f;
+	// 레벨 에디터(FEditorControlsPanel)와 같이 Space로 이동 → 회전 → 크기 순환
+	// 트리에서 본을 고른 직후에도 되도록 뷰포트 hover가 아니라 이 창(자식 포함)이 포커스일 때 받는다
+	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput
+		&& ImGui::IsKeyPressed(ImGuiKey_Space, false) && !BoneGizmo.IsUsing())
+	{
+		const int NextMode = (static_cast<int>(BoneGizmo.GetMode()) + 1) % 3;
+		BoneGizmo.SetMode(static_cast<EGizmoMode>(NextMode));
+	}
 
-	ImGui::BeginChild("SkeletonTree", ImVec2(TreeWidth, 0), ImGuiChildFlags_Borders);
-	DrawSkeletonTree();
-	ImGui::EndChild();
+	// 왼쪽 트리 | 가운데 뷰포트 | 오른쪽 디테일. 열 경계선을 드래그해 폭을 바꾼다
+	// 폭은 imgui.ini에 창 ID(에셋)별로 저장된다. 창 크기가 바뀌면 뷰포트(Stretch)만 늘고 준다
+	constexpr ImGuiTableFlags LayoutFlags = ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV;
+	if (ImGui::BeginTable("##SkeletalMeshEditorLayout", 3, LayoutFlags))
+	{
+		ImGui::TableSetupColumn("SkeletonTree", ImGuiTableColumnFlags_WidthFixed, 250.0f);
+		ImGui::TableSetupColumn("Viewport", ImGuiTableColumnFlags_WidthStretch);
+		ImGui::TableSetupColumn("Details", ImGuiTableColumnFlags_WidthFixed, 300.0f);
+		ImGui::TableNextRow();
 
-	ImGui::SameLine();
-	ImGui::BeginChild("Viewport", ImVec2(ViewportWidth > 100.0f ? ViewportWidth : 100.0f, 0), ImGuiChildFlags_Borders);
-	DrawViewport();
-	ImGui::EndChild();
+		// 칸마다 Child로 감싸 따로 스크롤되게 한다. 높이 0 = 창 아래 끝까지
+		ImGui::TableSetColumnIndex(0);
+		ImGui::BeginChild("SkeletonTree");
+		DrawSkeletonTree();
+		ImGui::EndChild();
 
-	ImGui::SameLine();
-	ImGui::BeginChild("Details", ImVec2(0, 0), ImGuiChildFlags_Borders);
-	DrawDetails();
-	ImGui::EndChild();
+		ImGui::TableSetColumnIndex(1);
+		// 휠은 줌에 쓰므로 스크롤을 끈다
+		ImGui::BeginChild("Viewport", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+		DrawViewport();
+		ImGui::EndChild();
+
+		ImGui::TableSetColumnIndex(2);
+		ImGui::BeginChild("Details");
+		DrawDetails();
+		ImGui::EndChild();
+
+		ImGui::EndTable();
+	}
 
 	ImGui::End();
 }
@@ -761,10 +774,13 @@ void FSkeletalMeshEditor::DrawSkeletonTree()
 	ImGui::TextUnformatted("Skeleton Tree");
 	ImGui::Separator();
 
+	// 키보드 내비게이션을 끈다. 켜 두면 클릭한 노드가 포커스를 받아 Space가 노드 접기 / 펼치기로 먹힌다
+	ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
 	for (const int32 RootIndex : RootBones)
 	{
 		DrawBoneTreeNode(RootIndex);
 	}
+	ImGui::PopItemFlag();
 
 	// 펼치기 / 스크롤은 한 번만
 	bRevealSelectedInTree = false;
