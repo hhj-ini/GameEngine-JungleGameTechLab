@@ -6,6 +6,7 @@
 #include "Engine/Scene.h"
 #include "Components/DecalComponent.h"
 #include "Core/Stats/DecalStats.h"
+#include "Math/Frustum.h"
 
 #include <algorithm>
 
@@ -55,7 +56,7 @@ void FDecalRenderer::EnsureTriangleIndexCapacity(uint32 Count)
 	TriangleIndexCapacity = TriangleIndexBuffer ? NewCapacity : 0;
 }
 
-void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
+void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode, const FFrustumPlanes& Frustum)
 {
 	SCOPE_CYCLE_COUNTER(DecalStats::STAT_PassCPU);
 	FStatRegistry::AddCounter(DecalStats::STAT_SceneDecals, Scene.Decals.Num());
@@ -101,6 +102,12 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 
 		// 페이드 인 전이거나 페이드 아웃이 끝난 데칼은 수신자를 찾을 필요도 없다.
 		if (Decal->GetFadeAlpha() <= 0.0f)
+		{
+			continue;
+		}
+
+		// 상자가 화면 밖이면 데칼이 찍힌 픽셀도 화면에 없다.
+		if (!IsAABBInFrustum(MakeWorldBounds(Decal->CalcBounds()), Frustum))
 		{
 			continue;
 		}

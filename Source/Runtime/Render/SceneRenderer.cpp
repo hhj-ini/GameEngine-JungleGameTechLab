@@ -277,7 +277,7 @@ void FSceneRenderer::RenderDecals(UWorld& World, const FSceneView& View)
 
 	// 데칼도 UberLit과 같은 라이트·그림자로 조명한다.
 	Renderer->BindLightingResources();
-	DecalRenderer.OnRender(Scene, View.ViewMode);
+	DecalRenderer.OnRender(Scene, View.ViewMode, ExtractFrustumPlanes(View.ViewProjection));
 }
 
 void FSceneRenderer::RenderFog(UWorld& World, const FSceneView& View)
