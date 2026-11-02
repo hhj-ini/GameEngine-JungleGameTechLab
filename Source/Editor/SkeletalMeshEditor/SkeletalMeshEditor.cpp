@@ -662,21 +662,11 @@ void FSkeletalMeshEditor::HandleViewportInput()
 
 	if (ImGui::IsItemHovered())
 	{
-		// 언리얼과 같은 W / E / R. 우클릭 중에는 WASD 이동이라 받지 않는다
-		if (!ImGui::IsMouseDown(ImGuiMouseButton_Right) && !BoneGizmo.IsUsing())
+		// 레벨 에디터(FEditorControlsPanel)와 같이 Space로 이동
+		if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !BoneGizmo.IsUsing())
 		{
-			if (ImGui::IsKeyPressed(ImGuiKey_W))
-			{
-				BoneGizmo.SetMode(EGizmoMode::Location);
-			}
-			else if (ImGui::IsKeyPressed(ImGuiKey_E))
-			{
-				BoneGizmo.SetMode(EGizmoMode::Rotation);
-			}
-			else if (ImGui::IsKeyPressed(ImGuiKey_R))
-			{
-				BoneGizmo.SetMode(EGizmoMode::Scale);
-			}
+			const int NextMode = (static_cast<int>(BoneGizmo.GetMode()) + 1) % 3;
+			BoneGizmo.SetMode(static_cast<EGizmoMode>(NextMode));
 		}
 
 		if (IO.MouseWheel != 0.0f)
@@ -840,7 +830,7 @@ void FSkeletalMeshEditor::DrawViewport()
 		BoneDrawMode = static_cast<EBoneDrawMode>(DrawModeIndex);
 	}
 	ImGui::SameLine();
-	// 기즈모 모드(W / E / R과 같음)와 축 공간
+	// 기즈모 모드(Space로 순환)와 축 공간
 	int32 GizmoModeIndex = static_cast<int32>(BoneGizmo.GetMode());
 	ImGui::SetNextItemWidth(90.0f);
 	if (ImGui::Combo("##BoneGizmoMode", &GizmoModeIndex, "Location\0Rotation\0Scale\0"))
