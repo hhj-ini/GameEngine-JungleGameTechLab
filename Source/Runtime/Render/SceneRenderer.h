@@ -89,8 +89,9 @@ public:
 
 	// RenderView를 나눠 쓰는 경우(에디터 Depth View 등)를 위한 단계별 함수.
 	FViewConstants BuildViewConstants(UWorld& World, const FSceneView& View) const;
-	void RenderBasePass(const FSceneView& View, const FViewConstants& ViewConstants, FRenderQueue& RenderQueue);
-	// Base Pass 결과 위에 데칼과 겹치는 메시를 데칼 셰이더로 한 번 더 그린다.
+	void RenderBasePass(UWorld& World, const FSceneView& View, const FViewConstants& ViewConstants, FRenderQueue& RenderQueue);
+	// RenderBasePass가 불투명과 반투명 사이에 부른다. 데칼과 겹치는 메시를 데칼 셰이더로 한 번 더 그린다.
+	// 렌더 타깃은 Base Pass가 묶어 둔 것을 그대로 쓴다.
 	void RenderDecals(UWorld& World, const FSceneView& View);
 	void RenderFog(UWorld& World, const FSceneView& View);
 	void RenderToneMap(UWorld& World, const FSceneView& View, FTexture2D* LDRTarget);

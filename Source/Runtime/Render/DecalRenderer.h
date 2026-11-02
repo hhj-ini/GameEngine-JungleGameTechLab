@@ -25,7 +25,7 @@ struct FDecalConstants
 };
 static_assert(sizeof(FDecalConstants) == 64 * 3 + 16 + 16, "DecalShader.hlsl cbuffer DecalConstants와 크기가 같아야 한다");
 
-// Decal Pass. Base Pass가 끝난 장면 위에, 데칼 상자와 겹치는 메시를 데칼 셰이더로 한 번 더 그린다 (Multipass).
+// Decal Pass. 불투명을 그린 뒤 반투명을 그리기 전에, 데칼 상자와 겹치는 메시를 데칼 셰이더로 한 번 더 그린다 (Multipass).
 // 깊이는 읽기만 하고(LESS_EQUAL, 쓰기 Off) 색은 Alpha Blend로 섞는다.
 class FDecalRenderer
 {

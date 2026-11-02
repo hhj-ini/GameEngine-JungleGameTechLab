@@ -206,7 +206,7 @@ FViewConstants FSceneRenderer::BuildViewConstants(UWorld& World, const FSceneVie
 	return ViewConstants;
 }
 
-void FSceneRenderer::RenderBasePass(const FSceneView& View, const FViewConstants& ViewConstants, FRenderQueue& RenderQueue)
+void FSceneRenderer::RenderBasePass(UWorld& World, const FSceneView& View, const FViewConstants& ViewConstants, FRenderQueue& RenderQueue)
 {
 	const FRenderingInfo& SceneInfo = View.SceneTargets;
 	RenderCommand::BeginRenderPass(SceneInfo);
@@ -257,6 +257,8 @@ void FSceneRenderer::RenderBasePass(const FSceneView& View, const FViewConstants
 		}
 
 		Renderer->RenderOpaque(View.ViewProjection);
+		// 반투명은 깊이를 쓰지 않아 데칼을 가리지 못하므로, 데칼을 먼저 입히고 그 위에 반투명을 섞는다.
+		RenderDecals(World, View);
 		Renderer->RenderTranslucent(View.ViewProjection);
 		// 장면 Wireframe이 뒤의 표시로 전파되지 않도록 복원한다.
 		RenderCommand::SetRasterizerState(ERasterizerState::SolidBack);
@@ -268,23 +270,14 @@ void FSceneRenderer::RenderBasePass(const FSceneView& View, const FViewConstants
 void FSceneRenderer::RenderDecals(UWorld& World, const FSceneView& View)
 {
 	const FScene& Scene = World.GetScene();
-	if (!View.bDecals || !View.bDrawPrimitives || View.bWireframe || Scene.Decals.IsEmpty())
+	if (!View.bDecals || View.bWireframe || Scene.Decals.IsEmpty())
 	{
 		return;
 	}
 
-	FRenderingInfo PassInfo = View.SceneTargets;
-	for (FRenderingDesc& Color : PassInfo.ColorRenderTargets)
-	{
-		Color.LoadOp = ERenderTargetLoadOp::Load;
-	}
-	PassInfo.DepthStencil.LoadOp = ERenderTargetLoadOp::Load;
-
-	RenderCommand::BeginRenderPass(PassInfo);
 	// 데칼도 UberLit과 같은 라이트·그림자로 조명한다.
 	Renderer->BindLightingResources();
 	DecalRenderer.OnRender(Scene, View.ViewMode);
-	RenderCommand::EndRenderPass(PassInfo);
 }
 
 void FSceneRenderer::RenderFog(UWorld& World, const FSceneView& View)
@@ -358,8 +351,7 @@ void FSceneRenderer::RenderToneMap(UWorld& World, const FSceneView& View, FTextu
 void FSceneRenderer::RenderView(UWorld& World, const FSceneView& View, FRenderQueue& RenderQueue, FTexture2D* LDRTarget)
 {
 	const FViewConstants ViewConstants = BuildViewConstants(World, View);
-	RenderBasePass(View, ViewConstants, RenderQueue);
-	RenderDecals(World, View);
+	RenderBasePass(World, View, ViewConstants, RenderQueue);
 	RenderFog(World, View);
 	RenderToneMap(World, View, LDRTarget);
 }
