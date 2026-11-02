@@ -11,6 +11,15 @@ bool FSkeletalMeshEditorManager::Init()
 
 void FSkeletalMeshEditorManager::Tick(float DeltaTime)
 {
+	// 지난 프레임에 닫힌 창 정리. ImGui가 그 창의 SRV를 다 그린 뒤라 안전하다
+	for (int32 i = Editors.Num() - 1; i >= 0; --i)
+	{
+		if (!Editors[i]->IsOpen())
+		{
+			Editors.RemoveAt(i);
+		}
+	}
+
 	// FEditorUI는 Window 메뉴로 꺼진 패널도 Tick을 부르므로 여기서 막는다
 	if (!IsOpen())
 	{
@@ -30,15 +39,6 @@ void FSkeletalMeshEditorManager::OnRender()
 	for (auto& Editor : Editors)
 	{
 		Editor->OnRender();
-	}
-
-	// 순회 중에 지우면 반복자가 깨지므로, 다 그린 뒤 뒤에서부터 닫힌 창을 정리한다.
-	for (int32 i = Editors.Num() - 1; i >= 0; --i)
-	{
-		if (!Editors[i]->IsOpen())
-		{
-			Editors.RemoveAt(i);
-		}
 	}
 }
 

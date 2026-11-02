@@ -12,7 +12,7 @@ class AStaticMeshActor;
 class FSkeletalMeshEditor
 {
 public:
-    // 에셋 이름, Mesh, 고유 ID로 창 제목(이름###ID) 생성
+    // 에셋 이름으로 창 제목(이름###에셋 이름) 생성. 고유 ID는 프리뷰 ViewId에 쓴다
     FSkeletalMeshEditor(const FString& InAssetName, FMockSkinnedMesh InMesh, int32 InEditorId);
     // PreviewWorld 정리
     ~FSkeletalMeshEditor();
@@ -67,7 +67,7 @@ private:
     FString AssetName;
     int32 EditorId = 0;
     FMockSkinnedMesh Mesh;
-    FString WindowTitle;    // 이름###고유ID
+    FString WindowTitle;    // 이름###에셋 이름. 에셋별로 창 위치가 저장된다
 
     UWorld* PreviewWorld = nullptr;         // 이 에디터 전용 월드. 엔진 WorldList에 넣지 않는다
     AStaticMeshActor* FloorActor = nullptr; // 소유는 PreviewWorld

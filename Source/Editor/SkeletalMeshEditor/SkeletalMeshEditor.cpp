@@ -19,7 +19,9 @@ FSkeletalMeshEditor::FSkeletalMeshEditor(const FString& InAssetName, FMockSkinne
 	: AssetName(InAssetName)
 	, EditorId(InEditorId)
 	, Mesh(std::move(InMesh))
-	, WindowTitle(std::format("{} - Skeletal Mesh Editor###SkeletalMeshEditor{}", InAssetName, InEditorId))
+	// ### 뒤가 ImGui 창 ID. 에셋 이름으로 두어 imgui.ini에 에셋별 마지막 위치 / 도킹이 저장되게 한다
+	// 같은 에셋은 Manager가 한 창만 열게 막으므로 ID가 겹치지 않는다
+	, WindowTitle(std::format("{} - Skeletal Mesh Editor###SkeletalMeshEditor_{}", InAssetName, InAssetName))
 {
 	CreatePreviewScene();
 	FocusOnMesh();
@@ -147,10 +149,12 @@ void FSkeletalMeshEditor::HandleViewportInput()
 		// 언리얼처럼 Alt + 좌클릭만 오빗. 그냥 좌클릭은 본 선택 / 기즈모용으로 남겨 둔다
 		if (IO.KeyAlt && ImGui::IsMouseDown(ImGuiMouseButton_Left))
 		{
-			OrbitYaw += IO.MouseDelta.x * 0.3f;
+			// 뒤집힌 상태에서는 화면 좌우도 반대이므로 Yaw 입력을 반전
+			const bool bUpsideDown = std::cos(OrbitPitch * (3.14159265f / 180.0f)) < 0.0f;
+			OrbitYaw += IO.MouseDelta.x * 0.3f * (bUpsideDown ? -1.0f : 1.0f);
 			OrbitPitch -= IO.MouseDelta.y * 0.3f;
-			// 꼭대기 / 바닥을 넘어가면 화면이 뒤집히므로 막는다
-			OrbitPitch = OrbitPitch > 89.0f ? 89.0f : (OrbitPitch < -89.0f ? -89.0f : OrbitPitch);
+			// 계속 돌려도 값이 커지지 않게 -180 ~ 180으로 감싼다
+			OrbitPitch = std::remainder(OrbitPitch, 360.0f);
 		}
 		else if (ImGui::IsMouseDown(ImGuiMouseButton_Middle))
 		{
@@ -161,6 +165,43 @@ void FSkeletalMeshEditor::HandleViewportInput()
 			const FVector Up(-std::sin(PitchRad) * std::cos(YawRad), -std::sin(PitchRad) * std::sin(YawRad), std::cos(PitchRad));
 			const float PanSpeed = OrbitDistance * 0.02f;
 			OrbitTarget = OrbitTarget - Right * (IO.MouseDelta.x * PanSpeed) + Up * (IO.MouseDelta.y * PanSpeed);
+		}
+		else if (ImGui::IsMouseDown(ImGuiMouseButton_Right))
+		{
+			const auto CalcForward = [this]()
+			{
+				const float YawRad = OrbitYaw * (3.14159265f / 180.0f);
+				const float PitchRad = OrbitPitch * (3.14159265f / 180.0f);
+				return FVector(std::cos(PitchRad) * std::cos(YawRad), std::cos(PitchRad) * std::sin(YawRad), std::sin(PitchRad));
+			};
+
+			// 제자리 회전: 카메라 위치는 고정하고 방향만 돌린 뒤, 그 앞쪽으로 Target을 다시 잡는다
+			FVector Location = OrbitTarget - CalcForward() * OrbitDistance;
+			// 오빗으로 뒤집힌 상태였다면, 같은 방향을 보는 바로 선 값으로 바꾼다 (Pitch' = 180 - Pitch, Yaw' = Yaw + 180)
+			// 언리얼 Fly 카메라처럼 우클릭 회전은 뒤집히지 않게 ±89로 막는다
+			if (std::cos(OrbitPitch * (3.14159265f / 180.0f)) < 0.0f)
+			{
+				OrbitPitch = std::remainder(180.0f - OrbitPitch, 360.0f);
+				OrbitYaw += 180.0f;
+			}
+			OrbitYaw += IO.MouseDelta.x * 0.3f;
+			OrbitPitch -= IO.MouseDelta.y * 0.3f;
+			OrbitPitch = OrbitPitch > 89.0f ? 89.0f : (OrbitPitch < -89.0f ? -89.0f : OrbitPitch);
+			const FVector Forward = CalcForward();
+
+			// WASD: 바라보는 방향 기준 앞뒤 / 좌우, QE: 월드 위아래 (언리얼과 동일)
+			const float YawRad = OrbitYaw * (3.14159265f / 180.0f);
+			const FVector Right(-std::sin(YawRad), std::cos(YawRad), 0.0f);
+			const float Axis[3] = {
+				(ImGui::IsKeyDown(ImGuiKey_W) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(ImGuiKey_S) ? 1.0f : 0.0f),
+				(ImGui::IsKeyDown(ImGuiKey_D) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(ImGuiKey_A) ? 1.0f : 0.0f),
+				(ImGui::IsKeyDown(ImGuiKey_E) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(ImGuiKey_Q) ? 1.0f : 0.0f)
+			};
+			// 메시 크기에 맞춰 1초에 오빗 거리만큼 이동
+			const float MoveSpeed = OrbitDistance * IO.DeltaTime;
+			Location = Location + (Forward * Axis[0] + Right * Axis[1] + FVector(0.0f, 0.0f, 1.0f) * Axis[2]) * MoveSpeed;
+
+			OrbitTarget = Location + Forward * OrbitDistance;
 		}
 	}
 
@@ -188,11 +229,12 @@ void FSkeletalMeshEditor::CreatePreviewScene()
 	const FTransform LightTransform(FRotator(40.0f, 180.0f, 0.0f), FVector(0.0f, 0.0f, 300.0f));
 	PreviewWorld->SpawnActor<ADirectionalLightActor>(NAME_None, &LightTransform);
 
-	// 10m x 10m
-	const FTransform FloorTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, ComputeFloorHeight()), FVector(1000.0f, 1000.0f, 1.0f));
+	// 10m x 10m x 1cm 판. Plane은 뒷면이 없어 아래에서 안 보이므로 언리얼처럼 두께 있는 Cube를 쓴다
+	// 윗면이 바닥 높이에 오도록 두께 절반만큼 내린다
+	const FTransform FloorTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, ComputeFloorHeight() - 0.5f), FVector(1000.0f, 1000.0f, 1.0f));
 	FloorActor = PreviewWorld->SpawnActor<AStaticMeshActor>(NAME_None, &FloorTransform);
 	// AStaticMeshActor::SetPrimitiveType은 비어 있어서 메시를 직접 지정한다
-	FloorActor->GetStaticMeshComponent()->SetStaticMesh(UAssetManager::GetAssetByPath<UStaticMesh>("Plane"));
+	FloorActor->GetStaticMeshComponent()->SetStaticMesh(UAssetManager::GetAssetByPath<UStaticMesh>("Cube"));
 	FloorActor->GetStaticMeshComponent()->SetVisible(bShowFloor);
 
 	// TODO: USkeletalMeshComponent가 생기면 여기서 메시 액터 배치

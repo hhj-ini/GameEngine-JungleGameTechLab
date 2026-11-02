@@ -10,9 +10,9 @@ class FSkeletalMeshEditorManager : public IEditorPanel
 public:
 	// 등록할 때 1번 호출. 지금은 비어 있음
 	bool Init() override;
-	// 패널이 꺼져 있으면 skip, 켜져 있으면 모든 Editor의 Tick 호출
+	// 지난 프레임에 닫힌 Editor를 삭제한 뒤, 패널이 꺼져 있으면 skip, 켜져 있으면 모든 Editor의 Tick 호출
 	void Tick(float DeltaTime) override;
-	// 런처와 모든 Editor를 그린 뒤, 닫힌 Editor를 삭제
+	// 런처와 모든 Editor를 그린다. 닫힌 Editor는 ImGui가 SRV를 다 그린 다음 Tick에서 삭제
 	void OnRender() override;
 	// Window 메뉴와 런처 창에 쓰이는 이름
 	const char* GetPanelName() const override { return "Skeletal Mesh Editors"; }
@@ -32,5 +32,5 @@ private:
 	void DrawDebugLauncher();
 
 	TArray<TUniquePtr<FSkeletalMeshEditor>> Editors;
-	int32 NextEditorId = 0;     // 창마다 고유한 ImGui ID. 닫아도 재사용하지 않는다
+	int32 NextEditorId = 0;     // 창마다 고유한 프리뷰 ViewId 번호. 닫아도 재사용하지 않는다
 };
