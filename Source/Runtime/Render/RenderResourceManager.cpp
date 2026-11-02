@@ -83,6 +83,7 @@ void FRenderResourceManager::LoadUberLit(const fs::path& ShaderRoot)
 	UberLitPrograms[static_cast<int32>(EViewMode::Lit_Gouraud)] = FindProgram(MakeShaderKey(Path, Gouraud));
 	UberLitPrograms[static_cast<int32>(EViewMode::Lit_Lambert)] = FindProgram(MakeShaderKey(Path, Lambert));
 	UberLitPrograms[static_cast<int32>(EViewMode::Lit_BlinnPhong)] = FindProgram(MakeShaderKey(Path, BlinnPhong));
+	UberLitPrograms[static_cast<int32>(EViewMode::Lit)] = UberLitPrograms[static_cast<int32>(EViewMode::Lit_BlinnPhong)];
 	UberLitPrograms[static_cast<int32>(EViewMode::Unlit)] = FindProgram(MakeShaderKey(Path, Unlit));
 	UberLitPrograms[static_cast<int32>(EViewMode::WorldNormal)] = FindProgram(MakeShaderKey(Path, WorldNormal));
 	// Wireframe은 선 색만 보이면 되고, Scene Depth는 깊이만 쓰므로 둘 다 조명 없는 Unlit을 쓴다.

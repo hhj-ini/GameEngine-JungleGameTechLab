@@ -41,7 +41,7 @@ struct FSceneView
 	// ColorRenderTargets[0]은 HDR 장면 색, DepthStencil은 장면 깊이다.
 	FRenderingInfo SceneTargets;
 
-	EViewMode ViewMode = EViewMode::Lit_BlinnPhong;
+	EViewMode ViewMode = EViewMode::Lit;
 	bool bWireframe = false;
 	bool bDrawPrimitives = true;
 	bool bDynamicShadows = true;

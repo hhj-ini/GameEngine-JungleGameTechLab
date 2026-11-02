@@ -44,6 +44,25 @@ EBlendState BlendStateFromString(const FString& State)
 	}
 	return EBlendState::Opaque;
 }
+
+const char* ShadingModelToString(ELightingModel Model)
+{
+	switch (Model)
+	{
+	case ELightingModel::Gouraud: return "Gouraud";
+	case ELightingModel::Lambert: return "Lambert";
+	case ELightingModel::Unlit: return "Unlit";
+	default: return "BlinnPhong";
+	}
+}
+
+ELightingModel ShadingModelFromString(const FString& Model)
+{
+	if (Model == "Gouraud") return ELightingModel::Gouraud;
+	if (Model == "Lambert") return ELightingModel::Lambert;
+	if (Model == "Unlit") return ELightingModel::Unlit;
+	return ELightingModel::BlinnPhong;
+}
 }
 
 void UMaterial::SetBlendState(EBlendState InBlendState)
@@ -77,6 +96,7 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 	Instance->DepthStencilState = Source->DepthStencilState;
 	Instance->SetBlendState(Source->BlendState);
 	Instance->SamplerState = Source->SamplerState;
+	Instance->ShadingModel = Source->ShadingModel;
 	Instance->BaseColor = Source->BaseColor;
 	Instance->UVScrollSpeed = Source->UVScrollSpeed;
 	Instance->UVTiling = Source->UVTiling;
@@ -125,6 +145,7 @@ json UMaterial::SaveMaterial(const UMaterial* Material)
 	const UMaterial* Base = Material->GetBaseAsset();
 	Out["Base"] = Base ? Base->GetPath() : FString("DefaultMaterial");
 	Out["BaseColor"] = Material->BaseColor;
+	Out["ShadingModel"] = ShadingModelToString(Material->ShadingModel);
 	Out["Shininess"] = Material->Shininess;
 	Out["UVScrollSpeed"] = {
 		Material->UVScrollSpeed.X,
@@ -186,6 +207,10 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	if (In.contains("BaseColor"))
 	{
 		In["BaseColor"].get_to(Instance->BaseColor);
+	}
+	if (In.contains("ShadingModel"))
+	{
+		Instance->ShadingModel = ShadingModelFromString(In["ShadingModel"].get<FString>());
 	}
 
 	if (In.contains("Shininess"))
@@ -313,6 +338,17 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 	Record << SA_VALUE("BaseColor", BaseColor)
 		   << SA_VALUE("Shininess", Shininess)
 		   << SA_VALUE("UVScrollSpeed", UVScrollSpeed);
+
+	// 필드가 없는 기존 씬은 생성자/부모에서 받은 기본 모델을 유지한다.
+	if (TOptional<FStructuredArchive::FSlot> ModelSlot = Record.TryEnterField("ShadingModel", Ar.IsSaving()))
+	{
+		FString Model = ShadingModelToString(ShadingModel);
+		ModelSlot.GetValue() << Model;
+		if (Ar.IsLoading())
+		{
+			ShadingModel = ShadingModelFromString(Model);
+		}
+	}
 
 	// 기본값(1, 1)이면 저장하지 않아, 이 값이 없던 예전 씬도 그대로 읽힌다.
 	const bool bCustomTiling = UVTiling.X != 1.0f || UVTiling.Y != 1.0f;

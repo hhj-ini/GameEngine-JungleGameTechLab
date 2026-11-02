@@ -16,7 +16,7 @@
 
 bool FSceneView::NeedsShadows() const
 {
-	return bDrawPrimitives && bDynamicShadows && (ViewMode == EViewMode::Lit_Lambert || ViewMode == EViewMode::Lit_BlinnPhong);
+	return bDrawPrimitives && bDynamicShadows && (ViewMode == EViewMode::Lit || ViewMode == EViewMode::Lit_Lambert || ViewMode == EViewMode::Lit_BlinnPhong);
 }
 
 bool FSceneRenderer::Init(FRenderer* InRenderer)

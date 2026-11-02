@@ -21,6 +21,7 @@ bool FDecalRenderer::Init()
 	Shaders[static_cast<int32>(EViewMode::Lit_Gouraud)] = LambertShader;
 	Shaders[static_cast<int32>(EViewMode::Lit_Lambert)] = LambertShader;
 	Shaders[static_cast<int32>(EViewMode::Lit_BlinnPhong)] = FRenderResourceManager::FindOrLoadShaderProgram(Path, BlinnPhong);
+	Shaders[static_cast<int32>(EViewMode::Lit)] = Shaders[static_cast<int32>(EViewMode::Lit_BlinnPhong)];
 	Shaders[static_cast<int32>(EViewMode::Unlit)] = FRenderResourceManager::FindOrLoadShaderProgram(Path, Unlit);
 	if (!LambertShader)
 	{
@@ -123,6 +124,13 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 			RenderCommand::BindSamplerState(0, ESamplerState::LinearClamp, EShaderBindFlagBits::Pixel);
 			RenderCommand::BindConstantBuffer(3, ConstantBuffer.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
 			bPipelineBound = true;
+		}
+
+		const EViewMode MaterialMode = ResolveMaterialViewMode(ViewMode, Material->ShadingModel);
+		if (FShaderProgram* MaterialShader = Shaders[static_cast<int32>(MaterialMode)]; MaterialShader && MaterialShader != Shader)
+		{
+			RenderCommand::BindShaderProgram(MaterialShader);
+			Shader = MaterialShader;
 		}
 
 		const bool bAdditive = Material->BlendState == EBlendState::Additive;

@@ -83,7 +83,7 @@ bool UGameEngine::Init()
 	}
 	mTextRenderer.Init();
 	mUIRenderer.Init(mTextRenderer);
-	Renderer->SetViewMode(EViewMode::Lit_BlinnPhong);
+	Renderer->SetViewMode(EViewMode::Lit);
 
 	mWorld = UWorld::CreateWorld(EWorldType::Game, false);
 	if (!mWorld || !mWorld->GetPersistentLevel())

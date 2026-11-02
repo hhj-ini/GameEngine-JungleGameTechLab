@@ -11,5 +11,6 @@ enum class ELightingModel : int32
 {
 	Gouraud,
 	Lambert,
-	BlinnPhong
+	BlinnPhong,
+	Unlit
 };
