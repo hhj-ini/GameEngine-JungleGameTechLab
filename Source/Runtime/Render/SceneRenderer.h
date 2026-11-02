@@ -66,7 +66,7 @@ struct FSceneShadowViews
 };
 
 // World 하나를 View마다 그리는 장면 렌더 파이프라인. UE의 FSceneRenderer에 해당한다.
-// 그림자 → 스카이·불투명·반투명 → 데칼 → 안개 → 톤 매핑 → FXAA 순서이며, 에디터 표시(Grid·Gizmo 등)는 호출자가 그 위에 그린다.
+// 그림자 → 스카이·불투명 → 데칼 → 반투명 → 안개 → 톤 매핑 → FXAA 순서이며, 에디터 표시(Grid·Gizmo 등)는 호출자가 그 위에 그린다.
 class FSceneRenderer
 {
 public:

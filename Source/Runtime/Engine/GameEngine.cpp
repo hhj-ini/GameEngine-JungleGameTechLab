@@ -31,7 +31,7 @@
 namespace
 {
 // 명령줄에 .scene 경로가 없을 때 여는 씬. UE의 GameDefaultMap에 해당한다.
-constexpr const char* DefaultScenePath{ "Assets/Scenes/Demo/01_SpringArm.scene" };
+constexpr const char* DefaultScenePath{ "Assets/Scenes/Default.scene" };
 constexpr uint32 MainViewId{ 1 };
 
 // Executable.exe Assets/Scenes/Demo/02_CameraShake.scene 처럼 첫 번째 .scene 인자를 시작 씬으로 쓴다.
