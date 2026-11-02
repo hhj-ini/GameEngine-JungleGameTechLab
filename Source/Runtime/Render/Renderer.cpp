@@ -437,6 +437,18 @@ void FRenderer::RenderOpaque(const FMatrix& ViewProjection)
 	DrawPackets(0, FirstTranslucentIndex, ViewProjection);
 }
 
+void FRenderer::BindLightingResources()
+{
+	RenderCommand::BindConstantBuffer(0, ViewCB.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
+	RenderCommand::BindConstantBuffer(4, LightingCB.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
+	RenderCommand::BindShaderResource(10, LocalLightBuffer.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
+	RenderCommand::BindShaderResource(12, TileIndexBuffer.get(), EShaderBindFlagBits::Pixel);
+	// 데칼은 불투명 표면 위에 그리므로 불투명과 같은 셀 목록을 쓴다 (RenderTranslucent의 Fallback이 아니다).
+	RenderCommand::BindConstantBuffer(5, GridLightingCB.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
+	RenderCommand::BindSamplerState(1, ESamplerState::ShadowPCF, EShaderBindFlagBits::Pixel);
+	BindShadowResources();
+}
+
 // RenderOpaque가 남긴 반투명 패킷을 먼 것부터 그린다.
 void FRenderer::RenderTranslucent(const FMatrix& ViewProjection)
 {
@@ -1261,6 +1273,8 @@ void FRenderer::UpdateMaterialParams(const FRenderPacket& RenderPacket)
 		Params.bOpaque = RenderPacket.Material->BlendState == EBlendState::Opaque ? 1.0f : 0.0f;
 		Params.Shininess = RenderPacket.Material->Shininess;
 		Params.WorldUVTileSize = RenderPacket.Material->WorldUVTileSize;
+		Params.UVTiling = RenderPacket.Material->UVTiling;
+		Params.WorldUVLocalSpace = RenderPacket.Material->bWorldUVLocalSpace ? 1.0f : 0.0f;
 
 		RenderCommand::UpdateBufferData(RenderPacket.Material->ParamBuffer.get(), &Params, sizeof(FStaticMeshMaterialParams));
 		RenderCommand::BindConstantBuffer(1, RenderPacket.Material->ParamBuffer.get(), EShaderBindFlagBits::Pixel);

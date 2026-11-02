@@ -313,6 +313,9 @@ public:
 
 	void SetLighting(FLightingConstants& LightingConstants, const TArray<FLightRenderParameters>& InLocalLights);
 
+	// Base Pass 뒤의 패스(데칼)가 UberLit과 같은 조명을 계산할 수 있게 b0·b4·b5·t10·t12·그림자 리소스를 다시 묶는다.
+	void BindLightingResources();
+
 	// 이후 그리는 UberLit 머티리얼이 쓸 조명 모델. View마다 RenderOpaque 전에 설정한다.
 	void SetViewMode(EViewMode InViewMode);
 	EViewMode GetViewMode() const { return CurrentViewMode; }

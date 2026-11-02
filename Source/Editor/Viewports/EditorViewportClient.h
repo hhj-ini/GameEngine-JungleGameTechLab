@@ -43,8 +43,7 @@ public:
 		return bHasCameraOverride ? CameraOverride : Camera;
 	}
 
-	void SetWireframe(bool Value) { ShowFlags.SetEnabled(EEngineShowFlag::Wireframe, Value); }
-	bool IsWireframe() const { return ShowFlags.IsEnabled(EEngineShowFlag::Wireframe); }
+	bool IsWireframe() const { return ViewMode == EViewMode::Wireframe; }
 	const FEngineShowFlags& GetShowFlags() const { return ShowFlags; }
 	void SetShowFlags(const FEngineShowFlags& InFlags) { ShowFlags = InFlags; }
 	void SetViewMode(EViewMode Value) { ViewMode = Value; }

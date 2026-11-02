@@ -354,6 +354,13 @@ void FRenderDevice::CreateStates()
 
 		Device->CreateBlendState(&Desc, BlendStates[(uint8)EBlendState::AlphaBlend].GetAddressOf());
 
+		// Fake Spot Light처럼 빛을 더하기만 할 때 쓴다. 셰이더가 색에 알파를 미리 곱해 둔다. 대상 알파는 그대로 둔다.
+		Desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+		Desc.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
+		Desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+		Desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+		Device->CreateBlendState(&Desc, BlendStates[(uint8)EBlendState::Additive].GetAddressOf());
+
 		// 스텐실 마스크 패스처럼 색은 쓰지 않고 깊이·스텐실만 갱신할 때 쓴다.
 		Desc.RenderTarget[0].BlendEnable = FALSE;
 		Desc.RenderTarget[0].RenderTargetWriteMask = 0;
@@ -416,5 +423,18 @@ void FRenderDevice::CreateStates()
 		// Front/Back 전환 기능은 Directional에서도 동일하게 지원한다.
 		Desc.CullMode = D3D11_CULL_FRONT;
 		Device->CreateRasterizerState(&Desc, RasterizerStates[(uint8)ERasterizerState::DirectionalShadowDepthFrontCull].GetAddressOf());
+	}
+
+	// ---------- Decal ----------
+	{
+		D3D11_RASTERIZER_DESC Desc = {};
+		Desc.FillMode = D3D11_FILL_SOLID;
+		Desc.CullMode = D3D11_CULL_BACK;
+		Desc.DepthClipEnable = TRUE;
+		Desc.DepthBias = -16;              // 음수 = 카메라 쪽. 깜빡이면 키우고, 데칼이 떠 보이면 줄인다
+		Desc.SlopeScaledDepthBias = -1.0f; // 비스듬한 면에서 더 당긴다
+		Desc.DepthBiasClamp = 0.0f;
+
+		Device->CreateRasterizerState(&Desc, RasterizerStates[(uint8)ERasterizerState::DecalDepthBias].GetAddressOf());
 	}
 }

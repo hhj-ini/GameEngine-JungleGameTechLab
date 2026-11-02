@@ -64,6 +64,18 @@ void CalculateNormals(TArray<FVertex>& Vertices, const TArray<uint32>& Indices)
 		Vertex.Normal = Vertex.Normal.Normalized();
 	}
 }
+
+// 기본 도형 UV 규약 (엔진 좌표: X 앞, Y 오른쪽, Z 위)
+// - 옆면: 바깥에서 그 면을 볼 때 U는 오른쪽, V는 아래(-Z)로 커진다. 텍스처가 똑바로 서고 좌우가 뒤집히지 않는다.
+// - 윗면(+Z): 위에서 내려다볼 때 +X가 이미지 위쪽이다. U는 +Y, V는 -X 방향.
+// - 아랫면(-Z): 아래에서 올려다볼 때 +X가 이미지 위쪽이다. U는 -Y, V는 -X 방향.
+// 원형 뚜껑의 UV. 위치는 (Radius·cos, Radius·sin)이고 위 규약을 원 위에서 그대로 따른다.
+FVector2 CapUV(float Angle, bool bTop)
+{
+	const float U = bTop ? 0.5f + 0.5f * sinf(Angle) : 0.5f - 0.5f * sinf(Angle);
+	const float V = 0.5f - 0.5f * cosf(Angle);
+	return FVector2(U, V);
+}
 }
 
 TUniquePtr<FStaticMeshData> FGeometryGenerator::CreatePlane(float Size, const FVector4& Color)
@@ -79,10 +91,11 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreatePlane(float Size, const FV
 		FVector(-HalfSize, -HalfSize, 0.0f),
 	};
 
+	// 윗면 규약: U는 +Y, V는 -X 방향 (+X 쪽이 이미지 위)
 	TArray<FVector2> uvs = {
-		FVector2(0.0f, 0.0f),
-		FVector2(1.0f, 0.0f),
 		FVector2(1.0f, 1.0f),
+		FVector2(1.0f, 0.0f),
+		FVector2(0.0f, 0.0f),
 		FVector2(0.0f, 1.0f),
 	};
 
@@ -121,7 +134,8 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCone(float Radius, float H
 		float angle = i * Slice;
 		float x = -Radius * cosf(angle);
 		float y = -Radius * sinf(angle);
-		float u = (float)i / Segments;
+		// 각도가 위에서 볼 때 반시계로 커지므로, 바깥에서 볼 때 U가 오른쪽으로 커지도록 뒤집는다.
+		float u = 1.0f - (float)i / Segments;
 
 		Vertices.Add({ { x, y, 0.0f }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, 1.0f), Color });
 	}
@@ -147,10 +161,8 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCone(float Radius, float H
 		float angle = i * Slice;
 		float x = Radius * cosf(angle);
 		float y = Radius * sinf(angle);
-		float u = 0.5f + 0.5f * cosf(angle);
-		float v = 0.5f + 0.5f * sinf(angle);
 
-		Vertices.Add({ { x, y, 0.0f }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, v), Color });
+		Vertices.Add({ { x, y, 0.0f }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), CapUV(angle, false), Color });
 	}
 
 	for (int32 i = 0; i < Segments; i++)
@@ -181,7 +193,8 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCylinder(float Radius, flo
 		float angle = i * Slice;
 		float x = Radius * cosf(angle);
 		float y = Radius * sinf(angle);
-		float u = (float)i / Segments;
+		// 각도가 위에서 볼 때 반시계로 커지므로, 바깥에서 볼 때 U가 오른쪽으로 커지도록 뒤집는다.
+		float u = 1.0f - (float)i / Segments;
 
 		Vertices.Add({ { x, y, -HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, 1.0f), Color });
 		Vertices.Add({ { x, y, HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, 0.0f), Color });
@@ -216,10 +229,8 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCylinder(float Radius, flo
 		float angle = i * Slice;
 		float x = Radius * cosf(angle);
 		float y = Radius * sinf(angle);
-		float u = 0.5f + 0.5f * cosf(angle);
-		float v = 0.5f + 0.5f * sinf(angle);
 
-		Vertices.Add({ { x, y, -HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, v), Color });
+		Vertices.Add({ { x, y, -HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), CapUV(angle, false), Color });
 	}
 
 	uint32 topRingStart = static_cast<uint32>(Vertices.Num());
@@ -228,10 +239,8 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCylinder(float Radius, flo
 		float angle = i * Slice;
 		float x = Radius * cosf(angle);
 		float y = Radius * sinf(angle);
-		float u = 0.5f + 0.5f * cosf(angle);
-		float v = 0.5f + 0.5f * sinf(angle);
 
-		Vertices.Add({ { x, y, HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), FVector2(u, v), Color });
+		Vertices.Add({ { x, y, HalfHeight }, FVector(0.0f, 0.0f, 0.0f), FVector4(1.0f, 0.0f, 0.0f, 1.0f), CapUV(angle, true), Color });
 	}
 
 	for (int32 i = 0; i < Segments; i++)
@@ -340,58 +349,47 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateRing(float Radius, float T
 
 TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateCube(float Size, const FVector4& Color)
 {
-	float HalfWidth = Size / 2.0f;
-	float HalfHeight = Size / 2.0f;
-	float HalfDepth = Size / 2.0f;
+	const float Half = Size / 2.0f;
 
-	TArray<FVector> positions = {
-		// Front
-		FVector(-HalfWidth, -HalfHeight, -HalfDepth),
-		FVector(-HalfWidth, HalfHeight, -HalfDepth),
-		FVector(HalfWidth, HalfHeight, -HalfDepth),
-		FVector(HalfWidth, -HalfHeight, -HalfDepth),
-		// Back
-		FVector(-HalfWidth, -HalfHeight, HalfDepth),
-		FVector(-HalfWidth, HalfHeight, HalfDepth),
-		FVector(HalfWidth, HalfHeight, HalfDepth),
-		FVector(HalfWidth, -HalfHeight, HalfDepth)
+	// 면마다 바깥 방향(Normal), 이미지의 오른쪽(Right), 이미지의 위쪽(Up)을 정한다 (파일 위 UV 규약).
+	// Normal = Up × Right가 되도록 골라야 아래 꼭짓점 순서가 바깥을 향하는 앞면(시계 방향)이 된다.
+	struct FCubeFace
+	{
+		FVector Normal;
+		FVector Right;
+		FVector Up;
+		FVector Color;
+	};
+	const FCubeFace Faces[6] = {
+		{ FVector(1.0f, 0.0f, 0.0f), FVector(0.0f, -1.0f, 0.0f), FVector(0.0f, 0.0f, 1.0f), FVector(0.0f, 0.6f, 1.0f) },  // +X 옆면
+		{ FVector(-1.0f, 0.0f, 0.0f), FVector(0.0f, 1.0f, 0.0f), FVector(0.0f, 0.0f, 1.0f), FVector(0.0f, 0.6f, 1.0f) },  // -X 옆면
+		{ FVector(0.0f, 1.0f, 0.0f), FVector(1.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, 1.0f), FVector(0.6f, 1.0f, 0.0f) },   // +Y 옆면
+		{ FVector(0.0f, -1.0f, 0.0f), FVector(-1.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, 1.0f), FVector(0.6f, 1.0f, 0.0f) }, // -Y 옆면
+		{ FVector(0.0f, 0.0f, 1.0f), FVector(0.0f, 1.0f, 0.0f), FVector(1.0f, 0.0f, 0.0f), FVector(1.0f, 0.0f, 0.6f) },   // +Z 윗면
+		{ FVector(0.0f, 0.0f, -1.0f), FVector(0.0f, -1.0f, 0.0f), FVector(1.0f, 0.0f, 0.0f), FVector(1.0f, 0.0f, 0.6f) }, // -Z 아랫면
 	};
 
-	TArray<FVector> colors = {
-		FVector(1.0f, 0.0f, 0.6f), // Front
-		FVector(1.0f, 0.0f, 0.6f), // Back
-		FVector(0.6f, 1.0f, 0.0f), // Top
-		FVector(0.6f, 1.0f, 0.0f), // Bottom
-		FVector(0.0f, 0.6f, 1.0f), // Left
-		FVector(0.0f, 0.6f, 1.0f), // Right
-	};
-
-	TArray<TArray<uint32>> cubeFaces = {
-		{ 0, 1, 2, 3 }, // Front
-		{ 7, 6, 5, 4 }, // Back
-		{ 1, 5, 6, 2 }, // Top
-		{ 4, 0, 3, 7 }, // Bottom
-		{ 4, 5, 1, 0 }, // Left
-		{ 3, 2, 6, 7 }, // Right
-	};
-
-	TArray<FVector2> faceUVs = {
-		FVector2(0.0f, 1.0f),
+	// 이미지 좌상, 우상, 우하, 좌하 순서. (오른쪽 부호, 위쪽 부호, UV)
+	const float CornerRight[4] = { -1.0f, 1.0f, 1.0f, -1.0f };
+	const float CornerUp[4] = { 1.0f, 1.0f, -1.0f, -1.0f };
+	const FVector2 CornerUVs[4] = {
 		FVector2(0.0f, 0.0f),
 		FVector2(1.0f, 0.0f),
 		FVector2(1.0f, 1.0f),
+		FVector2(0.0f, 1.0f),
 	};
 
 	TUniquePtr<FStaticMeshData> CubeMeshData = MakeUnique<FStaticMeshData>();
 
 	for (int i = 0; i < 6; i++)
 	{
+		const FCubeFace& Face = Faces[i];
 		for (int j = 0; j < 4; j++)
 		{
 			FVertex Vertex;
-			Vertex.Position = positions[cubeFaces[i][j]];
-			Vertex.UV = faceUVs[j];
-			Vertex.Color = FVector4(colors[i], 1.0f);
+			Vertex.Position = (Face.Normal + Face.Right * CornerRight[j] + Face.Up * CornerUp[j]) * Half;
+			Vertex.UV = CornerUVs[j];
+			Vertex.Color = FVector4(Face.Color, 1.0f);
 			CubeMeshData->Vertices.Add(Vertex);
 		}
 
@@ -431,7 +429,8 @@ TUniquePtr<FStaticMeshData> FGeometryGenerator::CreateSphere(float Radius, uint3
 
 			FVertex Vertex;
 			Vertex.Position = FVector(r * cosf(Theta), r * sinf(Theta), z);
-			Vertex.UV = FVector2(float(j) / NumSlices, float(i) / NumStacks);
+			// V는 위(+Z)에서 0. U는 각도가 위에서 볼 때 반시계로 커지므로, 바깥에서 볼 때 오른쪽으로 커지도록 뒤집는다.
+			Vertex.UV = FVector2(1.0f - float(j) / NumSlices, float(i) / NumStacks);
 			Vertex.Color = Color;
 
 			SphereMeshData->Vertices.Add(Vertex);

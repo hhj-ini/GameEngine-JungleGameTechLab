@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MaterialInterface.h"
+#include "Render/Buffer.h" // ParamBuffer(TUniquePtr<FConstantBuffer>)를 지우려면 완전한 타입이 필요하다
 #include "Render/RenderStates.h"
 #include "Render/Texture2D.h"
 
@@ -21,10 +22,12 @@ struct FStaticMeshMaterialParams
 	FVector2 UVOffset;
 	float bOpaque;   // 1이면 PS가 알파를 1로 출력한다
 	float Shininess; // Blinn-Phong 광택 지수.
-	float WorldUVTileSize;
+	FVector2 WorldUVTileSize; // 텍스처 한 장의 월드 크기 (가로, 세로). X가 0이면 꺼짐
+	FVector2 UVTiling;        // 메시 UV에 곱하는 반복 횟수
+	float WorldUVLocalSpace;  // 1이면 World Tile을 메시 로컬 축 기준으로 깐다 (메시를 돌리면 무늬도 돈다)
 	float MaterialPadding[3];
 };
-static_assert(sizeof(FStaticMeshMaterialParams) == 48, "UberLit.hlsl cbuffer MaterialParams 크기와 맞아야 한다");
+static_assert(sizeof(FStaticMeshMaterialParams) == 64, "UberLit.hlsl cbuffer MaterialParams 크기와 맞아야 한다");
 
 class UMaterial : public UMaterialInterface
 {
@@ -46,7 +49,14 @@ public:
 	FVector4 BaseColor = FVector4(1, 1, 1, 1);
 	float Shininess = 32.0f; // Blinn-Phong Specular의 pow 지수
 	FVector2 UVScrollSpeed = FVector2(0.0f, 0.0f);
-	float WorldUVTileSize = 0.0f;
+	// 메시 UV(0~1)에 곱해서 텍스처를 몇 번 반복할지 정한다. 반복해 보이려면 SamplerState가 LinearWrap이어야 한다.
+	FVector2 UVTiling = FVector2(1.0f, 1.0f);
+	// X가 0보다 크면 메시 UV 대신 월드 좌표로 깐다. 텍스처 한 장이 월드에서 가로 X, 세로 Y만큼을 덮는다.
+	// Y가 0이면 X와 같게 본다(정사각형). 켜져 있으면 UVTiling은 쓰지 않는다.
+	FVector2 WorldUVTileSize = FVector2(0.0f, 0.0f);
+	// World Tile의 기준 축. false면 월드 축(메시를 돌려도 무늬는 월드에 고정),
+	// true면 메시 로컬 축(무늬가 메시를 따라 돈다). 어느 쪽이든 크기는 월드 단위라 스케일하면 반복 개수가 늘어난다.
+	bool bWorldUVLocalSpace = false;
 
 	bool bIsInstance = false;
 
