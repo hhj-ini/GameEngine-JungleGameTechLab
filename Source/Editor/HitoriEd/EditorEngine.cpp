@@ -50,6 +50,7 @@
 #include <sol/sol.hpp>
 #include "Components/ShapeComponent.h"
 #include "Components/DecalComponent.h"
+#include "Components/LocalLightComponent.h"
 
 namespace
 {
@@ -59,6 +60,13 @@ DECLARE_CYCLE_STAT("Editor Tick", STAT_EditorTick);
 DECLARE_CYCLE_STAT("Prepare Render Views", STAT_PrepareRenderViews);
 DECLARE_CYCLE_STAT("Build Render Queue", STAT_BuildRenderQueue);
 DECLARE_CYCLE_STAT("ImGui", STAT_ImGui);
+
+// Radius가 있는 라이트(Point, Spot, Rect) 액터의 컴포넌트면 그 라이트. Gizmo 스케일을 반지름으로 바꿀 때 쓴다.
+ULocalLightComponent* GetGizmoTargetLight(const USceneComponent* Target)
+{
+	ALightActorBase* Actor = Target ? Cast<ALightActorBase>(Target->GetOwner()) : nullptr;
+	return Actor ? Cast<ULocalLightComponent>(Actor->GetLightComponent()) : nullptr;
+}
 }
 
 #include "Core/SplashScreen.h"
@@ -243,7 +251,7 @@ bool UEditorEngine::Init()
 	OutlinerPanel->SetSelectionCallback(
 		[this](USceneComponent* Root)
 		{
-			Gizmo->SetTarget(Root, true);
+			GizmoTarget = Root;
 			DetailsPanel->SetTarget(Root ? Root->GetOwner() : nullptr);
 
 			UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Root);
@@ -262,22 +270,8 @@ bool UEditorEngine::Init()
 	DetailsPanel->SetSelectionCallback(
 		[this](UActorComponent* Component)
 		{
-			if (USceneComponent* SceneComponent = Cast<USceneComponent>(Component))
-			{
-				AActor* Owner = SceneComponent->GetOwner();
-				if (Owner && SceneComponent == Owner->GetRootComponent())
-				{
-					Gizmo->SetTarget(SceneComponent, true);
-				}
-				else
-				{
-					Gizmo->SetTarget(SceneComponent);
-				}
-			}
-			else
-			{
-				Gizmo->SetTarget(nullptr);
-			}
+			// 액터 바운드 피벗(루트일 때)은 쓰이지 않던 기능이라 컴포넌트 위치만 쓴다.
+			GizmoTarget = Cast<USceneComponent>(Component);
 		});
 
 	OutlinerPanel->SetDeleteActorCallback(
@@ -747,6 +741,28 @@ void UEditorEngine::RenderSkeletalMeshPreviews()
 
 		BuildRenderQueue(Client, PreviewWorld);
 		SceneRenderer->RenderView(PreviewWorld, View, RenderQueue, PreviewRenderingInfo.ColorRenderTargets[0].Texture);
+
+		// 본은 톤 매핑이 끝난 결과 위에 그림
+		FRenderingInfo BoneOverlayInfo = PreviewRenderingInfo;
+		BoneOverlayInfo.ColorRenderTargets[0].LoadOp = ERenderTargetLoadOp::Load;
+		BoneOverlayInfo.DepthStencil.Texture = nullptr;
+		RenderCommand::BeginRenderPass(BoneOverlayInfo);
+		LineBatcher->BeginFrame();
+		Preview->DrawBones(*LineBatcher);
+		LineBatcher->OnRender(View.ViewProjection);
+		// 다음에 ImGui가 이 타깃을 SRV로 읽으므로 RTV 바인딩을 푼다
+		RenderCommand::EndRenderPass(BoneOverlayInfo);
+
+		// 기즈모는 본보다 위. 레벨 View처럼 깊이를 비워 기즈모끼리만 가리게 한다
+		if (Preview->GetBoneGizmo().HasPivot())
+		{
+			FRenderingInfo GizmoInfo = PreviewRenderingInfo;
+			GizmoInfo.ColorRenderTargets[0].LoadOp = ERenderTargetLoadOp::Load;
+			GizmoInfo.DepthStencil.LoadOp = ERenderTargetLoadOp::Clear;
+			RenderCommand::BeginRenderPass(GizmoInfo);
+			GizmoRenderer->OnRender(Preview->GetBoneGizmo(), View.ViewProjection, Client.GetViewLocation(), Client.IsOrthographic());
+			RenderCommand::EndRenderPass(GizmoInfo);
+		}
 	}
 }
 
@@ -866,9 +882,9 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 		}
 
 		// 선택된 액터가 라이트면 원뿔을 같이 쌓는다
-		if (Gizmo->GetTarget())
+		if (GizmoTarget)
 		{
-			if (ALightActorBase* LightActor = Cast<ALightActorBase>(Gizmo->GetTarget()->GetOwner()))
+			if (ALightActorBase* LightActor = Cast<ALightActorBase>(GizmoTarget->GetOwner()))
 			{
 				LightActor->GetLightComponent()->DrawDebug(LineBatcher.get());
 			}
@@ -883,7 +899,7 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 			}
 		}
 
-		const AActor* SelectedActor = Gizmo->GetTarget() ? Gizmo->GetTarget()->GetOwner() : nullptr;
+		const AActor* SelectedActor = GizmoTarget ? GizmoTarget->GetOwner() : nullptr;
 		for (UShapeComponent* Shape : Shapes)
 		{
 			if (Shape->ShouldDrawOnlyIfSelected() && Shape->GetOwner() != SelectedActor)
@@ -1033,7 +1049,7 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 		OutlineRenderer->OnRender(*Outline, ViewProjection, PassInfo.ViewportSetting);
 	}
 
-	if (bShowEditorOverlay && IsInViewWorld(Gizmo->GetTarget()))
+	if (bShowEditorOverlay && IsInViewWorld(GizmoTarget))
 	{
 		RenderCommand::ClearDepthStencil(ViewRenderingInfo.DepthStencil.Texture);
 
@@ -1117,6 +1133,9 @@ void UEditorEngine::RenderDepthPass(const int32 ViewIndex, const FRenderingInfo&
 // 입력 View의 Ray와 피킹으로 Gizmo·공유 선택을 갱신한다.
 void UEditorEngine::UpdateGizmoAndPicking()
 {
+	// 입력이 없어도 렌더에 쓰이므로 매 프레임 선택 대상 위치로 맞춘다.
+	SyncGizmoPivot();
+
 	// Delete는 BeginFrame에서 한 번만 처리하고 여기서는 View 입력만 다룬다.
 	const int32 ViewIndex = ViewportsPanel->GetActiveViewIndex();
 	if (ViewIndex == InvalidViewIndex || !ViewportsPanel->IsHovered())
@@ -1146,7 +1165,6 @@ void UEditorEngine::UpdateGizmoAndPicking()
 
 	// 다른 월드의 선택 대상은 이 View에 Gizmo가 보이지 않으므로 조작하지 않는다.
 	UWorld* ViewWorld = GetWorldForView(ViewIndex);
-	const USceneComponent* GizmoTarget = Gizmo->GetTarget();
 	const bool bGizmoInView = !GizmoTarget ||
 		(GizmoTarget->GetOwner() && GizmoTarget->GetOwner()->GetWorld() == ViewWorld);
 
@@ -1161,6 +1179,10 @@ void UEditorEngine::UpdateGizmoAndPicking()
 			bMouseDown,
 			ViewportClient.GetViewLocation(),
 			ViewportClient.IsOrthographic());
+
+		// Gizmo는 결과만 계산하므로 적용은 여기서 한다. 같은 프레임 렌더에 보이도록 위치를 다시 맞춘다.
+		ApplyGizmoDragResult();
+		SyncGizmoPivot();
 	}
 
 	const bool bGizmoBlocksPick = bGizmoInView && (Gizmo->IsUsing() || Gizmo->GetHoveredAxis() >= 0);
@@ -1178,6 +1200,57 @@ void UEditorEngine::UpdateGizmoAndPicking()
 		FHitResult Hit;
 		const bool bHit = ViewWorld->LineTraceSingle(Ray, Hit, ResolveBillboardTransform, &ViewportClient);
 		OutlinerPanel->SelectActor(bHit ? Hit.HitComponent->GetOwner() : nullptr);
+	}
+}
+
+void UEditorEngine::SyncGizmoPivot()
+{
+	if (!GizmoTarget)
+	{
+		Gizmo->ClearPivot();
+		return;
+	}
+
+	// 이동은 월드 축, 회전·스케일은 Relative 값 기준으로 조작한다.
+	const FRotator Rotation = Gizmo->GetMode() == EGizmoMode::Location
+		? GizmoTarget->GetWorldRotation()
+		: GizmoTarget->GetRelativeRotation();
+
+	// 라이트는 스케일 대신 반지름을 키우므로 반지름을 스케일 자리에 넣는다.
+	const ULocalLightComponent* Light = GetGizmoTargetLight(GizmoTarget);
+	const FVector Scale = Light
+		? FVector(Light->GetAttenuationRadius(), Light->GetAttenuationRadius(), Light->GetAttenuationRadius())
+		: GizmoTarget->GetRelativeScale3D();
+
+	Gizmo->SetPivot(GizmoTarget->GetWorldLocation(), Rotation, Scale);
+}
+
+void UEditorEngine::ApplyGizmoDragResult()
+{
+	if (!GizmoTarget || !Gizmo->HasDragResult())
+	{
+		return;
+	}
+
+	const FGizmoDragResult& Result = Gizmo->GetDragResult();
+	switch (Gizmo->GetMode())
+	{
+	case EGizmoMode::Location:
+		GizmoTarget->SetWorldLocation(Result.Location, false);
+		break;
+	case EGizmoMode::Rotation:
+		GizmoTarget->SetRelativeRotation(Result.Rotation);
+		break;
+	case EGizmoMode::Scale:
+		if (ULocalLightComponent* Light = GetGizmoTargetLight(GizmoTarget))
+		{
+			Light->SetAttenuationRadius(Gizmo->GetDragStartScale().X * Result.ScaleFactor);
+		}
+		else
+		{
+			GizmoTarget->SetRelativeScale3D(Result.Scale);
+		}
+		break;
 	}
 }
 
@@ -1615,7 +1688,7 @@ FTexture2D* UEditorEngine::GetHDRTargetForView(const int32 ViewIndex) const
 // 씬 변경으로 무효화된 에디터의 선택 참조를 모두 해제한다.
 void UEditorEngine::ResetSceneSelection()
 {
-	Gizmo->SetTarget(nullptr, false);
+	GizmoTarget = nullptr;
 	Outline->SetTarget(nullptr);
 	DetailsPanel->SetTarget(nullptr);
 	OutlinerPanel->SelectActor(nullptr);

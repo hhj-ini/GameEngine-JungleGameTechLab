@@ -1,4 +1,5 @@
 #pragma once
+#include "Editor/Gizmo/Gizmo.h"
 #include "Editor/SkeletalMeshEditor/Mock/MockSkeleton.h"
 #include "Editor/Viewports/EditorViewportClient.h"
 #include "Render/RenderingInfo.h"
@@ -6,6 +7,15 @@
 
 class UWorld;
 class AStaticMeshActor;
+class FLineBatcher;
+
+// 뷰포트에 본을 어디까지 그릴지
+enum class EBoneDrawMode : uint8
+{
+    None,
+    Selected,   // 선택한 본과 부모, 자식
+    All,
+};
 
 // Asset 하나에 대응하는 편집창 하나
 // Todo : FBX Importer가 생기면 FMockSkinnedMesh ->s USkeletalMesh* 로 수정
@@ -42,11 +52,17 @@ public:
     FTexture2D* GetHDRTarget() const { return HDRTarget.get(); }
     // 레벨 View(1~5)와 겹치지 않는 그림자 / 라이트 캐시 키
     uint32 GetViewId() const { return 100u + static_cast<uint32>(EditorId); }
+    // 현재 포즈의 본을 구 + 사각뿔 선으로 쌓는다. 그리기(OnRender)는 UEditorEngine이 한다
+    void DrawBones(FLineBatcher& LineBatcher) const;
+    // 선택한 본의 기즈모. 그리기(FGizmoRenderer)는 UEditorEngine이 한다
+    const FGizmo& GetBoneGizmo() const { return BoneGizmo; }
 
 private:
-    // 본 목록을 그리고, 클릭하면 SelectedBoneIndex 갱신
+    // 본 계층을 트리로 그리고, 클릭하면 SelectedBoneIndex 갱신
     void DrawSkeletonTree();
-    // 지금은 본/정점/삼각형 개수만 표시. 렌더 이미지로 교체 예정
+    // 본 하나와 그 자식들을 재귀로 그린다
+    void DrawBoneTreeNode(int32 BoneIndex);
+    // 툴바(바닥, 본 그리기 모드) + 프리뷰 이미지 + 입력
     void DrawViewport();
     // 선택한 본의 이름, 부모, Local 위치 표시
     void DrawDetails();
@@ -63,6 +79,23 @@ private:
     void FocusOnMesh();
     // 프리뷰 이미지 위의 마우스 입력으로 오빗 값 갱신
     void HandleViewportInput();
+    // 화면 좌표(이미지 기준 픽셀)에 그려진 본(구 / 뿔 + 5px)을 찾는다. 겹치면 카메라에 가까운 것. 없으면 -1
+    int32 PickBone(float ScreenX, float ScreenY) const;
+    // 선택한 본의 위치, Component 회전, Local 스케일을 기즈모에 넣는다. 선택이 없으면 숨긴다
+    void SyncBoneGizmoPivot();
+    // 기즈모 드래그 결과(Component 공간)를 부모 기준으로 바꿔 BoneSpaceTransforms에 쓴다 (언리얼 Persona의 ModifyBone)
+    void ApplyBoneGizmoDragResult();
+
+    // Local 포즈를 루트부터 누적해 Component 행렬을 다시 계산
+    void UpdateBonePose();
+    // Ancestor가 Bone의 부모 / 조상인지 (자기 자신은 false)
+    bool IsAncestorOf(int32 Ancestor, int32 Bone) const;
+    // 지금 모드에서 이 본을 그리는지. 그리는 본만 뷰포트에서 고를 수 있다 (언리얼 HitProxy와 같음)
+    bool ShouldDrawBone(int32 BoneIndex) const;
+    // 관절 위치 (Component 공간 = 프리뷰 월드 공간)
+    FVector GetBoneLocation(int32 BoneIndex) const;
+    // 관절 회전 (Component 공간). 스케일을 뺀 축으로 구한다
+    FRotator GetBoneRotation(int32 BoneIndex) const;
 
     FString AssetName;
     int32 EditorId = 0;
@@ -90,7 +123,18 @@ private:
     float OrbitPitch = -10.0f;
     float OrbitDistance = 300.0f;
 
+    // 포즈. 언리얼 USkeletalMeshComponent와 같은 이름
+    // B7 기즈모는 Local만 바꾸고, B9에서 실제 컴포넌트 값으로 교체한다
+    TArray<FTransform> BoneSpaceTransforms;     // 부모 기준. 처음엔 LocalBind
+    TArray<FMatrix> ComponentSpaceTransforms;   // Local * Parent 누적
+    TArray<TArray<int32>> BoneChildren;         // 트리 / 자식 연결용. 생성자에서 한 번 만든다
+    TArray<int32> RootBones;                    // ParentIndex가 -1인 본들
+
+    EBoneDrawMode BoneDrawMode = EBoneDrawMode::Selected;
     int32 SelectedBoneIndex = -1;
+    FGizmo BoneGizmo;                           // 레벨 에디터와 따로. 결과 적용만 다르다
+    bool bGizmoUsedThisClick = false;           // 이번 클릭이 기즈모 드래그였으면 놓을 때 본 선택을 하지 않는다
+    bool bRevealSelectedInTree = false;         // 뷰포트에서 고르면 다음 트리 그릴 때 펼치고 스크롤
     bool bIsOpen = true;
     bool bIsVisible = false;    // 지난 프레임 Begin 결과. 접힘 / 다른 도킹 탭 뒤면 false
     bool bFocusRequested = true;
