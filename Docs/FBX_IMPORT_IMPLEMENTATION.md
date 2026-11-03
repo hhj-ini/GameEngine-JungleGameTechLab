@@ -36,8 +36,9 @@ Executable 구성에서는 SDK를 연결하지 않는다.
 ## 사용
 
 1. 소스 FBX와 외부 텍스처를 `Assets` 안에 둔다. 다른 `Assets` 하위 폴더의 텍스처 참조도 허용한다.
-2. 에디터 `Settings > FBX Import`에서 FBX를 선택하고 Bake/Combine을 정한다.
-3. `Import FBX`를 누른다. 출력은 소스 FBX 옆에 생성된다.
+2. 상단 `File > Import FBX...`를 열고 팝업의 `Browse...`에서 FBX를 선택한 뒤 Bake/Combine을 정한다.
+3. `Import`를 누른다. 성공하면 팝업이 닫히고 출력은 소스 FBX 옆에 생성된다. 실패하면 팝업에서 오류를 확인하고 다시 시도할 수 있다.
+   임포트 전에는 우상단 X 또는 `Cancel`로 팝업을 닫을 수 있다. 경고는 Output Log에 기록한다.
 4. 스태틱 메시 출력은 기존 메시 선택 목록에서 선택한다. 스켈레탈 출력은 런타임 담당의 컴포넌트에 연결한다.
 
 시작 시 FBX를 파싱하지 않는다. `.fbxbin`을 읽고 참조 파일을 재귀적으로 로딩한다.
@@ -62,7 +63,7 @@ Executable 구성에서는 SDK를 연결하지 않는다.
 - `FbxPath.*`: UTF-8 경로, Assets 경계 검사, 파일명 생성 보조.
 - `Source/Runtime/Animation/ReferenceSkeleton.*`, `Skeleton.h`: 부모 우선 본 정보·로컬 기준 자세와 공유 Skeleton.
 - `Source/Runtime/Render/SkeletalMesh.*`: 기준 메시·본 영향·Skeleton 연결·inverse bind 캐시.
-- `Source/Editor/Settings/SettingsPanel.*`: 명시적 임포트 UI.
+- `Source/Editor/EditorUI/EditorUI.*`: File 메뉴와 명시적 임포트 옵션 팝업.
 
 OBJ 임포터/OBJ Bake에는 의존하지 않는다. 기존 엔진 자료형과 리소스 생성 API를 사용한다.
 스태틱 메시 빌드는 기존과 같은 탄젠트 계산 → 섹션 내 삼각형 정렬 → 버퍼/BVH → 렌더 상태 구성을 따른다.
