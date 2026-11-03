@@ -10,6 +10,7 @@
 #include "Render/RenderResourceManager.h"
 
 #include "Asset/ObjImporter/ObjImporter.h"
+#include "Asset/FbxImporter/FbxAssetLoader.h"
 
 #include "Render/GeometryGenerator.h"
 #include "Render/Mesh.h"
@@ -190,6 +191,13 @@ void UAssetManager::ScanAssets(const fs::path& AssetRoot, const FAssetLoadProgre
 void UAssetManager::LoadAsset(const FString& Key, const FString& Path)
 {
 	const FString Extension{ GetAssetExtension(Path) };
+	// 원본 FBX는 시작 시 파싱하지 않는다. 명시적 에디터 임포트 결과만 읽는다.
+	if (Extension == ".fbxbin")
+	{
+		FString Error;
+		if (!FFbxAssetLoader::LoadAsset(Path, Error)) HTR_LOG(Error, "FBX asset load failed: {}", Error);
+		return;
+	}
 	if (Extension == ".png" || Extension == ".dds")
 	{
 		if (UTexture2D * Texture{ LoadTexture(Path) })
@@ -385,6 +393,22 @@ void UAssetManager::RegisterAsset(const FString& Key, URenderAsset* Asset)
 {
 	Asset->SetPath(Key);
 	AssetMap[Key] = Asset;
+}
+
+void UAssetManager::PrepareAssetRegistration(const TMap<FString, URenderAsset*>& Replacements, TMap<FString, URenderAsset*>& Prepared) const
+{
+	Prepared = AssetMap;
+	for (const auto& [Key, Asset] : Replacements) Prepared[Key] = Asset;
+}
+
+void UAssetManager::CommitAssetRegistration(TMap<FString, URenderAsset*>& Prepared) noexcept
+{
+	for (const auto& [Key, Previous] : AssetMap)
+	{
+		URenderAsset** Next = Prepared.Find(Key);
+		if (Previous && Next && *Next != Previous) Previous->SetRetired(true);
+	}
+	AssetMap.Swap(Prepared);
 }
 
 UTexture2D* UAssetManager::LoadTexture(const FString& InPath, bool GenerateMips)

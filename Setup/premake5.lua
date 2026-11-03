@@ -22,6 +22,11 @@ end
 local RepoRoot = path.getabsolute(path.join(_MAIN_SCRIPT_DIR, ".."))
 os.chdir(RepoRoot)
 
+-- SDK는 소스 임포트에만 필요하다. 바이너리 애셋 로더/게임 빌드는 SDK 없이도 사용할 수 있다.
+local FbxRoot = os.getenv("FBX_SDK_ROOT") or (RepoRoot .. "/Source/ThirdParty/FBX/2020.2")
+local HasFbx = os.isfile(FbxRoot .. "/include/fbxsdk.h")
+newoption { trigger = "fbx-tests", description = "Generate the FBX importer integration test project (requires FBX_SDK_ROOT)" }
+
 -- vcpkg 매니페스트는 Setup/vcpkg, 설치 결과는 생성물이므로 Intermediate 아래에 둔다.
 VcpkgDir = "Intermediate/vcpkg_installed/x64-windows"
 if _ACTION and _ACTION:match("^vs") and not os.isdir(RepoRoot .. "/" .. VcpkgDir .. "/lib") then
@@ -109,6 +114,18 @@ function CommonSettings()
 		symbols  "on"
 
 	filter {}
+
+	if HasFbx then
+		filter "configurations:Debug or Release"
+			defines { "WITH_FBX_SDK=1" }
+			includedirs { FbxRoot .. "/include" }
+	else
+		filter "configurations:Debug or Release"
+			defines { "WITH_FBX_SDK=0" }
+	end
+	filter "configurations:Executable"
+		defines { "WITH_FBX_SDK=0" }
+	filter {}
 end
 
 
@@ -178,6 +195,15 @@ project "HitoriEditor"
 	pchsource "Source/Editor/EditorPCH.cpp"
 
 	links { "HitoriEngine" }
+	if HasFbx then
+		filter "configurations:Debug"
+			libdirs { FbxRoot .. "/lib/vs2017/x64/debug" }
+		filter "configurations:Release"
+			libdirs { FbxRoot .. "/lib/vs2017/x64/release" }
+		filter "configurations:Debug or Release"
+			links { "libfbxsdk-md", "libxml2-md", "zlib-md", "wininet", "ws2_32" }
+		filter {}
+	end
 
 	-- 엔진은 정적 라이브러리라 exe가 참조하지 않는 .obj는 링크에서 빠지고,
 	-- 그 안의 클래스 자동 등록(DECLARE_CLASS의 FAutoRegister)도 실행되지 않는다. 엔진 전체를 강제로 링크한다.
@@ -264,6 +290,21 @@ project "HitoriEditor"
 
 	filter {}
 
+
+if _OPTIONS["fbx-tests"] and HasFbx then
+	project "FbxImporterTests"
+		location "Intermediate/ProjectFiles"
+		kind "ConsoleApp"
+		CommonSettings()
+		files { "Tests/FbxImporterTests.cpp" }
+		includedirs { "Source/Runtime", "Source/ThirdParty/json", "Source/ThirdParty/stb" }
+		links { "HitoriEngine", "d3d11", "dxgi", "dxguid", "d3dcompiler", "lua51", "libfbxsdk-md", "libxml2-md", "zlib-md", "wininet", "ws2_32" }
+		filter "configurations:Debug"
+			libdirs { FbxRoot .. "/lib/vs2017/x64/debug", VcpkgDir .. "/debug/lib" }
+		filter "configurations:Release or Executable"
+			libdirs { FbxRoot .. "/lib/vs2017/x64/release", VcpkgDir .. "/lib" }
+		filter {}
+end
 
 -- 셰이더를 VS에서 편집하기 위한 보기 전용 프로젝트 (언리얼의 Shaders와 같은 역할).
 -- 에셋(Assets)은 에디터 Content Drawer에서 다루므로 솔루션에 넣지 않는다.

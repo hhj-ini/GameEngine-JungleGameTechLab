@@ -7,6 +7,9 @@
 #include "Render/Renderer.h"
 #include "Render/ShadowSettings.h"
 #include "Engine/World.h"
+#include "Asset/FbxImporter/FbxAssetLoader.h"
+#include "Asset/FbxImporter/FbxImporter.h"
+#include <commdlg.h>
 
 // 종료 시 렌더·에디터·뷰포트 설정을 함께 저장한다.
 FSettingsPanel::~FSettingsPanel()
@@ -34,6 +37,7 @@ void FSettingsPanel::OnRender()
 {
 	ImGui::SetNextWindowSize(ImVec2(400, 300), ImGuiCond_FirstUseEver);
 	ImGui::Begin("Settings");
+	RenderFbxImport();
 
 	//////////////////////////////////////////////////////////
 
@@ -124,6 +128,55 @@ void FSettingsPanel::OnRender()
 	//////////////////////////////////////////////////////////
 
 	ImGui::End();
+}
+
+void FSettingsPanel::RenderFbxImport()
+{
+	if (!ImGui::CollapsingHeader("FBX Import")) return;
+	ImGui::InputText("Source FBX", FbxSourcePath, sizeof(FbxSourcePath));
+	ImGui::SameLine();
+	if (ImGui::Button("Browse..."))
+	{
+		wchar_t Path[32768]{};
+		OPENFILENAMEW Dialog{};
+		Dialog.lStructSize = sizeof(Dialog);
+		Dialog.lpstrFilter = L"FBX files (*.fbx)\0*.fbx\0\0";
+		Dialog.lpstrFile = Path; Dialog.nMaxFile = static_cast<DWORD>(std::size(Path));
+		Dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+		if (GetOpenFileNameW(&Dialog))
+		{
+			if (!WideCharToMultiByte(CP_UTF8, 0, Path, -1, FbxSourcePath, sizeof(FbxSourcePath), nullptr, nullptr)) FbxSourcePath[0] = '\0';
+		}
+	}
+	ImGui::TextDisabled("Source must be inside Assets. Outputs are saved beside the FBX.");
+	ImGui::Checkbox("Bake Static Meshes", &FbxOptions.bBakeStaticMeshes);
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip("On: bake the mesh node and all parent transforms into geometry.\nOff: import local geometry without the mesh node transform.\nCombine does not restore relative placement when Bake is off.");
+	ImGui::Checkbox("Combine Static Meshes", &FbxOptions.bCombineStaticMeshes);
+	ImGui::Checkbox("Bake Skeletal Meshes", &FbxOptions.bBakeSkeletalMeshes);
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip("On: include placement outside the rig in geometry and bind transforms.\nOff: remove the root bone parent's global bind transform; retain the root bone's own transform.");
+	ImGui::Checkbox("Combine Skeletal Meshes", &FbxOptions.bCombineSkeletalMeshes);
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip("Combine meshes using the same source rig root. An LOD group remains one asset when disabled.");
+	ImGui::BeginDisabled(!FFbxImporter::IsAvailable() || FbxSourcePath[0] == '\0');
+	if (ImGui::Button("Import FBX"))
+	{
+		FbxResult = FFbxAssetLoader::Import(FbxSourcePath, FbxOptions); bHasFbxResult = true;
+		if (FbxResult.bSuccess) HTR_LOG(Info, "FBX import completed: {} assets", FbxResult.AssetKeys.Num());
+		else HTR_LOG(Error, "FBX import failed: {}", FbxResult.Error);
+		for (const auto& Warning : FbxResult.Warnings) HTR_LOG(Warning, "FBX: {}", Warning);
+	}
+	ImGui::EndDisabled();
+	if (!FFbxImporter::IsAvailable()) ImGui::TextWrapped("Set FBX_SDK_ROOT and regenerate the solution to enable source import.");
+	if (bHasFbxResult)
+	{
+		if (FbxResult.bSuccess) ImGui::Text("Imported %d assets. Existing components retain their previous assets.", FbxResult.AssetKeys.Num());
+		else ImGui::TextWrapped("Import failed: %s", FbxResult.Error.c_str());
+		if (!FbxResult.Warnings.IsEmpty() && ImGui::TreeNode("Import warnings"))
+		{
+			for (const auto& Warning : FbxResult.Warnings) ImGui::TextWrapped("%s", Warning.c_str());
+			ImGui::TreePop();
+		}
+	}
+	ImGui::Separator();
 }
 
 // 알려진 설정 섹션을 Saved/editor.ini에 함께 기록해 뷰포트 값 유실을 막는다.
