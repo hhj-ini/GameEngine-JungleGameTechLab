@@ -30,6 +30,8 @@ public:
 	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const;
 	void OnMeshRenderDataChanged();
 	void OnMeshDestroyed();
+	// 정점이 CPU에서 바뀌는 메시(스키닝 등)가 그림자 캐시를 다시 그리게 한다.
+	void MarkShadowDirty();
 
 	// Capture 구간의 첫 가시 View에서만 동적 렌더 데이터를 복사한다.
 	void InvalidateDynamicData() { bDynamicDataPrepared = false; }

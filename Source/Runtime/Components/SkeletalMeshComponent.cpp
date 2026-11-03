@@ -4,6 +4,7 @@
 #include "Render/RenderCommand.h"
 #include "Render/SkeletalMesh.h"
 #include "Render/Material.h"
+#include "Engine/PrimitiveSceneProxy.h"
 
 USkeletalMeshComponent::USkeletalMeshComponent()
 {
@@ -300,8 +301,47 @@ void USkeletalMeshComponent::UpdateSkinnedVertices()
 
 	RenderCommand::UpdateBufferData(RenderMesh->VertexBuffer.get(), SkinnedVertices.GetData(),
 		sizeof(FVertex) * static_cast<uint32>(VertexCount));
+
+	// 정점이 바뀌었으므로 캐시된 그림자(Spot/Point는 투영이 고정이라 계속 Hit)를 무효화한다
+	if (FPrimitiveSceneProxy* Proxy = GetSceneProxy())
+	{
+		Proxy->MarkShadowDirty();
+	}
 }
 
+
+void USkeletalMeshComponent::SubmitToRenderQueue(FRenderQueue& Queue)
+{
+	const FPrimitiveSceneProxy* Proxy = GetSceneProxy();
+	if (!RenderMesh || !Proxy)
+	{
+		return;
+	}
+	const FMeshRenderState* State = Proxy->GetRenderState();
+	if (!State)
+	{
+		return;
+	}
+
+	if (State->LODCount == 0)
+	{
+		return;
+	}
+
+	// 스켈레탈 메시는 LOD0만 쓰므로 LOD0의 모든 섹션(머티리얼 슬롯)을 제출한다
+	const FCachedMeshLOD& LOD = State->LODs[0];
+	for (uint32 I = 0; I < LOD.NumSections; ++I)
+	{
+		const FCachedMeshSection& Section = State->Sections[LOD.FirstSection + I];
+		FRenderPacket& Packet = Queue.AddDefaulted_GetRef();
+		Packet.Proxy = Proxy;
+		Packet.Mesh = RenderMesh;
+		Packet.Material = Section.Material;
+		Packet.StartIndex = Section.StartIndex;
+		Packet.IndexCount = Section.IndexCount;
+		Packet.LODIndex = 0;
+	}
+}
 
 void USkeletalMeshComponent::LogBoneTransforms() const
 {
