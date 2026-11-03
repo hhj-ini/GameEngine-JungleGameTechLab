@@ -26,6 +26,7 @@ class UTexture2D : public URenderAsset
 	DECLARE_CLASS(UTexture2D, URenderAsset)
 
 	friend class UAssetManager;
+	friend class FFbxAssetLoader;
 
 public:
 	UTexture2D();

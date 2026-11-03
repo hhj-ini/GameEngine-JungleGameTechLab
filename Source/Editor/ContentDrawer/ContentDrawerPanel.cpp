@@ -1,4 +1,5 @@
 #include "EnginePCH.h"
+#include "Asset/FbxImporter/FbxPath.h"
 #include "Editor/ContentDrawer/ContentDrawerPanel.h"
 #include "Asset/AssetManager.h"
 #include "Text/Font.h"
@@ -113,6 +114,12 @@ void FContentDrawerPanel::OnRender()
 				else // 파일인 경우
 				{
 					URenderAsset* Asset = UAssetManager::GetAssetByPath<URenderAsset>(PathString);
+					// 기존 텍스처 키는 그대로 두고, 새 FBX 바이너리는 Assets 상대 파일 키로 조회한다.
+					if (!Asset && Path.extension() == ".fbxbin")
+					{
+						FString Key, Error;
+						if (FbxPath::GetAssetKey(PathString, Key, Error)) Asset = UAssetManager::GetAssetByPath<URenderAsset>(Key);
+					}
 					if (Asset && Asset->IsA<UTexture2D>())
 					{
 						TextureAsset = Cast<UTexture2D>(Asset);
