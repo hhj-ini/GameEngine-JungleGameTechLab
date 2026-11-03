@@ -41,11 +41,12 @@ struct FSceneView
 	// ColorRenderTargets[0]은 HDR 장면 색, DepthStencil은 장면 깊이다.
 	FRenderingInfo SceneTargets;
 
-	EViewMode ViewMode = EViewMode::Lit_BlinnPhong;
+	EViewMode ViewMode = EViewMode::Lit;
 	bool bWireframe = false;
 	bool bDrawPrimitives = true;
 	bool bDynamicShadows = true;
 	bool bFog = true;
+	bool bDecals = true;
 	bool bVisualizeShadowCascades = false;
 	// 라이트 히트맵처럼 셰이더가 디버그 값을 쓰는 View는 톤 매핑 없이 그대로 출력한다.
 	bool bDebugLightView = false;
@@ -65,7 +66,7 @@ struct FSceneShadowViews
 };
 
 // World 하나를 View마다 그리는 장면 렌더 파이프라인. UE의 FSceneRenderer에 해당한다.
-// 그림자 → 스카이·불투명·반투명 → 데칼 → 안개 → 톤 매핑 → FXAA 순서이며, 에디터 표시(Grid·Gizmo 등)는 호출자가 그 위에 그린다.
+// 그림자 → 스카이·불투명 → 데칼 → 반투명 → 안개 → 톤 매핑 → FXAA 순서이며, 에디터 표시(Grid·Gizmo 등)는 호출자가 그 위에 그린다.
 class FSceneRenderer
 {
 public:
@@ -88,8 +89,9 @@ public:
 
 	// RenderView를 나눠 쓰는 경우(에디터 Depth View 등)를 위한 단계별 함수.
 	FViewConstants BuildViewConstants(UWorld& World, const FSceneView& View) const;
-	void RenderBasePass(const FSceneView& View, const FViewConstants& ViewConstants, FRenderQueue& RenderQueue);
-	// Base Pass 결과 위에 데칼과 겹치는 메시를 데칼 셰이더로 한 번 더 그린다.
+	void RenderBasePass(UWorld& World, const FSceneView& View, const FViewConstants& ViewConstants, FRenderQueue& RenderQueue);
+	// RenderBasePass가 불투명과 반투명 사이에 부른다. 데칼과 겹치는 메시를 데칼 셰이더로 한 번 더 그린다.
+	// 렌더 타깃은 Base Pass가 묶어 둔 것을 그대로 쓴다.
 	void RenderDecals(UWorld& World, const FSceneView& View);
 	void RenderFog(UWorld& World, const FSceneView& View);
 	void RenderToneMap(UWorld& World, const FSceneView& View, FTexture2D* LDRTarget);

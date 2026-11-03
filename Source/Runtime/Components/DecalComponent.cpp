@@ -1,6 +1,86 @@
 #include "EnginePCH.h"
 #include "DecalComponent.h"
+#include "Asset/AssetManager.h"
+#include "Core/ResourcePaths.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
+
+UDecalComponent::UDecalComponent()
+{
+	// 페이드 인·아웃 시간을 매 프레임 진행한다.
+	PrimaryComponentTick.bCanEverTick = true;
+
+	// 액터 스폰이든 컴포넌트 추가든 바로 보이도록 기본 텍스처를 넣어 둔다. 디테일 패널에서 바꿀 수 있다.
+	UMaterial* Base = UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
+	UTexture2D* Texture = UAssetManager::Get().LoadTexture(ResourcePaths::DefaultDecalTexture);
+	if (Base && Texture)
+	{
+		DecalMaterial = UMaterial::CreateInstance(Base);
+		DecalMaterial->Textures[0] = Texture;
+	}
+}
+
+void UDecalComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 시작 시점부터 시간을 센다. 페이드 인이 있으면 첫 프레임부터 투명하게 시작한다.
+	FadeElapsedTime = 0.0f;
+	UpdateFadeAlpha();
+}
+
+void UDecalComponent::TickComponent(float DeltaTime)
+{
+	Super::TickComponent(DeltaTime);
+
+	FadeElapsedTime += DeltaTime;
+	if (!UpdateFadeAlpha())
+	{
+		return;
+	}
+
+	// 페이드 아웃이 끝났다. 소유 액터를 지우거나, 아니면 더 바뀔 게 없으니 Tick을 끈다.
+	AActor* Owner = GetOwner();
+	if (bDestroyOwnerAfterFade && Owner)
+	{
+		Owner->Destroy();
+	}
+	else
+	{
+		PrimaryComponentTick.SetTickFunctionEnable(false);
+	}
+}
+
+bool UDecalComponent::UpdateFadeAlpha()
+{
+	// UE와 같이 두 페이드 모두 시작 시점부터 잰다. 지연 시간 동안은 페이드 인은 0, 페이드 아웃은 1이다.
+	float FadeIn = 1.0f;
+	if (FadeInDuration > 0.0f || FadeInStartDelay > 0.0f)
+	{
+		const float Time = FadeElapsedTime - FadeInStartDelay;
+		if (Time < 0.0f)
+		{
+			FadeIn = 0.0f;
+		}
+		else if (FadeInDuration > 0.0f)
+		{
+			FadeIn = FMath::Clamp(Time / FadeInDuration, 0.0f, 1.0f);
+		}
+	}
+
+	// FadeDuration이 0 이하면 페이드 아웃을 하지 않는다.
+	float FadeOut = 1.0f;
+	bool bFadeOutFinished = false;
+	if (FadeDuration > 0.0f)
+	{
+		const float Time = FadeElapsedTime - FadeStartDelay;
+		FadeOut = 1.0f - FMath::Clamp(Time / FadeDuration, 0.0f, 1.0f);
+		bFadeOutFinished = Time >= FadeDuration;
+	}
+
+	FadeAlpha = FadeIn * FadeOut;
+	return bFadeOutFinished;
+}
 
 void UDecalComponent::SetDecalMaterial(UMaterial* NewDecalMaterial)
 {

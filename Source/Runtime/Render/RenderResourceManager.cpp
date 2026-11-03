@@ -83,8 +83,12 @@ void FRenderResourceManager::LoadUberLit(const fs::path& ShaderRoot)
 	UberLitPrograms[static_cast<int32>(EViewMode::Lit_Gouraud)] = FindProgram(MakeShaderKey(Path, Gouraud));
 	UberLitPrograms[static_cast<int32>(EViewMode::Lit_Lambert)] = FindProgram(MakeShaderKey(Path, Lambert));
 	UberLitPrograms[static_cast<int32>(EViewMode::Lit_BlinnPhong)] = FindProgram(MakeShaderKey(Path, BlinnPhong));
+	UberLitPrograms[static_cast<int32>(EViewMode::Lit)] = UberLitPrograms[static_cast<int32>(EViewMode::Lit_BlinnPhong)];
 	UberLitPrograms[static_cast<int32>(EViewMode::Unlit)] = FindProgram(MakeShaderKey(Path, Unlit));
 	UberLitPrograms[static_cast<int32>(EViewMode::WorldNormal)] = FindProgram(MakeShaderKey(Path, WorldNormal));
+	// Wireframe은 선 색만 보이면 되고, Scene Depth는 깊이만 쓰므로 둘 다 조명 없는 Unlit을 쓴다.
+	UberLitPrograms[static_cast<int32>(EViewMode::Wireframe)] = UberLitPrograms[static_cast<int32>(EViewMode::Unlit)];
+	UberLitPrograms[static_cast<int32>(EViewMode::SceneDepth)] = UberLitPrograms[static_cast<int32>(EViewMode::Unlit)];
 }
 
 FShaderProgram* FRenderResourceManager::GetUberLitProgram(EViewMode Mode)
@@ -152,9 +156,9 @@ FShaderProgram* FRenderResourceManager::GetShaderProgram(const FString& InPath, 
 	return nullptr;
 }
 
-FShaderProgram* FRenderResourceManager::FindOrLoadShaderProgram(const FString& InPath)
+FShaderProgram* FRenderResourceManager::FindOrLoadShaderProgram(const FString& InPath, const D3D_SHADER_MACRO* Macro)
 {
-	const FString Key = MakeShaderKey(InPath, nullptr);
+	const FString Key = MakeShaderKey(InPath, Macro);
 	FRenderResourceManager& Manager = Get();
 	if (TUniquePtr<FShaderProgram>* Found = Manager.ShaderProgramMap.Find(Key))
 	{
@@ -167,7 +171,7 @@ FShaderProgram* FRenderResourceManager::FindOrLoadShaderProgram(const FString& I
 		return nullptr;
 	}
 
-	Manager.LoadOrCompileShader(InPath);
+	Manager.LoadOrCompileShader(InPath, Macro);
 	if (TUniquePtr<FShaderProgram>* Loaded = Manager.ShaderProgramMap.Find(Key))
 	{
 		return Loaded->get();

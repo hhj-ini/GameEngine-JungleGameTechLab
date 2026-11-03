@@ -682,6 +682,23 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 110.0f);
 				ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 
+				ImGui::TableNextRow();
+				ImGui::TableSetColumnIndex(0);
+				ImGui::Text("Shading Model");
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+				const char* ShadingModels[] = { "Gouraud", "Lambert", "Blinn-Phong", "Unlit" };
+				int ModelIndex = static_cast<int>(Effective ? Effective->ShadingModel : ELightingModel::BlinnPhong);
+				if (ImGui::Combo("##ShadingModel", &ModelIndex, ShadingModels, IM_ARRAYSIZE(ShadingModels)))
+				{
+					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+					if (Override)
+					{
+						Override->ShadingModel = static_cast<ELightingModel>(ModelIndex);
+						Effective = Override;
+					}
+				}
+
 				DrawMaterialTextureSlot(MeshComponent, Slot, 0, "Texture", Effective, Override);
 				DrawMaterialTextureSlot(MeshComponent, Slot, 1, "Normal Map", Effective, Override);
 
@@ -864,7 +881,8 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 
-				const char* BlendItems[] = { "Opaque", "Alpha Blend" };
+				// EBlendState 순서와 같다.
+				const char* BlendItems[] = { "Opaque", "Alpha Blend", "Additive" };
 				int BlendIndex = Effective ? static_cast<int>(Effective->BlendState) : static_cast<int>(EBlendState::Opaque);
 				// 목록에 없는 블렌드 상태(NoColorWrite 등)면 배열 밖을 읽지 않도록 Opaque로 보여 준다.
 				if (BlendIndex < 0 || BlendIndex >= IM_ARRAYSIZE(BlendItems))

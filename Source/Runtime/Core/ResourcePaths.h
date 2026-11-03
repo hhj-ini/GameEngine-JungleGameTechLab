@@ -23,4 +23,10 @@ constexpr const char* RectLightIcon = "Resources/Icons/Rect.png";
 constexpr const char* SkyLightIcon = "Resources/Icons/Sky.png";
 constexpr const char* FogIcon = "Resources/Icons/Fog.png";
 constexpr const char* DecalIcon = "Resources/Icons/Decal.png";
+
+// 데칼 컴포넌트가 텍스처를 넣기 전까지 쓰는 체커 무늬. 주황색 칸이 이미지의 왼쪽 위다.
+constexpr const char* DefaultDecalTexture = "Resources/Decal/DefaultDecal.png";
+
+// Fake Spot Light가 바닥에 더하는 빛 모양. 가운데가 불투명하고 가장자리로 갈수록 알파가 0이 된다.
+constexpr const char* FakeSpotLightTexture = "Resources/Decal/FakeSpotLight.png";
 }

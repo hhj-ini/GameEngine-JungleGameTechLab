@@ -260,8 +260,8 @@ void FRenderer::PrepareShadowParameters()
 
 void FRenderer::BindShadowResources()
 {
-	// 이번 단계의 그림자 평가 대상은 Lambert·Blinn-Phong이다.
-	if (CurrentViewMode != EViewMode::Lit_Lambert && CurrentViewMode != EViewMode::Lit_BlinnPhong)
+	// 일반 Lit에는 그림자를 사용하는 Lambert·Blinn-Phong 머티리얼이 섞일 수 있다.
+	if (CurrentViewMode != EViewMode::Lit && CurrentViewMode != EViewMode::Lit_Lambert && CurrentViewMode != EViewMode::Lit_BlinnPhong)
 	{
 		return;
 	}
@@ -435,6 +435,18 @@ void FRenderer::RenderOpaque(const FMatrix& ViewProjection)
 	BindShadowResources();
 	DrawStaticGroups();
 	DrawPackets(0, FirstTranslucentIndex, ViewProjection);
+}
+
+void FRenderer::BindLightingResources()
+{
+	RenderCommand::BindConstantBuffer(0, ViewCB.get(), EShaderBindFlagBits::Vertex | EShaderBindFlagBits::Pixel);
+	RenderCommand::BindConstantBuffer(4, LightingCB.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
+	RenderCommand::BindShaderResource(10, LocalLightBuffer.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
+	RenderCommand::BindShaderResource(12, TileIndexBuffer.get(), EShaderBindFlagBits::Pixel);
+	// 데칼은 불투명 표면 위에 그리므로 불투명과 같은 셀 목록을 쓴다 (RenderTranslucent의 Fallback이 아니다).
+	RenderCommand::BindConstantBuffer(5, GridLightingCB.get(), EShaderBindFlagBits::Pixel | EShaderBindFlagBits::Vertex);
+	RenderCommand::BindSamplerState(1, ESamplerState::ShadowPCF, EShaderBindFlagBits::Pixel);
+	BindShadowResources();
 }
 
 // RenderOpaque가 남긴 반투명 패킷을 먼 것부터 그린다.
@@ -1205,7 +1217,8 @@ void FRenderer::BindMaterial(UMaterial* Material)
 	FShaderProgram* Program{ Material->Shader };
 	if (FRenderResourceManager::IsUberLitProgram(Program))
 	{
-		if (FShaderProgram * Variant{ FRenderResourceManager::GetUberLitProgram(CurrentViewMode) })
+		const EViewMode MaterialMode = ResolveMaterialViewMode(CurrentViewMode, Material->ShadingModel);
+		if (FShaderProgram * Variant{ FRenderResourceManager::GetUberLitProgram(MaterialMode) })
 		{
 			Program = Variant;
 		}

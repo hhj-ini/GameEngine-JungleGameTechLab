@@ -20,6 +20,49 @@ UTexture2D* FindOrLoadTexture(const FString& Path)
 	}
 	return UAssetManager::Get().LoadTexture(Path);
 }
+
+// 저장 파일의 블렌드 문자열. 모르는 값은 Opaque로 읽는다.
+const char* BlendStateToString(EBlendState State)
+{
+	switch (State)
+	{
+	case EBlendState::AlphaBlend: return "AlphaBlend";
+	case EBlendState::Additive: return "Additive";
+	default: return "Opaque";
+	}
+}
+
+EBlendState BlendStateFromString(const FString& State)
+{
+	if (State == "AlphaBlend")
+	{
+		return EBlendState::AlphaBlend;
+	}
+	if (State == "Additive")
+	{
+		return EBlendState::Additive;
+	}
+	return EBlendState::Opaque;
+}
+
+const char* ShadingModelToString(ELightingModel Model)
+{
+	switch (Model)
+	{
+	case ELightingModel::Gouraud: return "Gouraud";
+	case ELightingModel::Lambert: return "Lambert";
+	case ELightingModel::Unlit: return "Unlit";
+	default: return "BlinnPhong";
+	}
+}
+
+ELightingModel ShadingModelFromString(const FString& Model)
+{
+	if (Model == "Gouraud") return ELightingModel::Gouraud;
+	if (Model == "Lambert") return ELightingModel::Lambert;
+	if (Model == "Unlit") return ELightingModel::Unlit;
+	return ELightingModel::BlinnPhong;
+}
 }
 
 void UMaterial::SetBlendState(EBlendState InBlendState)
@@ -31,7 +74,7 @@ void UMaterial::SetBlendState(EBlendState InBlendState)
 		{
 			DepthStencilState = EDepthStencilState::Default;
 		}
-		else if (BlendState == EBlendState::AlphaBlend)
+		else if (BlendState == EBlendState::AlphaBlend || BlendState == EBlendState::Additive)
 		{
 			DepthStencilState = EDepthStencilState::ReadOnly;
 		}
@@ -53,6 +96,7 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 	Instance->DepthStencilState = Source->DepthStencilState;
 	Instance->SetBlendState(Source->BlendState);
 	Instance->SamplerState = Source->SamplerState;
+	Instance->ShadingModel = Source->ShadingModel;
 	Instance->BaseColor = Source->BaseColor;
 	Instance->UVScrollSpeed = Source->UVScrollSpeed;
 	Instance->UVTiling = Source->UVTiling;
@@ -101,6 +145,7 @@ json UMaterial::SaveMaterial(const UMaterial* Material)
 	const UMaterial* Base = Material->GetBaseAsset();
 	Out["Base"] = Base ? Base->GetPath() : FString("DefaultMaterial");
 	Out["BaseColor"] = Material->BaseColor;
+	Out["ShadingModel"] = ShadingModelToString(Material->ShadingModel);
 	Out["Shininess"] = Material->Shininess;
 	Out["UVScrollSpeed"] = {
 		Material->UVScrollSpeed.X,
@@ -117,7 +162,7 @@ json UMaterial::SaveMaterial(const UMaterial* Material)
 	};
 	Out["WorldUVLocalSpace"] = Material->bWorldUVLocalSpace;
 	Out["SamplerState"] = Material->SamplerState == ESamplerState::LinearWrap ? "LinearWrap" : "LinearClamp";
-	Out["BlendState"] = Material->BlendState == EBlendState::AlphaBlend ? "AlphaBlend" : "Opaque";
+	Out["BlendState"] = BlendStateToString(Material->BlendState);
 
 	json Textures = json::array();
 	for (UTexture2D* Texture : Material->Textures)
@@ -162,6 +207,10 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	if (In.contains("BaseColor"))
 	{
 		In["BaseColor"].get_to(Instance->BaseColor);
+	}
+	if (In.contains("ShadingModel"))
+	{
+		Instance->ShadingModel = ShadingModelFromString(In["ShadingModel"].get<FString>());
 	}
 
 	if (In.contains("Shininess"))
@@ -217,7 +266,7 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	if (In.contains("BlendState"))
 	{
 		const FString State = In["BlendState"].get<FString>();
-		Instance->SetBlendState(State == "AlphaBlend" ? EBlendState::AlphaBlend : EBlendState::Opaque);
+		Instance->SetBlendState(BlendStateFromString(State));
 	}
 
 	return Instance;
@@ -290,6 +339,17 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 		   << SA_VALUE("Shininess", Shininess)
 		   << SA_VALUE("UVScrollSpeed", UVScrollSpeed);
 
+	// 필드가 없는 기존 씬은 생성자/부모에서 받은 기본 모델을 유지한다.
+	if (TOptional<FStructuredArchive::FSlot> ModelSlot = Record.TryEnterField("ShadingModel", Ar.IsSaving()))
+	{
+		FString Model = ShadingModelToString(ShadingModel);
+		ModelSlot.GetValue() << Model;
+		if (Ar.IsLoading())
+		{
+			ShadingModel = ShadingModelFromString(Model);
+		}
+	}
+
 	// 기본값(1, 1)이면 저장하지 않아, 이 값이 없던 예전 씬도 그대로 읽힌다.
 	const bool bCustomTiling = UVTiling.X != 1.0f || UVTiling.Y != 1.0f;
 	if (TOptional<FStructuredArchive::FSlot> TilingSlot = Record.TryEnterField("UVTiling", Ar.IsSaving() && bCustomTiling))
@@ -323,11 +383,11 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 		SamplerState = Sampler == "LinearWrap" ? ESamplerState::LinearWrap : ESamplerState::LinearClamp;
 	}
 
-	FString Blend = BlendState == EBlendState::AlphaBlend ? "AlphaBlend" : "Opaque";
+	FString Blend = BlendStateToString(BlendState);
 	Record << SA_VALUE("BlendState", Blend);
 	if (Ar.IsLoading())
 	{
-		SetBlendState(Blend == "AlphaBlend" ? EBlendState::AlphaBlend : EBlendState::Opaque);
+		SetBlendState(BlendStateFromString(Blend));
 	}
 
 	// 텍스처: 경로 문자열 배열. 없는 칸은 빈 문자열
