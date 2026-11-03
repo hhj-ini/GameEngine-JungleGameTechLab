@@ -987,7 +987,7 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 	// 그리드
 	// TODO : 그리드도 안개가 적용되어야하나..?
 	//  언리얼처럼 투영에 따라 방식을 고정한다. 원근은 PS 그리드, 직교는 보는 평면에 맞춘 배치 라인 그리드다.
-	if (bShowEditorOverlay && SettingsPanel->GetSettings().mShowGrid)
+	if (bShowEditorOverlay && ShowFlags.IsEnabled(EEngineShowFlag::Grid))
 	{
 		const EGridPlane GridPlane = ViewportClient.GetGridPlane();
 
@@ -1003,6 +1003,7 @@ void UEditorEngine::RenderOverlayPass(const int32 ViewIndex, UWorld& ViewWorld, 
 				ViewCameraForward,
 				GridPlane,
 				static_cast<float>(SettingsPanel->GetSettings().GridSpacing),
+				SettingsPanel->GetSettings().GridRange,
 				// 이 분기는 항상 직교다. 자유 직교 View만 세 축을 모두 그린다.
 				ViewportClient.GetViewportType() == ELevelViewportType::OrthographicView,
 				PassInfo.ViewportSetting);

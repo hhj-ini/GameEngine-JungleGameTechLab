@@ -18,15 +18,16 @@
 // UE처럼 Show Flag는 뷰포트마다 따로 가진다. 뷰포트 툴바의 "Show Flags" 드롭다운에 나온다.
 // 표시 항목을 추가할 때 수정하는 공통 목록이다.
 #define SHOW_FLAG_LIST(X)                                                   \
-	X(Primitives, 1u << 0, "Draw Primitives", true, View, Viewport)         \
-	X(Bounds, 1u << 1, "Draw Bounding Box", false, View, Viewport)          \
-	X(UUID, 1u << 2, "Show Object UUID", false, View, Viewport)             \
+	X(Primitives, 1u << 0, "Primitives", true, View, Viewport)              \
+	X(Bounds, 1u << 1, "Bounding Box", false, View, Viewport)               \
+	X(UUID, 1u << 2, "Object UUID", false, View, Viewport)                  \
 	X(FXAA, 1u << 3, "FXAA", true, View, Viewport)                          \
 	/* 1u << 4: 예전 Depth View. 뷰 모드 Scene Depth로 옮겼다. */          \
 	X(Fog, 1u << 5, "Exponential Height Fog", true, View, Viewport)         \
-	/* 1u << 6, 1u << 7: 예전 Grid·PSGrid 토글. 그리드는 투영에 따라 방식이 고정되어 항상 그린다. */ \
+	X(Grid, 1u << 6, "Grid", true, View, Viewport)                          \
+	/* 1u << 7: 예전 PSGrid 토글. 그리드 방식은 투영에 따라 고정된다. */ \
 	/* 1u << 8: 예전 Wireframe. 뷰 모드 Wireframe으로 옮겼다. */          \
 	X(DynamicShadows, 1u << 9, "Dynamic Shadows", true, View, Viewport)     \
 	X(ShadowCascades, 1u << 10, "Shadow Cascades", false, View, Viewport)   \
 	X(Decals, 1u << 11, "Decals", true, View, Viewport)						\
-	X(SkeletalMesh, 1u << 12, "Draw SkeletalMesh", true, View, Viewport)
+	X(SkeletalMesh, 1u << 12, "Skeletal Mesh", true, View, Viewport)

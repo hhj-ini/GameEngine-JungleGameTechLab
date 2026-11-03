@@ -166,6 +166,12 @@ bool GetVisibleGridBounds(const FGridFrustum& Frustum, EGridPlane Plane,
 	}
 	return MinU <= MaxU && MinV <= MaxV;
 }
+
+// GridShader.hlsl의 fadeDist와 같은 식이다. 낮은 카메라의 먼 Grid를 줄이되 GridRange를 넘지 않는다.
+float GetGridFadeRadius(float CameraZ, float GridRange)
+{
+	return std::clamp(std::fabs(CameraZ) * 25.0f, std::min(5.0f, GridRange), GridRange);
+}
 }
 
 // 재사용하던 선 정점 배열을 해제한다.
@@ -274,7 +280,7 @@ void FGridRenderer::DrawWorldLines(uint32 VertexCount, const FMatrix& ViewProj, 
 
 // 직교 Grid를 평면에 고정하고 Current의 평면 관통 축은 뒤쪽·Grid·앞쪽 순서로 합성한다.
 void FGridRenderer::OnRenderBatchGrid(const FMatrix& ViewProj, const FVector& CameraPos,
-	const FVector& CameraForward, EGridPlane Plane, float GridSpacing,
+	const FVector& CameraForward, EGridPlane Plane, float GridSpacing, float GridRange,
 	bool bDrawAllWorldAxes, const FViewportSettings& Viewport)
 {
 	if (Viewport.Width == 0 || Viewport.Height == 0)
@@ -292,7 +298,7 @@ void FGridRenderer::OnRenderBatchGrid(const FMatrix& ViewProj, const FVector& Ca
 												   : FVector(1, 0, 0);
 	const bool Orthographic = std::fabs(ViewProj.M[0][3]) + std::fabs(ViewProj.M[1][3]) + std::fabs(ViewProj.M[2][3]) < 1.0e-6f;
 	const FVector FadeOrigin(CameraPos.X, CameraPos.Y, 0);
-	const float FadeRadius = Orthographic ? 0.0f : std::clamp(std::fabs(CameraPos.Z) * 25.0f, 5.0f, 50.0f);
+	const float FadeRadius = Orthographic ? 0.0f : GetGridFadeRadius(CameraPos.Z, GridRange);
 	const float CameraSide = Orthographic ? -CameraForward.Dot(Normal) : CameraPos.Dot(Normal);
 	// Grid는 월드 원점에 고정하고 생성 범위만 절두체와 평면의 교차 영역을 따른다.
 	const auto Position = [Plane](float U, float V)
@@ -393,12 +399,13 @@ void FGridRenderer::OnRenderPSGrid(const FMatrix& ViewProj, const FVector& Camer
 	}
 	// 원근 축은 Grid의 거리 페이드를 공유하고 직교의 무한 가시 범위 정책과 분리한다.
 	const FVector FadeOrigin(CameraPos.X, CameraPos.Y, 0);
-	const float FadeRadius = std::clamp(std::fabs(CameraPos.Z) * 25.0f, 5.0f, 50.0f);
+	const float FadeRadius = GetGridFadeRadius(CameraPos.Z, InEditorSettings.GridRange);
 	FPSGridData Data{};
 	Data.invViewProj = ViewProj;
 	Data.CameraPos = CameraPos;
 	Data.CellSize = std::max(1, InEditorSettings.GridSpacing);
 	Data.SubCellSize = Data.CellSize * 0.1f;
+	Data.GridRange = InEditorSettings.GridRange;
 	// 깊이를 기록하지 않는 Grid 위로 뒤쪽 Z축이 덮이지 않도록 평면 반대편부터 그린다.
 	const float AxisExtent = Frustum.AxisExtent.Z;
 	const float FrontZ = CameraPos.Z >= 0.0f ? AxisExtent : -AxisExtent;
