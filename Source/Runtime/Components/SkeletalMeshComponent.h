@@ -25,6 +25,8 @@ public:
 
 	virtual const FStaticMeshData* GetMeshData() const override;
 
+	virtual UStaticMesh* GetRenderMesh() const override { return RenderMesh; }
+
 	virtual int32 GetNumMaterials() const override;
 	virtual FString GetMaterialSlotName(int32 SlotIndex) const override;
 	virtual UMaterial* GetDefaultMaterial(int32 SlotIndex) const override;

@@ -8,6 +8,10 @@ USkeletalMeshComponent::USkeletalMeshComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 
 	SetSkeletalMesh(UAssetManager::GetAssetByPath<USkeletalMesh>("TestArm"));
+
+	//Test용
+	SetBoneRotation(FindBoneIndex("Elbow"), FRotator(0.0f, 0.0f, 60.f));
+	SetBoneRotation(FindBoneIndex("Wrist"), FRotator(30.0f, 0.0f, 0.f));
 }
 
 USkeletalMeshComponent::~USkeletalMeshComponent()
