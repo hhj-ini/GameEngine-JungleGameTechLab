@@ -900,9 +900,10 @@ void FSkeletalMeshEditor::CreatePreviewScene()
 	ASkyLightActor* SkyLight = PreviewWorld->SpawnActor<ASkyLightActor>(NAME_None, &SkyLightTransform);
 	SkyLight->GetSkyLightComponent()->SetIntensity(0.3f);
 
-	// 10m x 10m x 1cm 판. Plane은 뒷면이 없어 아래에서 안 보이므로 언리얼처럼 두께 있는 Cube를 쓴다
 	// 윗면이 바닥 높이에 오도록 두께 절반만큼 내린다
-	const FTransform FloorTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, ComputeFloorHeight() - 0.005f), FVector(10.0f, 10.0f, 0.01f));
+	constexpr float FloorSize = 40.0f;
+	constexpr float FloorThickness = 1.0f;
+	const FTransform FloorTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, ComputeFloorHeight() - FloorThickness * 0.5f), FVector(FloorSize, FloorSize, FloorThickness));
 	FloorActor = PreviewWorld->SpawnActor<AStaticMeshActor>(NAME_None, &FloorTransform);
 	// AStaticMeshActor::SetPrimitiveType은 비어 있어서 메시를 직접 지정한다
 	FloorActor->GetStaticMeshComponent()->SetStaticMesh(UAssetManager::GetAssetByPath<UStaticMesh>("Cube"));

@@ -25,6 +25,8 @@ constexpr const char* BoneNonWeightedIcon = "Resources/Icons/Skeletal/BoneNonWei
 constexpr const char* ResetToDefaultIcon = "Resources/Icons/Skeletal/ResetToDefault.png";
 constexpr const char* GizmoWorldIcon = "Resources/Icons/Gizmo/globe.png";
 constexpr const char* GizmoLocalIcon = "Resources/Icons/Gizmo/transform-local.png";
+// 프리뷰 배경. 언리얼 에셋 뷰어 기본 큐브맵(EpicQuadPanorama_CC+EV1)을 내보낸 것
+constexpr const char* AssetViewerSkyPanorama = "Resources/SkySphere/AssetViewerSky.hdr";
 
 // 실행 중 만들어지는 사용자별 설정. 저장소에 올리지 않는다(.gitignore의 /Saved/).
 constexpr const char* SavedFolder = "Saved";

@@ -12,7 +12,8 @@ constexpr const char* SplashImage = "Resources/Splash/Splash.png";
 constexpr const char* DefaultFont = "Resources/Fonts/Pretendard.json";
 constexpr const char* DefaultFontAtlas = "Resources/Fonts/Pretendard.png";
 
-constexpr const char* DefaultSkyPanorama = "Resources/SkySphere/Sky.hdr";
+// 언리얼 기본 레벨 하늘을 Scene Capture Cube로 찍어 내보낸 것. 이전 하늘은 Sky.hdr
+constexpr const char* DefaultSkyPanorama = "Resources/SkySphere/UnrealDefaultSky.hdr";
 constexpr const char* DefaultParticleTexture = "Resources/SubUV/StarParticle.png";
 
 // 라이트·안개·데칼 액터의 에디터 빌보드 아이콘
