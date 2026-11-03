@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "SkeletalMeshGenerator.h"
+#include "Render/SkeletalMesh.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,15 +8,21 @@
 
 namespace
 {
-	// 높이 Z의 스킨 가중치. 관절 근처(BlendWidth 안)에서만 두 본을 섞는다.
-	FSkinWeight ComputeWeight(float Z, float BoneLength, int32 BoneCount, float BlendWidth)
+	struct FTestWeight
 	{
-		FSkinWeight Weight{};
+		std::array<uint16, 4> Bones{};
+		std::array<float, 4> Weights{};
+	};
+
+	// 높이 Z의 스킨 가중치. 관절 근처(BlendWidth 안)에서만 두 본을 섞는다.
+	FTestWeight ComputeWeight(float Z, float BoneLength, int32 BoneCount, float BlendWidth)
+	{
+		FTestWeight Weight{};
 
 		// 기본: 이 높이를 담당하는 본 하나에 100%
 		const int32 Bone = std::clamp(static_cast<int32>(Z / BoneLength), 0, BoneCount - 1);
-		Weight.BoneIndices[0] = static_cast<uint16>(Bone);
-		Weight.BoneWeights[0] = 1.0f;
+		Weight.Bones[0] = static_cast<uint16>(Bone);
+		Weight.Weights[0] = 1.0f;
 
 		const float Half = BlendWidth * 0.5f;
 		for (int32 Joint = 1; Joint < BoneCount; ++Joint)
@@ -26,11 +33,11 @@ namespace
 				float T = (Z - (JointZ - Half)) / BlendWidth; // 0 → 1
 				T = T * T * (3.0f - 2.0f * T);                // smoothstep: 경계에서 부드럽게
 
-				Weight = FSkinWeight{};
-				Weight.BoneIndices[0] = static_cast<uint16>(Joint - 1);
-				Weight.BoneWeights[0] = 1.0f - T;
-				Weight.BoneIndices[1] = static_cast<uint16>(Joint);
-				Weight.BoneWeights[1] = T;
+				Weight = FTestWeight{};
+				Weight.Bones[0] = static_cast<uint16>(Joint - 1);
+				Weight.Weights[0] = 1.0f - T;
+				Weight.Bones[1] = static_cast<uint16>(Joint);
+				Weight.Weights[1] = T;
 				break;
 			}
 		}
@@ -38,9 +45,16 @@ namespace
 	}
 }
 
-FSkeletalMeshData FSkeletalMeshGenerator::CreateTestArm(float Radius, float Length, int32 BoneCount, float BlendRatio)
+bool FSkeletalMeshGenerator::BuildTestArm(USkeletalMesh& OutMesh, FString& OutError,
+	float Radius, float Length, int32 BoneCount, float BlendRatio)
 {
-	FSkeletalMeshData Data;
+	FStaticMeshData& Data = OutMesh.MeshData;
+	FSkinWeightData& Skin = OutMesh.SkinWeights;
+	FReferenceSkeleton& Ref = OutMesh.RefSkeleton;
+
+	Data = FStaticMeshData{};
+	Skin = FSkinWeightData{};
+	Ref = FReferenceSkeleton{};
 
 	const int32 Radial = TestRadialSegments;
 	const int32 Rings = TestHeightSegments;
@@ -48,15 +62,14 @@ FSkeletalMeshData FSkeletalMeshGenerator::CreateTestArm(float Radius, float Leng
 	const float BlendWidth = BoneLength * BlendRatio;
 	const FVector4 Color(1.0f, 1.0f, 1.0f, 1.0f);
 
-	// 1) 본: 0 → 1 → 2 체인. 각 본은 부모 기준 +Z로 BoneLength 떨어져 있다.
+	// 1) 본: 0 → 1 → 2 체인. 각 본은 부모 기준 +Z로 BoneLength 떨어져 있다. (FBX 임포터처럼 FTransform으로 저장)
 	static const char* DefaultNames[] = { "Shoulder", "Elbow", "Wrist" };
 	for (int32 i = 0; i < BoneCount; ++i)
 	{
 		const FString Name = (BoneCount == 3) ? FString(DefaultNames[i]) : std::format("Bone{}", i);
-		const FMatrix LocalPose = (i == 0)
-			? FMatrix::Identity
-			: FMatrix::MakeTranslation(FVector(0.0f, 0.0f, BoneLength));
-		Data.RefSkeleton.AddBone(Name, i - 1, LocalPose);
+		const FVector Offset = (i == 0) ? FVector(0.0f, 0.0f, 0.0f) : FVector(0.0f, 0.0f, BoneLength);
+		Ref.RefBoneInfo.Add({ Name, i - 1 });
+		Ref.RefBonePose.Add(FTransform(FRotator(0.0f, 0.0f, 0.0f), Offset));
 	}
 
 	// 정점과 가중치를 항상 같이 추가해서 개수가 어긋나지 않게 한다.
@@ -64,7 +77,10 @@ FSkeletalMeshData FSkeletalMeshGenerator::CreateTestArm(float Radius, float Leng
 	{
 		const uint32 Index = static_cast<uint32>(Data.Vertices.Num());
 		Data.Vertices.Add({ Pos, Normal, FVector4(1.0f, 0.0f, 0.0f, 1.0f), UV, Color });
-		Data.SkinWeights.Add(ComputeWeight(Pos.Z, BoneLength, BoneCount, BlendWidth));
+
+		const FTestWeight Weight = ComputeWeight(Pos.Z, BoneLength, BoneCount, BlendWidth);
+		Skin.InfluenceBones.Add(Weight.Bones);
+		Skin.InfluenceWeights.Add(Weight.Weights);
 		return Index;
 	};
 
@@ -125,29 +141,53 @@ FSkeletalMeshData FSkeletalMeshGenerator::CreateTestArm(float Radius, float Leng
 	AddCap(Length, true);
 
 	Data.AABB = FBox{ FVector(-Radius, -Radius, 0.0f), FVector(Radius, Radius, Length) };
-	return Data;
+
+	// 슬롯·섹션 하나. Materials는 비워 두면 컴포넌트가 DefaultMaterial을 쓴다.
+	FStaticMaterialSlot Slot;
+	Slot.Name = "Default";
+	Data.MaterialSlots.Add(Slot);
+
+	FStaticMeshSection Section;
+	Section.StartIndex = 0;
+	Section.IndexCount = static_cast<uint32>(Data.Indices.Num());
+	Section.MaterialSlotIndex = 0;
+	Data.Sections.Add(Section);
+
+	// FBX 로더와 같은 후처리. 정점 순서는 바뀌지 않으므로 영향 배열과의 대응이 유지된다.
+	Data.BuildTangentSpace();
+	Data.OptimizeTriangleOrderForVertexCache();
+	if (!Data.Validate(OutError) || !Skin.Validate(Data.Vertices.Num(), Ref.GetNum(), OutError))
+	{
+		return false;
+	}
+	Data.BuildTriangleBVH(); // 피킹·데칼용 (바인드 포즈 기준)
+
+	return OutMesh.CalculateInvRefMatrices(OutError);
 }
 
-void FSkeletalMeshGenerator::LogSkinData(const FSkeletalMeshData& Data)
+void FSkeletalMeshGenerator::LogSkinData(const USkeletalMesh& Mesh)
 {
-	const FReferenceSkeleton& Skel = Data.RefSkeleton;
-	const int32 BoneCount = Skel.GetBoneCount();
+	const FReferenceSkeleton& Ref = Mesh.RefSkeleton;
+	const FStaticMeshData& Data = Mesh.MeshData;
+	const FSkinWeightData& Skin = Mesh.SkinWeights;
 
 	HTR_LOG(Info, "[SkelTest] Bones={} Vertices={} SkinWeights={} Indices={}",
-		BoneCount, Data.Vertices.Num(), Data.SkinWeights.Num(), Data.Indices.Num());
+		Ref.GetNum(), Data.Vertices.Num(), Skin.InfluenceWeights.Num(), Data.Indices.Num());
 
 	// 본 정보 + "바인드 × 역바인드 = 단위행렬" 검증
 	TArray<FMatrix> Bind;
-	Bind.SetNum(BoneCount);
-	for (int32 i = 0; i < BoneCount; ++i)
+	FString Error;
+	if (!Ref.GetModelSpaceMatrices(Bind, Error))
 	{
-		const int32 Parent = Skel.GetParentIndex(i);
-		Bind[i] = (Parent < 0) ? Skel.RefBonePose[i] : Skel.RefBonePose[i] * Bind[Parent];
-
+		HTR_LOG(Error, "[SkelTest] {}", Error);
+		return;
+	}
+	for (int32 i = 0; i < Ref.GetNum(); ++i)
+	{
 		float MaxError = -1.0f; // -1이면 역바인드 행렬이 아직 없음
-		if (i < Data.RefBasesInvMatrix.Num())
+		if (i < Mesh.RefBasesInvMatrix.Num())
 		{
-			const FMatrix Check = Bind[i] * Data.RefBasesInvMatrix[i];
+			const FMatrix Check = Bind[i] * Mesh.RefBasesInvMatrix[i];
 			MaxError = 0.0f;
 			for (int32 r = 0; r < 4; ++r)
 			{
@@ -159,18 +199,18 @@ void FSkeletalMeshGenerator::LogSkinData(const FSkeletalMeshData& Data)
 		}
 
 		HTR_LOG(Info, "[SkelTest] Bone{} '{}' parent={} bindPos=({:.2f}, {:.2f}, {:.2f}) identityError={:.6f}",
-			i, Skel.GetBoneName(i), Parent, Bind[i].M[3][0], Bind[i].M[3][1], Bind[i].M[3][2], MaxError);
+			i, Ref.RefBoneInfo[i].Name, Ref.RefBoneInfo[i].ParentIndex,
+			Bind[i].M[3][0], Bind[i].M[3][1], Bind[i].M[3][2], MaxError);
 	}
 
 	// 옆면 각 줄의 첫 정점(r = 0)만 찍는다
 	const int32 Stride = TestRadialSegments + 1;
 	const int32 SideCount = (TestHeightSegments + 1) * Stride;
-	for (int32 v = 0; v < SideCount && v < Data.Vertices.Num(); v += Stride)
+	for (int32 v = 0; v < SideCount && v < Data.Vertices.Num() && v < Skin.InfluenceWeights.Num(); v += Stride)
 	{
-		const FSkinWeight& W = Data.SkinWeights[v];
-		const float Sum = W.BoneWeights[0] + W.BoneWeights[1] + W.BoneWeights[2] + W.BoneWeights[3];
+		const auto& B = Skin.InfluenceBones[v];
+		const auto& W = Skin.InfluenceWeights[v];
 		HTR_LOG(Info, "[SkelTest] v{:4} z={:.3f} | B{}:{:.2f}  B{}:{:.2f} | sum={:.3f}",
-			v, Data.Vertices[v].Position.Z,
-			W.BoneIndices[0], W.BoneWeights[0], W.BoneIndices[1], W.BoneWeights[1], Sum);
+			v, Data.Vertices[v].Position.Z, B[0], W[0], B[1], W[1], W[0] + W[1] + W[2] + W[3]);
 	}
 }

@@ -2,6 +2,22 @@
 #include "SkeletalMeshComponent.h"
 #include "Asset/AssetManager.h"
 #include "Render/RenderCommand.h"
+#include "Render/SkeletalMesh.h"
+#include "Render/Material.h"
+
+namespace
+{
+	// 임포터는 본 기준 자세를 FTransform(부모 상대)으로 저장한다. 계산은 행렬로 한다.
+	void GetRefLocalPose(const USkeletalMesh& Mesh, TArray<FMatrix>& Out)
+	{
+		const FReferenceSkeleton& Ref = Mesh.RefSkeleton;
+		Out.SetNum(Ref.GetNum());
+		for (int32 i = 0; i < Ref.GetNum(); ++i)
+		{
+			Out[i] = Ref.RefBonePose[i].GetLocalMatrix();
+		}
+	}
+}
 
 USkeletalMeshComponent::USkeletalMeshComponent()
 {
@@ -67,12 +83,23 @@ FString USkeletalMeshComponent::GetMaterialSlotName(int32 SlotIndex) const
 
 UMaterial* USkeletalMeshComponent::GetDefaultMaterial(int32 SlotIndex) const
 {
-	return SkeletalMesh? SkeletalMesh->GetMaterial(static_cast<uint32>(SlotIndex)) : nullptr;
+	if (!SkeletalMesh)
+	{
+		return nullptr;
+	}
+
+	// UStaticMesh::GetMaterial과 같은 규칙: 슬롯 머티리얼이 없으면 DefaultMaterial
+	const TArray<UMaterial*>& Materials = SkeletalMesh->Materials;
+	if (SlotIndex >= 0 && SlotIndex < static_cast<int32>(Materials.Num()) && Materials[SlotIndex])
+	{
+		return Materials[SlotIndex];
+	}
+	return UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
 }
 
 int32 USkeletalMeshComponent::FindBoneIndex(const FString& BoneName) const
 {
-	return SkeletalMesh ? SkeletalMesh->GetRefSkeleton().FindBoneIndex(BoneName) : -1;
+	return SkeletalMesh ? SkeletalMesh->RefSkeleton.FindBoneIndex(BoneName) : -1;
 }
 
 void USkeletalMeshComponent::SetBoneLocalTransform(int32 BoneIndex, const FMatrix& LocalTransform)
@@ -95,8 +122,9 @@ void USkeletalMeshComponent::SetBoneRotation(int32 BoneIndex, const FRotator& Ro
 		return;
 	}
 
+	// 행벡터 규칙: 먼저 본 원점에서 회전, 그다음 기준 자세(부모까지의 거리 포함)
 	const FMatrix Rotate = Rotation.Quaternion().ToFMatrix();
-	BoneSpaceTransforms[BoneIndex] = Rotate * SkeletalMesh->GetRefSkeleton().RefBonePose[BoneIndex];
+	BoneSpaceTransforms[BoneIndex] = Rotate * SkeletalMesh->RefSkeleton.RefBonePose[BoneIndex].GetLocalMatrix();
 	RefreshBoneTransforms();
 }
 
@@ -108,7 +136,7 @@ void USkeletalMeshComponent::ResetToRefPose()
 		return;
 	}
 
-	BoneSpaceTransforms = SkeletalMesh->GetRefSkeleton().RefBonePose;
+	GetRefLocalPose(*SkeletalMesh, BoneSpaceTransforms);
 	RefreshBoneTransforms();
 }
 
@@ -138,10 +166,10 @@ void USkeletalMeshComponent::InitPoseFromMesh()
 		return;
 	}
 
-	BoneSpaceTransforms = SkeletalMesh->GetRefSkeleton().RefBonePose;
+	GetRefLocalPose(*SkeletalMesh, BoneSpaceTransforms);
 	ComponentSpaceTransforms.SetNum(BoneSpaceTransforms.Num());
 	SkinningMatrices.SetNum(BoneSpaceTransforms.Num());
-	
+
 	CreateRenderMesh();
 	RefreshBoneTransforms();
 }
@@ -162,13 +190,19 @@ void USkeletalMeshComponent::RefreshBoneTransforms()
 		return;
 	}
 
-	const FReferenceSkeleton& Skeleton = SkeletalMesh->GetRefSkeleton();
-	const TArray<FMatrix>& InvBind = SkeletalMesh->GetMeshData().RefBasesInvMatrix;
+	const FReferenceSkeleton& Skeleton = SkeletalMesh->RefSkeleton;
+	const TArray<FMatrix>& InvBind = SkeletalMesh->RefBasesInvMatrix;
+	if (InvBind.Num() != BoneSpaceTransforms.Num())
+	{
+		HTR_LOG(Error, "[Skel] RefBasesInvMatrix count mismatch: {} vs {}", InvBind.Num(), BoneSpaceTransforms.Num());
+		return;
+	}
 
+	// 부모가 항상 앞 번호라서 앞에서부터 한 번만 돌면 된다 (FReferenceSkeleton::Validate가 보장)
 	for (int32 i = 0; i < BoneSpaceTransforms.Num(); ++i)
 	{
-		const int32 Parent = Skeleton.GetParentIndex(i);
-		ComponentSpaceTransforms[i] = (Parent <0)
+		const int32 Parent = Skeleton.RefBoneInfo[i].ParentIndex;
+		ComponentSpaceTransforms[i] = (Parent < 0)
 			? BoneSpaceTransforms[i]
 			: BoneSpaceTransforms[i] * ComponentSpaceTransforms[Parent];
 
@@ -186,29 +220,34 @@ void USkeletalMeshComponent::CreateRenderMesh()
 		return;
 	}
 
-	const FSkeletalMeshData& Source = SkeletalMesh->GetMeshData();
+	// LOD0만 사용한다
+	const FStaticMeshData& Source = SkeletalMesh->GetMeshData();
 	const uint32 VertexCount = static_cast<uint32>(Source.Vertices.Num());
 	const uint32 IndexCount = static_cast<uint32>(Source.Indices.Num());
+	if (VertexCount == 0 || IndexCount == 0)
+	{
+		return;
+	}
 
 	UStaticMesh* Mesh = NewObject<UStaticMesh>();
 	Mesh->bInternalOnly = true;
 
-	Mesh->MeshData = static_cast<const FStaticMeshData&>(Source);
+	Mesh->MeshData = Source;
 
 	Mesh->VertexBuffer = RenderCommand::CreateDynamicVertexBuffer(sizeof(FVertex) * VertexCount, sizeof(FVertex));
 	Mesh->IndexBuffer = RenderCommand::CreateStaticIndexBuffer(Source.Indices.GetData(), IndexCount);
 	if (!Mesh->VertexBuffer || !Mesh->IndexBuffer)
 	{
-		HTR_LOG(Error, "[SkelTest] Failed to create skinned render buffers");
+		HTR_LOG(Error, "[Skel] Failed to create skinned render buffers");
 		delete Mesh;
 		return;
 	}
 
 	for (int32 Slot = 0; Slot < GetNumMaterials(); ++Slot)
 	{
-		Mesh->Materials.Add(SkeletalMesh->GetMaterial(static_cast<uint32>(Slot)));
+		Mesh->Materials.Add(GetDefaultMaterial(Slot));
 	}
-	
+
 	Mesh->RebuildRenderData();
 	RenderMesh = Mesh;
 	SkinnedVertices = Source.Vertices;
@@ -227,32 +266,41 @@ void USkeletalMeshComponent::UpdateSkinnedVertices()
 		return;
 	}
 
-	const FSkeletalMeshData& Source = SkeletalMesh->GetMeshData();
+	const FStaticMeshData& Source = SkeletalMesh->GetMeshData();
+	const FSkinWeightData& Skin = SkeletalMesh->GetSkinWeights();
 	const int32 VertexCount = Source.Vertices.Num();
+	const int32 BoneCount = SkinningMatrices.Num();
+	if (Skin.InfluenceBones.Num() != VertexCount || Skin.InfluenceWeights.Num() != VertexCount)
+	{
+		HTR_LOG(Error, "[Skel] Skin weight count mismatch: vertices={} weights={}", VertexCount, Skin.InfluenceWeights.Num());
+		return;
+	}
 	SkinnedVertices.SetNum(VertexCount);
 
 	for (int32 v = 0; v < VertexCount; ++v)
 	{
 		const FVertex& Bind = Source.Vertices[v];
-		const FSkinWeight& Weight = Source.SkinWeights[v];
+		const std::array<uint16, 4>& Bones = Skin.InfluenceBones[v];
+		const std::array<float, 4>& Weights = Skin.InfluenceWeights[v];
 		const FVector BindTangent(Bind.Tangent.X, Bind.Tangent.Y, Bind.Tangent.Z);
 
 		FVector Position = FVector::ZeroVector;
 		FVector Normal = FVector::ZeroVector;
 		FVector Tangent = FVector::ZeroVector;
 
+		// LBS: 붙어 있는 본(최대 4개)의 행렬로 각각 옮긴 뒤 가중치만큼 섞는다
 		for (int32 k = 0; k < 4; ++k)
 		{
-			const float W = Weight.BoneWeights[k];
-			if (W <= 0.0f)
+			const float W = Weights[k];
+			if (W <= 0.0f || Bones[k] >= BoneCount)
 			{
 				continue;
 			}
 
-			const FMatrix& Skin = SkinningMatrices[Weight.BoneIndices[k]];
-			Position += Skin.TransformPosition(Bind.Position) * W;
-			Normal += Skin.TransformVector(Bind.Normal) * W;
-			Tangent += Skin.TransformVector(BindTangent) * W;
+			const FMatrix& M = SkinningMatrices[Bones[k]];
+			Position += M.TransformPosition(Bind.Position) * W;
+			Normal += M.TransformVector(Bind.Normal) * W;
+			Tangent += M.TransformVector(BindTangent) * W;
 		}
 
 		FVertex& Out = SkinnedVertices[v];
@@ -276,12 +324,12 @@ void USkeletalMeshComponent::LogBoneTransforms() const
 		return;
 	}
 
-	const FReferenceSkeleton& Skeleton = SkeletalMesh->GetRefSkeleton();
+	const FReferenceSkeleton& Skeleton = SkeletalMesh->RefSkeleton;
 	for (int32 i = 0; i < ComponentSpaceTransforms.Num(); ++i)
 	{
 		const FVector Location = GetBoneLocation(i);
 		HTR_LOG(Info, "[SkelTest] Bone{} '{}' pos=({:.2f}, {:.2f}, {:.2f})",
-			i, Skeleton.GetBoneName(i), Location.X, Location.Y, Location.Z);
+			i, Skeleton.RefBoneInfo[i].Name, Location.X, Location.Y, Location.Z);
 	}
 }
 
@@ -292,7 +340,7 @@ void USkeletalMeshComponent::LogSkinningMatrices() const
 		return;
 	}
 
-	const FReferenceSkeleton& Skeleton = SkeletalMesh->GetRefSkeleton();
+	const FReferenceSkeleton& Skeleton = SkeletalMesh->RefSkeleton;
 	for (int32 i = 0; i < SkinningMatrices.Num(); ++i)
 	{
 		float MaxError = 0.0f;
@@ -304,6 +352,6 @@ void USkeletalMeshComponent::LogSkinningMatrices() const
 				MaxError = FMath::Max(MaxError, std::fabs(SkinningMatrices[i].M[r][c] - Expected));
 			}
 		}
-		HTR_LOG(Info, "[SkelTest] Skin{} '{}' identityError={:.4f}", i, Skeleton.GetBoneName(i), MaxError);
+		HTR_LOG(Info, "[SkelTest] Skin{} '{}' identityError={:.4f}", i, Skeleton.RefBoneInfo[i].Name, MaxError);
 	}
 }

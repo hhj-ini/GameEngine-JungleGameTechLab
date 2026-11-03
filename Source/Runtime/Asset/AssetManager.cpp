@@ -14,6 +14,7 @@
 
 #include "Render/GeometryGenerator.h"
 #include "Render/Mesh.h"
+#include "Render/SkeletalMesh.h"
 #include "Render/SkeletalMeshGenerator.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -337,11 +338,10 @@ void UAssetManager::CreateDefaultMeshes()
 	{
 		USkeletalMesh* TestArm = NewObject<USkeletalMesh>();
 		FString Error;
-		if (TestArm->Initialize(FSkeletalMeshGenerator::CreateTestArm(), Error))
+		if (FSkeletalMeshGenerator::BuildTestArm(*TestArm, Error))
 		{
-			// Initialize 후에 찍어야 역바인드 행렬까지 확인할 수 있다
-			// Test 용 Log호출
-			//FSkeletalMeshGenerator::LogSkinData(TestArm->GetMeshData());
+			// 확인이 필요하면 주석 해제 (역바인드 행렬까지 찍힌다)
+			//FSkeletalMeshGenerator::LogSkinData(*TestArm);
 			RegisterAsset("TestArm", TestArm);
 		}
 		else

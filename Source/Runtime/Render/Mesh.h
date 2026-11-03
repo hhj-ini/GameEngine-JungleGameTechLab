@@ -4,7 +4,6 @@
 #include "Render/Buffer.h"
 #include "Render/StaticMeshData.h"
 #include "Render/MeshRenderData.h"
-#include "SkeletalMeshData.h"
 #include <unordered_map>
 #include <vector>
 
@@ -85,29 +84,4 @@ private:
 	FBox RenderBounds;
 	std::unordered_map<std::vector<UMaterial*>, TWeakPtr<const FMeshRenderState>, FMaterialSlotsHash> RenderStates;
 	TArray<FPrimitiveSceneProxy*> RenderProxies;
-};
-
-
-class USkeletalMesh : public URenderAsset
-{
-	DECLARE_CLASS(USkeletalMesh, URenderAsset)
-
-public:
-	USkeletalMesh() = default;
-	~USkeletalMesh() override = default;
-
-	bool Initialize(FSkeletalMeshData&& InData, FString& OutError);
-
-	const FSkeletalMeshData& GetMeshData() const { return MeshData; }
-	
-	const FReferenceSkeleton& GetRefSkeleton() const { return MeshData.RefSkeleton; }
-
-	int32 GetBoneCount() const { return MeshData.RefSkeleton.GetBoneCount(); }
-
-	int GetNumMaterials() const { return Materials.Num(); }
-	UMaterial* GetMaterial(uint32 Index);
-
-private:
-	FSkeletalMeshData MeshData;
-	TArray<UMaterial*> Materials;
 };
