@@ -4,9 +4,6 @@
 
 #include "Asset/AssetManager.h"
 #include "Render/SkeletalMesh.h"
-#include "UObject/UObjectIterator.h"
-
-#include <imgui.h>
 
 bool FSkeletalMeshEditorManager::Init()
 {
@@ -41,8 +38,6 @@ void FSkeletalMeshEditorManager::Tick(float DeltaTime)
 
 void FSkeletalMeshEditorManager::OnRender()
 {
-	DrawDebugLauncher();
-
 	for (auto& Editor : Editors)
 	{
 		Editor->OnRender();
@@ -112,38 +107,4 @@ void FSkeletalMeshEditorManager::GetPreviewsToRender(TArray<const FSkeletalMeshE
 			OutEditors.Add(Editor.get());
 		}
 	}
-}
-
-void FSkeletalMeshEditorManager::DrawDebugLauncher()
-{
-	ImGui::SetNextWindowSize(ImVec2(260, 120), ImGuiCond_FirstUseEver);
-	if (!ImGui::Begin(GetPanelName()))
-	{
-		ImGui::End();
-		return;
-	}
-
-	// 재임포트 전 객체(retired)는 키가 같은 새 객체와 겹쳐 보이므로 뺀다
-	int32 NumMeshes = 0;
-	for (TObjectIterator<USkeletalMesh> It; It; ++It)
-	{
-		USkeletalMesh* Mesh = *It;
-		if (Mesh->IsRetired())
-		{
-			continue;
-		}
-		++NumMeshes;
-		if (ImGui::Selectable(Mesh->GetPath().c_str()))
-		{
-			OpenEditor(Mesh);
-		}
-	}
-	if (NumMeshes == 0)
-	{
-		ImGui::TextDisabled("No skeletal mesh. Settings > FBX Import");
-	}
-	ImGui::Separator();
-	ImGui::Text("Open editors: %d", Editors.Num());
-
-	ImGui::End();
 }

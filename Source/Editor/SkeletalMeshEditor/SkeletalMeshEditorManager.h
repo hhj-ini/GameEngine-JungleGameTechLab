@@ -13,9 +13,9 @@ public:
 	// 지난 프레임에 닫힌 Editor를 삭제하고 재임포트된 에셋의 Editor를 새로 만든 뒤
 	// 패널이 꺼져 있으면 skip, 켜져 있으면 모든 Editor의 Tick 호출
 	void Tick(float DeltaTime) override;
-	// 런처와 모든 Editor를 그린다. 닫힌 Editor는 ImGui가 SRV를 다 그린 다음 Tick에서 삭제
+	// 모든 Editor를 그린다. 닫힌 Editor는 ImGui가 SRV를 다 그린 다음 Tick에서 삭제
 	void OnRender() override;
-	// Window 메뉴와 런처 창에 쓰이는 이름
+	// Window 메뉴에 쓰이는 이름
 	const char* GetPanelName() const override { return "Skeletal Mesh Editors"; }
 
 	// 같은 에셋이 열려 있으면 그 창에 Focus, 없으면 새로 생성
@@ -30,8 +30,6 @@ public:
 private:
 	// 재임포트로 retired 된 에셋을 같은 키의 새 객체로 다시 연다. 창 ID가 키라 위치 / 도킹은 그대로
 	void ReopenRetiredEditors();
-	// 로드된 Skeletal Mesh 목록. 콘텐츠 드로어 외에 디버그용으로 여는 창
-	void DrawDebugLauncher();
 
 	TArray<TUniquePtr<FSkeletalMeshEditor>> Editors;
 	int32 NextEditorId = 0;     // 창마다 고유한 프리뷰 ViewId 번호. 닫아도 재사용하지 않는다
