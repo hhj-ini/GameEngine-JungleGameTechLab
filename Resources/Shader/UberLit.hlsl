@@ -24,12 +24,9 @@ cbuffer PerObjectConstants : register(b2)
     uint3 ObjectPadding;
 };
 
-
-
 Texture2D DiffuseTexture : register(t0);
 Texture2D NormalTexture : register(t1);
 SamplerState MaterialSampler : register(s0);
-
 
 struct VS_INPUT
 {
@@ -236,7 +233,6 @@ float4 mainPS(VS_OUTPUT Input) : SV_TARGET
         FinalColor = lerp(FinalColor, CascadeColor, ShadowMask * 0.8f);
     }
 #endif
-
     return float4(FinalColor, Alpha);
 #endif
 }

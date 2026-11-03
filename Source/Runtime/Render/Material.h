@@ -2,6 +2,7 @@
 
 #include "MaterialInterface.h"
 #include "Render/Buffer.h" // ParamBuffer(TUniquePtr<FConstantBuffer>)를 지우려면 완전한 타입이 필요하다
+#include "Render/RenderEnums.h"
 #include "Render/RenderStates.h"
 #include "Render/Texture2D.h"
 
@@ -45,6 +46,7 @@ public:
 	EBlendState BlendState = EBlendState::Opaque;
 	EDepthStencilState DepthStencilState = EDepthStencilState::Default;
 	ESamplerState SamplerState = ESamplerState::LinearClamp;
+	ELightingModel ShadingModel = ELightingModel::BlinnPhong;
 
 	FVector4 BaseColor = FVector4(1, 1, 1, 1);
 	float Shininess = 32.0f; // Blinn-Phong Specular의 pow 지수

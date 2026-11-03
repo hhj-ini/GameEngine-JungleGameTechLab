@@ -1307,7 +1307,7 @@ void UEditorEngine::RenderFrame(const int32 ViewIndex, UWorld& ViewWorld, const 
 	if (GetViewportClient(ViewIndex).GetViewMode() == EViewMode::SceneDepth)
 	{
 		// 깊이 시각화는 톤 매핑 대신 장면 깊이를 그대로 보여준다.
-		SceneRenderer->RenderBasePass(SceneView, SceneRenderer->BuildViewConstants(ViewWorld, SceneView), RenderQueue);
+		SceneRenderer->RenderBasePass(ViewWorld, SceneView, SceneRenderer->BuildViewConstants(ViewWorld, SceneView), RenderQueue);
 		RenderDepthPass(ViewIndex, ViewRenderingInfo, SceneView.ViewProjection, SceneView.Location, SceneView.Forward);
 	}
 	else

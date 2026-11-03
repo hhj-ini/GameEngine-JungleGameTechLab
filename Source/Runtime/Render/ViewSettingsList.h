@@ -10,7 +10,8 @@
 	X(Unlit, "Unlit", None, "Unlit")                                    \
 	X(WorldNormal, "World Normal", BufferVisualization, "World Normal") \
 	X(Wireframe, "Wireframe", None, "Wireframe")                        \
-	X(SceneDepth, "Scene Depth", BufferVisualization, "Scene Depth")
+	X(SceneDepth, "Scene Depth", BufferVisualization, "Scene Depth")    \
+	X(Lit, "Lit", Lit, "Material")
 
 
 // Symbol, 비트, UI 이름, 기본값, 적용 범위, UI 그룹.

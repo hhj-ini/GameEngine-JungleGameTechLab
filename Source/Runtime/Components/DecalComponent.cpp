@@ -1,5 +1,7 @@
 #include "EnginePCH.h"
 #include "DecalComponent.h"
+#include "Asset/AssetManager.h"
+#include "Core/ResourcePaths.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 
@@ -7,6 +9,15 @@ UDecalComponent::UDecalComponent()
 {
 	// 페이드 인·아웃 시간을 매 프레임 진행한다.
 	PrimaryComponentTick.bCanEverTick = true;
+
+	// 액터 스폰이든 컴포넌트 추가든 바로 보이도록 기본 텍스처를 넣어 둔다. 디테일 패널에서 바꿀 수 있다.
+	UMaterial* Base = UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
+	UTexture2D* Texture = UAssetManager::Get().LoadTexture(ResourcePaths::DefaultDecalTexture);
+	if (Base && Texture)
+	{
+		DecalMaterial = UMaterial::CreateInstance(Base);
+		DecalMaterial->Textures[0] = Texture;
+	}
 }
 
 void UDecalComponent::BeginPlay()

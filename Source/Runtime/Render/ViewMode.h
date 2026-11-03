@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "Core/Types.h"
+#include "Render/RenderEnums.h"
 #include "Render/ViewSettingsList.h"
 
 // 뷰포트 조명 표시 모드. UberLit.hlsl을 어떤 매크로로 컴파일한 변형을 쓸지 고른다.
@@ -11,6 +12,22 @@ enum class EViewMode : uint8
 #undef MAKE_VIEW_MODE_ENUM
 	Count
 };
+
+// 일반 Lit에서만 머티리얼의 모델을 사용하고, 강제 뷰 모드는 그대로 둔다.
+inline EViewMode ResolveMaterialViewMode(EViewMode Mode, ELightingModel Model)
+{
+	if (Mode != EViewMode::Lit)
+	{
+		return Mode;
+	}
+	switch (Model)
+	{
+	case ELightingModel::Gouraud: return EViewMode::Lit_Gouraud;
+	case ELightingModel::Lambert: return EViewMode::Lit_Lambert;
+	case ELightingModel::Unlit: return EViewMode::Unlit;
+	default: return EViewMode::Lit_BlinnPhong;
+	}
+}
 
 inline constexpr const char* ViewModeNames[] = {
 #define MAKE_VIEW_MODE_NAME(Symbol, Label, Group, MenuLabel) Label,

@@ -2,10 +2,12 @@
 #include "DecalRenderer.h"
 #include "RenderCommand.h"
 #include "RenderResourceManager.h"
+#include "Asset/AssetManager.h"
 #include "Render/Material.h"
 #include "Engine/Scene.h"
 #include "Components/DecalComponent.h"
 #include "Core/Stats/DecalStats.h"
+#include "Math/Frustum.h"
 
 #include <algorithm>
 
@@ -21,6 +23,7 @@ bool FDecalRenderer::Init()
 	Shaders[static_cast<int32>(EViewMode::Lit_Gouraud)] = LambertShader;
 	Shaders[static_cast<int32>(EViewMode::Lit_Lambert)] = LambertShader;
 	Shaders[static_cast<int32>(EViewMode::Lit_BlinnPhong)] = FRenderResourceManager::FindOrLoadShaderProgram(Path, BlinnPhong);
+	Shaders[static_cast<int32>(EViewMode::Lit)] = Shaders[static_cast<int32>(EViewMode::Lit_BlinnPhong)];
 	Shaders[static_cast<int32>(EViewMode::Unlit)] = FRenderResourceManager::FindOrLoadShaderProgram(Path, Unlit);
 	if (!LambertShader)
 	{
@@ -54,7 +57,7 @@ void FDecalRenderer::EnsureTriangleIndexCapacity(uint32 Count)
 	TriangleIndexCapacity = TriangleIndexBuffer ? NewCapacity : 0;
 }
 
-void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
+void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode, const FFrustumPlanes& Frustum)
 {
 	SCOPE_CYCLE_COUNTER(DecalStats::STAT_PassCPU);
 	FStatRegistry::AddCounter(DecalStats::STAT_SceneDecals, Scene.Decals.Num());
@@ -104,6 +107,12 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 			continue;
 		}
 
+		// 상자가 화면 밖이면 데칼이 찍힌 픽셀도 화면에 없다.
+		if (!IsAABBInFrustum(MakeWorldBounds(Decal->CalcBounds()), Frustum))
+		{
+			continue;
+		}
+
 		Receivers.Reset();
 		{
 			SCOPE_CYCLE_COUNTER(DecalStats::STAT_ReceiverCPU);
@@ -125,6 +134,13 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 			bPipelineBound = true;
 		}
 
+		const EViewMode MaterialMode = ResolveMaterialViewMode(ViewMode, Material->ShadingModel);
+		if (FShaderProgram* MaterialShader = Shaders[static_cast<int32>(MaterialMode)]; MaterialShader && MaterialShader != Shader)
+		{
+			RenderCommand::BindShaderProgram(MaterialShader);
+			Shader = MaterialShader;
+		}
+
 		const bool bAdditive = Material->BlendState == EBlendState::Additive;
 		const EBlendState Blend = bAdditive ? EBlendState::Additive : EBlendState::AlphaBlend;
 		if (Blend != CurrentBlend)
@@ -134,6 +150,14 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 		}
 
 		RenderCommand::BindShaderResource(0, Material->Textures[0], EShaderBindFlagBits::Pixel);
+
+		// 노멀맵이 없으면 평평한 노멀을 묶는다. 그러지 않으면 앞서 그린 메시의 노멀맵이 t1에 남아 있다.
+		UTexture2D* NormalTexture = Material->Textures.Num() > 1 ? Material->Textures[1] : nullptr;
+		if (!NormalTexture)
+		{
+			NormalTexture = UAssetManager::GetAssetByPath<UTexture2D>("FlatNormalTexture");
+		}
+		RenderCommand::BindShaderResource(1, NormalTexture, EShaderBindFlagBits::Pixel);
 
 		const FVector4 ComponentColor(Decal->GetDecalColor());
 		Constants.DecalColor = FVector4(
@@ -196,6 +220,7 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode)
 	if (bPipelineBound)
 	{
 		RenderCommand::UnbindShaderResource(0, EShaderBindFlagBits::Pixel);
+		RenderCommand::UnbindShaderResource(1, EShaderBindFlagBits::Pixel);
 		RenderCommand::SetBlendState(EBlendState::Opaque);
 		RenderCommand::SetDepthStencilState(EDepthStencilState::Default);
 		RenderCommand::SetRasterizerState(ERasterizerState::SolidBack);

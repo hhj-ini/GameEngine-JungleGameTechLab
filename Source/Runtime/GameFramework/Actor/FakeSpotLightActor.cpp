@@ -24,13 +24,10 @@ AFakeSpotLightActor::AFakeSpotLightActor()
 		Billboard->SetMaterial(0, IconMat);
 	}
 
-	// 데칼은 +X로 투영하므로 Pitch 90으로 아래(-Z)를 향하게 한다.
-	// 상자가 투영 축 양쪽으로 DecalSize.X만큼 뻗으므로, 그만큼 내려서 빛 위치에서 아래로만 닿게 한다.
 	const FVector Size(5.0f, 2.0f, 2.0f);
 	Decal = CreateDefaultSubobject<UDecalComponent>("UDecalComponent");
 	Decal->SetupAttachment(GetRootComponent());
-	Decal->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
-	Decal->SetRelativeLocation(FVector(0.0f, 0.0f, -Size.X));
+	Decal->SetRelativeLocation(FVector(Size.X, 0.0f, 0.0f));
 	Decal->SetDecalSize(Size);
 	Decal->SetDecalColor(FLinearColor(1.0f, 0.85f, 0.6f, 1.0f));
 

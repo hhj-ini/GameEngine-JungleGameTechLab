@@ -13,7 +13,7 @@ DECLARE_CYCLE_STAT("Decal Receiver Gather CPU", STAT_ReceiverCPU);
 DECLARE_CYCLE_STAT("Decal Triangle Gather CPU", STAT_TriangleCPU);
 
 DECLARE_COUNTER_STAT("Decals In Scene", STAT_SceneDecals);
-// 수신자가 있어 실제로 그린 데칼. 머티리얼이 없거나 페이드로 사라진 데칼은 빠진다.
+// 수신자가 있어 실제로 그린 데칼. 머티리얼이 없거나 페이드로 사라졌거나 화면 밖인 데칼은 빠진다.
 DECLARE_COUNTER_STAT("Decals Rendered", STAT_RenderedDecals);
 // (데칼, 수신 메시) 쌍의 수다.
 DECLARE_COUNTER_STAT("Decal Receivers", STAT_Receivers);
