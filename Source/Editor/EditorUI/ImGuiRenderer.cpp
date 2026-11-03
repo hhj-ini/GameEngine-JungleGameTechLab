@@ -9,6 +9,8 @@
 #include <backends/imgui_impl_win32.h>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+// imgui_impl_dx11.h에 선언이 없는 백엔드 함수. 밖으로 뺀 창의 스왑체인 생성 방식을 바꾼다.
+void ImGui_ImplDX11_SetSwapChainDescs(const DXGI_SWAP_CHAIN_DESC* desc_templates, int desc_templates_count);
 
 namespace
 {
@@ -229,6 +231,18 @@ bool FImGuiRenderer::Init(HWND WindowHandle, ID3D11Device* Device, ID3D11DeviceC
 
 	ImGui_ImplWin32_Init(WindowHandle);
 	ImGui_ImplDX11_Init(Device, DeviceContext);
+
+	// 백엔드 기본값(BLT 방식 DISCARD)으로 만든 보조 창 스왑체인과 메인 FLIP 스왑체인이 섞이면
+	// 창을 메인 창 밖으로 뺐을 때 메인 Present가 돌아오지 않는다. 메인/PIE 창과 같은 FLIP 방식으로 맞춘다.
+	DXGI_SWAP_CHAIN_DESC ViewportSwapChainDesc{};
+	ViewportSwapChainDesc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	ViewportSwapChainDesc.SampleDesc.Count = 1;
+	ViewportSwapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+	ViewportSwapChainDesc.BufferCount = 2;     // FLIP 방식은 버퍼가 2개 이상이어야 한다
+	ViewportSwapChainDesc.Windowed = TRUE;
+	ViewportSwapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+	ImGui_ImplDX11_SetSwapChainDescs(&ViewportSwapChainDesc, 1);
+
 	FWindow::SetWndProcHook(&ImGuiWndProcHook);
 
 	ApplyDefaultStyle();

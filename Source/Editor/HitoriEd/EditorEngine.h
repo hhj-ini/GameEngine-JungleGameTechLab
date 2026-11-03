@@ -10,6 +10,7 @@
 #include "Editor/EditorUI/ImGuiRenderer.h"
 #include "Editor/Rendering/GridRenderer.h"
 #include "Editor/Gizmo/GizmoRenderer.h"
+#include "Components/SceneComponent.h"
 #include "Render/LineBatcher.h"
 #include "Render/DepthViewRenderer.h"
 #include "Render/SceneRenderer.h"
@@ -27,6 +28,7 @@
 #include "Editor/Rendering/Outline.h"
 #include "Editor/Rendering/OutLineRenderer.h"
 #include "Editor/Outliner/OutlinerPanel.h"
+#include "Editor/SkeletalMeshEditor/SkeletalMeshEditorManager.h"
 
 
 #include "PlayInEditorDataTypes.h"
@@ -54,10 +56,16 @@ public:
 
 	// Active View의 입력과 Picking 결과만 Gizmo 및 선택 상태에 반영한다.
 	void UpdateGizmoAndPicking();
+	// 선택한 컴포넌트의 위치·회전·스케일을 Gizmo에 넣는다. 없으면 Gizmo를 숨긴다.
+	void SyncGizmoPivot();
+	// Gizmo 드래그 결과를 선택한 컴포넌트에 적용한다. 라이트는 스케일 대신 반지름을 바꾼다.
+	void ApplyGizmoDragResult();
 	// View 하나의 장면을 FSceneRenderer로 그리고 그 위에 Grid·Gizmo·텍스트 같은 에디터 표시를 그린다.
 	void RenderFrame(int32 ViewIndex, UWorld& ViewWorld, const FRenderingInfo& ViewRenderingInfo, const FSceneView& SceneView, FRenderQueue& RenderQueue, FRenderQueue& IconQueue, FRenderQueue& ArrowQueue);
 	// View의 ViewportClient와 에디터 공통 표시 설정으로 FSceneView를 만든다.
 	FSceneView MakeSceneView(int32 ViewIndex, const FRenderingInfo& ViewRenderingInfo) const;
+	// 열려 있고 보이는 Skeletal Mesh Editor들의 프리뷰 월드를 각자의 렌더 타깃에 그린다
+	void RenderSkeletalMeshPreviews();
 	// 네 View 결과와 ImGui를 메인 Swapchain 백버퍼에 합성한다. Present는 FEngineLoop가 한다.
 	void PresentFrame();
 	void DeleteActor(AActor* Actor);
@@ -147,6 +155,8 @@ private:
 	TUniquePtr<FTextRenderer> TextRenderer;
 	TUniquePtr<FLineBatcher> LineBatcher;
 	TUniquePtr<FGizmo> Gizmo;
+	// Gizmo가 조작하는 컴포넌트. Gizmo는 대상을 모르므로 에디터가 들고 있는다.
+	USceneComponent* GizmoTarget = nullptr;
 	TUniquePtr<FOutline> Outline;
 	TUniquePtr<FOutlineRenderer> OutlineRenderer;
 	// 장면 패스(그림자·스카이·불투명·반투명·안개·톤 매핑·FXAA). Executable과 같은 렌더러를 쓴다.
@@ -167,6 +177,7 @@ private:
 	FRenderQueue ArrowQueue;
 	FOutlinerPanel* OutlinerPanel = nullptr;
 	FContentDrawerPanel* ContentDrawerPanel = nullptr;
+	FSkeletalMeshEditorManager* SkeletalMeshEditorManager = nullptr;
 
 	UWorld* EditorWorld = nullptr;
 	UWorld* PlayWorld = nullptr;
