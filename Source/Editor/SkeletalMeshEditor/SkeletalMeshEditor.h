@@ -1,12 +1,12 @@
 #pragma once
 #include "Editor/Gizmo/Gizmo.h"
-#include "Editor/SkeletalMeshEditor/Mock/MockSkeleton.h"
 #include "Editor/Viewports/EditorViewportClient.h"
 #include "Render/RenderingInfo.h"
 #include "Render/Texture2D.h"
 
 class UWorld;
 class UTexture2D;
+class USkeletalMesh;
 class AStaticMeshActor;
 class FLineBatcher;
 
@@ -19,12 +19,12 @@ enum class EBoneDrawMode : uint8
 };
 
 // Asset 하나에 대응하는 편집창 하나
-// Todo : FBX Importer가 생기면 FMockSkinnedMesh ->s USkeletalMesh* 로 수정
+// 에셋은 읽기만 한다. 포즈는 BoneSpaceTransforms에만 쓴다
 class FSkeletalMeshEditor
 {
 public:
-    // 에셋 이름으로 창 제목(이름###에셋 이름) 생성. 고유 ID는 프리뷰 ViewId에 쓴다
-    FSkeletalMeshEditor(const FString& InAssetName, FMockSkinnedMesh InMesh, int32 InEditorId);
+    // 에셋 키(GetPath)로 창 제목(파일 이름###에셋 키) 생성. 고유 ID는 프리뷰 ViewId에 쓴다
+    FSkeletalMeshEditor(USkeletalMesh* InMesh, int32 InEditorId);
     // PreviewWorld 정리
     ~FSkeletalMeshEditor();
 
@@ -41,8 +41,11 @@ public:
     bool IsOpen() const { return bIsOpen; }
     // 다음 프레임에 이 창을 앞으로 가져오도록 예약
     void Focus() { bFocusRequested = true; }
-    // 같은 에셋이 이미 열려 있는지 비교할 때 씀
-    const FString& GetAssetName() const { return AssetName; }
+    // 같은 에셋이 이미 열려 있는지 비교할 때 씀. 재임포트되면 IsRetired()가 true
+    USkeletalMesh* GetMesh() const { return Mesh; }
+    // 재임포트로 에디터를 새로 만들 때 선택을 옮긴다. 본 구성이 바뀌었을 수 있어 이름으로
+    FString GetSelectedBoneName() const;
+    void SelectBoneByName(const FString& BoneName);
 
     // 이번 프레임에 프리뷰를 그려야 하는지. 창이 보이고 렌더 타깃이 있을 때만
     bool ShouldRenderPreview() const { return bIsVisible && ColorTarget != nullptr; }
@@ -69,7 +72,7 @@ private:
     void DrawDetails();
     // 현재 포즈 편집. 칸 옆 아이콘으로 Local / World, Reference와 다르면 Reset 아이콘
     void DrawBoneTransform();
-    // Bind Pose(LocalBind, 부모 기준) 읽기 전용. 언리얼 GetRefBonePose
+    // Bind Pose(RefBonePose, 부모 기준) 읽기 전용. 언리얼 GetRefBonePose
     void DrawReferenceTransform();
 
     // 프리뷰 월드 생성 + 라이트, 바닥 배치
@@ -108,10 +111,9 @@ private:
     // 관절 스케일 (Component 공간). 행렬 축 길이
     FVector GetBoneScale(int32 BoneIndex) const;
 
-    FString AssetName;
+    USkeletalMesh* Mesh = nullptr;  // 소유는 UAssetManager. 재임포트되어도 지워지지 않는다
     int32 EditorId = 0;
-    FMockSkinnedMesh Mesh;
-    FString WindowTitle;    // 이름###에셋 이름. 에셋별로 창 위치가 저장된다
+    FString WindowTitle;    // 파일 이름###에셋 키. 에셋별로 창 위치가 저장된다
 
     UWorld* PreviewWorld = nullptr;         // 이 에디터 전용 월드. 엔진 WorldList에 넣지 않는다
     AStaticMeshActor* FloorActor = nullptr; // 소유는 PreviewWorld
@@ -132,11 +134,11 @@ private:
     FVector OrbitTarget{ 0.0f, 0.0f, 0.0f };
     float OrbitYaw = 180.0f;
     float OrbitPitch = -10.0f;
-    float OrbitDistance = 300.0f;
+    float OrbitDistance = 3.0f;               // m
 
     // 포즈. 언리얼 USkeletalMeshComponent와 같은 이름
-    // B7 기즈모는 Local만 바꾸고, B9에서 실제 컴포넌트 값으로 교체한다
-    TArray<FTransform> BoneSpaceTransforms;     // 부모 기준. 처음엔 LocalBind
+    // TODO: USkeletalMeshComponent가 생기면 프리뷰 컴포넌트의 값으로 교체
+    TArray<FTransform> BoneSpaceTransforms;     // 부모 기준. 처음엔 RefBonePose
     TArray<FMatrix> ComponentSpaceTransforms;   // Local * Parent 누적
     TArray<TArray<int32>> BoneChildren;         // 트리 / 자식 연결용. 생성자에서 한 번 만든다
     TArray<int32> RootBones;                    // ParentIndex가 -1인 본들

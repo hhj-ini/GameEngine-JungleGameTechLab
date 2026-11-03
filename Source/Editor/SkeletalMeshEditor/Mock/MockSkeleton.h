@@ -1,7 +1,8 @@
 #pragma once
 
 // FBX Importer가 완성되기 전 Viewer / CPU 스키닝 디버깅용 하드코딩 데이터.
-// 엔진 규칙에 맞춤: X 앞, Y 오른쪽, Z 위, 단위 cm, Row-vector (v * M, 자식 = Local * Parent).
+// X 앞, Y 오른쪽, Z 위, Row-vector (v * M, 자식 = Local * Parent).
+// 단위는 cm다. 엔진은 1.0 = 1m라 그대로 쓰면 100배 크게 보인다. 뷰어는 이제 USkeletalMesh만 연다.
 // 모든 뼈의 Bind 회전은 0 (뼈 축 = Component 축). 실제 리그는 회전이 들어 있으니 이 데이터로 회전 처리까지 검증되지는 않는다.
 
 #include <cmath>

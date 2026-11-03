@@ -104,6 +104,7 @@ void FContentDrawerPanel::OnRender()
 				// 폴더/파일 아이콘은 끌 수 없어야 하므로 썸네일과 구분해서 들고 있는다.
 				UTexture2D* TextureAsset = nullptr;
 				UFont* FontAsset = nullptr;
+				URenderAsset* FileAsset = nullptr;	// 더블클릭으로 열 에셋
 
 				// 폴더 또는 파일 아이콘 표시
 				if (bIsDirectory)
@@ -120,6 +121,7 @@ void FContentDrawerPanel::OnRender()
 						FString Key, Error;
 						if (FbxPath::GetAssetKey(PathString, Key, Error)) Asset = UAssetManager::GetAssetByPath<URenderAsset>(Key);
 					}
+					FileAsset = Asset;
 					if (Asset && Asset->IsA<UTexture2D>())
 					{
 						TextureAsset = Cast<UTexture2D>(Asset);
@@ -168,6 +170,10 @@ void FContentDrawerPanel::OnRender()
 					if (bIsDirectory)
 					{
 						CurrentPath /= Path.filename(); // 하위 폴더로 이동
+					}
+					else if (FileAsset && OpenAssetCallback)
+					{
+						OpenAssetCallback(FileAsset);
 					}
 				}
 				// 파일 이름 표시

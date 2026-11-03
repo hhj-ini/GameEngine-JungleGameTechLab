@@ -10,7 +10,8 @@ class FSkeletalMeshEditorManager : public IEditorPanel
 public:
 	// 등록할 때 1번 호출. 지금은 비어 있음
 	bool Init() override;
-	// 지난 프레임에 닫힌 Editor를 삭제한 뒤, 패널이 꺼져 있으면 skip, 켜져 있으면 모든 Editor의 Tick 호출
+	// 지난 프레임에 닫힌 Editor를 삭제하고 재임포트된 에셋의 Editor를 새로 만든 뒤
+	// 패널이 꺼져 있으면 skip, 켜져 있으면 모든 Editor의 Tick 호출
 	void Tick(float DeltaTime) override;
 	// 런처와 모든 Editor를 그린다. 닫힌 Editor는 ImGui가 SRV를 다 그린 다음 Tick에서 삭제
 	void OnRender() override;
@@ -18,7 +19,7 @@ public:
 	const char* GetPanelName() const override { return "Skeletal Mesh Editors"; }
 
 	// 같은 에셋이 열려 있으면 그 창에 Focus, 없으면 새로 생성
-	void OpenEditor(const FString& AssetName, FMockSkinnedMesh Mesh);
+	void OpenEditor(USkeletalMesh* Mesh);
 
 	// 열린 에디터를 모두 닫는다. 엔진 종료 시 UObject 일괄 삭제 전에 불러야 한다
 	void CloseAllEditors() { Editors.Reset(); }
@@ -27,8 +28,9 @@ public:
 	void GetPreviewsToRender(TArray<const FSkeletalMeshEditor*>& OutEditors) const;
 
 private:
-	// Mock 데이터를 여는 임시 버튼 창
-	// TODO: 콘텐츠 브라우저에서 에셋을 열 수 있게 되면 삭제
+	// 재임포트로 retired 된 에셋을 같은 키의 새 객체로 다시 연다. 창 ID가 키라 위치 / 도킹은 그대로
+	void ReopenRetiredEditors();
+	// 로드된 Skeletal Mesh 목록. 콘텐츠 드로어 외에 디버그용으로 여는 창
 	void DrawDebugLauncher();
 
 	TArray<TUniquePtr<FSkeletalMeshEditor>> Editors;

@@ -25,6 +25,7 @@
 #include "GameFramework/Actor/LightActorBase.h"
 
 #include "Asset/AssetManager.h"
+#include "Render/SkeletalMesh.h"
 #include "Render/RenderResourceManager.h"
 
 #include "Render/RenderCommand.h"
@@ -194,6 +195,14 @@ bool UEditorEngine::Init()
 	ViewportsPanel = EditorUI->AddEditorPanel<FViewportsPanel>();
 	ContentDrawerPanel = EditorUI->AddEditorPanel<FContentDrawerPanel>();
 	SkeletalMeshEditorManager = EditorUI->AddEditorPanel<FSkeletalMeshEditorManager>();
+	// 콘텐츠 드로어에서 Skeletal Mesh를 더블클릭하면 뷰어로 연다 (언리얼 콘텐츠 브라우저 더블클릭)
+	ContentDrawerPanel->SetOpenAssetCallback([this](URenderAsset* Asset)
+		{
+			if (USkeletalMesh* SkeletalMesh = Cast<USkeletalMesh>(Asset))
+			{
+				SkeletalMeshEditorManager->OpenEditor(SkeletalMesh);
+			}
+		});
 	FSequencePanel* SequencePanel = EditorUI->AddEditorPanel<FSequencePanel>();
 	SequencePanel->SetSequenceActorProvider([this]() -> ASequenceActor*
 		{
