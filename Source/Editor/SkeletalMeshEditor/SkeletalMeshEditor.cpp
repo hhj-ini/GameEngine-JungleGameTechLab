@@ -3,10 +3,12 @@
 #include "Editor/SkeletalMeshEditor/SkeletalMeshEditor.h"
 
 #include "Asset/AssetManager.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "Editor/HitoriEd/EditorResourcePaths.h"
 #include "GameFramework/Actor/DirectionalLightActor.h"
+#include "GameFramework/Actor/SkyLightActor.h"
 #include "GameFramework/Actor/StaticMeshActor.h"
 #include "Render/LineBatcher.h"
 #include "Render/Mesh.h"
@@ -236,10 +238,9 @@ FSkeletalMeshEditor::FSkeletalMeshEditor(USkeletalMesh* InMesh, int32 InEditorId
 	// 같은 에셋은 Manager가 한 창만 열게 막고, 재임포트한 새 객체도 키가 같아 같은 자리에 열린다
 	, WindowTitle(std::format("{} - Skeletal Mesh Editor###SkeletalMeshEditor_{}", GetDisplayName(InMesh->GetPath()), InMesh->GetPath()))
 {
-	// 처음 포즈는 Bind Pose. 자식 목록은 ParentIndex로 한 번만 만든다
+	// 자식 목록은 ParentIndex로 한 번만 만든다. 포즈(처음엔 Bind Pose)는 CreatePreviewScene에서 만드는 컴포넌트가 들고 있다
 	const FReferenceSkeleton& RefSkeleton = Mesh->RefSkeleton;
 	const int32 NumBones = RefSkeleton.GetNum();
-	BoneSpaceTransforms = RefSkeleton.RefBonePose;
 	BoneChildren.SetNum(NumBones);
 	for (int32 i = 0; i < NumBones; ++i)
 	{
@@ -253,7 +254,6 @@ FSkeletalMeshEditor::FSkeletalMeshEditor(USkeletalMesh* InMesh, int32 InEditorId
 			BoneChildren[Parent].Add(i);
 		}
 	}
-	UpdateBonePose();
 
 	// 가중치가 0보다 큰 정점이 하나라도 있으면 그 본은 메시를 움직인다
 	BoneHasWeights.Init(0, NumBones);
@@ -291,6 +291,8 @@ FSkeletalMeshEditor::~FSkeletalMeshEditor()
 		delete PreviewWorld;
 		PreviewWorld = nullptr;
 		FloorActor = nullptr;
+		PreviewActor = nullptr;
+		PreviewComponent = nullptr;
 	}
 }
 
@@ -305,8 +307,7 @@ void FSkeletalMeshEditor::Tick(float DeltaTime)
 	// Editor 타입이라 게임 Tick 없이 Transform 갱신만 한다
 	PreviewWorld->Tick(DeltaTime);
 
-	// 기즈모가 Local을 바꾸면 여기서 반영
-	UpdateBonePose();
+	// 포즈는 바뀔 때만 컴포넌트가 다시 계산한다 (SetBoneSpaceTransform)
 
 	// 렌더(RenderMultipleViewports)가 Tick 뒤에 오므로 여기서 타깃과 카메라를 맞춰 둔다
 	UpdateRenderTargets();
@@ -369,17 +370,20 @@ void FSkeletalMeshEditor::SelectBoneByName(const FString& BoneName)
 	SyncBoneGizmoPivot();
 }
 
-void FSkeletalMeshEditor::UpdateBonePose()
+const TArray<FTransform>& FSkeletalMeshEditor::GetBoneSpaceTransforms() const
 {
-	// Component = Local * Parent. 부모가 항상 앞 인덱스라 한 번 훑으면 끝난다 (FReferenceSkeleton::GetModelSpaceMatrices와 같음)
-	const TArray<FMeshBoneInfo>& BoneInfo = Mesh->RefSkeleton.RefBoneInfo;
-	ComponentSpaceTransforms.SetNum(BoneInfo.Num());
-	for (int32 i = 0; i < BoneInfo.Num(); ++i)
-	{
-		const FMatrix Local = BoneSpaceTransforms[i].GetLocalMatrix();
-		const int32 Parent = BoneInfo[i].ParentIndex;
-		ComponentSpaceTransforms[i] = Parent < 0 ? Local : Local * ComponentSpaceTransforms[Parent];
-	}
+	return PreviewComponent->GetBoneSpaceTransforms();
+}
+
+const TArray<FMatrix>& FSkeletalMeshEditor::GetComponentSpaceTransforms() const
+{
+	return PreviewComponent->GetComponentSpaceTransforms();
+}
+
+void FSkeletalMeshEditor::SetBoneSpaceTransform(int32 BoneIndex, const FTransform& Transform)
+{
+	// 컴포넌트가 바로 누적 + 스키닝하므로 같은 프레임에 그리는 본, 기즈모, 메시가 새 포즈를 쓴다
+	PreviewComponent->SetBoneLocalTransform(BoneIndex, Transform);
 }
 
 bool FSkeletalMeshEditor::IsAncestorOf(int32 Ancestor, int32 Bone) const
@@ -411,14 +415,14 @@ bool FSkeletalMeshEditor::ShouldDrawBone(int32 BoneIndex) const
 FVector FSkeletalMeshEditor::GetBoneLocation(int32 BoneIndex) const
 {
 	// Row-vector 행렬이라 이동은 4번째 행
-	const FMatrix& M = ComponentSpaceTransforms[BoneIndex];
+	const FMatrix& M = GetComponentSpaceTransforms()[BoneIndex];
 	return FVector(M.M[3][0], M.M[3][1], M.M[3][2]);
 }
 
 FRotator FSkeletalMeshEditor::GetBoneRotation(int32 BoneIndex) const
 {
 	// USceneComponent::SetWorldTransform과 같은 방법. 축 길이(스케일)를 빼고 회전만 남긴다
-	const FMatrix& M = ComponentSpaceTransforms[BoneIndex];
+	const FMatrix& M = GetComponentSpaceTransforms()[BoneIndex];
 	FMatrix Rotation = FMatrix::Identity;
 	Rotation.SetAxis(0, FVector(M.M[0][0], M.M[0][1], M.M[0][2]).Normalized());
 	Rotation.SetAxis(1, FVector(M.M[1][0], M.M[1][1], M.M[1][2]).Normalized());
@@ -440,7 +444,7 @@ void FSkeletalMeshEditor::SyncBoneGizmoPivot()
 	BoneGizmo.SetSpace(bLocal ? EGizmoSpace::Local : EGizmoSpace::World);
 
 	// 축은 본의 Component 회전, 스케일은 Local 값 (언리얼처럼 스케일은 부모 기준으로 조작)
-	BoneGizmo.SetPivot(GetBoneLocation(SelectedBoneIndex), GetBoneRotation(SelectedBoneIndex), BoneSpaceTransforms[SelectedBoneIndex].Scale);
+	BoneGizmo.SetPivot(GetBoneLocation(SelectedBoneIndex), GetBoneRotation(SelectedBoneIndex), GetBoneSpaceTransforms()[SelectedBoneIndex].Scale);
 }
 
 void FSkeletalMeshEditor::ApplyBoneGizmoDragResult()
@@ -460,40 +464,46 @@ void FSkeletalMeshEditor::ApplyBoneGizmoDragResult()
 		SetBoneComponentRotation(SelectedBoneIndex, Result.Rotation);
 		break;
 	case EGizmoMode::Scale:
-		BoneSpaceTransforms[SelectedBoneIndex].Scale = Result.Scale;
+	{
+		FTransform Local = GetBoneSpaceTransforms()[SelectedBoneIndex];
+		Local.Scale = Result.Scale;
+		SetBoneSpaceTransform(SelectedBoneIndex, Local);
 		break;
 	}
-
-	// 같은 프레임에 그리는 본과 기즈모가 새 포즈를 쓰도록 바로 다시 누적
-	UpdateBonePose();
+	}
 }
 
 void FSkeletalMeshEditor::SetBoneComponentLocation(int32 BoneIndex, const FVector& ComponentLocation)
 {
 	// Component = Local * Parent 이므로 Local = Component * Parent^-1. 루트는 Component가 곧 Local
 	const int32 Parent = Mesh->RefSkeleton.RefBoneInfo[BoneIndex].ParentIndex;
-	BoneSpaceTransforms[BoneIndex].Location = Parent < 0 ? ComponentLocation : ComponentSpaceTransforms[Parent].Inverse().TransformPosition(ComponentLocation);
+	FTransform Local = GetBoneSpaceTransforms()[BoneIndex];
+	Local.Location = Parent < 0 ? ComponentLocation : GetComponentSpaceTransforms()[Parent].Inverse().TransformPosition(ComponentLocation);
+	SetBoneSpaceTransform(BoneIndex, Local);
 }
 
 void FSkeletalMeshEditor::SetBoneComponentRotation(int32 BoneIndex, const FRotator& ComponentRotation)
 {
 	const int32 Parent = Mesh->RefSkeleton.RefBoneInfo[BoneIndex].ParentIndex;
+	FTransform Local = GetBoneSpaceTransforms()[BoneIndex];
 	if (Parent < 0)
 	{
-		BoneSpaceTransforms[BoneIndex].Rotation = ComponentRotation;
-		return;
+		Local.Rotation = ComponentRotation;
 	}
-
-	// 회전 행렬은 직교라 역행렬 = 전치
-	const FMatrix NewRotation = ComponentRotation.Quaternion().ToFMatrix();
-	const FMatrix ParentRotation = GetBoneRotation(Parent).Quaternion().ToFMatrix();
-	BoneSpaceTransforms[BoneIndex].Rotation = MatrixToRotator(NewRotation * ParentRotation.GetTransposed());
+	else
+	{
+		// 회전 행렬은 직교라 역행렬 = 전치
+		const FMatrix NewRotation = ComponentRotation.Quaternion().ToFMatrix();
+		const FMatrix ParentRotation = GetBoneRotation(Parent).Quaternion().ToFMatrix();
+		Local.Rotation = MatrixToRotator(NewRotation * ParentRotation.GetTransposed());
+	}
+	SetBoneSpaceTransform(BoneIndex, Local);
 }
 
 FVector FSkeletalMeshEditor::GetBoneScale(int32 BoneIndex) const
 {
 	// 축 길이가 곧 누적 스케일 (비균등 스케일 + 회전이면 근사)
-	const FMatrix& M = ComponentSpaceTransforms[BoneIndex];
+	const FMatrix& M = GetComponentSpaceTransforms()[BoneIndex];
 	return FVector(
 		FVector(M.M[0][0], M.M[0][1], M.M[0][2]).Size(),
 		FVector(M.M[1][0], M.M[1][1], M.M[1][2]).Size(),
@@ -522,7 +532,7 @@ void FSkeletalMeshEditor::DrawBones(FLineBatcher& LineBatcher) const
 		const FVector4& BoneColor = bIsSelected ? SelectedBoneColor : (bIsAffected ? AffectedBoneColor : DefaultBoneColor);
 
 		// 구는 본 축 방향으로 (스케일은 뺀다)
-		const FMatrix& M = ComponentSpaceTransforms[BoneIndex];
+		const FMatrix& M = GetComponentSpaceTransforms()[BoneIndex];
 		const FVector AxisX = FVector(M.M[0][0], M.M[0][1], M.M[0][2]).Normalized();
 		const FVector AxisY = FVector(M.M[1][0], M.M[1][1], M.M[1][2]).Normalized();
 		const FVector AxisZ = FVector(M.M[2][0], M.M[2][1], M.M[2][2]).Normalized();
@@ -733,9 +743,10 @@ void FSkeletalMeshEditor::FocusOnMesh()
 
 	const float Height = MaxZ - MinZ > 0.01f ? MaxZ - MinZ : 0.01f;
 	OrbitTarget = FVector(0.0f, 0.0f, (MinZ + MaxZ) * 0.5f);
-	// 캐릭터가 +X를 바라보므로 +X 쪽에서 살짝 내려다본다
-	OrbitYaw = 180.0f;
-	OrbitPitch = -10.0f;
+	// 임포트한 메시는 언리얼 관례대로 +Y가 정면이라 +Y 쪽에서 15도 내려다본다
+	// 언리얼 SAnimationEditorViewport의 초기 카메라(EditorViewportDefs::DefaultPerspectiveViewRotation(-15, -90, 0))와 같음
+	OrbitYaw = -90.0f;
+	OrbitPitch = -15.0f;
 	OrbitDistance = Height * 2.0f;
 }
 
@@ -883,6 +894,12 @@ void FSkeletalMeshEditor::CreatePreviewScene()
 	const FTransform LightTransform(FRotator(40.0f, 180.0f, 0.0f), FVector(0.0f, 0.0f, 3.0f));
 	PreviewWorld->SpawnActor<ADirectionalLightActor>(NAME_None, &LightTransform);
 
+	// 그늘진 면도 보이게 고른 환경광 (언리얼 프리뷰 씬의 Sky Light). 아이콘이 메시와 겹치지 않게 라이트와 같은 높이에 둔다
+	// 기본 Intensity 1은 그늘이 거의 없어 낮춘다
+	const FTransform SkyLightTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, 3.0f));
+	ASkyLightActor* SkyLight = PreviewWorld->SpawnActor<ASkyLightActor>(NAME_None, &SkyLightTransform);
+	SkyLight->GetSkyLightComponent()->SetIntensity(0.3f);
+
 	// 10m x 10m x 1cm 판. Plane은 뒷면이 없어 아래에서 안 보이므로 언리얼처럼 두께 있는 Cube를 쓴다
 	// 윗면이 바닥 높이에 오도록 두께 절반만큼 내린다
 	const FTransform FloorTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, ComputeFloorHeight() - 0.005f), FVector(10.0f, 10.0f, 0.01f));
@@ -891,7 +908,12 @@ void FSkeletalMeshEditor::CreatePreviewScene()
 	FloorActor->GetStaticMeshComponent()->SetStaticMesh(UAssetManager::GetAssetByPath<UStaticMesh>("Cube"));
 	FloorActor->GetStaticMeshComponent()->SetVisible(bShowFloor);
 
-	// TODO: USkeletalMeshComponent가 생기면 여기서 메시 액터 배치
+	// 언리얼 PersonaToolkit처럼 빈 액터를 원점에 두고 스켈레탈 메시 컴포넌트를 루트로 붙인다
+	// 액터에 루트가 없으면 AddComponent가 루트로 삼는다. SetSkeletalMesh가 포즈를 Bind Pose로 초기화한다
+	PreviewActor = PreviewWorld->SpawnActor<AActor>(NAME_None);
+	PreviewComponent = Cast<USkeletalMeshComponent>(PreviewActor->AddComponent(USkeletalMeshComponent::StaticClass(), FName("PreviewMesh")));
+	PreviewComponent->SetSkeletalMesh(Mesh);
+	PreviewComponent->SetVisible(bShowMesh);
 }
 
 float FSkeletalMeshEditor::ComputeFloorHeight() const
@@ -1048,6 +1070,10 @@ void FSkeletalMeshEditor::DrawViewport()
 	}
 	if (ImGui::BeginPopup("##ViewportShowMenu"))
 	{
+		if (ImGui::MenuItem("Mesh", nullptr, &bShowMesh))
+		{
+			PreviewComponent->SetVisible(bShowMesh);
+		}
 		if (ImGui::MenuItem("Floor", nullptr, &bShowFloor))
 		{
 			FloorActor->GetStaticMeshComponent()->SetVisible(bShowFloor);
@@ -1124,14 +1150,12 @@ void FSkeletalMeshEditor::DrawDetails()
 	// 언리얼 Persona의 "본 트랜스폼 리셋"처럼 Bind Pose로 되돌린다
 	if (ImGui::Button("Reset Bone"))
 	{
-		BoneSpaceTransforms[SelectedBoneIndex] = RefSkeleton.RefBonePose[SelectedBoneIndex];
-		UpdateBonePose();
+		SetBoneSpaceTransform(SelectedBoneIndex, RefSkeleton.RefBonePose[SelectedBoneIndex]);
 	}
 	ImGui::SameLine();
 	if (ImGui::Button("Reset All"))
 	{
-		BoneSpaceTransforms = RefSkeleton.RefBonePose;
-		UpdateBonePose();
+		PreviewComponent->ResetToRefPose();
 	}
 }
 
@@ -1139,7 +1163,8 @@ void FSkeletalMeshEditor::DrawBoneTransform()
 {
 	const int32 BoneIndex = SelectedBoneIndex;
 	const FTransform& Reference = Mesh->RefSkeleton.RefBonePose[BoneIndex];
-	FTransform& Local = BoneSpaceTransforms[BoneIndex];
+	// 컴포넌트 값의 사본. 칸을 고치면 바로 컴포넌트에 쓰고, World로 고쳤으면 다시 읽어 다음 칸이 새 값을 쓰게 한다
+	FTransform Local = GetBoneSpaceTransforms()[BoneIndex];
 
 	if (!BeginTransformTable("##BoneTransform"))
 	{
@@ -1158,16 +1183,17 @@ void FSkeletalMeshEditor::DrawBoneTransform()
 		if (bLocalLocation)
 		{
 			Local.Location = Location;
+			SetBoneSpaceTransform(BoneIndex, Local);
 		}
 		else
 		{
 			SetBoneComponentLocation(BoneIndex, Location);
+			Local = GetBoneSpaceTransforms()[BoneIndex];
 		}
-		UpdateBonePose();
 		break;
 	case ETransformRowResult::Reset:
 		Local.Location = Reference.Location;
-		UpdateBonePose();
+		SetBoneSpaceTransform(BoneIndex, Local);
 		break;
 	default:
 		break;
@@ -1184,17 +1210,18 @@ void FSkeletalMeshEditor::DrawBoneTransform()
 		if (bLocalRotation)
 		{
 			Local.Rotation = NewRotation;
+			SetBoneSpaceTransform(BoneIndex, Local);
 		}
 		else
 		{
 			SetBoneComponentRotation(BoneIndex, NewRotation);
+			Local = GetBoneSpaceTransforms()[BoneIndex];
 		}
-		UpdateBonePose();
 		break;
 	}
 	case ETransformRowResult::Reset:
 		Local.Rotation = Reference.Rotation;
-		UpdateBonePose();
+		SetBoneSpaceTransform(BoneIndex, Local);
 		break;
 	default:
 		break;
@@ -1214,11 +1241,11 @@ void FSkeletalMeshEditor::DrawBoneTransform()
 		{
 			Local.Scale = Local.Scale + (Scale - DisplayedScale);
 		}
-		UpdateBonePose();
+		SetBoneSpaceTransform(BoneIndex, Local);
 		break;
 	case ETransformRowResult::Reset:
 		Local.Scale = Reference.Scale;
-		UpdateBonePose();
+		SetBoneSpaceTransform(BoneIndex, Local);
 		break;
 	default:
 		break;

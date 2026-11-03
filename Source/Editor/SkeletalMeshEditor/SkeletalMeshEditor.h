@@ -7,6 +7,8 @@
 class UWorld;
 class UTexture2D;
 class USkeletalMesh;
+class USkeletalMeshComponent;
+class AActor;
 class AStaticMeshActor;
 class FLineBatcher;
 
@@ -91,15 +93,19 @@ private:
     int32 PickBone(float ScreenX, float ScreenY) const;
     // 선택한 본의 위치, Component 회전, Local 스케일과 축 공간을 기즈모에 넣는다. 선택이 없으면 숨긴다
     void SyncBoneGizmoPivot();
-    // 기즈모 드래그 결과(Component 공간)를 부모 기준으로 바꿔 BoneSpaceTransforms에 쓴다 (언리얼 Persona의 ModifyBone)
+    // 기즈모 드래그 결과(Component 공간)를 부모 기준으로 바꿔 프리뷰 컴포넌트에 쓴다 (언리얼 Persona의 ModifyBone)
     void ApplyBoneGizmoDragResult();
-    // Component 공간 위치 / 회전을 부모 기준으로 바꿔 BoneSpaceTransforms에 쓴다. 기즈모와 디테일 패널(World)이 같이 쓴다
-    // UpdateBonePose는 부르는 쪽에서
+    // Component 공간 위치 / 회전을 부모 기준으로 바꿔 프리뷰 컴포넌트에 쓴다. 기즈모와 디테일 패널(World)이 같이 쓴다
     void SetBoneComponentLocation(int32 BoneIndex, const FVector& ComponentLocation);
     void SetBoneComponentRotation(int32 BoneIndex, const FRotator& ComponentRotation);
 
-    // Local 포즈를 루트부터 누적해 Component 행렬을 다시 계산
-    void UpdateBonePose();
+    // 포즈는 프리뷰 컴포넌트가 들고 있다 (언리얼 UDebugSkelMeshComponent)
+    // 부모 기준 자세. 처음엔 RefBonePose
+    const TArray<FTransform>& GetBoneSpaceTransforms() const;
+    // Local * Parent 누적. 프리뷰 액터가 원점이라 Component 공간 = 프리뷰 월드 공간
+    const TArray<FMatrix>& GetComponentSpaceTransforms() const;
+    // 본 하나의 부모 기준 자세를 바꾼다. 컴포넌트가 바로 다시 누적하고 스키닝한다
+    void SetBoneSpaceTransform(int32 BoneIndex, const FTransform& Transform);
     // Ancestor가 Bone의 부모 / 조상인지 (자기 자신은 false)
     bool IsAncestorOf(int32 Ancestor, int32 Bone) const;
     // 지금 모드에서 이 본을 그리는지. 그리는 본만 뷰포트에서 고를 수 있다 (언리얼 HitProxy와 같음)
@@ -117,7 +123,11 @@ private:
 
     UWorld* PreviewWorld = nullptr;         // 이 에디터 전용 월드. 엔진 WorldList에 넣지 않는다
     AStaticMeshActor* FloorActor = nullptr; // 소유는 PreviewWorld
+    // 원점에 둔 빈 액터 + 스켈레탈 메시 컴포넌트 (언리얼 AAnimationEditorPreviewActor). 소유는 PreviewWorld
+    AActor* PreviewActor = nullptr;
+    USkeletalMeshComponent* PreviewComponent = nullptr;
     bool bShowFloor = true;
+    bool bShowMesh = true;
 
     // 레벨 뷰포트 슬롯 / PIE 창과 같은 구성 (EditorEngine::UpdatePIEWindowTargets)
     FEditorViewportClient ViewportClient;
@@ -130,16 +140,12 @@ private:
     uint32 DesiredWidth = 0;                // 지난 프레임 뷰포트 칸 크기
     uint32 DesiredHeight = 0;
 
-    // 오빗 카메라. 각도는 도 단위, Yaw 180 = +X 쪽에서 -X를 바라봄
+    // 오빗 카메라. 각도는 도 단위, 바라보는 방향. Yaw -90 = +Y 쪽에서 -Y를 바라봄 (언리얼 Persona 기본)
     FVector OrbitTarget{ 0.0f, 0.0f, 0.0f };
-    float OrbitYaw = 180.0f;
-    float OrbitPitch = -10.0f;
+    float OrbitYaw = -90.0f;
+    float OrbitPitch = -15.0f;
     float OrbitDistance = 3.0f;               // m
 
-    // 포즈. 언리얼 USkeletalMeshComponent와 같은 이름
-    // TODO: USkeletalMeshComponent가 생기면 프리뷰 컴포넌트의 값으로 교체
-    TArray<FTransform> BoneSpaceTransforms;     // 부모 기준. 처음엔 RefBonePose
-    TArray<FMatrix> ComponentSpaceTransforms;   // Local * Parent 누적
     TArray<TArray<int32>> BoneChildren;         // 트리 / 자식 연결용. 생성자에서 한 번 만든다
     TArray<int32> RootBones;                    // ParentIndex가 -1인 본들
 
