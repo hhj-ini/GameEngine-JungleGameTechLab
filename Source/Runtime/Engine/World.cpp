@@ -195,6 +195,8 @@ void UWorld::Tick(float DeltaTime)
 		}
 
 		GatherOverlap(); // 게임 중에만 충돌처리
+		// 소유 액터가 지워지기 전에 처리한다. 삭제 중 나온 액터 삭제 요청은 아래 Flush로 미뤄지도록 플래그를 나중에 내린다.
+		FlushPendingDestroyComponents();
 		bInGameTick = false;
 
 		FlushPendingDestroyActors();
@@ -261,6 +263,7 @@ void UWorld::ClearWorld()
 		BeginPlayList.Dequeue();
 	}
 	PendingDestroyActors.Reset();
+	PendingDestroyComponents.Reset();
 
 
 	for (ULevel* Level : Levels)
@@ -449,8 +452,44 @@ void UWorld::FlushPendingDestroyActors()
 	}
 }
 
+void UWorld::AddPendingDestroyComponent(UActorComponent* Component)
+{
+	PendingDestroyComponents.Add(Component);
+}
+
+void UWorld::RemovePendingDestroyComponent(UActorComponent* Component)
+{
+	const int32 Index = PendingDestroyComponents.Find(Component);
+	if (Index != -1)
+	{
+		PendingDestroyComponents.RemoveAt(Index);
+	}
+}
+
+void UWorld::FlushPendingDestroyComponents()
+{
+	// 삭제 중에 새 요청이 들어올 수 있고 숨겨진 자식은 목록에서 빠지므로, 뒤에서 하나씩 꺼낸다.
+	while (!PendingDestroyComponents.IsEmpty())
+	{
+		UActorComponent* Component = PendingDestroyComponents[PendingDestroyComponents.Num() - 1];
+		PendingDestroyComponents.RemoveLast();
+
+		// 소유 액터도 지워지는 중이면 액터 삭제가 컴포넌트까지 정리한다.
+		AActor* Owner = Component->GetOwner();
+		if (!Owner->IsActorBeingDestroyed())
+		{
+			Owner->FinishPendingDestroyComponent(Component);
+		}
+	}
+}
+
 bool UWorld::DestroyActorNow(AActor* Actor)
 {
+	if (GEngine)
+	{
+		GEngine->OnActorContentDestroying(Actor);
+	}
+
 	ULevel* Level{ Actor->GetLevel() };
 	if (Actor == mPlayerController)
 	{

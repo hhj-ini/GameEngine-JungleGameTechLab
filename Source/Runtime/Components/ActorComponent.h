@@ -3,9 +3,11 @@
 #include "UObject/Object.h"
 #include "UObject/Class.h"
 #include "Engine/EngineBaseTypes.h"
+#include "Containers/Set.h"
 
 class AActor;
 class UWorld;
+class UMaterial;
 
 class UActorComponent : public UObject
 {
@@ -24,9 +26,12 @@ public:
 	virtual void TickComponent(float DeltaTime) {
 	};
 	virtual void OnSiblingComponentDestroyed(UActorComponent* DestroyedComponent) {}
+	// 머티리얼을 들고 있는 컴포넌트가 구현한다. 여기 없는 인스턴스는 UMaterial이 수거한다.
+	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const {}
 
 	void SetOwner(AActor* InOwner) { Owner = InOwner; }
 	AActor* GetOwner() const { return Owner; }
+	bool IsBeingDestroyed() const { return bBeingDestroyed; }
 
 	// 디테일 패널에서 이 컴포넌트를 통째로 숨긴다 (에디터 시각화용 빌보드 등)
 	void SetHiddenInDetails(bool bInHidden) { bHiddenInDetails = bInHidden; }
@@ -66,7 +71,10 @@ protected:
 	void ExecuteUnregisterEvents();
 
 private:
+	friend class AActor;
+
 	AActor* Owner = nullptr;
+	bool bBeingDestroyed = false;
 	bool bHiddenInDetails = false;
 	bool bIsActive = true;
 	bool bRegistered = false;

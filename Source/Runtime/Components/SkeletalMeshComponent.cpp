@@ -5,29 +5,11 @@
 #include "Render/SkeletalMesh.h"
 #include "Render/Material.h"
 
-namespace
-{
-	// 임포터는 본 기준 자세를 FTransform(부모 상대)으로 저장한다. 계산은 행렬로 한다.
-	void GetRefLocalPose(const USkeletalMesh& Mesh, TArray<FMatrix>& Out)
-	{
-		const FReferenceSkeleton& Ref = Mesh.RefSkeleton;
-		Out.SetNum(Ref.GetNum());
-		for (int32 i = 0; i < Ref.GetNum(); ++i)
-		{
-			Out[i] = Ref.RefBonePose[i].GetLocalMatrix();
-		}
-	}
-}
-
 USkeletalMeshComponent::USkeletalMeshComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 
 	SetSkeletalMesh(UAssetManager::GetAssetByPath<USkeletalMesh>("Models/AllMight/SK_AllMight_root.fbxbin"));
-
-	//Test용
-	//SetBoneRotation(FindBoneIndex("Elbow"), FRotator(0.0f, 0.0f, 60.f));
-	//SetBoneRotation(FindBoneIndex("Wrist"), FRotator(30.0f, 0.0f, 0.f));
 }
 
 USkeletalMeshComponent::~USkeletalMeshComponent()
@@ -102,7 +84,7 @@ int32 USkeletalMeshComponent::FindBoneIndex(const FString& BoneName) const
 	return SkeletalMesh ? SkeletalMesh->RefSkeleton.FindBoneIndex(BoneName) : -1;
 }
 
-void USkeletalMeshComponent::SetBoneLocalTransform(int32 BoneIndex, const FMatrix& LocalTransform)
+void USkeletalMeshComponent::SetBoneLocalTransform(int32 BoneIndex, const FTransform& LocalTransform)
 {
 	EnsurePoseInitialized();
 	if (!IsValidBoneIndex(BoneIndex))
@@ -123,8 +105,11 @@ void USkeletalMeshComponent::SetBoneRotation(int32 BoneIndex, const FRotator& Ro
 	}
 
 	// 행벡터 규칙: 먼저 본 원점에서 회전, 그다음 기준 자세(부모까지의 거리 포함)
+	// 위치 / 스케일은 기준 자세 그대로 두고 회전만 Rotate * RefRotation으로 합친다 (비균등 스케일이면 근사)
+	const FTransform& Ref = SkeletalMesh->RefSkeleton.RefBonePose[BoneIndex];
 	const FMatrix Rotate = Rotation.Quaternion().ToFMatrix();
-	BoneSpaceTransforms[BoneIndex] = Rotate * SkeletalMesh->RefSkeleton.RefBonePose[BoneIndex].GetLocalMatrix();
+	BoneSpaceTransforms[BoneIndex] = Ref;
+	BoneSpaceTransforms[BoneIndex].Rotation = MatrixToRotator(Rotate * Ref.Rotation.Quaternion().ToFMatrix());
 	RefreshBoneTransforms();
 }
 
@@ -136,7 +121,7 @@ void USkeletalMeshComponent::ResetToRefPose()
 		return;
 	}
 
-	GetRefLocalPose(*SkeletalMesh, BoneSpaceTransforms);
+	BoneSpaceTransforms = SkeletalMesh->RefSkeleton.RefBonePose;
 	RefreshBoneTransforms();
 }
 
@@ -166,7 +151,8 @@ void USkeletalMeshComponent::InitPoseFromMesh()
 		return;
 	}
 
-	GetRefLocalPose(*SkeletalMesh, BoneSpaceTransforms);
+	// 임포터가 저장한 기준 자세(FTransform, 부모 상대)를 그대로 시작 포즈로
+	BoneSpaceTransforms = SkeletalMesh->RefSkeleton.RefBonePose;
 	ComponentSpaceTransforms.SetNum(BoneSpaceTransforms.Num());
 	SkinningMatrices.SetNum(BoneSpaceTransforms.Num());
 
@@ -202,9 +188,10 @@ void USkeletalMeshComponent::RefreshBoneTransforms()
 	for (int32 i = 0; i < BoneSpaceTransforms.Num(); ++i)
 	{
 		const int32 Parent = Skeleton.RefBoneInfo[i].ParentIndex;
+		const FMatrix Local = BoneSpaceTransforms[i].GetLocalMatrix();
 		ComponentSpaceTransforms[i] = (Parent < 0)
-			? BoneSpaceTransforms[i]
-			: BoneSpaceTransforms[i] * ComponentSpaceTransforms[Parent];
+			? Local
+			: Local * ComponentSpaceTransforms[Parent];
 
 		SkinningMatrices[i] = InvBind[i] * ComponentSpaceTransforms[i];
 	}

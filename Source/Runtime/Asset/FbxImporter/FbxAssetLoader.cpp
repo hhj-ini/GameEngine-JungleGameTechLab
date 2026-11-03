@@ -141,6 +141,8 @@ public:
 					Resource.Data.BuildTangentSpace();
 					// 정점 배열은 변경하지 않는다. 본 영향 배열은 이 인덱스와 일치해야 한다.
 					Resource.Data.OptimizeTriangleOrderForVertexCache();
+					// 각 LOD의 기준 기하로 만든다. 컴포넌트별 스키닝 결과는 반영하지 않는다.
+					Resource.Data.BuildTriangleBVH();
 					if (L == 0) { Mesh->MeshData = std::move(Resource.Data); Mesh->SkinWeights = std::move(Resource.SkinWeights); }
 					else Mesh->AdditionalLODs.Add(std::move(Resource));
 				}

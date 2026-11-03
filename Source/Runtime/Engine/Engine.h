@@ -45,6 +45,7 @@ struct FGameViewportInfo
 	FVector2 MousePosition = FVector2(-1.0f, -1.0f);
 	bool bAcceptsMouseInput = false;
 };
+class AActor;
 class FEngineLoop;
 class FUIRenderer;
 
@@ -96,6 +97,8 @@ public:
 	// InWorld의 게임 화면에 마우스를 가두거나 놓는다. 게임 창(UGameEngine)과 PIE View(UEditorEngine)가 각자 구현한다.
 	// 커서 모드 상태는 PlayerController가 가진다.
 	virtual bool SetGameMouseCapture(const UWorld* InWorld, bool Enabled) { return false; }
+	// Owner 또는 Owner의 컴포넌트가 곧 삭제된다. 에디터는 이때 선택 참조를 푼다.
+	virtual void OnActorContentDestroying(const AActor* Owner) {}
 	FSceneTransitionManager* GetSceneTransitionManager() const { return SceneTransitionManager.get(); }
 
 protected:

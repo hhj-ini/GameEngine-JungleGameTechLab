@@ -19,6 +19,13 @@ constexpr const char* ToolbarPauseIcon = "Resources/Icons/Toolbar/Pause.png";
 constexpr const char* ToolbarStepIcon = "Resources/Icons/Toolbar/Step.png";
 constexpr const char* ToolbarStopIcon = "Resources/Icons/Toolbar/Stop.png";
 
+// Skeletal Mesh Editor
+constexpr const char* BoneIcon = "Resources/Icons/Skeletal/Bone.png";
+constexpr const char* BoneNonWeightedIcon = "Resources/Icons/Skeletal/BoneNonWeighted.png";
+constexpr const char* ResetToDefaultIcon = "Resources/Icons/Skeletal/ResetToDefault.png";
+constexpr const char* GizmoWorldIcon = "Resources/Icons/Gizmo/globe.png";
+constexpr const char* GizmoLocalIcon = "Resources/Icons/Gizmo/transform-local.png";
+
 // 실행 중 만들어지는 사용자별 설정. 저장소에 올리지 않는다(.gitignore의 /Saved/).
 constexpr const char* SavedFolder = "Saved";
 constexpr const char* EditorSettingsFile = "Saved/editor.ini";

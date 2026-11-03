@@ -62,6 +62,14 @@ bool UPrimitiveComponent::LineTraceComponent(const FRay& WorldRay, FHitResult& O
 	return Mesh && TraceMesh(WorldRay, *Mesh, GetWorldMatrix(), OutHit);
 }
 
+void UPrimitiveComponent::AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const
+{
+	if (SceneProxy)
+	{
+		SceneProxy->AddReferencedMaterials(OutMaterials);
+	}
+}
+
 void UPrimitiveComponent::MarkRenderStateDirty()
 {
 	if (SceneProxy)

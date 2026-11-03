@@ -2,10 +2,6 @@
 
 #include "Collision/Ray.h"
 #include "Math/Transform.h"
-#include "Components/SceneComponent.h"
-#include "Components/LocalLightComponent.h"
-
-class UCameraComponent;
 
 enum class EGizmoMode
 {
@@ -20,16 +16,37 @@ enum class EGizmoSpace
 	World,
 };
 
-class FGizmo // 상태 + 로직
+// 드래그 결과. 모두 드래그 시작 값 기준이다
+struct FGizmoDragResult
+{
+	FVector Location;		// 새 위치 (Location 모드)
+	FRotator Rotation;		// 새 회전 (Rotation 모드)
+	FVector Scale;			// 새 스케일 (Scale 모드)
+	float ScaleFactor = 1.0f;	// 시작 대비 배율. 라이트 반지름처럼 스케일이 아닌 값에 쓴다
+};
+
+// 상태 + 로직. 대상을 모르고, 위치를 받아 드래그 결과만 내보낸다 (언리얼 FWidget처럼)
+// 결과 적용은 기즈모를 쓰는 에디터가 한다 (레벨: 컴포넌트, 스켈레탈 메시 뷰어: 본)
+class FGizmo
 {
 public:
-	// Gizmo 대상 설정
-	void SetTarget(USceneComponent* InTarget, bool InbUseActorBounds = false)
+	// 기즈모를 놓을 위치, 축 방향, 스케일. 에디터가 매 프레임 넣어준다
+	void SetPivot(const FVector& InLocation, const FRotator& InRotation, const FVector& InScale)
 	{
-		Target = InTarget;
-		bUseActorBounds = InbUseActorBounds;
+		PivotLocation = InLocation;
+		PivotRotation = InRotation;
+		PivotScale = InScale;
+		bHasPivot = true;
 	}
-	USceneComponent* GetTarget() const { return Target; }
+	// 대상이 없을 때. 그리지 않고 입력도 받지 않는다
+	void ClearPivot() { bHasPivot = false; }
+	bool HasPivot() const { return bHasPivot; }
+
+	// 이번 Update에서 드래그로 값이 바뀌었으면 true. 에디터가 GetDragResult를 대상에 적용한다
+	bool HasDragResult() const { return bHasDragResult; }
+	const FGizmoDragResult& GetDragResult() const { return DragResult; }
+	// 드래그 시작 때 받은 스케일. ScaleFactor와 곱해 스케일이 아닌 값(라이트 반지름)을 구할 때 쓴다
+	const FVector& GetDragStartScale() const { return DragStartScale; }
 
 	// Gizmo 모드(이동, 회전, 크기)
 	void SetMode(EGizmoMode InMode) { Mode = InMode; }
@@ -58,10 +75,9 @@ public:
 
 	float ComputeAngleOnPlane(const FVector& Point, int Axis) const;
 
-	inline FTransform GetTransform() const { return Target ? Target->GetTransform() : FTransform(); }
-	inline FVector GetLocation() const { return Target ? Target->GetRelativeLocation() : FVector(0, 0, 0); }
-	inline FRotator GetRotation() const { return Target ? (Mode == EGizmoMode::Location ? Target->GetWorldRotation() : Target->GetRelativeRotation()) : FRotator(0, 0, 0); }
-	inline FVector GetScale() const { return Target ? Target->GetRelativeScale3D() : FVector(0, 0, 0); }
+	inline FVector GetLocation() const { return PivotLocation; }
+	inline FRotator GetRotation() const { return PivotRotation; }
+	inline FVector GetScale() const { return PivotScale; }
 
 	FVector GetRenderLocation() const;
 	// 원근 View에서만 카메라 거리에 맞춰 크기 보정 위치를 구하고 직교 View는 월드 위치를 유지한다.
@@ -74,9 +90,13 @@ public:
 private:
 	EGizmoMode Mode = EGizmoMode::Location;
 	EGizmoSpace Space = EGizmoSpace::Local;
-	FTransform Transform = FTransform();
-	USceneComponent* Target = nullptr;
-	bool bUseActorBounds = false;
+	FVector PivotLocation{};
+	FRotator PivotRotation{};
+	FVector PivotScale{ 1.0f, 1.0f, 1.0f };
+	bool bHasPivot = false;
+
+	FGizmoDragResult DragResult;
+	bool bHasDragResult = false;
 
 	int HoveredAxis = -1;
 	int DraggingAxis = -1;
@@ -97,9 +117,4 @@ private:
 
 	float DragStartAngle;
 	float RingRadius = 1.0f;
-
-	// Light Component인 경우 Radius를 증감하기 위한 멤버변수와 함수
-	float DragStartRadius = 0.0f;
-	bool ApplyScaleToLight(float Factor);
-	ULocalLightComponent* GetTargetLight() const;
 };

@@ -19,6 +19,11 @@ public:
 protected:
 	// Quad는 StaticMesh 빠른 경로를 선택하는 기본 Proxy의 Mesh와 구분한다.
 	void UpdateDynamicData() override;
+	void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const override
+	{
+		FPrimitiveSceneProxy::AddReferencedMaterials(OutMaterials);
+		OutMaterials.Add(Material);
+	}
 	UStaticMesh* QuadMesh = nullptr;
 	UMaterial* Material = nullptr;
 
