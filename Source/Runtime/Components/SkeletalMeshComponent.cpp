@@ -9,10 +9,7 @@ USkeletalMeshComponent::USkeletalMeshComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 
-	// Test용. 켜 두면 새로 만드는 모든 컴포넌트가 TestArm으로 시작한다
-	//SetSkeletalMesh(UAssetManager::GetAssetByPath<USkeletalMesh>("TestArm"));
-	//SetBoneRotation(FindBoneIndex("Elbow"), FRotator(0.0f, 0.0f, 60.f));
-	//SetBoneRotation(FindBoneIndex("Wrist"), FRotator(30.0f, 0.0f, 0.f));
+	SetSkeletalMesh(UAssetManager::GetAssetByPath<USkeletalMesh>("Models/AllMight/SK_AllMight_root.fbxbin"));
 }
 
 USkeletalMeshComponent::~USkeletalMeshComponent()

@@ -6,6 +6,7 @@
 #include "Editor/HitoriEd/EditorResourcePaths.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/ParticleSubUVComponent.h"
 #include "Components/DecalComponent.h"
@@ -31,6 +32,7 @@
 #include "UObject/UObjectIterator.h"
 #include "GameFramework/Actor.h"
 #include "Core/EngineLog.h"
+#include "Render/SkeletalMesh.h"
 #include <algorithm>
 
 
@@ -386,6 +388,75 @@ void DrawMeshSlot(UObject* Owner, UStaticMesh** StaticMeshPtr)
 				else
 				{
 					*StaticMeshPtr = Item.Mesh;
+				}
+			}
+			ImGui::PopID();
+			if (bSelected)
+			{
+				ImGui::SetItemDefaultFocus();
+			}
+		}
+		ImGui::EndCombo();
+	}
+}
+
+void DrawSkeletalMeshSlot(UObject* Owner, USkeletalMesh** SkeletalMeshPtr)
+{
+	USkeletalMesh* Current = *SkeletalMeshPtr;
+
+	FString CurrentPath = Current ? Current->GetPath() : "";
+	FString CurrentFileName = Current ? GetAssetDisplayName(CurrentPath) : "None";
+
+	ImGui::SetNextItemWidth(-1.0f);
+
+	bool bOpen = ImGui::BeginCombo("##SkeletalMesh", CurrentFileName.c_str());
+	if (ImGui::IsItemHovered() && Current)
+	{
+		ImGui::SetTooltip("%s", CurrentPath.c_str());
+	}
+
+	if (bOpen)
+	{
+		struct FMeshItem
+		{
+			FString DisplayName;
+			FString Path;
+			USkeletalMesh* Mesh;
+		};
+
+		// 객체 생성 순서가 아니라 표시 이름의 알파벳 순(대소문자 무시)으로 보여준다.
+		TArray<FMeshItem> Items;
+		for (TObjectIterator<USkeletalMesh> Itr; Itr; ++Itr)
+		{
+			FString ItemPath = Itr->GetPath();
+			Items.Add({ GetAssetDisplayName(ItemPath), ItemPath, *Itr });
+		}
+		std::sort(Items.begin(), Items.end(), [](const FMeshItem& A, const FMeshItem& B)
+			{ return _stricmp(A.DisplayName.c_str(), B.DisplayName.c_str()) < 0; });
+
+		for (const FMeshItem& Item : Items)
+		{
+			bool bSelected = (Item.Mesh == Current);
+
+			ImGui::PushID(Item.Mesh);
+
+			const bool bClicked = ImGui::Selectable(Item.DisplayName.c_str(), bSelected);
+			// 클릭한 프레임이 아니라 올려 둔 동안 계속 경로를 보여준다
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("%s", Item.Path.c_str());
+			}
+
+			if (bClicked)
+			{
+				// 메모리를 직접 바꾸지 않고 SetStaticMesh를 거친다
+				if (USkeletalMeshComponent* MeshComponent = Cast<USkeletalMeshComponent>(Owner))
+				{
+					MeshComponent->SetSkeletalMesh(Item.Mesh);
+				}
+				else
+				{
+					*SkeletalMeshPtr = Item.Mesh;
 				}
 			}
 			ImGui::PopID();
@@ -1067,6 +1138,10 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 		else if (Property.Class == UStaticMesh::StaticClass())
 		{
 			DrawMeshSlot(Object, reinterpret_cast<UStaticMesh**>(ObjPtr));
+		}
+		else if (Property.Class == USkeletalMesh::StaticClass())
+		{
+			DrawSkeletalMeshSlot(Object, reinterpret_cast<USkeletalMesh**>(ObjPtr));
 		}
 		break;
 	}
