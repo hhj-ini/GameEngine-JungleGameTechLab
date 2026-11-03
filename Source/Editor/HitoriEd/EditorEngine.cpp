@@ -747,6 +747,7 @@ void UEditorEngine::RenderSkeletalMeshPreviews()
 		View.bDynamicShadows = false;
 		View.bFog = false;
 		View.Exposure = SettingsPanel->GetSettings().Exposure;
+		View.SkyPanorama = EditorResourcePaths::AssetViewerSkyPanorama;
 
 		BuildRenderQueue(Client, PreviewWorld);
 		SceneRenderer->RenderView(PreviewWorld, View, RenderQueue, PreviewRenderingInfo.ColorRenderTargets[0].Texture);

@@ -51,6 +51,8 @@ struct FSceneView
 	// 라이트 히트맵처럼 셰이더가 디버그 값을 쓰는 View는 톤 매핑 없이 그대로 출력한다.
 	bool bDebugLightView = false;
 	float Exposure = 1.0f;
+	// 배경 파노라마 경로. 비우면 ResourcePaths::DefaultSkyPanorama (에셋 뷰어는 따로 지정)
+	FString SkyPanorama;
 
 	FTexture2D* GetSceneColor() const { return SceneTargets.ColorRenderTargets.Num() > 0 ? SceneTargets.ColorRenderTargets[0].Texture : nullptr; }
 	FTexture2D* GetSceneDepth() const { return SceneTargets.DepthStencil.Texture; }
@@ -105,10 +107,13 @@ private:
 	void GatherDirectionalShadows(UWorld& World, const FSceneView& View, float MinScreenRadiusSquared, TArray<FProjectedShadowInfo>& OutShadows);
 	// 원근은 Cascade 분할 거리, 직교는 [-ShadowDistance, ShadowDistance]. 실패하면 빈 배열.
 	static void GetDirectionalShadowSplits(const FSceneView& View, const class FDirectionalLightSceneProxy& Directional, TArray<float>& OutSplits);
+	// View가 지정한 파노라마의 스카이 렌더러. 처음 쓸 때 불러 두고, 실패하면 기본 하늘
+	FSkyboxRenderer& GetSkyboxRenderer(const FString& PanoramaPath);
 
 	FRenderer* Renderer = nullptr;
 	FSceneGatherer Gatherer;
 	FSkyboxRenderer SkyboxRenderer;
+	TMap<FString, TUniquePtr<FSkyboxRenderer>> ExtraSkyboxRenderers;
 	FDecalRenderer DecalRenderer;
 	FFogRenderer FogRenderer;
 	FShadowViewRenderer ShadowViewRenderer;
