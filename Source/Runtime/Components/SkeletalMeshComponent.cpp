@@ -1,6 +1,7 @@
 #include "EnginePCH.h"
 #include "SkeletalMeshComponent.h"
 #include "Asset/AssetManager.h"
+#include "Render/RenderCommand.h"
 
 USkeletalMeshComponent::USkeletalMeshComponent()
 {
@@ -11,6 +12,7 @@ USkeletalMeshComponent::USkeletalMeshComponent()
 
 USkeletalMeshComponent::~USkeletalMeshComponent()
 {
+	DestroyRenderMesh();
 }
 
 void USkeletalMeshComponent::BeginPlay()
@@ -96,7 +98,14 @@ void USkeletalMeshComponent::SetBoneRotation(int32 BoneIndex, const FRotator& Ro
 
 void USkeletalMeshComponent::ResetToRefPose()
 {
-	InitPoseFromMesh();
+	EnsurePoseInitialized();
+	if (!SkeletalMesh)
+	{
+		return;
+	}
+
+	BoneSpaceTransforms = SkeletalMesh->GetRefSkeleton().RefBonePose;
+	RefreshBoneTransforms();
 }
 
 FVector USkeletalMeshComponent::GetBoneLocation(int32 BoneIndex) const
@@ -116,6 +125,9 @@ void USkeletalMeshComponent::InitPoseFromMesh()
 	BoneSpaceTransforms.Reset();
 	ComponentSpaceTransforms.Reset();
 	SkinningMatrices.Reset();
+	SkinnedVertices.Reset();
+	DestroyRenderMesh();
+	PoseSourceMesh = SkeletalMesh;
 
 	if (!SkeletalMesh)
 	{
@@ -125,14 +137,17 @@ void USkeletalMeshComponent::InitPoseFromMesh()
 	BoneSpaceTransforms = SkeletalMesh->GetRefSkeleton().RefBonePose;
 	ComponentSpaceTransforms.SetNum(BoneSpaceTransforms.Num());
 	SkinningMatrices.SetNum(BoneSpaceTransforms.Num());
+	
+	CreateRenderMesh();
 	RefreshBoneTransforms();
 }
 
 void USkeletalMeshComponent::EnsurePoseInitialized()
 {
-	if (SkeletalMesh && BoneSpaceTransforms.Num() != SkeletalMesh->GetBoneCount())
+	if (SkeletalMesh != PoseSourceMesh)
 	{
 		InitPoseFromMesh();
+		MarkRenderStateDirty();
 	}
 }
 
@@ -156,6 +171,96 @@ void USkeletalMeshComponent::RefreshBoneTransforms()
 		SkinningMatrices[i] = InvBind[i] * ComponentSpaceTransforms[i];
 	}
 
+	UpdateSkinnedVertices();
+}
+
+void USkeletalMeshComponent::CreateRenderMesh()
+{
+	DestroyRenderMesh();
+	if (!SkeletalMesh)
+	{
+		return;
+	}
+
+	const FSkeletalMeshData& Source = SkeletalMesh->GetMeshData();
+	const uint32 VertexCount = static_cast<uint32>(Source.Vertices.Num());
+	const uint32 IndexCount = static_cast<uint32>(Source.Indices.Num());
+
+	UStaticMesh* Mesh = NewObject<UStaticMesh>();
+	Mesh->bInternalOnly = true;
+
+	Mesh->MeshData = static_cast<const FStaticMeshData&>(Source);
+
+	Mesh->VertexBuffer = RenderCommand::CreateDynamicVertexBuffer(sizeof(FVertex) * VertexCount, sizeof(FVertex));
+	Mesh->IndexBuffer = RenderCommand::CreateStaticIndexBuffer(Source.Indices.GetData(), IndexCount);
+	if (!Mesh->VertexBuffer || !Mesh->IndexBuffer)
+	{
+		HTR_LOG(Error, "[SkelTest] Failed to create skinned render buffers");
+		delete Mesh;
+		return;
+	}
+
+	for (int32 Slot = 0; Slot < GetNumMaterials(); ++Slot)
+	{
+		Mesh->Materials.Add(SkeletalMesh->GetMaterial(static_cast<uint32>(Slot)));
+	}
+	
+	Mesh->RebuildRenderData();
+	RenderMesh = Mesh;
+	SkinnedVertices = Source.Vertices;
+}
+
+void USkeletalMeshComponent::DestroyRenderMesh()
+{
+	delete RenderMesh;
+	RenderMesh = nullptr;
+}
+
+void USkeletalMeshComponent::UpdateSkinnedVertices()
+{
+	if (!SkeletalMesh || !RenderMesh)
+	{
+		return;
+	}
+
+	const FSkeletalMeshData& Source = SkeletalMesh->GetMeshData();
+	const int32 VertexCount = Source.Vertices.Num();
+	SkinnedVertices.SetNum(VertexCount);
+
+	for (int32 v = 0; v < VertexCount; ++v)
+	{
+		const FVertex& Bind = Source.Vertices[v];
+		const FSkinWeight& Weight = Source.SkinWeights[v];
+		const FVector BindTangent(Bind.Tangent.X, Bind.Tangent.Y, Bind.Tangent.Z);
+
+		FVector Position = FVector::ZeroVector;
+		FVector Normal = FVector::ZeroVector;
+		FVector Tangent = FVector::ZeroVector;
+
+		for (int32 k = 0; k < 4; ++k)
+		{
+			const float W = Weight.BoneWeights[k];
+			if (W <= 0.0f)
+			{
+				continue;
+			}
+
+			const FMatrix& Skin = SkinningMatrices[Weight.BoneIndices[k]];
+			Position += Skin.TransformPosition(Bind.Position) * W;
+			Normal += Skin.TransformVector(Bind.Normal) * W;
+			Tangent += Skin.TransformVector(BindTangent) * W;
+		}
+
+		FVertex& Out = SkinnedVertices[v];
+		Out = Bind;
+		Out.Position = Position;
+		Out.Normal = Normal.GetSafeNormal();
+		const FVector T = Tangent.GetSafeNormal();
+		Out.Tangent = FVector4(T.X, T.Y, T.Z, Bind.Tangent.W);
+	}
+
+	RenderCommand::UpdateBufferData(RenderMesh->VertexBuffer.get(), SkinnedVertices.GetData(),
+		sizeof(FVertex) * static_cast<uint32>(VertexCount));
 }
 
 

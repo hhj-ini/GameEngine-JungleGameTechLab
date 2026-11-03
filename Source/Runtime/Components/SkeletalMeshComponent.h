@@ -44,6 +44,7 @@ public:
 	FVector GetBoneLocation(int32 BoneIndex) const;
 
 	const TArray<FMatrix>& GetSkinningMatrices() const { return SkinningMatrices; }
+	const TArray<FVertex>& GetSkinnedVertices() const { return SkinnedVertices; }
 
 	// Log
 	void LogBoneTransforms() const;
@@ -57,10 +58,18 @@ private:
 	void RefreshBoneTransforms();
 	bool IsValidBoneIndex(int32 BoneIndex) const {return BoneIndex >= 0 && BoneIndex < BoneSpaceTransforms.Num(); }
 
+	void CreateRenderMesh();
+	void DestroyRenderMesh();
+	void UpdateSkinnedVertices();
+
 	USkeletalMesh* SkeletalMesh = nullptr;
 
 	TArray<FMatrix> BoneSpaceTransforms;
 	TArray<FMatrix> ComponentSpaceTransforms;
 
 	TArray<FMatrix> SkinningMatrices;
+
+	USkeletalMesh* PoseSourceMesh = nullptr;
+	UStaticMesh* RenderMesh = nullptr;
+	TArray<FVertex> SkinnedVertices;
 };
