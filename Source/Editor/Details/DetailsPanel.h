@@ -35,6 +35,7 @@ public:
 		TargetComponent = InTargetActor ? InTargetActor->GetRootComponent() : nullptr;
 	}
 	void SetTargetComponent(UActorComponent* InTargetComponent) { TargetComponent = InTargetComponent; }
+	const AActor* GetTargetActor() const { return TargetActor; }
 
 	void SetSelectionCallback(DetailsSelectionCallback InCallback) { Callback = InCallback; }
 	void SetDeleteComponentCallback(DetailsDeleteComponentCallback InCallback) { DeleteCallback = InCallback; }

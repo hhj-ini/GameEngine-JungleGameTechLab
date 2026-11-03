@@ -96,6 +96,7 @@ public:
 	}
 
 	FPrimitiveSceneProxy* GetSceneProxy() const { return SceneProxy; }
+	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const override;
 
 	// Proxy의 구체 타입만 선택하며 Scene이 등록과 삭제를 담당한다.
 	virtual FPrimitiveSceneProxy* CreateSceneProxy();

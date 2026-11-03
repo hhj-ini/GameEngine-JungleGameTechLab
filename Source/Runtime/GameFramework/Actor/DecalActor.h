@@ -17,9 +17,6 @@ public:
 	ADecalActor(const ADecalActor&) = delete;
 	ADecalActor& operator=(const ADecalActor&) = delete;
 
+	// 데칼은 페이드가 끝나면 지워질 수 있으므로 포인터를 들고 있지 않는다. 지워졌으면 nullptr.
 	UDecalComponent* GetDecal() const;
-
-private:
-	UDecalComponent* Decal = nullptr;
-	UBillboardComponent* Icon = nullptr;
 };

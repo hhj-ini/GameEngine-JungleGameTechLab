@@ -1572,6 +1572,15 @@ FTexture2D* UEditorEngine::GetHDRTargetForView(const int32 ViewIndex) const
 }
 
 
+// 데칼 페이드 종료처럼 게임 로직이 실행 중에 지우는 경우에도 패널이 해제된 포인터를 잡지 않게 한다.
+void UEditorEngine::OnActorContentDestroying(const AActor* Owner)
+{
+	if (DetailsPanel && Owner == DetailsPanel->GetTargetActor())
+	{
+		ResetSceneSelection();
+	}
+}
+
 // 씬 변경으로 무효화된 에디터의 선택 참조를 모두 해제한다.
 void UEditorEngine::ResetSceneSelection()
 {

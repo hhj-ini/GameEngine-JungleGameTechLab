@@ -51,6 +51,7 @@ public:
 	void RequestQuitGame(const UWorld* InWorld) override;
 	// PIE 화면(별도 창 또는 패널 View)에 마우스를 가둔다. 일시정지 중에는 놓는다.
 	bool SetGameMouseCapture(const UWorld* InWorld, bool Enabled) override;
+	void OnActorContentDestroying(const AActor* Owner) override;
 
 	// Active View의 입력과 Picking 결과만 Gizmo 및 선택 상태에 반영한다.
 	void UpdateGizmoAndPicking();

@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "Actor.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Engine/Level.h"
 #include "Components/SceneComponent.h"
@@ -437,6 +438,13 @@ UActorComponent* AActor::AddComponent(UClass* ComponentClass, FName Name)
 		Name = MakeUniqueObjectName(this, ComponentClass);
 	}
 
+	// 이번 프레임에 지워질 컴포넌트와 이름이 겹치면 그 객체를 재활용하게 되므로 새 이름을 쓴다.
+	const UActorComponent* SameName = FindComponentByName(Name);
+	if (SameName && SameName->IsBeingDestroyed())
+	{
+		Name = MakeUniqueObjectName(this, ComponentClass, Name);
+	}
+
 	UActorComponent* NewComponent = NewObject<UActorComponent>(this, ComponentClass, Name);
 	if (!NewComponent)
 	{
@@ -501,6 +509,49 @@ bool AActor::DestroyComponent(UActorComponent* Component)
 		return false;
 	}
 
+	if (Component->IsBeingDestroyed())
+	{
+		return true;
+	}
+
+	UWorld* World = GetWorld();
+	if (World && World->IsInGameTick())
+	{
+		Component->bBeingDestroyed = true;
+		World->AddPendingDestroyComponent(Component);
+		return true;
+	}
+
+	DestroyComponentNow(Component);
+	return true;
+}
+
+void AActor::FinishPendingDestroyComponent(UActorComponent* Component)
+{
+	// 같은 프레임에 보이는 자식이 먼저 지워지면 디폴트 루트는 더 이상 지울 수 없다.
+	if (CanDestroyComponent(Component))
+	{
+		DestroyComponentNow(Component);
+	}
+	else
+	{
+		Component->bBeingDestroyed = false;
+	}
+}
+
+void AActor::DestroyComponentNow(UActorComponent* Component)
+{
+	// 숨겨진 자식은 부모와 함께 지워지므로, 따로 대기 중이었다면 목록에서 뺀다.
+	if (UWorld* World = GetWorld())
+	{
+		World->RemovePendingDestroyComponent(Component);
+	}
+
+	if (GEngine)
+	{
+		GEngine->OnActorContentDestroying(this);
+	}
+
 	if (HasActorBegunPlay())
 	{
 		Component->EndPlay();
@@ -519,7 +570,7 @@ bool AActor::DestroyComponent(UActorComponent* Component)
 
 		for (USceneComponent* Child : HiddenChildren)
 		{
-			DestroyComponent(Child);
+			DestroyComponentNow(Child);
 		}
 
 		if (SceneComponent == RootComponent)
@@ -569,7 +620,6 @@ bool AActor::DestroyComponent(UActorComponent* Component)
 	Component->UnregisterComponent();
 	RemoveOwnedComponent(Component);
 	delete Component;
-	return true;
 }
 
 void AActor::OnDefaultSubobjectCreated(UObject* Subobject)

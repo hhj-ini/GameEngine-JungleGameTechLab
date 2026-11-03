@@ -3,6 +3,7 @@
 #include "UObject/Object.h"
 #include "Components/PrimitiveComponent.h"
 
+#include "UObject/Casts.h"
 #include "UObject/Class.h"
 #include "UObject/UObjectGlobals.h"
 #include "Containers/Set.h"
@@ -65,6 +66,7 @@ public:
 
 	UActorComponent* AddComponent(UClass* ComponentClass, FName Name);
 	bool CanDestroyComponent(const UActorComponent* Component) const;
+	// 게임 Tick 중이면 Tick이 끝난 뒤에 지우고, 아니면 바로 지운다. UWorld::DestroyActor와 같은 방식이다.
 	bool DestroyComponent(UActorComponent* Component);
 
 	// bCanEverTick이 켜진 액터·컴포넌트의 Tick 함수만 World의 FTickTaskManager에 등록하거나 해제한다.
@@ -76,6 +78,18 @@ public:
 	using Super::Serialize;
 	virtual void Serialize(FStructuredArchive::FRecord Record) override;
 	UActorComponent* FindComponentByName(FName Name) const;
+	template<typename T>
+	T* FindComponentByClass() const
+	{
+		for (UActorComponent* Component : Components)
+		{
+			if (T* Found = Cast<T>(Component))
+			{
+				return Found;
+			}
+		}
+		return nullptr;
+	}
 
 	virtual void RegisterAllComponents();
 	// Parameter : 바로 다시 Register 할껀지
@@ -90,6 +104,9 @@ protected:
 	ULevel* Level = nullptr;
 
 private:
+	void DestroyComponentNow(UActorComponent* Component);
+	void FinishPendingDestroyComponent(UActorComponent* Component);
+
 	bool bActorHasBegunPlay = false;
 	bool bActorIsBeingDestroyed = false;
 };
