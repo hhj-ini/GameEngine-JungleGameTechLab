@@ -5,6 +5,7 @@
 #include "Asset/AssetManager.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
+#include "Editor/HitoriEd/EditorResourcePaths.h"
 #include "GameFramework/Actor/DirectionalLightActor.h"
 #include "GameFramework/Actor/StaticMeshActor.h"
 #include "Render/LineBatcher.h"
@@ -94,6 +95,124 @@ namespace
 		}
 		AddWireCone(LineBatcher, Start + Delta.Normalized() * Radius, End, Radius, Color);
 	}
+
+	bool IsNearlyEqual(const FVector& A, const FVector& B, float Tolerance = 1.0e-3f)
+	{
+		return std::abs(A.X - B.X) <= Tolerance && std::abs(A.Y - B.Y) <= Tolerance && std::abs(A.Z - B.Z) <= Tolerance;
+	}
+
+	// 오일러 값은 같은 회전도 다르게 나올 수 있어서(180 / -180 등) 행렬로 비교한다
+	bool IsSameRotation(const FRotator& A, const FRotator& B, float Tolerance = 1.0e-4f)
+	{
+		const FMatrix MA = A.Quaternion().ToFMatrix();
+		const FMatrix MB = B.Quaternion().ToFMatrix();
+		for (int32 Row = 0; Row < 3; ++Row)
+		{
+			for (int32 Col = 0; Col < 3; ++Col)
+			{
+				if (std::abs(MA.M[Row][Col] - MB.M[Row][Col]) > Tolerance)
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	enum class ETransformRowResult : uint8
+	{
+		None,
+		Changed,
+		Reset,
+	};
+
+	// 표 안의 작은 아이콘 버튼. 배경은 투명
+	bool DrawIconButton(const char* Id, UTexture2D* Icon)
+	{
+		const float IconSize = ImGui::GetFrameHeight() - 4.0f;
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 2.0f));
+		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+		const bool bClicked = ImGui::ImageButton(Id, (ImTextureID)Icon->GetResource()->GetSRV(), ImVec2(IconSize, IconSize));
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar();
+		return bClicked;
+	}
+
+	// 칸마다 붙는 공간 토글에 쓰는 아이콘들
+	struct FTransformRowIcons
+	{
+		UTexture2D* Local = nullptr;
+		UTexture2D* World = nullptr;
+		UTexture2D* Reset = nullptr;
+	};
+
+	// 라벨 | 공간 | 값 | Reset 4칸 표 (언리얼 디테일 패널 배치)
+	bool BeginTransformTable(const char* Id)
+	{
+		if (!ImGui::BeginTable(Id, 4, ImGuiTableFlags_SizingFixedFit))
+		{
+			return false;
+		}
+		ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+		ImGui::TableSetupColumn("Space", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
+		ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+		ImGui::TableSetupColumn("Reset", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
+		return true;
+	}
+
+	// 한 줄. bLocalSpace가 nullptr이면 공간 토글을 안 그린다 (Reference)
+	// 공간 아이콘은 언리얼 UBoneProxy의 bLocalLocation 등처럼 칸마다 따로. Reset 아이콘은 bCanReset일 때만
+	ETransformRowResult DrawTransformRow(const char* Label, bool* bLocalSpace, float* Values, float Speed, bool bCanReset, const FTransformRowIcons& Icons)
+	{
+		ETransformRowResult Result = ETransformRowResult::None;
+		ImGui::PushID(Label);
+		ImGui::TableNextRow();
+
+		ImGui::TableSetColumnIndex(0);
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(Label);
+
+		ImGui::TableSetColumnIndex(1);
+		if (bLocalSpace)
+		{
+			// 아이콘을 못 불러오면 글자
+			UTexture2D* SpaceIcon = *bLocalSpace ? Icons.Local : Icons.World;
+			const bool bClicked = SpaceIcon ? DrawIconButton("##Space", SpaceIcon) : ImGui::SmallButton(*bLocalSpace ? "L##Space" : "W##Space");
+			if (bClicked)
+			{
+				*bLocalSpace = !*bLocalSpace;
+			}
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip(*bLocalSpace ? "Local (parent space)" : "World (component space)");
+			}
+		}
+
+		ImGui::TableSetColumnIndex(2);
+		ImGui::SetNextItemWidth(-FLT_MIN);
+		if (ImGui::DragFloat3("##Value", Values, Speed))
+		{
+			Result = ETransformRowResult::Changed;
+		}
+
+		ImGui::TableSetColumnIndex(3);
+		if (bCanReset)
+		{
+			// 아이콘을 못 불러오면 ImGui 기본 화살표
+			const bool bClicked = Icons.Reset ? DrawIconButton("##Reset", Icons.Reset) : ImGui::ArrowButton("##Reset", ImGuiDir_Left);
+			if (bClicked)
+			{
+				Result = ETransformRowResult::Reset;
+			}
+			if (ImGui::IsItemHovered())
+			{
+				ImGui::SetTooltip("Reset to Reference");
+			}
+		}
+
+		ImGui::PopID();
+		return Result;
+	}
 }
 
 FSkeletalMeshEditor::FSkeletalMeshEditor(const FString& InAssetName, FMockSkinnedMesh InMesh, int32 InEditorId)
@@ -122,6 +241,27 @@ FSkeletalMeshEditor::FSkeletalMeshEditor(const FString& InAssetName, FMockSkinne
 		}
 	}
 	UpdateBonePose();
+
+	// 가중치가 0보다 큰 정점이 하나라도 있으면 그 본은 메시를 움직인다
+	BoneHasWeights.Init(0, NumBones);
+	for (const FMockSkinnedVertex& Vertex : Mesh.Vertices)
+	{
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const int32 BoneIndex = Vertex.BoneIndices[i];
+			if (Vertex.BoneWeights[i] > 0.0f && BoneIndex >= 0 && BoneIndex < NumBones)
+			{
+				BoneHasWeights[BoneIndex] = 1;
+			}
+		}
+	}
+
+	// Resources는 스캔하지 않으므로 경로로 불러온다. AssetMap에 캐시된다
+	BoneIcon = UAssetManager::Get().LoadTexture(EditorResourcePaths::BoneIcon);
+	BoneNonWeightedIcon = UAssetManager::Get().LoadTexture(EditorResourcePaths::BoneNonWeightedIcon);
+	ResetIcon = UAssetManager::Get().LoadTexture(EditorResourcePaths::ResetToDefaultIcon);
+	GizmoWorldIcon = UAssetManager::Get().LoadTexture(EditorResourcePaths::GizmoWorldIcon);
+	GizmoLocalIcon = UAssetManager::Get().LoadTexture(EditorResourcePaths::GizmoLocalIcon);
 
 	CreatePreviewScene();
 	FocusOnMesh();
@@ -260,6 +400,11 @@ void FSkeletalMeshEditor::SyncBoneGizmoPivot()
 		return;
 	}
 
+	// 기즈모 축 공간은 지금 모드에 해당하는 디테일 칸의 Local / World를 따른다
+	const EGizmoMode Mode = BoneGizmo.GetMode();
+	const bool bLocal = Mode == EGizmoMode::Location ? bLocalLocation : (Mode == EGizmoMode::Rotation ? bLocalRotation : bLocalScale);
+	BoneGizmo.SetSpace(bLocal ? EGizmoSpace::Local : EGizmoSpace::World);
+
 	// 축은 본의 Component 회전, 스케일은 Local 값 (언리얼처럼 스케일은 부모 기준으로 조작)
 	BoneGizmo.SetPivot(GetBoneLocation(SelectedBoneIndex), GetBoneRotation(SelectedBoneIndex), BoneSpaceTransforms[SelectedBoneIndex].Scale);
 }
@@ -272,35 +417,53 @@ void FSkeletalMeshEditor::ApplyBoneGizmoDragResult()
 	}
 
 	const FGizmoDragResult& Result = BoneGizmo.GetDragResult();
-	FTransform& Local = BoneSpaceTransforms[SelectedBoneIndex];
-	const int32 Parent = Mesh.Bones[SelectedBoneIndex].ParentIndex;
-
-	// Component = Local * Parent 이므로 Local = Component * Parent^-1. 루트는 Component가 곧 Local
 	switch (BoneGizmo.GetMode())
 	{
 	case EGizmoMode::Location:
-		Local.Location = Parent < 0 ? Result.Location : ComponentSpaceTransforms[Parent].Inverse().TransformPosition(Result.Location);
+		SetBoneComponentLocation(SelectedBoneIndex, Result.Location);
 		break;
 	case EGizmoMode::Rotation:
-		if (Parent < 0)
-		{
-			Local.Rotation = Result.Rotation;
-		}
-		else
-		{
-			// 회전 행렬은 직교라 역행렬 = 전치
-			const FMatrix NewRotation = Result.Rotation.Quaternion().ToFMatrix();
-			const FMatrix ParentRotation = GetBoneRotation(Parent).Quaternion().ToFMatrix();
-			Local.Rotation = MatrixToRotator(NewRotation * ParentRotation.GetTransposed());
-		}
+		SetBoneComponentRotation(SelectedBoneIndex, Result.Rotation);
 		break;
 	case EGizmoMode::Scale:
-		Local.Scale = Result.Scale;
+		BoneSpaceTransforms[SelectedBoneIndex].Scale = Result.Scale;
 		break;
 	}
 
 	// 같은 프레임에 그리는 본과 기즈모가 새 포즈를 쓰도록 바로 다시 누적
 	UpdateBonePose();
+}
+
+void FSkeletalMeshEditor::SetBoneComponentLocation(int32 BoneIndex, const FVector& ComponentLocation)
+{
+	// Component = Local * Parent 이므로 Local = Component * Parent^-1. 루트는 Component가 곧 Local
+	const int32 Parent = Mesh.Bones[BoneIndex].ParentIndex;
+	BoneSpaceTransforms[BoneIndex].Location = Parent < 0 ? ComponentLocation : ComponentSpaceTransforms[Parent].Inverse().TransformPosition(ComponentLocation);
+}
+
+void FSkeletalMeshEditor::SetBoneComponentRotation(int32 BoneIndex, const FRotator& ComponentRotation)
+{
+	const int32 Parent = Mesh.Bones[BoneIndex].ParentIndex;
+	if (Parent < 0)
+	{
+		BoneSpaceTransforms[BoneIndex].Rotation = ComponentRotation;
+		return;
+	}
+
+	// 회전 행렬은 직교라 역행렬 = 전치
+	const FMatrix NewRotation = ComponentRotation.Quaternion().ToFMatrix();
+	const FMatrix ParentRotation = GetBoneRotation(Parent).Quaternion().ToFMatrix();
+	BoneSpaceTransforms[BoneIndex].Rotation = MatrixToRotator(NewRotation * ParentRotation.GetTransposed());
+}
+
+FVector FSkeletalMeshEditor::GetBoneScale(int32 BoneIndex) const
+{
+	// 축 길이가 곧 누적 스케일 (비균등 스케일 + 회전이면 근사)
+	const FMatrix& M = ComponentSpaceTransforms[BoneIndex];
+	return FVector(
+		FVector(M.M[0][0], M.M[0][1], M.M[0][2]).Size(),
+		FVector(M.M[1][0], M.M[1][1], M.M[1][2]).Size(),
+		FVector(M.M[2][0], M.M[2][1], M.M[2][2]).Size());
 }
 
 void FSkeletalMeshEditor::DrawBones(FLineBatcher& LineBatcher) const
@@ -810,11 +973,21 @@ void FSkeletalMeshEditor::DrawBoneTreeNode(int32 BoneIndex)
 	}
 
 	// ID는 본 인덱스. 이름이 같은 본이 있어도 겹치지 않는다
-	const bool bIsOpen = ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<intptr_t>(BoneIndex)), Flags, "%s", Mesh.Bones[BoneIndex].Name.c_str());
+	// 라벨은 비우고 아이콘 + 이름을 뒤에 그린다. Image / Text는 클릭을 가로채지 않아 노드 선택은 그대로
+	const bool bIsOpen = ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<intptr_t>(BoneIndex)), Flags, "");
 	if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
 	{
 		SelectedBoneIndex = BoneIndex;
 	}
+	UTexture2D* Icon = BoneHasWeights[BoneIndex] != 0 ? BoneIcon : BoneNonWeightedIcon;
+	if (Icon)
+	{
+		const float IconSize = ImGui::GetTextLineHeight();
+		ImGui::SameLine();
+		ImGui::Image((ImTextureID)Icon->GetResource()->GetSRV(), ImVec2(IconSize, IconSize));
+	}
+	ImGui::SameLine();
+	ImGui::TextUnformatted(Mesh.Bones[BoneIndex].Name.c_str());
 	if (bRevealSelectedInTree && BoneIndex == SelectedBoneIndex)
 	{
 		ImGui::SetScrollHereY(0.5f);
@@ -832,37 +1005,32 @@ void FSkeletalMeshEditor::DrawBoneTreeNode(int32 BoneIndex)
 
 void FSkeletalMeshEditor::DrawViewport()
 {
-	// 툴바 한 줄
-	if (ImGui::Checkbox("Show Floor", &bShowFloor))
+	// 툴바: 표시 옵션을 Show 메뉴 하나로 (언리얼 Show / Character 메뉴). 기즈모 모드는 Space로 순환
+	if (ImGui::Button("Show"))
 	{
-		FloorActor->GetStaticMeshComponent()->SetVisible(bShowFloor);
+		ImGui::OpenPopup("##ViewportShowMenu");
 	}
-	ImGui::SameLine();
-	// 언리얼 캐릭터 메뉴 → 본 그리기 모드
-	int32 DrawModeIndex = static_cast<int32>(BoneDrawMode);
-	ImGui::SetNextItemWidth(100.0f);
-	if (ImGui::Combo("Bones", &DrawModeIndex, "None\0Selected\0All\0"))
+	if (ImGui::BeginPopup("##ViewportShowMenu"))
 	{
-		BoneDrawMode = static_cast<EBoneDrawMode>(DrawModeIndex);
+		if (ImGui::MenuItem("Floor", nullptr, &bShowFloor))
+		{
+			FloorActor->GetStaticMeshComponent()->SetVisible(bShowFloor);
+		}
+		ImGui::SeparatorText("Bones");
+		if (ImGui::MenuItem("None", nullptr, BoneDrawMode == EBoneDrawMode::None))
+		{
+			BoneDrawMode = EBoneDrawMode::None;
+		}
+		if (ImGui::MenuItem("Selected", nullptr, BoneDrawMode == EBoneDrawMode::Selected))
+		{
+			BoneDrawMode = EBoneDrawMode::Selected;
+		}
+		if (ImGui::MenuItem("All", nullptr, BoneDrawMode == EBoneDrawMode::All))
+		{
+			BoneDrawMode = EBoneDrawMode::All;
+		}
+		ImGui::EndPopup();
 	}
-	ImGui::SameLine();
-	// 기즈모 모드(Space로 순환)와 축 공간
-	int32 GizmoModeIndex = static_cast<int32>(BoneGizmo.GetMode());
-	ImGui::SetNextItemWidth(90.0f);
-	if (ImGui::Combo("##BoneGizmoMode", &GizmoModeIndex, "Location\0Rotation\0Scale\0"))
-	{
-		BoneGizmo.SetMode(static_cast<EGizmoMode>(GizmoModeIndex));
-	}
-	ImGui::SameLine();
-	int32 GizmoSpaceIndex = static_cast<int32>(BoneGizmo.GetSpace());
-	ImGui::SetNextItemWidth(70.0f);
-	if (ImGui::Combo("##BoneGizmoSpace", &GizmoSpaceIndex, "Local\0World\0"))
-	{
-		BoneGizmo.SetSpace(static_cast<EGizmoSpace>(GizmoSpaceIndex));
-	}
-	ImGui::SameLine();
-	ImGui::Text("Bones: %d  Vertices: %d  Triangles: %d",
-		Mesh.Bones.Num(), Mesh.Vertices.Num(), Mesh.Indices.Num() / 3);
 
 	// 남은 영역 크기를 기록해 두면 다음 Tick에서 타깃을 맞춘다 (1프레임 지연)
 	const ImVec2 Avail = ImGui::GetContentRegionAvail();
@@ -874,6 +1042,16 @@ void FSkeletalMeshEditor::DrawViewport()
 		const ImVec2 ImageSize(static_cast<float>(TargetWidth), static_cast<float>(TargetHeight));
 		const ImVec2 ImagePos = ImGui::GetCursorScreenPos();
 		ImGui::Image((ImTextureID)ColorTarget->GetSRV(), ImageSize);
+
+		// 왼쪽 위 통계 (레벨 뷰포트 stat 표시처럼 이미지 위에 겹쳐 그린다)
+		const FString Stats = std::format("Bones: {}\nVertices: {}\nTriangles: {}",
+			Mesh.Bones.Num(), Mesh.Vertices.Num(), Mesh.Indices.Num() / 3);
+		const ImVec2 StatsPos(ImagePos.x + 8.0f, ImagePos.y + 8.0f);
+		const ImVec2 StatsSize = ImGui::CalcTextSize(Stats.c_str());
+		ImDrawList* DrawList = ImGui::GetWindowDrawList();
+		DrawList->AddRectFilled(ImVec2(StatsPos.x - 4.0f, StatsPos.y - 4.0f),
+			ImVec2(StatsPos.x + StatsSize.x + 4.0f, StatsPos.y + StatsSize.y + 4.0f), IM_COL32(0, 0, 0, 110), 3.0f);
+		DrawList->AddText(StatsPos, IM_COL32(255, 255, 255, 230), Stats.c_str());
 
 		// Image는 입력을 받지 않으므로 같은 자리에 같은 크기의 투명 버튼을 올려 마우스 입력을 받는다
 		ImGui::SetCursorScreenPos(ImagePos);
@@ -899,11 +1077,12 @@ void FSkeletalMeshEditor::DrawDetails()
 	const FString ParentName = Bone.ParentIndex >= 0 ? Mesh.Bones[Bone.ParentIndex].Name : FString("None");
 	ImGui::Text("Name   : %s", Bone.Name.c_str());
 	ImGui::Text("Parent : %s", ParentName.c_str());
-	// 지금 포즈 (기즈모로 바뀐 값)
-	const FTransform& Local = BoneSpaceTransforms[SelectedBoneIndex];
-	ImGui::Text("Location : (%.1f, %.1f, %.1f)", Local.Location.X, Local.Location.Y, Local.Location.Z);
-	ImGui::Text("Rotation : (%.1f, %.1f, %.1f)", Local.Rotation.Pitch, Local.Rotation.Yaw, Local.Rotation.Roll);
-	ImGui::Text("Scale    : (%.2f, %.2f, %.2f)", Local.Scale.X, Local.Scale.Y, Local.Scale.Z);
+
+	ImGui::SeparatorText("Bone");
+	DrawBoneTransform();
+	ImGui::SeparatorText("Reference");
+	DrawReferenceTransform();
+	ImGui::Spacing();
 
 	// 언리얼 Persona의 "본 트랜스폼 리셋"처럼 Bind Pose로 되돌린다
 	if (ImGui::Button("Reset Bone"))
@@ -917,4 +1096,117 @@ void FSkeletalMeshEditor::DrawDetails()
 		BoneSpaceTransforms = MockSkeleton::GetBindLocals(Mesh.Bones);
 		UpdateBonePose();
 	}
+}
+
+void FSkeletalMeshEditor::DrawBoneTransform()
+{
+	const int32 BoneIndex = SelectedBoneIndex;
+	const FTransform& Reference = Mesh.Bones[BoneIndex].LocalBind;
+	FTransform& Local = BoneSpaceTransforms[BoneIndex];
+
+	if (!BeginTransformTable("##BoneTransform"))
+	{
+		return;
+	}
+
+	// 칸 옆 아이콘으로 고른 공간. World는 Component 공간 값
+	const FTransformRowIcons Icons{ GizmoLocalIcon, GizmoWorldIcon, ResetIcon };
+
+	// 칸마다 바뀌면 바로 다시 누적한다. 다음 칸의 World 값이 새 포즈를 쓰도록
+	// 화살표는 언리얼 DiffersFromDefault처럼 Local 값을 Reference와 비교한다
+	FVector Location = bLocalLocation ? Local.Location : GetBoneLocation(BoneIndex);
+	switch (DrawTransformRow("Location", &bLocalLocation, Location.V, 0.1f, !IsNearlyEqual(Local.Location, Reference.Location), Icons))
+	{
+	case ETransformRowResult::Changed:
+		if (bLocalLocation)
+		{
+			Local.Location = Location;
+		}
+		else
+		{
+			SetBoneComponentLocation(BoneIndex, Location);
+		}
+		UpdateBonePose();
+		break;
+	case ETransformRowResult::Reset:
+		Local.Location = Reference.Location;
+		UpdateBonePose();
+		break;
+	default:
+		break;
+	}
+
+	// 레벨 Details와 같은 X / Y / Z(Roll / Pitch / Yaw) 순서
+	const FRotator Rotation = bLocalRotation ? Local.Rotation : GetBoneRotation(BoneIndex);
+	float RotationValues[3] = { Rotation.Roll, Rotation.Pitch, Rotation.Yaw };
+	switch (DrawTransformRow("Rotation", &bLocalRotation, RotationValues, 0.1f, !IsSameRotation(Local.Rotation, Reference.Rotation), Icons))
+	{
+	case ETransformRowResult::Changed:
+	{
+		const FRotator NewRotation(RotationValues[1], RotationValues[2], RotationValues[0]);
+		if (bLocalRotation)
+		{
+			Local.Rotation = NewRotation;
+		}
+		else
+		{
+			SetBoneComponentRotation(BoneIndex, NewRotation);
+		}
+		UpdateBonePose();
+		break;
+	}
+	case ETransformRowResult::Reset:
+		Local.Rotation = Reference.Rotation;
+		UpdateBonePose();
+		break;
+	default:
+		break;
+	}
+
+	// World 스케일은 바뀐 양만 Local에 더한다 (언리얼 UBoneProxy와 같음)
+	const FVector DisplayedScale = bLocalScale ? Local.Scale : GetBoneScale(BoneIndex);
+	FVector Scale = DisplayedScale;
+	switch (DrawTransformRow("Scale", &bLocalScale, Scale.V, 0.01f, !IsNearlyEqual(Local.Scale, Reference.Scale), Icons))
+	{
+	case ETransformRowResult::Changed:
+		if (bLocalScale)
+		{
+			Local.Scale = Scale;
+		}
+		else
+		{
+			Local.Scale = Local.Scale + (Scale - DisplayedScale);
+		}
+		UpdateBonePose();
+		break;
+	case ETransformRowResult::Reset:
+		Local.Scale = Reference.Scale;
+		UpdateBonePose();
+		break;
+	default:
+		break;
+	}
+
+	ImGui::EndTable();
+}
+
+void FSkeletalMeshEditor::DrawReferenceTransform()
+{
+	const FTransform& Reference = Mesh.Bones[SelectedBoneIndex].LocalBind;
+	if (!BeginTransformTable("##ReferenceTransform"))
+	{
+		return;
+	}
+
+	// 에셋 값이라 고칠 수 없다. 공간 토글 / Reset 아이콘 없음
+	ImGui::BeginDisabled();
+	FVector Location = Reference.Location;
+	DrawTransformRow("Location", nullptr, Location.V, 0.0f, false, {});
+	float RotationValues[3] = { Reference.Rotation.Roll, Reference.Rotation.Pitch, Reference.Rotation.Yaw };
+	DrawTransformRow("Rotation", nullptr, RotationValues, 0.0f, false, {});
+	FVector Scale = Reference.Scale;
+	DrawTransformRow("Scale", nullptr, Scale.V, 0.0f, false, {});
+	ImGui::EndDisabled();
+
+	ImGui::EndTable();
 }

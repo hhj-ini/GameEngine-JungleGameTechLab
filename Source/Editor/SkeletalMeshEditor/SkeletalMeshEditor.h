@@ -6,6 +6,7 @@
 #include "Render/Texture2D.h"
 
 class UWorld;
+class UTexture2D;
 class AStaticMeshActor;
 class FLineBatcher;
 
@@ -62,10 +63,14 @@ private:
     void DrawSkeletonTree();
     // 본 하나와 그 자식들을 재귀로 그린다
     void DrawBoneTreeNode(int32 BoneIndex);
-    // 툴바(바닥, 본 그리기 모드) + 프리뷰 이미지 + 입력
+    // 툴바(Show 메뉴) + 프리뷰 이미지(왼쪽 위 통계) + 입력
     void DrawViewport();
-    // 선택한 본의 이름, 부모, Local 위치 표시
+    // 선택한 본의 이름, 부모 + Bone / Reference를 위아래로 (언리얼 BoneProxyDetailsCustomization)
     void DrawDetails();
+    // 현재 포즈 편집. 칸 옆 아이콘으로 Local / World, Reference와 다르면 Reset 아이콘
+    void DrawBoneTransform();
+    // Bind Pose(LocalBind, 부모 기준) 읽기 전용. 언리얼 GetRefBonePose
+    void DrawReferenceTransform();
 
     // 프리뷰 월드 생성 + 라이트, 바닥 배치
     void CreatePreviewScene();
@@ -81,10 +86,14 @@ private:
     void HandleViewportInput();
     // 화면 좌표(이미지 기준 픽셀)에 그려진 본(구 / 뿔 + 5px)을 찾는다. 겹치면 카메라에 가까운 것. 없으면 -1
     int32 PickBone(float ScreenX, float ScreenY) const;
-    // 선택한 본의 위치, Component 회전, Local 스케일을 기즈모에 넣는다. 선택이 없으면 숨긴다
+    // 선택한 본의 위치, Component 회전, Local 스케일과 축 공간을 기즈모에 넣는다. 선택이 없으면 숨긴다
     void SyncBoneGizmoPivot();
     // 기즈모 드래그 결과(Component 공간)를 부모 기준으로 바꿔 BoneSpaceTransforms에 쓴다 (언리얼 Persona의 ModifyBone)
     void ApplyBoneGizmoDragResult();
+    // Component 공간 위치 / 회전을 부모 기준으로 바꿔 BoneSpaceTransforms에 쓴다. 기즈모와 디테일 패널(World)이 같이 쓴다
+    // UpdateBonePose는 부르는 쪽에서
+    void SetBoneComponentLocation(int32 BoneIndex, const FVector& ComponentLocation);
+    void SetBoneComponentRotation(int32 BoneIndex, const FRotator& ComponentRotation);
 
     // Local 포즈를 루트부터 누적해 Component 행렬을 다시 계산
     void UpdateBonePose();
@@ -96,6 +105,8 @@ private:
     FVector GetBoneLocation(int32 BoneIndex) const;
     // 관절 회전 (Component 공간). 스케일을 뺀 축으로 구한다
     FRotator GetBoneRotation(int32 BoneIndex) const;
+    // 관절 스케일 (Component 공간). 행렬 축 길이
+    FVector GetBoneScale(int32 BoneIndex) const;
 
     FString AssetName;
     int32 EditorId = 0;
@@ -134,6 +145,20 @@ private:
     int32 SelectedBoneIndex = -1;
     FGizmo BoneGizmo;                           // 레벨 에디터와 따로. 결과 적용만 다르다
     bool bGizmoUsedThisClick = false;           // 이번 클릭이 기즈모 드래그였으면 놓을 때 본 선택을 하지 않는다
+
+    // 언리얼 스켈레톤 트리처럼 정점 가중치가 있는 본과 없는 본을 다른 아이콘으로. 생성자에서 한 번 만든다
+    TArray<uint8> BoneHasWeights;               // bool. TArray가 std::vector라 vector<bool>을 피한다
+    UTexture2D* BoneIcon = nullptr;             // 소유는 UAssetManager
+    UTexture2D* BoneNonWeightedIcon = nullptr;
+    UTexture2D* ResetIcon = nullptr;
+    // 디테일 칸 옆 공간 토글. 파일이 없으면 nullptr이고 글자 버튼으로 그린다
+    UTexture2D* GizmoWorldIcon = nullptr;
+    UTexture2D* GizmoLocalIcon = nullptr;
+    // 디테일 칸별 표시 공간. 언리얼 UBoneProxy의 bLocalLocation / bLocalRotation / bLocalScale
+    // 기즈모 축 공간도 지금 모드에 해당하는 값을 따른다
+    bool bLocalLocation = true;
+    bool bLocalRotation = true;
+    bool bLocalScale = true;
     bool bRevealSelectedInTree = false;         // 뷰포트에서 고르면 다음 트리 그릴 때 펼치고 스크롤
     bool bIsOpen = true;
     bool bIsVisible = false;    // 지난 프레임 Begin 결과. 접힘 / 다른 도킹 탭 뒤면 false
