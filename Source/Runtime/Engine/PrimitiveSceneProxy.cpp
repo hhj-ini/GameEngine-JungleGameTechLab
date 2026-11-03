@@ -54,6 +54,11 @@ void FPrimitiveSceneProxy::OnMeshDestroyed()
 	RenderState.reset();
 }
 
+void FPrimitiveSceneProxy::MarkShadowDirty()
+{
+	ShadowVersion = ++GlobalShadowVersion;
+}
+
 void FPrimitiveSceneProxy::UpdateTransform()
 {
 	// Shadow Cache 재생성

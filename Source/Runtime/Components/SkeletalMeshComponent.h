@@ -49,6 +49,8 @@ public:
 	const TArray<FMatrix>& GetSkinningMatrices() const { return SkinningMatrices; }
 	const TArray<FVertex>& GetSkinnedVertices() const { return SkinnedVertices; }
 
+	void SubmitToRenderQueue(FRenderQueue& Queue) override;
+
 	// Log
 	void LogBoneTransforms() const;
 	void LogSkinningMatrices() const;	
