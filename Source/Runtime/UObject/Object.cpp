@@ -13,6 +13,18 @@
 
 TArray<UObject*> GUObjectArray;
 
+UObject* FindLiveObjectByAddress(const UObject* Address)
+{
+	for (UObject* Object : GUObjectArray)
+	{
+		if (Object == Address)
+		{
+			return Object;
+		}
+	}
+	return nullptr;
+}
+
 UObject::UObject()
 {
 	ObjectUUID = FEngineStatics::GetUUID();

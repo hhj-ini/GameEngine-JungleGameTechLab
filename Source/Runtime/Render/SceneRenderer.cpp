@@ -49,10 +49,10 @@ void FSceneRenderer::BeginRenderViews(UWorld& World)
 
 void FSceneRenderer::GatherRenderPackets(UWorld& World, FRenderQueue& RenderQueue, const FLODViewContext* LODView,
 	const FFrustumPlanes* Frustum, FRenderer* InRenderer, FBillboardMatrixBuilder ResolveBillboard,
-	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue)
+	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue, bool bDrawSkeletalMesh)
 {
 	Gatherer.GatherRenderPackets(World.GetScene(), RenderQueue, LODView, Frustum, InRenderer,
-		ResolveBillboard, ViewContext, IconQueue, ArrowQueue);
+		ResolveBillboard, ViewContext, IconQueue, ArrowQueue, bDrawSkeletalMesh);
 }
 
 void FSceneRenderer::GetDirectionalShadowSplits(const FSceneView& View, const FDirectionalLightSceneProxy& Directional, TArray<float>& OutSplits)

@@ -54,6 +54,12 @@ public:
 		}
 	}
 
+	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const override
+	{
+		Super::AddReferencedMaterials(OutMaterials);
+		OutMaterials.Add(Material);
+	}
+
 	void SetTintSource(const ULightComponentBase* InSource) { TintSource = InSource; }
 	virtual void OnSiblingComponentDestroyed(UActorComponent* DestroyedComponent) override;
 

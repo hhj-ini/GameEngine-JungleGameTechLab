@@ -95,18 +95,6 @@ UObject* FindLiveObject(uint32 ObjectUUID)
 	return nullptr;
 }
 
-UObject* FindLiveObjectByAddress(const UObject* Address)
-{
-	for (UObject* Object : GUObjectArray)
-	{
-		if (Object == Address)
-		{
-			return Object;
-		}
-	}
-	return nullptr;
-}
-
 sol::object MakeModifierReference(UCameraModifier* Modifier, sol::this_state State)
 {
 	if (UCameraModifier_CameraShake * Shake{ Cast<UCameraModifier_CameraShake>(Modifier) })

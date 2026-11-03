@@ -1,8 +1,8 @@
 #pragma once
 
 #include "MeshComponent.h"
-
-class USkeletalMesh;
+// PROPERTY(SkeletalMesh) 리플렉션이 UObject 파생 여부를 검사하므로 전방 선언이 아닌 완전한 정의가 필요하다
+#include "Render/SkeletalMesh.h"
 
 // 캐릭터마다 따로, 매 프레임 바뀜
 class USkeletalMeshComponent : public UMeshComponent

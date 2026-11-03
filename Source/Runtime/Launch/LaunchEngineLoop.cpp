@@ -2,6 +2,7 @@
 #include "Launch/LaunchEngineLoop.h"
 
 #include "Asset/AssetManager.h"
+#include "Render/Material.h"
 #include "Core/EngineTimer.h"
 #include "Core/Window.h"
 #include "Core/Windows/WindowsPlatformTime.h"
@@ -155,6 +156,7 @@ bool FEngineLoop::Tick()
 
 	{
 		SCOPE_CYCLE_COUNTER(STAT_EngineTick);
+		UMaterial::TickUnusedInstanceRelease(EngineTimer::GetDeltaTime());
 		GEngine->Tick(EngineTimer::GetDeltaTime());
 		// 마우스를 잠근 게임 화면이 있을 때만 커서를 가운데로 되돌린다.
 		FMouseCapture::Center();

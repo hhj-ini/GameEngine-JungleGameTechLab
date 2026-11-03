@@ -44,6 +44,7 @@ struct FSceneView
 	EViewMode ViewMode = EViewMode::Lit;
 	bool bWireframe = false;
 	bool bDrawPrimitives = true;
+	bool bDrawSkeletalMesh = true;
 	bool bDynamicShadows = true;
 	bool bFog = true;
 	bool bDecals = true;
@@ -79,7 +80,8 @@ public:
 	// View에 보이는 Primitive의 렌더 패킷을 모은다. Resolver가 있으면 BeginRenderViews가 먼저 불려 있어야 한다.
 	void GatherRenderPackets(UWorld& World, FRenderQueue& RenderQueue, const FLODViewContext* LODView,
 		const FFrustumPlanes* Frustum, FRenderer* InRenderer, FBillboardMatrixBuilder ResolveBillboard,
-		const void* ViewContext, FRenderQueue* IconQueue = nullptr, FRenderQueue* ArrowQueue = nullptr);
+		const void* ViewContext, FRenderQueue* IconQueue = nullptr, FRenderQueue* ArrowQueue = nullptr,
+		bool bDrawSkeletalMesh = true);
 	const FRenderStats& GetRenderStats() const { return Gatherer.GetRenderStats(); }
 
 	// 모든 World·View의 그림자 작업을 모아 Atlas 배정과 Depth를 한 번에 실행한다.

@@ -88,6 +88,7 @@ private:
 	ImVec2 ContentOrigin{};
 	ImVec2 ContentSize{ 1.0f, 1.0f };
 	bool bHovered = false;
+	bool bWheelOverView = false;
 	bool bStatResetButtonVisible = false;
 	ImVec2 StatResetButtonMin{};
 	ImVec2 StatResetButtonMax{};

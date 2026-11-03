@@ -7,10 +7,10 @@
 
 ADecalActor::ADecalActor()
 {
-	Decal = CreateDefaultSubobject<UDecalComponent>("UDecalComponent");
+	UDecalComponent* Decal = CreateDefaultSubobject<UDecalComponent>("UDecalComponent");
 	SetRootComponent(Decal);
 
-	Icon = CreateDefaultSubobject<UBillboardComponent>("UBillboardComponent");
+	UBillboardComponent* Icon = CreateDefaultSubobject<UBillboardComponent>("UBillboardComponent");
 	Icon->SetEditorIcon(true);
 	Icon->SetupAttachment(Decal);
 	Icon->SetHiddenInDetails(true);
@@ -28,5 +28,5 @@ ADecalActor::ADecalActor()
 
 UDecalComponent* ADecalActor::GetDecal() const
 {
-	return Decal;
+	return FindComponentByClass<UDecalComponent>();
 }

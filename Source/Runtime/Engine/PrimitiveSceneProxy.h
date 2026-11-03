@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Containers/Array.h"
+#include "Containers/Set.h"
 #include "Math/Frustum.h"
 #include "Render/MeshRenderData.h"
 
@@ -25,6 +26,8 @@ public:
 	virtual ~FPrimitiveSceneProxy();
 	void UpdateTransform();
 	void UpdateRenderState();
+	// 프록시는 머티리얼을 복사해 두므로, 컴포넌트가 바꾼 뒤에도 옛 머티리얼을 쓸 수 있다.
+	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const;
 	void OnMeshRenderDataChanged();
 	void OnMeshDestroyed();
 

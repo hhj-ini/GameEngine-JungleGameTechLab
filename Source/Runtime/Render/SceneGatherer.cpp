@@ -13,6 +13,7 @@
 #include "Math/Frustum.h"
 #include "Render/ProjectedShadowInfo.h"
 #include "Render/ShadowSettings.h"
+#include "Components/SkeletalMeshComponent.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,7 +52,7 @@ bool FSceneGatherer::GatherDynamicRenderPackets(FPrimitiveSceneProxy& Proxy, FRe
 // 기존 정적 수집을 유지하고 View 입력이 있으면 동적 Proxy 수집을 연결한다.
 void FSceneGatherer::GatherRenderPackets(FScene& Scene, FRenderQueue& RenderQueue, const FLODViewContext* LODView,
 	const FFrustumPlanes* Frustum, FRenderer* Renderer, FBillboardMatrixBuilder ResolveBillboard,
-	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue)
+	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue, bool bDrawSkeletalMesh)
 {
 	assert(!ResolveBillboard || LODView != nullptr);
 	// 멤버로 두어 매 프레임 용량을 재사용한다.
@@ -73,6 +74,11 @@ void FSceneGatherer::GatherRenderPackets(FScene& Scene, FRenderQueue& RenderQueu
 					{
 						StaticComponent->SubmitToRenderQueue(*ArrowQueue, 0);
 					}
+					return;
+				}
+
+				if (!bDrawSkeletalMesh && Cast<USkeletalMeshComponent>(Proxy->GetComponent()))
+				{
 					return;
 				}
 			}

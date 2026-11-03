@@ -48,6 +48,11 @@ public:
 	// 기본 카메라용 호환 경로이며 View별 수집은 SceneProxy가 맡는다.
 	virtual void SubmitToRenderQueue(FRenderQueue& RenderQueue) override;
 
+	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const override
+	{
+		Super::AddReferencedMaterials(OutMaterials);
+		OutMaterials.Add(Material);
+	}
 	virtual int32 GetNumMaterials() const override { return 1; }
 	virtual UMaterial* GetMaterial(int32 SlotIndex) const override { return SlotIndex == 0 ? Material : nullptr; }
 	virtual void SetMaterial(int32 SlotIndex, UMaterial* InMaterial) override

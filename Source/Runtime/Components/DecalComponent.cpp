@@ -39,15 +39,19 @@ void UDecalComponent::TickComponent(float DeltaTime)
 		return;
 	}
 
-	// 페이드 아웃이 끝났다. 소유 액터를 지우거나, 아니면 더 바뀔 게 없으니 Tick을 끈다.
+	// 페이드 아웃이 끝났다. UE와 같이 옵션이 꺼져 있어도 컴포넌트는 지우고, 켜져 있으면 액터까지 지운다.
 	AActor* Owner = GetOwner();
-	if (bDestroyOwnerAfterFade && Owner)
+	if (!Owner)
+	{
+		PrimaryComponentTick.SetTickFunctionEnable(false);
+	}
+	else if (bDestroyOwnerAfterFade)
 	{
 		Owner->Destroy();
 	}
 	else
 	{
-		PrimaryComponentTick.SetTickFunctionEnable(false);
+		Owner->DestroyComponent(this);
 	}
 }
 

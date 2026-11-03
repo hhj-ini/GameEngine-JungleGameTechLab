@@ -107,3 +107,14 @@ void FPrimitiveSceneProxy::UpdateRenderState()
 	}
 	RenderState = Mesh->GetRenderState(Materials);
 }
+
+void FPrimitiveSceneProxy::AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const
+{
+	if (RenderState)
+	{
+		for (const FCachedMeshSection& Section : RenderState->Sections)
+		{
+			OutMaterials.Add(Section.Material);
+		}
+	}
+}

@@ -181,6 +181,9 @@ private:
 
 extern TArray<UObject*> GUObjectArray;
 
+// Address가 아직 살아 있는 UObject면 돌려준다. 지워졌을 수 있는 포인터를 역참조하지 않고 확인할 때 쓴다.
+UObject* FindLiveObjectByAddress(const UObject* Address);
+
 inline bool IsValid(const UObject* Test)
 {
 	return Test != nullptr;

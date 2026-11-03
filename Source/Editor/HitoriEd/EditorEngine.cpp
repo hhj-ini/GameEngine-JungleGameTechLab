@@ -1279,6 +1279,7 @@ FSceneView UEditorEngine::MakeSceneView(const int32 ViewIndex, const FRenderingI
 	View.SceneTargets.ColorRenderTargets[0].Texture = GetHDRTargetForView(ViewIndex);
 
 	View.bDrawPrimitives = ShowFlags.IsEnabled(EEngineShowFlag::Primitives);
+	View.bDrawSkeletalMesh = ShowFlags.IsEnabled(EEngineShowFlag::SkeletalMesh);
 	View.bDynamicShadows = ShowFlags.IsEnabled(EEngineShowFlag::DynamicShadows);
 	View.bFog = ShowFlags.IsEnabled(EEngineShowFlag::Fog);
 	View.bDecals = ShowFlags.IsEnabled(EEngineShowFlag::Decals);
@@ -1305,7 +1306,7 @@ void UEditorEngine::BuildRenderQueue(const FEditorViewportClient& Client, UWorld
 
 	// Renderer를 넘기지 않아 에디터의 GPU 오클루전·상수 업로드 정책을 유지한다.
 	SceneRenderer->GatherRenderPackets(World, RenderQueue, &LODContext, &Frustum, nullptr,
-		ResolveBillboard, &Client, &IconQueue, &ArrowQueue);
+		ResolveBillboard, &Client, &IconQueue, &ArrowQueue, Client.GetShowFlags().IsEnabled(EEngineShowFlag::SkeletalMesh));
 }
 
 // View의 장면을 그린 뒤 Grid·Gizmo·텍스트·Outline 같은 에디터 표시를 그 위에 그린다.
@@ -1694,6 +1695,15 @@ FTexture2D* UEditorEngine::GetHDRTargetForView(const int32 ViewIndex) const
 	return ViewportsPanel->GetHDRTarget(ViewIndex);
 }
 
+
+// 데칼 페이드 종료처럼 게임 로직이 실행 중에 지우는 경우에도 패널이 해제된 포인터를 잡지 않게 한다.
+void UEditorEngine::OnActorContentDestroying(const AActor* Owner)
+{
+	if (DetailsPanel && Owner == DetailsPanel->GetTargetActor())
+	{
+		ResetSceneSelection();
+	}
+}
 
 // 씬 변경으로 무효화된 에디터의 선택 참조를 모두 해제한다.
 void UEditorEngine::ResetSceneSelection()
