@@ -2,6 +2,7 @@
 #include "DecalRenderer.h"
 #include "RenderCommand.h"
 #include "RenderResourceManager.h"
+#include "Asset/AssetManager.h"
 #include "Render/Material.h"
 #include "Engine/Scene.h"
 #include "Components/DecalComponent.h"
@@ -150,6 +151,14 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode, const FFr
 
 		RenderCommand::BindShaderResource(0, Material->Textures[0], EShaderBindFlagBits::Pixel);
 
+		// 노멀맵이 없으면 평평한 노멀을 묶는다. 그러지 않으면 앞서 그린 메시의 노멀맵이 t1에 남아 있다.
+		UTexture2D* NormalTexture = Material->Textures.Num() > 1 ? Material->Textures[1] : nullptr;
+		if (!NormalTexture)
+		{
+			NormalTexture = UAssetManager::GetAssetByPath<UTexture2D>("FlatNormalTexture");
+		}
+		RenderCommand::BindShaderResource(1, NormalTexture, EShaderBindFlagBits::Pixel);
+
 		const FVector4 ComponentColor(Decal->GetDecalColor());
 		Constants.DecalColor = FVector4(
 			Material->BaseColor.X * ComponentColor.X,
@@ -211,6 +220,7 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode, const FFr
 	if (bPipelineBound)
 	{
 		RenderCommand::UnbindShaderResource(0, EShaderBindFlagBits::Pixel);
+		RenderCommand::UnbindShaderResource(1, EShaderBindFlagBits::Pixel);
 		RenderCommand::SetBlendState(EBlendState::Opaque);
 		RenderCommand::SetDepthStencilState(EDepthStencilState::Default);
 		RenderCommand::SetRasterizerState(ERasterizerState::SolidBack);

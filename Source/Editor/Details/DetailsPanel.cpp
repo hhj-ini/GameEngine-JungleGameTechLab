@@ -8,6 +8,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/ParticleSubUVComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -174,7 +175,7 @@ void SetTextureOnMaterialRef(UMaterial** MaterialPtr, int32 SlotIndex, UTexture2
 	Material->Textures[SlotIndex] = Texture;
 }
 
-void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex)
+void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex, const char* SlotLabel)
 {
 	const float ThumbnailSize = 64.0f;
 	const float ItemThumbnailSize = 24.0f;
@@ -214,7 +215,7 @@ void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex)
 	ImGui::SameLine();
 
 	ImGui::BeginGroup();
-	ImGui::Text("Slot %d", SlotIndex);
+	ImGui::TextUnformatted(SlotLabel);
 
 	// 메시 머티리얼 탭(DrawMaterialTextureSlot)과 같은 텍스처 드롭다운
 	const FString CurrentPath = Texture ? Texture->GetPath() : "";
@@ -930,7 +931,10 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 	const float AvailableWidth = ImGui::GetContentRegionAvail().x;
 	const float LabelWidth = AvailableWidth * 0.45f;
 
-	const bool bInline = Property.Type != EPropertyType::Transform && AvailableWidth >= 260.0f && ImGui::CalcTextSize(DisplayName).x < LabelWidth;
+	// 데칼 머티리얼은 슬롯이 여러 줄이라 맞춰지도록 모두 라벨 아래에 놓는다.
+	const bool bDecalMaterial = Property.Type == EPropertyType::Object && Property.Class == UMaterial::StaticClass() && Cast<UDecalComponent>(Object);
+
+	const bool bInline = Property.Type != EPropertyType::Transform && !bDecalMaterial && AvailableWidth >= 260.0f && ImGui::CalcTextSize(DisplayName).x < LabelWidth;
 
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextWrapped("%s", DisplayName);
@@ -1044,7 +1048,17 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 
 		if (Property.Class == UMaterial::StaticClass())
 		{
-			DrawTextureSlot(reinterpret_cast<UMaterial**>(ObjPtr), 0);
+			UMaterial** MaterialPtr = reinterpret_cast<UMaterial**>(ObjPtr);
+			// 데칼은 메시 머티리얼처럼 두 번째 슬롯을 노멀맵으로 쓴다.
+			if (bDecalMaterial)
+			{
+				DrawTextureSlot(MaterialPtr, 0, "Texture");
+				DrawTextureSlot(MaterialPtr, 1, "Normal Map");
+			}
+			else
+			{
+				DrawTextureSlot(MaterialPtr, 0, "Slot 0");
+			}
 		}
 		else if (Property.Class == UFont::StaticClass())
 		{

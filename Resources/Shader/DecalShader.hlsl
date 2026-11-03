@@ -18,6 +18,7 @@ cbuffer DecalConstants : register(b3)
 };
 
 Texture2D DecalTexture : register(t0);
+Texture2D DecalNormalTexture : register(t1);
 SamplerState DecalSampler : register(s0); // LinearClamp
 
 struct VS_INPUT
@@ -49,6 +50,28 @@ PS_INPUT mainVS(VS_INPUT input)
     return output;
 }
 
+#if !LIGHTING_MODEL_UNLIT
+// 노멀맵을 데칼 UV로 읽으므로 탄젠트 기준도 메시 탄젠트가 아니라 데칼 축으로 잡는다.
+float3 GetDecalNormal(float3 VertexNormal, float2 uv)
+{
+    // DecalVP의 열은 월드 좌표에 대한 데칼 좌표의 기울기다. U는 데칼 로컬 +Y, V는 로컬 -Z로 늘어난다.
+    const float3 AxisU = normalize(float3(DecalVP[0][1], DecalVP[1][1], DecalVP[2][1]));
+    const float3 AxisV = -normalize(float3(DecalVP[0][2], DecalVP[1][2], DecalVP[2][2]));
+
+    const float3 T = AxisU - VertexNormal * dot(VertexNormal, AxisU);
+    const float3 B = AxisV - VertexNormal * dot(VertexNormal, AxisV);
+    // 표면이 투영 축과 나란하면 축이 사라지므로 정점 노멀로 대신한다.
+    if (dot(T, T) < 1e-4f || dot(B, B) < 1e-4f)
+    {
+        return VertexNormal;
+    }
+
+    // UberLit과 같은 규약이다 (G+가 텍스처 위쪽).
+    const float3 TangentNormal = DecalNormalTexture.Sample(DecalSampler, uv).xyz * 2.0f - 1.0f;
+    return normalize(normalize(T) * TangentNormal.x + normalize(B) * -TangentNormal.y + VertexNormal * TangentNormal.z);
+}
+#endif
+
 float4 mainPS(PS_INPUT input) : SV_TARGET
 {
     const float3 p = input.decalPosition;
@@ -73,10 +96,11 @@ float4 mainPS(PS_INPUT input) : SV_TARGET
 #if LIGHTING_MODEL_UNLIT
     return float4(albedo, alpha);
 #else
-    // UberLit과 같은 공식으로 데칼 색을 조명한다. 데칼은 노멀맵이 없어 정점 노멀을 기하 노멀로도 쓴다.
-    const float3 N = normalize(input.normal);
+    // UberLit과 같은 공식으로 데칼 색을 조명한다. 그림자와 지오메트리 마스크에는 정점 노멀을 쓴다.
+    const float3 VertexNormal = normalize(input.normal);
+    const float3 N = GetDecalNormal(VertexNormal, uv);
     const float3 V = normalize(CameraWorldPos - input.worldPosition);
-    const FLightContribution Light = AccumulateDirectLighting(N, V, N, input.worldPosition, Shininess, input.position, true, ReceiveShadow != 0);
+    const FLightContribution Light = AccumulateDirectLighting(N, V, VertexNormal, input.worldPosition, Shininess, input.position, true, ReceiveShadow != 0);
 
     const float3 lit = albedo * (GetAmbientLighting() + Light.Diffuse) + Light.Specular;
     return float4(lit, alpha);
