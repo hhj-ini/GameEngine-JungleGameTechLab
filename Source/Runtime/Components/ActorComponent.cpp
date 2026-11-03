@@ -2,10 +2,12 @@
 
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "Render/Material.h"
 
 UActorComponent::~UActorComponent()
 {
 	assert(!bRegistered && "Delete Without Unregister");
+	UMaterial::RequestUnusedInstanceRelease();
 	if (Owner)
 	{
 		Owner->RemoveOwnedComponent(this);

@@ -11,7 +11,7 @@ AFakeSpotLightActor::AFakeSpotLightActor()
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>("FakeSpotLightRoot"));
 
 	// 게임에서도 보이는 빛의 원천. 에디터 아이콘이 아니므로 크기는 스케일 Y·Z를 따른다.
-	Billboard = CreateDefaultSubobject<UBillboardComponent>("UBillboardComponent");
+	UBillboardComponent* Billboard = CreateDefaultSubobject<UBillboardComponent>("UBillboardComponent");
 	Billboard->SetupAttachment(GetRootComponent());
 	Billboard->SetRelativeScale3D(FVector(1.0f, 0.5f, 0.5f));
 
@@ -25,7 +25,7 @@ AFakeSpotLightActor::AFakeSpotLightActor()
 	}
 
 	const FVector Size(5.0f, 2.0f, 2.0f);
-	Decal = CreateDefaultSubobject<UDecalComponent>("UDecalComponent");
+	UDecalComponent* Decal = CreateDefaultSubobject<UDecalComponent>("UDecalComponent");
 	Decal->SetupAttachment(GetRootComponent());
 	Decal->SetRelativeLocation(FVector(Size.X, 0.0f, 0.0f));
 	Decal->SetDecalSize(Size);
@@ -44,10 +44,10 @@ AFakeSpotLightActor::AFakeSpotLightActor()
 
 UDecalComponent* AFakeSpotLightActor::GetDecal() const
 {
-	return Decal;
+	return FindComponentByClass<UDecalComponent>();
 }
 
 UBillboardComponent* AFakeSpotLightActor::GetBillboard() const
 {
-	return Billboard;
+	return FindComponentByClass<UBillboardComponent>();
 }

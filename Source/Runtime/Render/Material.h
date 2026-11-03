@@ -81,6 +81,11 @@ public:
 	// Source의 내용을 복사한 편집용 복제본을 만든다
 	static UMaterial* CreateInstance(const UMaterial* Source);
 
+	// 컴포넌트가 지워져 쓰지 않는 인스턴스가 생겼을 수 있음을 알린다. 실제 삭제는 TickUnusedInstanceRelease가 한다.
+	static void RequestUnusedInstanceRelease() { bUnusedInstanceReleaseRequested = true; }
+	// 요청이 있으면 주기마다 한 번 수거한다. 머티리얼을 들고 있는 코드가 없는 프레임 시작에서만 부른다.
+	static void TickUnusedInstanceRelease(float DeltaTime);
+
 	// 경로가 있는(=에셋으로 등록된) 가장 가까운 원본. 자신이 에셋이면 자신
 	const UMaterial* GetBaseAsset() const;
 
@@ -99,5 +104,10 @@ public:
 	static void SerializeMaterialReference(FStructuredArchive::FSlot Slot, UMaterial*& Material);
 
 private:
+	// 컴포넌트·메시·렌더 프록시 어디에서도 참조하지 않는 인스턴스를 지운다.
+	static void ReleaseUnusedInstances();
+
 	inline static uint16 NextSortID = 0;
+	inline static bool bUnusedInstanceReleaseRequested = false;
+	inline static float UnusedInstanceReleaseElapsed = 0.0f;
 };

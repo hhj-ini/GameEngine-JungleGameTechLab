@@ -13,6 +13,7 @@
 #include "Math/Frustum.h"
 #include "Render/ProjectedShadowInfo.h"
 #include "Render/ShadowSettings.h"
+#include "Components/SkeletalMeshComponent.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,7 +52,7 @@ bool FSceneGatherer::GatherDynamicRenderPackets(FPrimitiveSceneProxy& Proxy, FRe
 // 기존 정적 수집을 유지하고 View 입력이 있으면 동적 Proxy 수집을 연결한다.
 void FSceneGatherer::GatherRenderPackets(FScene& Scene, FRenderQueue& RenderQueue, const FLODViewContext* LODView,
 	const FFrustumPlanes* Frustum, FRenderer* Renderer, FBillboardMatrixBuilder ResolveBillboard,
-	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue)
+	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue, bool bDrawSkeletalMesh)
 {
 	assert(!ResolveBillboard || LODView != nullptr);
 	// 멤버로 두어 매 프레임 용량을 재사용한다.
@@ -73,6 +74,11 @@ void FSceneGatherer::GatherRenderPackets(FScene& Scene, FRenderQueue& RenderQueu
 					{
 						StaticComponent->SubmitToRenderQueue(*ArrowQueue, 0);
 					}
+					return;
+				}
+
+				if (!bDrawSkeletalMesh && Cast<USkeletalMeshComponent>(Proxy->GetComponent()))
+				{
 					return;
 				}
 			}
@@ -589,10 +595,12 @@ void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& Sh
 
 		// 이번 범위는 정적 메시이며, 에디터 표시용 메시를 제외한다.
 		auto* StaticComponent = Cast<UStaticMeshComponent>(Proxy->GetComponent());
-		if (!StaticComponent || StaticComponent->IsEditorIcon())
+		auto* SkeletalMeshComponent = Cast<USkeletalMeshComponent>(Proxy->GetComponent());
+		if ((!StaticComponent || StaticComponent->IsEditorIcon()) && !SkeletalMeshComponent)
 		{
 			return;
 		}
+		
 
 		// BVH가 Frustum 내부 가지를 일괄 방문해도 이 검사는 수행한다.
 		if (LocalLight && CasterSphereRadius > 0.0f && !IsAABBInSphere(Proxy->GetBounds(), LocalLight->Position, CasterSphereRadius))
@@ -611,7 +619,15 @@ void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& Sh
 		// 메시·Proxy·RenderState 검사는 기존 Submit 함수가 담당한다.
 		// 기초 그림자는 카메라와 독립적으로 LOD0를 사용한다.
 		MeshPackets.Reset();
-		StaticComponent->SubmitToRenderQueue(MeshPackets, 0);
+		if (StaticComponent)
+		{
+			StaticComponent->SubmitToRenderQueue(MeshPackets, 0);
+
+		}
+		else if (SkeletalMeshComponent)
+		{
+			SkeletalMeshComponent->SubmitToRenderQueue(MeshPackets);
+		}
 
 		bool bPacketAdded = false;
 		for (const FRenderPacket& Packet : MeshPackets)
@@ -630,10 +646,11 @@ void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& Sh
 		// 헤싱으로 Shadow Caching 키를 만든다
 		if (bPacketAdded)
 		{
-			uint32 UUID = StaticComponent->GetUUID();
+			uint32 UUID = Proxy->GetComponent()->GetUUID();
 			uint64 Version = Proxy->GetShadowVersion();
 			ShadowInfo.AddCasterKey(UUID, Version);
 		}
+	
 	};
 
 

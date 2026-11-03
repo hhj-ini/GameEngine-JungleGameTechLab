@@ -456,10 +456,24 @@ USceneComponent* FindChildSceneComponent(const USceneComponent& Component, const
 	return nullptr;
 }
 
+// 스크립트가 저장해 둔 참조는 지워졌을 수 있다. 나중에 쓰기 전에 스크립트가 IsValid로 확인한다.
+template<typename TComponent>
+bool IsValidComponent(const TComponent& Component)
+{
+	const TComponent* Live{ Cast<TComponent>(FindLiveObjectByAddress(&Component)) };
+	return Live && !Live->IsBeingDestroyed();
+}
+
+bool IsValidActor(const AActor& Actor)
+{
+	const AActor* Live{ Cast<AActor>(FindLiveObjectByAddress(&Actor)) };
+	return Live && !Live->IsActorBeingDestroyed();
+}
+
 void BindCameraAPI(sol::state& LuaState)
 {
-	LuaState.new_usertype<USceneComponent>("USceneComponent", sol::no_constructor, "GetRelativeLocation", &GetSceneRelativeLocation, "SetRelativeLocation", &USceneComponent::SetRelativeLocation, "GetRelativeRotation", &GetSceneRelativeRotation, "SetRelativeRotation", &USceneComponent::SetRelativeRotation, "GetWorldRotation", &USceneComponent::GetWorldRotation, "FindChildComponent", &FindChildSceneComponent);
-	LuaState.new_usertype<UCameraComponent>("UCameraComponent", sol::no_constructor, sol::base_classes, sol::bases<USceneComponent>(), "GetRelativeLocation", &GetCameraRelativeLocation, "SetRelativeLocation", &UCameraComponent::SetRelativeLocation, "GetRelativeRotation", &GetCameraRelativeRotation, "SetRelativeRotation", &UCameraComponent::SetRelativeRotation, "GetFieldOfView", &UCameraComponent::GetFieldOfView, "SetFieldOfView", &UCameraComponent::SetFieldOfView, "CanSeeActor", &UCameraComponent::CanSeeActor);
+	LuaState.new_usertype<USceneComponent>("USceneComponent", sol::no_constructor, "IsValid", &IsValidComponent<USceneComponent>, "GetRelativeLocation", &GetSceneRelativeLocation, "SetRelativeLocation", &USceneComponent::SetRelativeLocation, "GetRelativeRotation", &GetSceneRelativeRotation, "SetRelativeRotation", &USceneComponent::SetRelativeRotation, "GetWorldRotation", &USceneComponent::GetWorldRotation, "FindChildComponent", &FindChildSceneComponent);
+	LuaState.new_usertype<UCameraComponent>("UCameraComponent", sol::no_constructor, sol::base_classes, sol::bases<USceneComponent>(), "IsValid", &IsValidComponent<UCameraComponent>, "GetRelativeLocation", &GetCameraRelativeLocation, "SetRelativeLocation", &UCameraComponent::SetRelativeLocation, "GetRelativeRotation", &GetCameraRelativeRotation, "SetRelativeRotation", &UCameraComponent::SetRelativeRotation, "GetFieldOfView", &UCameraComponent::GetFieldOfView, "SetFieldOfView", &UCameraComponent::SetFieldOfView, "CanSeeActor", &UCameraComponent::CanSeeActor);
 }
 
 FVector GetActorNavigationExtent(const AActor& Actor)
@@ -652,6 +666,7 @@ void BindActorAPI(sol::state& LuaState)
 	LuaState.new_usertype<AActor>(
 		"AActor",
 		sol::no_constructor,
+		"IsValid", &IsValidActor,
 		"GetNavigationExtent", &GetActorNavigationExtent,
 		"GetPointLight", &GetActorPointLight,
 		"GetName", [](const AActor& Actor)
@@ -721,6 +736,7 @@ void BindActorAPI(sol::state& LuaState)
 void BindLightAPI(sol::state& LuaState)
 {
 	sol::usertype<UPointLightComponent> PointLightType{ LuaState.new_usertype<UPointLightComponent>("UPointLightComponent", sol::no_constructor) };
+	PointLightType.set_function("IsValid", &IsValidComponent<UPointLightComponent>);
 	PointLightType.set_function("SetIntensity", [](UPointLightComponent& Light, float Intensity)
 		{ Light.SetIntensity(Intensity); });
 	PointLightType.set_function("GetIntensity", [](const UPointLightComponent& Light)
@@ -733,6 +749,7 @@ void BindLightAPI(sol::state& LuaState)
 	LuaState.new_usertype<USpotLightComponent>(
 		"USpotLightComponent",
 		sol::no_constructor,
+		"IsValid", &IsValidComponent<USpotLightComponent>,
 		"SetVisibility", [](USpotLightComponent& Light, bool bVisible)
 		{ Light.SetVisibility(bVisible); },
 		"IsVisible", [](const USpotLightComponent& Light)

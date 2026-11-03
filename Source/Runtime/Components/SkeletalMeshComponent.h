@@ -1,8 +1,8 @@
 #pragma once
 
 #include "MeshComponent.h"
-
-class USkeletalMesh;
+// PROPERTY(SkeletalMesh) 리플렉션이 UObject 파생 여부를 검사하므로 전방 선언이 아닌 완전한 정의가 필요하다
+#include "Render/SkeletalMesh.h"
 
 // 캐릭터마다 따로, 매 프레임 바뀜
 class USkeletalMeshComponent : public UMeshComponent
@@ -34,19 +34,22 @@ public:
 	int32 GetBoneCount() const { return BoneSpaceTransforms.Num(); }
 	int32 FindBoneIndex(const FString& BoneName) const;
 
-	void SetBoneLocalTransform(int32 BoneIndex, const FMatrix& LocalTransform);
+	// 부모 기준 자세 하나를 바꾸고 다시 누적 + 스키닝한다
+	void SetBoneLocalTransform(int32 BoneIndex, const FTransform& LocalTransform);
 
 	void SetBoneRotation(int32 BoneIndex, const FRotator& Rotation);
 
 	void ResetToRefPose();
 
-	const TArray<FMatrix>& GetBoneSpaceTransforms() const { return BoneSpaceTransforms; }
+	const TArray<FTransform>& GetBoneSpaceTransforms() const { return BoneSpaceTransforms; }
 	const TArray<FMatrix>& GetComponentSpaceTransforms() const { return ComponentSpaceTransforms; }
 
 	FVector GetBoneLocation(int32 BoneIndex) const;
 
 	const TArray<FMatrix>& GetSkinningMatrices() const { return SkinningMatrices; }
 	const TArray<FVertex>& GetSkinnedVertices() const { return SkinnedVertices; }
+
+	void SubmitToRenderQueue(FRenderQueue& Queue) override;
 
 	// Log
 	void LogBoneTransforms() const;
@@ -66,7 +69,8 @@ private:
 
 	USkeletalMesh* SkeletalMesh = nullptr;
 
-	TArray<FMatrix> BoneSpaceTransforms;
+	// 부모 기준. 언리얼 USkinnedMeshComponent처럼 FTransform으로 두어 에디터가 위치 / 회전 / 스케일을 그대로 고친다
+	TArray<FTransform> BoneSpaceTransforms;
 	TArray<FMatrix> ComponentSpaceTransforms;
 
 	TArray<FMatrix> SkinningMatrices;

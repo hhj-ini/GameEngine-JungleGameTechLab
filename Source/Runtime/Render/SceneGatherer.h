@@ -40,7 +40,8 @@ public:
 		const FFrustumPlanes* Frustum = nullptr, FRenderer* Renderer = nullptr,
 		FBillboardMatrixBuilder ResolveBillboard = nullptr,
 		const void* ViewContext = nullptr, FRenderQueue* IconQueue = nullptr,
-		FRenderQueue* ArrowQueue = nullptr);
+		FRenderQueue* ArrowQueue = nullptr,
+		bool bDrawSkeletalMesh = true);
 
 	// BeginRenderViews 이후 Scene의 View들이 공유하는 지역광 작업을 한 번 추가한다.
 	void GatherLocalProjectedShadows(FScene& Scene, TArray<FProjectedShadowInfo>& OutShadows,

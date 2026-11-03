@@ -19,6 +19,11 @@ public:
 protected:
 	// 기존 FParticle을 재사용하며 생존 인덱스와 상수는 원본 인덱스에 대응한다.
 	void UpdateDynamicData() override;
+	void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const override
+	{
+		FPrimitiveSceneProxy::AddReferencedMaterials(OutMaterials);
+		OutMaterials.Add(Material);
+	}
 
 private:
 	// Quad는 StaticMesh 빠른 경로를 선택하는 기본 Proxy의 Mesh와 구분한다.

@@ -30,6 +30,7 @@ public:
 	virtual void BeginPlay() override;
 	// 게임 월드에서만 불린다. 에디터 월드에서는 FadeAlpha가 1로 남아 항상 보인다.
 	virtual void TickComponent(float DeltaTime) override;
+	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const override { OutMaterials.Add(DecalMaterial); }
 
 	void SetDecalMaterial(UMaterial* NewDecalMaterial);
 	UMaterial* GetDecalMaterial() const;

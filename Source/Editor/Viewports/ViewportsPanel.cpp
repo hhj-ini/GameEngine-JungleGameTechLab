@@ -165,7 +165,7 @@ void FViewportsPanel::UpdateInput(const float DeltaTime, const float MoveSpeed, 
 	}
 
 	// 이미 한 번 읽은 휠 값을 대상 View에만 전달한다.
-	RawInput.ZoomDelta = bCameraCaptured || PointerViewIndex == ActiveViewIndex
+	RawInput.ZoomDelta = bCameraCaptured || (bWheelOverView && PointerViewIndex == ActiveViewIndex)
 		? static_cast<float>(WheelDelta)
 		: 0.0f;
 	ViewportClients[ActiveViewIndex].UpdateCamera(DeltaTime, RawInput, MoveSpeed, MouseSensitivity, bCameraCaptured);
@@ -520,6 +520,9 @@ void FViewportsPanel::OnRender()
 
 		ImGui::PopID();
 	}
+
+	// 툴바 메뉴나 위에 뜬 창·팝업 위에서 굴린 휠은 카메라로 보내지 않는다. 입력 처리가 먼저 돌므로 다음 프레임에 쓴다.
+	bWheelOverView = bHovered && !ImGui::IsAnyItemHovered();
 
 	// 마지막으로 선택된 뷰포트만 오버레이
 	for (int32 ViewIndex = 0; ViewIndex < ViewCount; ++ViewIndex)

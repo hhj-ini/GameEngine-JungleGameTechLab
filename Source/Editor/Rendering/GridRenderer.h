@@ -12,7 +12,8 @@ struct FPSGridData
 	int32 CellSize;
 	float SubCellSize;
 	int32 GridPlaneType;
-	float Padding[2];
+	float GridRange;
+	float Padding;
 };
 
 enum class EGridPlane : int32
@@ -59,7 +60,7 @@ public:
 	// 원근 Grid 앞뒤로 Z축을 나눠 합성하고 음수 Z는 낮은 불투명도로 그린다.
 	void OnRenderPSGrid(const FMatrix& ViewProj, const FVector& CameraPos, const FEditorSettings& InEditorSettings, const FViewportSettings& Viewport);
 	// 직교 Grid와 축에 픽셀 두께·보간을 적용하고 평면 관통 축은 앞뒤로 나눠 합성한다.
-	void OnRenderBatchGrid(const FMatrix& ViewProj, const FVector& CameraPos, const FVector& CameraForward, EGridPlane Plane, float GridSpacing, bool bDrawAllWorldAxes, const FViewportSettings& Viewport);
+	void OnRenderBatchGrid(const FMatrix& ViewProj, const FVector& CameraPos, const FVector& CameraForward, EGridPlane Plane, float GridSpacing, float GridRange, bool bDrawAllWorldAxes, const FViewportSettings& Viewport);
 
 private:
 	// 투영하지 않은 월드 선과 두께를 재사용 버퍼에 담아 GPU에 전달한다.

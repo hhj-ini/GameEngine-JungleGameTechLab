@@ -80,11 +80,17 @@ void FSettingsPanel::OnRender()
 
 	ImGui::Dummy(ImVec2(0.0f, SectionGap));
 	ImGui::SeparatorText("Grid");
-	ImGui::Checkbox("Show Grid", &Settings.mShowGrid);
 
 	// 언리얼처럼 그리기 방식은 투영으로 정해진다: 원근 = PS 그리드, 직교 = 배치 라인 그리드.
 	ImGui::SetNextItemWidth(200.0f);
 	ImGui::SliderInt("Grid Spacing", &Settings.GridSpacing, 1, 100);
+
+	ImGui::SetNextItemWidth(200.0f);
+	ImGui::SliderFloat("Grid Range", &Settings.GridRange, 1.0f, 1000.0f, "%.0f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+	if (ImGui::IsItemHovered())
+	{
+		ImGui::SetTooltip("Maximum perspective grid distance. The visible distance also shrinks as the camera nears the grid plane.\nOrthographic views always cover the whole screen.");
+	}
 
 	//////////////////////////////////////////////////////////
 
@@ -148,8 +154,8 @@ bool FSettingsPanel::SaveSettings() const
 	File << "[Editor]\n";
 	File << "CameraMoveSpeed=" << Settings.CameraSpeed << "\n";
 	File << "CameraRotateSensitivity=" << Settings.MouseSensitivity << "\n";
-	File << "ShowGrid=" << Settings.mShowGrid << "\n";
 	File << "GridSpacing=" << Settings.GridSpacing << "\n";
+	File << "GridRange=" << Settings.GridRange << "\n";
 	File << "\n";
 
 	File << "[MultipleViewports]\n";
@@ -293,13 +299,13 @@ bool FSettingsPanel::LoadSettings()
 				{
 					Settings.MouseSensitivity = Value;
 				}
-				else if (Key == "ShowGrid")
-				{
-					Settings.mShowGrid = Value != 0.0f;
-				}
 				else if (Key == "GridSpacing")
 				{
 					Settings.GridSpacing = std::max(1, static_cast<int32>(Value));
+				}
+				else if (Key == "GridRange")
+				{
+					Settings.GridRange = FMath::Clamp(Value, 1.0f, 1000.0f);
 				}
 				else if (Key == "Horizontal")
 				{

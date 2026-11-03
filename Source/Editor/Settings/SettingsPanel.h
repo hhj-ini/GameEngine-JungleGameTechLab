@@ -18,8 +18,9 @@ struct FEditorSettings
 	// Values
 	float CameraSpeed = 1.0f;
 	float MouseSensitivity = 1.0f;
-	bool mShowGrid{ true };
 	int32 GridSpacing = 1;
+	// 원근 Grid와 축이 카메라에서 완전히 사라지는 최대 월드 거리다.
+	float GridRange = 50.0f;
 	float MultipleViewportsHorizontal = 0.5f;
 	float MultipleViewportsVertical = 0.5f;
 	bool bMultipleViewportsSingle = false;

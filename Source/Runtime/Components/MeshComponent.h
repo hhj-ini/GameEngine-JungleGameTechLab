@@ -14,6 +14,14 @@ public:
 
 	// 머티리얼 슬롯 API
 	// 슬롯 개수와 이름, 덮어쓰기가 없을 때의 기본 머티리얼은 메시 쪽이 정하므로 파생 클래스가 답한다
+	virtual void AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const override
+	{
+		Super::AddReferencedMaterials(OutMaterials);
+		for (UMaterial* Material : OverrideMaterials)
+		{
+			OutMaterials.Add(Material);
+		}
+	}
 	virtual int32 GetNumMaterials() const override { return 0; }
 	virtual FString GetMaterialSlotName(int32 SlotIndex) const { return FString(); }
 	virtual UMaterial* GetDefaultMaterial(int32 SlotIndex) const { return nullptr; }

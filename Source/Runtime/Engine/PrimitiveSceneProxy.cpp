@@ -54,6 +54,11 @@ void FPrimitiveSceneProxy::OnMeshDestroyed()
 	RenderState.reset();
 }
 
+void FPrimitiveSceneProxy::MarkShadowDirty()
+{
+	ShadowVersion = ++GlobalShadowVersion;
+}
+
 void FPrimitiveSceneProxy::UpdateTransform()
 {
 	// Shadow Cache 재생성
@@ -106,4 +111,15 @@ void FPrimitiveSceneProxy::UpdateRenderState()
 		Materials.push_back(Component->GetMaterial(Slot));
 	}
 	RenderState = Mesh->GetRenderState(Materials);
+}
+
+void FPrimitiveSceneProxy::AddReferencedMaterials(TSet<UMaterial*>& OutMaterials) const
+{
+	if (RenderState)
+	{
+		for (const FCachedMeshSection& Section : RenderState->Sections)
+		{
+			OutMaterials.Add(Section.Material);
+		}
+	}
 }

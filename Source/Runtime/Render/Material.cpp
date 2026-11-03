@@ -5,6 +5,8 @@
 #include "Material.h"
 
 #include "Asset/AssetManager.h"
+#include "Components/ActorComponent.h"
+#include "Render/Mesh.h"
 #include "UObject/UObjectGlobals.h"
 #include "Serialization/TypeSerializer.h"
 #include "Serialization/MathSerialization.h"
@@ -119,6 +121,74 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 	Instance->Parent = Source;
 
 	return Instance;
+}
+
+void UMaterial::TickUnusedInstanceRelease(float DeltaTime)
+{
+	if (!bUnusedInstanceReleaseRequested)
+	{
+		return;
+	}
+
+	// 컴포넌트를 계속 지우는 게임에서 매 프레임 GUObjectArray를 훑지 않게 한다.
+	constexpr float ReleaseInterval = 1.0f;
+	UnusedInstanceReleaseElapsed += DeltaTime;
+	if (UnusedInstanceReleaseElapsed < ReleaseInterval)
+	{
+		return;
+	}
+
+	UnusedInstanceReleaseElapsed = 0.0f;
+	bUnusedInstanceReleaseRequested = false;
+	ReleaseUnusedInstances();
+}
+
+void UMaterial::ReleaseUnusedInstances()
+{
+	TSet<UMaterial*> Referenced;
+	for (UObject* Object : GUObjectArray)
+	{
+		if (const UActorComponent* Component = Cast<UActorComponent>(Object))
+		{
+			Component->AddReferencedMaterials(Referenced);
+		}
+		else if (const UStaticMesh* Mesh = Cast<UStaticMesh>(Object))
+		{
+			for (UMaterial* Material : Mesh->Materials)
+			{
+				Referenced.Add(Material);
+			}
+		}
+	}
+
+	// 인스턴스의 원본도 GetBaseAsset이 따라가므로 함께 남긴다.
+	TSet<const UMaterial*> InUse;
+	for (UObject* Object : GUObjectArray)
+	{
+		UMaterial* Material = Cast<UMaterial>(Object);
+		if (!Material || !Referenced.Contains(Material))
+		{
+			continue;
+		}
+		for (const UMaterial* Current = Material; Current && InUse.Add(Current); Current = Current->Parent)
+		{
+		}
+	}
+
+	TArray<UMaterial*> Unused;
+	for (UObject* Object : GUObjectArray)
+	{
+		UMaterial* Material = Cast<UMaterial>(Object);
+		if (Material && Material->bIsInstance && Material->GetPath().empty() && !InUse.Contains(Material))
+		{
+			Unused.Add(Material);
+		}
+	}
+
+	for (UMaterial* Material : Unused)
+	{
+		delete Material;
+	}
 }
 
 const UMaterial* UMaterial::GetBaseAsset() const

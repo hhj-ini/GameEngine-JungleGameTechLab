@@ -25,6 +25,23 @@ bool FSceneRenderer::Init(FRenderer* InRenderer)
 	return Renderer && SkyboxRenderer.Init(ResourcePaths::DefaultSkyPanorama) && DecalRenderer.Init() && FogRenderer.Init(Renderer) && ShadowViewRenderer.Init() && ToneMapRenderer.Init() && FXAARenderer.Init();
 }
 
+FSkyboxRenderer& FSceneRenderer::GetSkyboxRenderer(const FString& PanoramaPath)
+{
+	if (PanoramaPath.empty())
+	{
+		return SkyboxRenderer;
+	}
+
+	// 실패해도 넣어 두어 매 프레임 다시 불러오지 않는다
+	TUniquePtr<FSkyboxRenderer>& Found = ExtraSkyboxRenderers[PanoramaPath];
+	if (!Found)
+	{
+		Found = MakeUnique<FSkyboxRenderer>();
+		Found->Init(PanoramaPath);
+	}
+	return Found->IsValid() ? *Found : SkyboxRenderer;
+}
+
 void FSceneRenderer::BeginRenderViews(UWorld& World)
 {
 	Gatherer.BeginRenderViews(World.GetScene());
@@ -32,10 +49,10 @@ void FSceneRenderer::BeginRenderViews(UWorld& World)
 
 void FSceneRenderer::GatherRenderPackets(UWorld& World, FRenderQueue& RenderQueue, const FLODViewContext* LODView,
 	const FFrustumPlanes* Frustum, FRenderer* InRenderer, FBillboardMatrixBuilder ResolveBillboard,
-	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue)
+	const void* ViewContext, FRenderQueue* IconQueue, FRenderQueue* ArrowQueue, bool bDrawSkeletalMesh)
 {
 	Gatherer.GatherRenderPackets(World.GetScene(), RenderQueue, LODView, Frustum, InRenderer,
-		ResolveBillboard, ViewContext, IconQueue, ArrowQueue);
+		ResolveBillboard, ViewContext, IconQueue, ArrowQueue, bDrawSkeletalMesh);
 }
 
 void FSceneRenderer::GetDirectionalShadowSplits(const FSceneView& View, const FDirectionalLightSceneProxy& Directional, TArray<float>& OutSplits)
@@ -219,7 +236,7 @@ void FSceneRenderer::RenderBasePass(UWorld& World, const FSceneView& View, const
 	// 직교는 시선이 모두 평행해 파노라마의 한 점만 확대되므로 하늘을 그리지 않고 지우기 색을 배경으로 쓴다.
 	if (!View.bOrthographic)
 	{
-		SkyboxRenderer.OnRender(View.ViewProjection, View.Location);
+		GetSkyboxRenderer(View.SkyPanorama).OnRender(View.ViewProjection, View.Location);
 	}
 
 	if (View.bDrawPrimitives)
