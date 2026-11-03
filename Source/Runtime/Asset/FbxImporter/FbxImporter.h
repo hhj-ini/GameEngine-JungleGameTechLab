@@ -7,5 +7,5 @@ class FFbxImporter
 public:
 	static bool IsAvailable();
 	static bool Cook(const FString& Source, const FFbxImportOptions& Options, const FString& ExtractionDirectory,
-		TArray<FFbxAssetData>& Out, TArray<FString>& Warnings, FString& Error);
+		TArray<FFbxAssetData>& Out, TArray<FString>& Warnings, FString& Error, const FString& OutputDirectory = {});
 };

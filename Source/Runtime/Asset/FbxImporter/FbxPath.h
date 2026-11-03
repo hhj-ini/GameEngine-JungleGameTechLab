@@ -11,6 +11,10 @@ namespace FbxPath
 		return std::filesystem::path(std::u8string(Value.begin(), Value.end()));
 	}
 	bool GetAssetKey(const FString& Path, FString& Key, FString& Error, bool bMustExist = true);
+	// 원본은 Assets 밖에서도 읽는다. Identity는 출처 비교용이며 런타임 애셋 키가 아니다.
+	bool GetSourcePath(const FString& Input, std::filesystem::path& Path, FString& Identity, FString& Error);
+	FString DefaultOutputDirectory(const FString& Source);
+	bool GetOutputDirectory(const FString& Input, std::filesystem::path& Path, FString& Error);
 	bool ResolveKey(const FString& Key, FString& Path, FString& Error);
 	bool ResolveKey(const FString& Key, std::filesystem::path& Path, FString& Error);
 	uint64 StableHash(const FString& Value);

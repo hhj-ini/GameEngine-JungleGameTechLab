@@ -10,11 +10,15 @@ cbuffer DecalConstants : register(b3)
     matrix World; // 받는 메시의 월드 행렬
     matrix WorldInverseTranspose;
     matrix DecalVP; // UDecalComponent::GetDecalViewProjection(): 월드 → 데칼
-    float4 DecalColor; // 머티리얼 BaseColor × 컴포넌트 DecalColor
+    float4 DecalColor; // 선형 머티리얼 DiffuseOrFactor × 선형 컴포넌트 DecalColor
     float FadeAlpha; // Fade In/Out 결과 (0~1)
     float bAdditive; // 1이면 One/One 블렌드용으로 색에 알파를 미리 곱한다 (Fake Spot Light)
     float Shininess;
     uint ReceiveShadow;
+    float3 SpecularColor;
+    float SpecularFactor;
+    float3 EmissiveColor;
+    float EmissiveFactor;
 };
 
 Texture2D DecalTexture : register(t0);
@@ -84,17 +88,18 @@ float4 mainPS(PS_INPUT input) : SV_TARGET
     const float2 uv = float2(p.y, -p.z) * 0.5f + 0.5f;
     const float4 texel = DecalTexture.Sample(DecalSampler, uv);
     
-    const float3 albedo = SRGBToLinear(texel.rgb) * SRGBToLinear(DecalColor.rgb);
+    const float3 albedo = SRGBToLinear(texel.rgb) * DecalColor.rgb;
     const float alpha = texel.a * DecalColor.a * FadeAlpha;
+    const float3 emission = EmissiveColor * EmissiveFactor;
     
     // Additive(Fake Spot Light)는 데칼 자체가 빛이므로 조명을 곱하지 않는다.
     if (bAdditive > 0.5f)
     {
-        return float4(albedo * alpha, 1.0f);
+        return float4((albedo + emission) * alpha, 1.0f);
     }
 
 #if LIGHTING_MODEL_UNLIT
-    return float4(albedo, alpha);
+    return float4(albedo + emission, alpha);
 #else
     // UberLit과 같은 공식으로 데칼 색을 조명한다. 그림자와 지오메트리 마스크에는 정점 노멀을 쓴다.
     const float3 VertexNormal = normalize(input.normal);
@@ -102,7 +107,7 @@ float4 mainPS(PS_INPUT input) : SV_TARGET
     const float3 V = normalize(CameraWorldPos - input.worldPosition);
     const FLightContribution Light = AccumulateDirectLighting(N, V, VertexNormal, input.worldPosition, Shininess, input.position, true, ReceiveShadow != 0);
 
-    const float3 lit = albedo * (GetAmbientLighting() + Light.Diffuse) + Light.Specular;
+    const float3 lit = albedo * (GetAmbientLighting() + Light.Diffuse) + Light.Specular * SpecularColor * SpecularFactor + emission;
     return float4(lit, alpha);
 #endif
 }

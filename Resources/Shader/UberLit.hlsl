@@ -5,7 +5,7 @@
 
 cbuffer MaterialParams : register(b1)
 {
-    float4 BaseColor;
+    float4 DiffuseOrFactor; // 선형 RGB: 색상 맵이 없으면 diffuse, 있으면 맵 RGB에 곱하는 factor. 알파는 불투명도
     float2 UVOffset;
     float bOpaque;
     float Shininess; // Blinn-Phong 광택 지수 (Material.h FStaticMeshMaterialParams::Shininess)
@@ -13,6 +13,10 @@ cbuffer MaterialParams : register(b1)
     float2 UVTiling;        // 메시 UV 반복 횟수 (Material.h FStaticMeshMaterialParams::UVTiling)
     float WorldUVLocalSpace; // 1이면 World Tile을 메시 로컬 축 기준으로 깐다
     float3 MaterialPadding;
+    float3 SpecularColor;
+    float SpecularFactor;
+    float3 EmissiveColor;
+    float EmissiveFactor;
 };
 
 // Renderer.h의 FPerObjectConstants와 바이트 단위로 같아야 한다.
@@ -166,23 +170,21 @@ float4 mainPS(VS_OUTPUT Input) : SV_TARGET
         }
     }
     const float4 TexColor = DiffuseTexture.Sample(MaterialSampler, UV);
-    float4 Albedo = TexColor * BaseColor;
+
 #if !defined(EDITOR_ARROW_SHADER)
-    // 씬은 HDR 타깃에 선형으로 쌓이므로 sRGB로 인코딩된 디퓨즈 텍스처와 BaseColor를 각각 선형으로 바꾼다.
-    // 에디터 화살표는 톤 매핑 이후 LDR 타깃에 그려지므로 sRGB 그대로 둔다.
-    Albedo.rgb = SRGBToLinear(TexColor.rgb) * SRGBToLinear(BaseColor.rgb);
+    const float3 Albedo = SRGBToLinear(TexColor.rgb) * DiffuseOrFactor.rgb;
 
     if (LightDebugMode == LIGHT_DEBUG_MODE_CELL_HEATMAP && NumTilesX > 0)
     {
         const uint CellLightCount = CellLightIndices[GetCellListOffset(Input.SvPosition)];
-        return float4(lerp(Albedo.rgb * 0.2f, GetHeatmapColor(CellLightCount), 0.7f), 1.0f);
+        return float4(lerp(Albedo * 0.2f, GetHeatmapColor(CellLightCount), 0.7f), 1.0f);
     }
     // 슬라이스 시각화: 이웃 슬라이스끼리 색이 크게 달라지도록 황금비로 색상환을 돈다.
     if (LightDebugMode == LIGHT_DEBUG_MODE_SLICES && NumTilesX > 0)
     {
         const float Hue = frac(GetSliceIndex(Input.SvPosition) * 0.618034f);
         const float3 SliceColor = saturate(abs(frac(Hue + float3(0.0f, 2.0f, 1.0f) / 3.0f) * 6.0f - 3.0f) - 1.0f);
-        return float4(lerp(Albedo.rgb * 0.2f, SliceColor, 0.7f), 1.0f);
+        return float4(lerp(Albedo * 0.2f, SliceColor, 0.7f), 1.0f);
     }
 #endif
 
@@ -198,10 +200,12 @@ float4 mainPS(VS_OUTPUT Input) : SV_TARGET
 #endif
 
     // Opaque는 알파를 1로 고정한다. 뷰포트 RT를 ImGui가 알파 블렌딩으로 그리므로 알파가 남으면 비쳐 보인다
-    const float Alpha = { bOpaque > 0.5f ? 1.0f : Albedo.a };
+    const float Alpha = { bOpaque > 0.5f ? 1.0f : TexColor.a * DiffuseOrFactor.a };
 
-#if LIGHTING_MODEL_UNLIT
-    return float4(Albedo.rgb, Alpha);
+#if defined(EDITOR_ARROW_SHADER)
+    return float4(LinearToSRGB(TexColor.rgb * DiffuseOrFactor.rgb + EmissiveColor * EmissiveFactor), Alpha);
+#elif LIGHTING_MODEL_UNLIT
+    return float4(Albedo + EmissiveColor * EmissiveFactor, Alpha);
 #elif WORLD_NORMAL
     return float4(N * 0.5f + 0.5f, 1.0f);
 #else
@@ -212,13 +216,13 @@ float4 mainPS(VS_OUTPUT Input) : SV_TARGET
     const float3 V = { normalize(CameraWorldPos - Input.WorldPos) };
     const FLightContribution Contribution = { AccumulateDirectLighting(N, V, VertexNormal, Input.WorldPos, Shininess, Input.SvPosition, true, Input.ReceivesShadow != 0) };
     DiffuseLighting += Contribution.Diffuse;
-    SpecularLighting = Contribution.Specular;
+    SpecularLighting = Contribution.Specular * SpecularColor * SpecularFactor;
 #elif LIGHTING_MODEL_GOURAUD
     DiffuseLighting += Input.VertexDiffuse;
 #endif
 
     // 먼저 기존 조명과 그림자를 모두 반영한 표면 색을 계산한다.
-    float3 FinalColor = Albedo.rgb * DiffuseLighting + SpecularLighting;
+    float3 FinalColor = Albedo * DiffuseLighting + SpecularLighting + EmissiveColor * EmissiveFactor;
 
 #if defined(LIGHTING_MODEL_LAMBERT) || defined(LIGHTING_MODEL_BLINN_PHONG)
     if (VisualizeShadowCascades != 0 && Input.ReceivesShadow != 0)

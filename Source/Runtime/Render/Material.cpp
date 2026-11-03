@@ -97,12 +97,16 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 	Instance->SetBlendState(Source->BlendState);
 	Instance->SamplerState = Source->SamplerState;
 	Instance->ShadingModel = Source->ShadingModel;
-	Instance->BaseColor = Source->BaseColor;
+	Instance->DiffuseOrFactor = Source->DiffuseOrFactor;
 	Instance->UVScrollSpeed = Source->UVScrollSpeed;
 	Instance->UVTiling = Source->UVTiling;
 	Instance->WorldUVTileSize = Source->WorldUVTileSize;
 	Instance->bWorldUVLocalSpace = Source->bWorldUVLocalSpace;
 	Instance->Shininess = Source->Shininess;
+	Instance->SpecularColor = Source->SpecularColor;
+	Instance->SpecularFactor = Source->SpecularFactor;
+	Instance->EmissiveColor = Source->EmissiveColor;
+	Instance->EmissiveFactor = Source->EmissiveFactor;
 
 	// ParamBuffer는 TUniquePtr라 복사할 수 없다.
 	// 원본이 갖고 있으면 같은 크기로 새로 만들어 준다. 내용은 매 프레임 갱신되므로 옮기지 않는다.
@@ -111,7 +115,6 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 		Instance->ParamBuffer = RenderCommand::CreateConstantBuffer(Source->ParamBuffer->GetBufferSize());
 	}
 
-	Instance->BaseColor = Source->BaseColor;
 	Instance->bIsInstance = true;
 	Instance->Parent = Source;
 
@@ -144,14 +147,17 @@ json UMaterial::SaveMaterial(const UMaterial* Material)
 
 	const UMaterial* Base = Material->GetBaseAsset();
 	Out["Base"] = Base ? Base->GetPath() : FString("DefaultMaterial");
-	Out["BaseColor"] = Material->BaseColor;
+	Out["DiffuseOrFactor"] = Material->DiffuseOrFactor;
+	Out["SpecularColor"] = Material->SpecularColor;
+	Out["SpecularFactor"] = Material->SpecularFactor;
+	Out["EmissiveColor"] = Material->EmissiveColor;
+	Out["EmissiveFactor"] = Material->EmissiveFactor;
 	Out["ShadingModel"] = ShadingModelToString(Material->ShadingModel);
 	Out["Shininess"] = Material->Shininess;
 	Out["UVScrollSpeed"] = {
 		Material->UVScrollSpeed.X,
 		Material->UVScrollSpeed.Y
 	};
-	Out["Shininess"] = Material->Shininess;
 	Out["UVTiling"] = {
 		Material->UVTiling.X,
 		Material->UVTiling.Y
@@ -204,10 +210,18 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 		return nullptr;
 	}
 
-	if (In.contains("BaseColor"))
+	if (In.contains("DiffuseOrFactor"))
 	{
-		In["BaseColor"].get_to(Instance->BaseColor);
+		In["DiffuseOrFactor"].get_to(Instance->DiffuseOrFactor);
 	}
+	else if (In.contains("BaseColor"))
+	{
+		In["BaseColor"].get_to(Instance->DiffuseOrFactor);
+	}
+	if (In.contains("SpecularColor")) In["SpecularColor"].get_to(Instance->SpecularColor);
+	if (In.contains("SpecularFactor")) In["SpecularFactor"].get_to(Instance->SpecularFactor);
+	if (In.contains("EmissiveColor")) In["EmissiveColor"].get_to(Instance->EmissiveColor);
+	if (In.contains("EmissiveFactor")) In["EmissiveFactor"].get_to(Instance->EmissiveFactor);
 	if (In.contains("ShadingModel"))
 	{
 		Instance->ShadingModel = ShadingModelFromString(In["ShadingModel"].get<FString>());
@@ -230,10 +244,6 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	{
 		const auto& UV = In["UVScrollSpeed"];
 		Instance->UVScrollSpeed = FVector2(UV[0].get<float>(), UV[1].get<float>());
-	}
-	if (In.contains("Shininess"))
-	{
-		Instance->Shininess = In["Shininess"].get<float>();
 	}
 	if (In.contains("UVTiling"))
 	{
@@ -335,8 +345,19 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 
 	FArchive& Ar = Record.GetUnderlyingArchive();
 
-	Record << SA_VALUE("BaseColor", BaseColor)
-		   << SA_VALUE("Shininess", Shininess)
+	// 바이너리는 같은 위치의 FVector4를 유지하고, JSON은 기존 필드명도 읽는다.
+	if (Ar.IsLoading() && Record.HasDocumentTree())
+	{
+		if (auto ColorSlot = Record.TryEnterField("DiffuseOrFactor", false))
+			ColorSlot.GetValue() << DiffuseOrFactor;
+		else
+			Record << SA_VALUE("BaseColor", DiffuseOrFactor);
+	}
+	else
+	{
+		Record << SA_VALUE("DiffuseOrFactor", DiffuseOrFactor);
+	}
+	Record << SA_VALUE("Shininess", Shininess)
 		   << SA_VALUE("UVScrollSpeed", UVScrollSpeed);
 
 	// 필드가 없는 기존 씬은 생성자/부모에서 받은 기본 모델을 유지한다.
@@ -413,4 +434,9 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 			Textures.Add(Path.empty() ? nullptr : FindOrLoadTexture(Path));
 		}
 	}
+
+	if (auto ValueSlot = Record.TryEnterField("SpecularColor", Ar.IsSaving())) ValueSlot.GetValue() << SpecularColor;
+	if (auto ValueSlot = Record.TryEnterField("SpecularFactor", Ar.IsSaving())) ValueSlot.GetValue() << SpecularFactor;
+	if (auto ValueSlot = Record.TryEnterField("EmissiveColor", Ar.IsSaving())) ValueSlot.GetValue() << EmissiveColor;
+	if (auto ValueSlot = Record.TryEnterField("EmissiveFactor", Ar.IsSaving())) ValueSlot.GetValue() << EmissiveFactor;
 }

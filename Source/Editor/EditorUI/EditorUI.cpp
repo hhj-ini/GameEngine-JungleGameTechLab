@@ -2,9 +2,77 @@
 #include "Editor/EditorUI/EditorUI.h"
 #include "Asset/FbxImporter/FbxAssetLoader.h"
 #include "Asset/FbxImporter/FbxImporter.h"
+#include "Asset/FbxImporter/FbxPath.h"
 #include <commdlg.h>
+#include <shobjidl.h>
 #include <cstring>
+#include <thread>
 
+namespace
+{
+HRESULT ChooseFbxOutputFolder(HWND Owner, const fs::path& InitialDirectory, FString& Selected)
+{
+	HRESULT Result = E_FAIL;
+	// 오디오 등이 메인 스레드를 MTA로 초기화할 수 있어 Shell UI는 별도의 STA에서 연다.
+	std::thread Browser([&]
+	{
+		const HRESULT Init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+		if (FAILED(Init)) { Result = Init; return; }
+		{
+			try
+			{
+				ComPtr<IFileOpenDialog> Dialog;
+				Result = CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&Dialog));
+				if (SUCCEEDED(Result))
+				{
+					FILEOPENDIALOGOPTIONS Flags{};
+					Result = Dialog->GetOptions(&Flags);
+					if (SUCCEEDED(Result)) Result = Dialog->SetOptions(Flags | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+					Dialog->SetTitle(L"Select FBX output folder inside Assets");
+					fs::path Initial = InitialDirectory;
+					while (!Initial.empty() && !fs::is_directory(Initial))
+					{
+						const fs::path Parent = Initial.parent_path();
+						if (Parent == Initial) { Initial.clear(); break; }
+						Initial = Parent;
+					}
+					ComPtr<IShellItem> Start;
+					if (!Initial.empty() && SUCCEEDED(SHCreateItemFromParsingName(Initial.c_str(), nullptr, IID_PPV_ARGS(&Start))))
+						Dialog->SetFolder(Start.Get());
+					if (SUCCEEDED(Result)) Result = Dialog->Show(Owner);
+					if (SUCCEEDED(Result))
+					{
+						ComPtr<IShellItem> Item;
+						Result = Dialog->GetResult(&Item);
+						PWSTR Path = nullptr;
+						if (SUCCEEDED(Result)) Result = Item->GetDisplayName(SIGDN_FILESYSPATH, &Path);
+						if (SUCCEEDED(Result)) Selected = FbxPath::ToString(fs::path(Path));
+						CoTaskMemFree(Path);
+					}
+				}
+			}
+			catch (...) { Result = E_FAIL; }
+		}
+		CoUninitialize();
+	});
+	// 소유 창으로 오는 메시지도 처리해야 다른 스레드의 모달 대화상자가 정상 동작한다.
+	const HANDLE Thread = Browser.native_handle();
+	bool Quit = false;
+	int QuitCode = 0;
+	while (MsgWaitForMultipleObjects(1, &Thread, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0 + 1)
+	{
+		MSG Message;
+		while (PeekMessageW(&Message, nullptr, 0, 0, PM_REMOVE))
+		{
+			if (Message.message == WM_QUIT) { Quit = true; QuitCode = static_cast<int>(Message.wParam); }
+			else { TranslateMessage(&Message); DispatchMessageW(&Message); }
+		}
+	}
+	Browser.join();
+	if (Quit) PostQuitMessage(QuitCode);
+	return Result;
+}
+}
 
 bool FEditorUI::Init(bool bInUseDockSpace, bool bInPassthruCentralNode)
 {
@@ -210,6 +278,7 @@ void FEditorUI::BrowseFbxSource()
 		if (WideCharToMultiByte(CP_UTF8, 0, Path, -1, SelectedPath, sizeof(SelectedPath), nullptr, nullptr))
 		{
 			std::memcpy(FbxSourcePath, SelectedPath, sizeof(FbxSourcePath));
+			UpdateFbxOutputDirectory();
 			FbxResult = {};
 		}
 		else FbxResult.Error = "The selected file path is too long.";
@@ -221,6 +290,39 @@ void FEditorUI::BrowseFbxSource()
 	}
 }
 
+void FEditorUI::UpdateFbxOutputDirectory()
+{
+	if (!bFbxOutputDirectoryEdited)
+	{
+		const FString Default = FbxPath::DefaultOutputDirectory(FbxSourcePath);
+		strcpy_s(FbxOutputDirectory, Default.c_str());
+	}
+}
+
+void FEditorUI::BrowseFbxOutputDirectory()
+{
+	FString Selected;
+	fs::path Initial;
+	FString Ignored;
+	if (!FbxPath::GetOutputDirectory(FbxOutputDirectory, Initial, Ignored)) Initial = fs::absolute("Assets");
+	const HRESULT Result = ChooseFbxOutputFolder(static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw), Initial, Selected);
+	if (Result == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return;
+	if (FAILED(Result))
+	{
+		FbxResult.Error = "Could not open the output folder browser.";
+		HTR_LOG(Error, "FBX output folder dialog failed: {}", static_cast<uint32>(Result));
+		return;
+	}
+	fs::path Directory;
+	FString Error;
+	if (!FbxPath::GetOutputDirectory(Selected, Directory, Error)) { FbxResult.Error = Error; return; }
+	const FString Path = FbxPath::ToString(Directory);
+	if (Path.size() >= sizeof(FbxOutputDirectory)) { FbxResult.Error = "The selected folder path is too long."; return; }
+	strcpy_s(FbxOutputDirectory, Path.c_str());
+	bFbxOutputDirectoryEdited = true;
+	FbxResult = {};
+}
+
 void FEditorUI::DrawFbxImportDialog()
 {
 	// File 메뉴의 ID 스택을 벗어난 뒤 같은 위치에서 팝업을 열고 그린다.
@@ -229,6 +331,7 @@ void FEditorUI::DrawFbxImportDialog()
 		bRequestFbxImportDialog = false;
 		bFbxImportDialogOpen = true;
 		FbxResult = {};
+		UpdateFbxOutputDirectory();
 		ImGui::OpenPopup("Import FBX");
 	}
 	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(.5f, .5f));
@@ -238,10 +341,22 @@ void FEditorUI::DrawFbxImportDialog()
 		ImGui::TextUnformatted("Source FBX");
 		const float BrowseWidth = ImGui::CalcTextSize("Browse...").x + ImGui::GetStyle().FramePadding.x * 2;
 		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - BrowseWidth - ImGui::GetStyle().ItemSpacing.x);
-		if (ImGui::InputText("##FbxSource", FbxSourcePath, sizeof(FbxSourcePath))) FbxResult = {};
+		if (ImGui::InputText("##FbxSource", FbxSourcePath, sizeof(FbxSourcePath)))
+		{
+			UpdateFbxOutputDirectory();
+			FbxResult = {};
+		}
 		ImGui::SameLine();
 		if (ImGui::Button("Browse...")) BrowseFbxSource();
-		ImGui::TextWrapped("Select an FBX inside Assets. Outputs are saved beside the source file.");
+		ImGui::TextUnformatted("Output folder");
+		ImGui::SetNextItemWidth(430.0f);
+		if (ImGui::InputText("##FbxOutput", FbxOutputDirectory, sizeof(FbxOutputDirectory)))
+		{
+			bFbxOutputDirectoryEdited = FbxOutputDirectory[0] != '\0';
+			FbxResult = {};
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Browse...##FbxOutput")) BrowseFbxOutputDirectory();
 
 		ImGui::SeparatorText("Static Meshes");
 		ImGui::PushID("StaticFbx");
@@ -266,10 +381,10 @@ void FEditorUI::DrawFbxImportDialog()
 		}
 
 		ImGui::Separator();
-		ImGui::BeginDisabled(!FFbxImporter::IsAvailable() || FbxSourcePath[0] == '\0');
+		ImGui::BeginDisabled(!FFbxImporter::IsAvailable() || FbxSourcePath[0] == '\0' || FbxOutputDirectory[0] == '\0');
 		if (ImGui::Button("Import", ImVec2(100, 0)))
 		{
-			FbxResult = FFbxAssetLoader::Import(FbxSourcePath, FbxOptions);
+			FbxResult = FFbxAssetLoader::Import(FbxSourcePath, FbxOptions, FbxOutputDirectory);
 			if (FbxResult.bSuccess)
 			{
 				HTR_LOG(Info, "FBX import completed: {} assets", FbxResult.AssetKeys.Num());

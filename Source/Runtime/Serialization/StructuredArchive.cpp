@@ -331,3 +331,8 @@ FStructuredArchiveSlot FStructuredArchiveMap::EnterElement(FString& Name)
 	StructuredArchive.Formatter.EnterMapElement(Name);
 	return FStructuredArchiveSlot(StructuredArchive, Depth, StructuredArchive.CurrentSlotElementId);
 }
+
+bool FSlotBase::HasDocumentTree() const
+{
+	return StructuredArchive.Formatter.HasDocumentTree();
+}

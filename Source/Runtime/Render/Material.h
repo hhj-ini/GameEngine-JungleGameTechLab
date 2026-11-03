@@ -19,7 +19,7 @@ enum class EMaterialParamLayout
 
 struct FStaticMeshMaterialParams
 {
-	FVector4 BaseColor;
+	FVector4 DiffuseOrFactor; // 선형 RGB와 불투명도. UMaterial::DiffuseOrFactor를 그대로 업로드한다.
 	FVector2 UVOffset;
 	float bOpaque;   // 1이면 PS가 알파를 1로 출력한다
 	float Shininess; // Blinn-Phong 광택 지수.
@@ -27,8 +27,12 @@ struct FStaticMeshMaterialParams
 	FVector2 UVTiling;        // 메시 UV에 곱하는 반복 횟수
 	float WorldUVLocalSpace;  // 1이면 World Tile을 메시 로컬 축 기준으로 깐다 (메시를 돌리면 무늬도 돈다)
 	float MaterialPadding[3];
+	FVector SpecularColor = FVector(1, 1, 1); // 선형 반사광 색상
+	float SpecularFactor = 1.f; // 반사광 강도 계수
+	FVector EmissiveColor = FVector(0, 0, 0); // 선형 자체 발광 색상
+	float EmissiveFactor = 1.f; // 자체 발광 강도 계수
 };
-static_assert(sizeof(FStaticMeshMaterialParams) == 64, "UberLit.hlsl cbuffer MaterialParams 크기와 맞아야 한다");
+static_assert(sizeof(FStaticMeshMaterialParams) == 96, "UberLit.hlsl cbuffer MaterialParams 크기와 맞아야 한다");
 
 class UMaterial : public UMaterialInterface
 {
@@ -48,8 +52,13 @@ public:
 	ESamplerState SamplerState = ESamplerState::LinearClamp;
 	ELightingModel ShadingModel = ELightingModel::BlinnPhong;
 
-	FVector4 BaseColor = FVector4(1, 1, 1, 1);
+	// 선형 RGB: 색상 맵이 없으면 diffuse 계수, 있으면 맵 RGB에 곱하는 factor. 알파는 불투명도.
+	FVector4 DiffuseOrFactor = FVector4(1, 1, 1, 1);
 	float Shininess = 32.0f; // Blinn-Phong Specular의 pow 지수
+	FVector SpecularColor = FVector(1, 1, 1); // 선형 반사광 색상
+	float SpecularFactor = 1.f; // 반사광 강도 계수
+	FVector EmissiveColor = FVector(0, 0, 0); // 선형 자체 발광 색상
+	float EmissiveFactor = 1.f; // 자체 발광 강도 계수
 	FVector2 UVScrollSpeed = FVector2(0.0f, 0.0f);
 	// 메시 UV(0~1)에 곱해서 텍스처를 몇 번 반복할지 정한다. 반복해 보이려면 SamplerState가 LinearWrap이어야 한다.
 	FVector2 UVTiling = FVector2(1.0f, 1.0f);

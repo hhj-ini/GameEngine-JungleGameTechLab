@@ -161,14 +161,18 @@ void FDecalRenderer::OnRender(const FScene& Scene, EViewMode ViewMode, const FFr
 
 		const FVector4 ComponentColor(Decal->GetDecalColor());
 		Constants.DecalColor = FVector4(
-			Material->BaseColor.X * ComponentColor.X,
-			Material->BaseColor.Y * ComponentColor.Y,
-			Material->BaseColor.Z * ComponentColor.Z,
-			Material->BaseColor.W * ComponentColor.W);
+			Material->DiffuseOrFactor.X * ComponentColor.X,
+			Material->DiffuseOrFactor.Y * ComponentColor.Y,
+			Material->DiffuseOrFactor.Z * ComponentColor.Z,
+			Material->DiffuseOrFactor.W * ComponentColor.W);
 		Constants.DecalVP = Decal->GetDecalViewProjection();
 		Constants.FadeAlpha = Decal->GetFadeAlpha();
 		Constants.bAdditive = bAdditive ? 1.0f : 0.0f;
 		Constants.Shininess = Material->Shininess;
+		Constants.SpecularColor = Material->SpecularColor;
+		Constants.SpecularFactor = Material->SpecularFactor;
+		Constants.EmissiveColor = Material->EmissiveColor;
+		Constants.EmissiveFactor = Material->EmissiveFactor;
 
 		for (FPrimitiveSceneProxy* Receiver : Receivers)
 		{

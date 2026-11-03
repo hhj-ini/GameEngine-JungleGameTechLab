@@ -101,8 +101,8 @@ UStaticMesh* CreateStaticMesh(const FStaticMeshData* MeshData)
 		{
 			return nullptr;
 		}
-		Material->BaseColor = Slot.BaseColor;
-		Material->SetBlendState(Material->BaseColor.W < 1.0f ? EBlendState::AlphaBlend : EBlendState::Opaque);
+		Material->DiffuseOrFactor = Slot.BaseColor;
+		Material->SetBlendState(Material->DiffuseOrFactor.W < 1.0f ? EBlendState::AlphaBlend : EBlendState::Opaque);
 
 		if (!Slot.DiffuseTexturePath.empty())
 		{
@@ -379,7 +379,7 @@ void UAssetManager::CreateEditorArrowMaterial()
 	UMaterial* BaseMaterial{ GetAssetByPath<UMaterial>("DefaultMaterial") };
 	UMaterial* ArrowMaterial{ UMaterial::CreateInstance(BaseMaterial) };
 	ArrowMaterial->Shader = FRenderResourceManager::GetShaderProgram("Resources/Shader/EditorArrowShader.hlsl");
-	ArrowMaterial->BaseColor = FVector4{ 1.0f, 1.0f, 1.0f, 1.0f };
+	ArrowMaterial->DiffuseOrFactor = FVector4{ 1.0f, 1.0f, 1.0f, 1.0f };
 	RegisterAsset("EditorArrowMaterial", ArrowMaterial);
 }
 
