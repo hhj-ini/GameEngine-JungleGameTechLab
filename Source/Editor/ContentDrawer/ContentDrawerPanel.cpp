@@ -1,4 +1,5 @@
 #include "EnginePCH.h"
+#include "Asset/FbxImporter/FbxPath.h"
 #include "Editor/ContentDrawer/ContentDrawerPanel.h"
 #include "Asset/AssetManager.h"
 #include "Text/Font.h"
@@ -103,6 +104,7 @@ void FContentDrawerPanel::OnRender()
 				// 폴더/파일 아이콘은 끌 수 없어야 하므로 썸네일과 구분해서 들고 있는다.
 				UTexture2D* TextureAsset = nullptr;
 				UFont* FontAsset = nullptr;
+				URenderAsset* FileAsset = nullptr;	// 더블클릭으로 열 에셋
 
 				// 폴더 또는 파일 아이콘 표시
 				if (bIsDirectory)
@@ -113,6 +115,13 @@ void FContentDrawerPanel::OnRender()
 				else // 파일인 경우
 				{
 					URenderAsset* Asset = UAssetManager::GetAssetByPath<URenderAsset>(PathString);
+					// 기존 텍스처 키는 그대로 두고, 새 FBX 바이너리는 Assets 상대 파일 키로 조회한다.
+					if (!Asset && Path.extension() == ".fbxbin")
+					{
+						FString Key, Error;
+						if (FbxPath::GetAssetKey(PathString, Key, Error)) Asset = UAssetManager::GetAssetByPath<URenderAsset>(Key);
+					}
+					FileAsset = Asset;
 					if (Asset && Asset->IsA<UTexture2D>())
 					{
 						TextureAsset = Cast<UTexture2D>(Asset);
@@ -161,6 +170,10 @@ void FContentDrawerPanel::OnRender()
 					if (bIsDirectory)
 					{
 						CurrentPath /= Path.filename(); // 하위 폴더로 이동
+					}
+					else if (FileAsset && OpenAssetCallback)
+					{
+						OpenAssetCallback(FileAsset);
 					}
 				}
 				// 파일 이름 표시
