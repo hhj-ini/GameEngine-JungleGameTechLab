@@ -156,7 +156,7 @@ void SetTextureOnMaterialRef(UMaterial** MaterialPtr, int32 SlotIndex, UTexture2
 	}
 	// 공유 에셋이면 지금 복제한다.
 	// 이 시점까지 미루면 손대지 않은 오브젝트는 계속 공유 에셋을 쓴다.
-	else if (Material->bIsInstance == false)
+	else if (!Material->bIsInstance || !Material->GetPath().empty())
 	{
 		Material = UMaterial::CreateInstance(Material);
 		*MaterialPtr = Material;
@@ -237,7 +237,7 @@ void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex, const char* SlotL
 		for (TObjectIterator<UTexture2D> Iterator; Iterator; ++Iterator)
 		{
 			UTexture2D* ItemTexture = *Iterator;
-			if (!ItemTexture->GetResource() || ItemTexture->GetPath().empty())
+			if (ItemTexture->IsRetired() || !ItemTexture->GetResource() || ItemTexture->GetPath().empty())
 			{
 				continue;
 			}
@@ -287,6 +287,7 @@ void DrawFontSlot(UObject* Owner, UFont** FontPtr)
 	{
 		for (TObjectIterator<UFont> Itr; Itr; ++Itr)
 		{
+			if (Itr->IsRetired()) continue;
 			bool bSelected = (*Itr == Current);
 
 			FString ItemPath = Itr->GetPath();
@@ -352,7 +353,7 @@ void DrawMeshSlot(UObject* Owner, UStaticMesh** StaticMeshPtr)
 		for (TObjectIterator<UStaticMesh> Itr; Itr; ++Itr)
 		{
 			// 기즈모·빌보드용 내부 메시는 고를 수 없게 숨긴다.
-			if (Itr->bInternalOnly)
+			if (Itr->bInternalOnly || Itr->IsRetired())
 			{
 				continue;
 			}
@@ -507,7 +508,7 @@ UMaterial* EnsureMaterialOverride(UMeshComponent* MeshComponent, int32 Slot, UMa
 {
 	// 이 컴포넌트 전용 인스턴스가 아니면 지금 적용 중인 머티리얼을 복제해서 덮어쓰기로 만든다.
 	// 메시의 머티리얼은 같은 메시를 쓰는 모든 액터가 공유하므로 직접 고치면 안 된다.
-	if (Override && Override->bIsInstance)
+	if (Override && Override->bIsInstance && Override->GetPath().empty())
 	{
 		return Override;
 	}
@@ -600,7 +601,7 @@ void DrawMaterialTextureSlot(UMeshComponent* MeshComponent, int32 MaterialSlot, 
 		for (TObjectIterator<UTexture2D> Iterator{}; Iterator; ++Iterator)
 		{
 			UTexture2D* ItemTexture{ *Iterator };
-			if (!ItemTexture->GetResource() || ItemTexture->GetPath().empty())
+			if (ItemTexture->IsRetired() || !ItemTexture->GetResource() || ItemTexture->GetPath().empty())
 			{
 				continue;
 			}

@@ -4,6 +4,7 @@
 #include "Editor/EditorUI/EditorPanel.h"
 #include "Math/Quat.h"
 #include "Math/Vector.h"
+#include "Asset/FbxImporter/FbxInfo.h"
 class FViewportsPanel;
 
 class UWorld;
@@ -77,4 +78,9 @@ private:
 	FViewportsPanel* ViewportsPanel = nullptr;
 	UWorld* World = nullptr;
 	FEditorSettings Settings;
+	void RenderFbxImport();
+	char FbxSourcePath[2048]{};
+	FFbxImportOptions FbxOptions;
+	FFbxImportResult FbxResult;
+	bool bHasFbxResult = false;
 };

@@ -43,7 +43,7 @@ public:
 	{
 		URenderAsset** Found = Get().AssetMap.Find(Path);
 
-		if (Found == nullptr || *Found == nullptr || !(*Found)->IsA<T>())
+		if (Found == nullptr || *Found == nullptr || (*Found)->IsRetired() || !(*Found)->IsA<T>())
 		{
 			return nullptr;
 		}
@@ -51,6 +51,9 @@ public:
 	}
 
 	void RegisterAsset(const FString& Key, URenderAsset* Asset);
+	// 일괄 교체는 준비 단계에서 메모리를 확보하고, 커밋에서는 검색표만 바꾼다.
+	void PrepareAssetRegistration(const TMap<FString, URenderAsset*>& Replacements, TMap<FString, URenderAsset*>& Prepared) const;
+	void CommitAssetRegistration(TMap<FString, URenderAsset*>& Prepared) noexcept;
 
 
 	UTexture2D* LoadTexture(const FString& InPath, bool bGenerateMips = true);

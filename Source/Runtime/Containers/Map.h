@@ -92,6 +92,8 @@ public:
 		mMap.reserve(static_cast<size_t>(Capacity));
 	}
 
+	void Swap(TMap& Other) noexcept { mMap.swap(Other.mMap); }
+
 	bool RemoveAndCopyValue(const KeyType& Key, ValueType& OutRemovedValue)
 	{
 		ValueType* Value = Find(Key);

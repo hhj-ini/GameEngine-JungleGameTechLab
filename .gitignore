@@ -448,5 +448,9 @@ FodyWeavers.xsd
 # 셰이더 컴파일 캐시, vcpkg 설치 결과(Intermediate/vcpkg_installed), 셰이더 보기용 프로젝트 파일
 /Intermediate/
 
+# SlnGenerator.bat이 준비하는 Autodesk SDK (다운로드/설치 절차만 Git으로 관리)
+/Source/ThirdParty/FBX/2020.2/
+/Source/ThirdParty/FBX/.fbx-package-*/
+
 # 패키징 결과물 (Executable 빌드 + 에셋 복사본)
 /TestExport/

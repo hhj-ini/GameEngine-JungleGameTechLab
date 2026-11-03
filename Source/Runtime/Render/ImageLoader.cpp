@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #define STB_IMAGE_IMPLEMENTATION // 이미 다른 곳에 있으면 여기선 빼세요
+#define STBI_WINDOWS_UTF8 // FBX의 UTF-8 파일 참조와 한글 Assets 경로를 그대로 읽는다.
 #include "stb_image.h"
 
 FImageData ImageLoader::Load(const FString& Path)
