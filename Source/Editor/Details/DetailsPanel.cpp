@@ -51,12 +51,12 @@ bool DrawLinearColorEdit3(const char* Label, float* LinearRGB)
 }
 
 // ImGui의 표시/입력 RGB는 sRGB, 엔진의 색상 파라미터는 선형이다.
-bool DrawLinearColorEdit4(const char* Label, float* LinearRGBA)
+bool DrawLinearColorEdit4(const char* Label, float* LinearRGBA, ImGuiColorEditFlags Flags = ImGuiColorEditFlags_None)
 {
 	float DisplayColor[4] = { FMath::LinearToSRGB(LinearRGBA[0]), FMath::LinearToSRGB(LinearRGBA[1]),
 		FMath::LinearToSRGB(LinearRGBA[2]), LinearRGBA[3] };
 	const float PreviousRGB[3] = { DisplayColor[0], DisplayColor[1], DisplayColor[2] };
-	if (!ImGui::ColorEdit4(Label, DisplayColor))
+	if (!ImGui::ColorEdit4(Label, DisplayColor, Flags))
 	{
 		return false;
 	}
@@ -869,7 +869,8 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::SetNextItemWidth(-1.0f);
 
 				FVector4 TempColor = Effective ? Effective->DiffuseOrFactor : FVector4(1.0f, 1.0f, 1.0f, 1.0f);
-				if (DrawLinearColorEdit4("##DiffuseOrFactor", &TempColor.X))
+				// 알파는 아래 Opacity 행에서 따로 편집한다. 저장은 DiffuseOrFactor.a 그대로다.
+				if (DrawLinearColorEdit4("##DiffuseOrFactor", &TempColor.X, ImGuiColorEditFlags_NoAlpha))
 				{
 					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 					if (Override)
@@ -877,6 +878,34 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 						Override->DiffuseOrFactor = TempColor;
 						Effective = Override;
 					}
+				}
+
+				ImGui::TableNextRow();
+
+				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("Opacity");
+
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+
+				// 불투명 모드에서는 셰이더가 알파를 1로 고정하므로 값을 바꿔도 변화가 없다.
+				const bool bOpaqueBlend = !Effective || Effective->BlendState == EBlendState::Opaque;
+				float TempOpacity = Effective ? Effective->DiffuseOrFactor.W : 1.0f;
+				ImGui::BeginDisabled(bOpaqueBlend);
+				if (ImGui::SliderFloat("##Opacity", &TempOpacity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+				{
+					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+					if (Override)
+					{
+						Override->DiffuseOrFactor.W = TempOpacity;
+						Effective = Override;
+					}
+				}
+				ImGui::EndDisabled();
+				if (bOpaqueBlend && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				{
+					ImGui::SetTooltip("Set Blend Mode to Alpha Blend to use Opacity.");
 				}
 
 				ImGui::TableNextRow();
