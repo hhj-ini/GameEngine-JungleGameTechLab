@@ -1,121 +1,144 @@
-# FBX 임포터 사용과 연결
+# FBX 임포터 구현과 사용
+
+입력 해석과 프로퍼티 매핑은 [FBX_IMPORT_POLICY.md](FBX_IMPORT_POLICY.md)를 따른다.
+이 문서는 FBX 임포트의 빌드·사용 방법과 Parse/Cook·바이너리 저장·애셋 로딩 경로를 설명한다.
 
 ## 빌드
 
-원본 FBX 해석에는 Autodesk FBX SDK가 필요하다. 저장소 루트의 **SlnGenerator.bat만 실행하면 된다.**
-SDK가 없으면 Autodesk 공식 서버에서 2020.2 VS2017 배포 파일을 다운로드하고,
-SHA256을 검증한 뒤 설치 창 없이 필요한 헤더·Windows x64 MD 라이브러리를 준비한다.
-이후 기존 vcpkg 의존성 설치와 Visual Studio 프로젝트 생성이 진행된다.
+저장소 루트에서 `SlnGenerator.bat`을 실행한 뒤 에디터를 빌드한다.
+원본 FBX 해석에는 Autodesk FBX SDK를 사용하며, 생성 스크립트가 SDK와 vcpkg 의존성을 준비한다.
 
-- SDK 위치: `Source/ThirdParty/FBX/2020.2/`
-- 다운로드 캐시: `Intermediate/Dependencies/`
-- SDK와 캐시는 Git에서 제외한다. 환경 변수나 별도 언리얼 설치가 필요하지 않다.
-- 정상 SDK가 이미 있으면 다운로드/설치를 생략한다.
-- 다운로드·검증·설치가 실패하면 프로젝트 생성을 중단하고 오류를 표시한다.
-- 잘못된 기존 SDK 폴더는 자동 삭제하지 않는다. 안내된 폴더를 확인 후 옮기고 다시 실행한다.
+| 항목 | 위치·동작 |
+| --- | --- |
+| FBX SDK | `Source/ThirdParty/FBX/2020.2/` |
+| 다운로드 캐시 | `Intermediate/Dependencies/` |
+| 준비 스크립트 | `Setup/SetupFbxSdk.ps1` |
+| SDK 설치 | Autodesk 2020.2 VS2017 배포 파일 다운로드 → SHA256 검증 → 헤더·Windows x64 MD 라이브러리 배치 |
+| 설치 오류 | 프로젝트 생성을 중단하고 오류 표시 |
+| CI | `CI=1`로 마지막 키 입력 대기 생략 |
 
-준비 스크립트는 `Setup/SetupFbxSdk.ps1`이며 배포 주소·버전·검증용 해시를 고정한다.
-CI에서는 `CI=1`을 지정하면 bat 마지막의 키 입력 대기를 생략한다.
+유효한 SDK는 재사용한다. SDK 폴더가 유효하지 않으면 안내된 경로를 확인하고 폴더를 옮긴 뒤 다시 실행한다.
+SDK와 다운로드 캐시는 Git 제외 대상이다.
 
-자동 준비 경로도 검증했다. SDK가 없는 상태에서 bat만 실행하여 공식 배포 파일 다운로드·검증·배치를 완료했고,
-재실행 시 다운로드 생략과 잘못된 외부 SDK 경로에서의 생성 중단을 확인했다.
-프로젝트 내부에 받은 SDK로 Debug 에디터 빌드와 FBX 통합 테스트도 통과했다.
-
-외부 SDK를 직접 지정하려는 경우 기존 방식도 사용할 수 있다.
+직접 설치한 SDK는 `FBX_SDK_ROOT`로 지정한다.
 
 ```powershell
 $env:FBX_SDK_ROOT = 'SDK가 있는 폴더'
 ./Setup/premake5.exe --file=Setup/premake5.lua vs2026
 ```
 
-위 폴더에는 `include/fbxsdk.h`와 `lib/vs2017/x64/{debug,release}`의
-`libfbxsdk-md.lib`, `libxml2-md.lib`, `zlib-md.lib`가 있어야 한다.
-SDK 없이 솔루션을 생성해도 바이너리 애셋 로더를 빌드할 수 있다.
-Executable 구성에서는 SDK를 연결하지 않는다.
+해당 폴더에는 `include/fbxsdk.h`와 `lib/vs2017/x64/{debug,release}`의
+`libfbxsdk-md.lib`, `libxml2-md.lib`, `zlib-md.lib`가 필요하다.
+SDK 연결 대상은 Debug/Release의 원본 임포트 기능이다. Executable은 .fbxbin을 로딩한다.
 
-## 사용
+## 임포트
 
-1. 소스 FBX와 외부 텍스처를 `Assets` 안에 둔다. 다른 `Assets` 하위 폴더의 텍스처 참조도 허용한다.
-2. 에디터 `Settings > FBX Import`에서 FBX를 선택하고 Bake/Combine을 정한다.
-3. `Import FBX`를 누른다. 출력은 소스 FBX 옆에 생성된다.
-4. 스태틱 메시 출력은 기존 메시 선택 목록에서 선택한다. 스켈레탈 출력은 런타임 담당의 컴포넌트에 연결한다.
+1. `File > Import FBX...`를 연다.
+2. `Source FBX`의 `Browse...`로 원본을 선택한다.
+3. `Output folder`의 `Browse...`로 Assets 내부 출력 폴더를 선택한다. 경로를 직접 입력할 수도 있다.
+   기본값은 `Assets/Imported/FBX파일명`이며 필요한 하위 폴더는 임포트 시 생성한다.
+4. Static/Skeletal의 Bake Meshes와 Combine Meshes를 설정하고 `Import`를 누른다.
+5. 컴포넌트의 메시 선택 목록에서 생성한 StaticMesh 또는 SkeletalMesh를 선택한다.
 
-시작 시 FBX를 파싱하지 않는다. `.fbxbin`을 읽고 참조 파일을 재귀적으로 로딩한다.
-한 파일은 한 애셋이며 파일 경로가 기존 AssetManager의 검색 키다.
+성공하면 임포트 창이 닫히고 결과가 등록된다. 오류는 임포트 창에, 경고는 Output Log에 표시한다.
+`Cancel`과 우상단 X로 창을 닫는다.
+
+### 경로와 출력
+
+- 원본 FBX와 참조 텍스처는 읽을 수 있는 파일 경로에서 가져온다.
+- 모든 .fbxbin과 임포트 임시 파일은 선택한 Assets 내부 출력 폴더에 저장한다.
+- 엔진 시작 시 Assets의 .fbxbin과 그 참조를 로딩한다.
+- 애셋 키는 Assets 기준 바이너리 상대 경로다.
 
 | 접두사 | 애셋 | 저장 내용 |
 | --- | --- | --- |
-| SM | UStaticMesh | LOD 기하, 섹션, 머티리얼 참조, 스태틱 LOD 생성용 원본 이음매 정보 |
-| SK | USkeletalMesh | LOD 기하·별도 본 영향 배열, 머티리얼·Skeleton 참조, 메시 RefSkeleton |
-| SKEL | USkeleton | 공유 기준 본 계층·로컬 자세 |
-| M | UMaterial | 셰이딩 모델·색상·광택 값, 텍스처 참조 |
-| T | UTexture2D | 이미지 속성·최상위 밉 픽셀/압축 블록 |
+| SM | UStaticMesh | LOD 기하, 섹션·슬롯, 머티리얼 참조, 스태틱 LOD 생성용 이음매 정보 |
+| SK | USkeletalMesh | LOD 기하·본 영향, 머티리얼·Skeleton 참조, 메시 RefSkeleton |
+| SKEL | USkeleton | 본 이름·부모 계층·로컬 기준 자세 |
+| M | UMaterial | 셰이딩 모델·선형 색상·광택·샘플러·블렌드 모드, 텍스처 참조 |
+| T | UTexture2D | 이미지 속성과 최상위 밉 픽셀·압축 블록 |
 
-출력 이름은 `접두사_소스파일명_출력이름.fbxbin`이며 이름 충돌에는 출처 기반 해시를 붙인다.
-재임포트 시 출처가 같은 파일은 같은 키로 교체한다. 이전 출력 중 더는 생성되지 않는 파일은 남긴다.
+출력 이름은 `접두사_소스파일명_출력이름.fbxbin`이다. 이름 충돌에는 출처 기반 해시를 붙인다.
+같은 원본을 같은 출력 폴더에 재임포트하면 같은 키의 애셋을 교체한다.
+출력 폴더를 바꾸면 새 키로 저장하며, 이번 출력 목록에 포함되지 않은 파일은 보관한다.
 
-## 코드 역할
+출처 식별자는 Assets 내부 원본의 상대 경로 또는 외부 원본의 정규화한 절대 경로다.
+원본 이동은 출처 식별에 영향을 준다. 런타임 로딩은 바이너리 안의 데이터와 애셋 키를 사용한다.
 
-- `Source/Runtime/Asset/FbxImporter/FbxImporter.*`: SDK Parse와 Cook. 분류·그룹·좌표·Combine·본 영향 정리.
-- `FbxAssetBake.*`: 타입·버전 헤더와 CPU 데이터 직렬화. 현재 페이로드 버전은 1이다.
-- `FbxAssetLoader.*`: 바이너리 참조 해석, 런타임 객체·GPU 리소스 생성, 파일 교체와 검색표 공개.
-- `FbxPath.*`: UTF-8 경로, Assets 경계 검사, 파일명 생성 보조.
-- `Source/Runtime/Animation/ReferenceSkeleton.*`, `Skeleton.h`: 부모 우선 본 정보·로컬 기준 자세와 공유 Skeleton.
-- `Source/Runtime/Render/SkeletalMesh.*`: 기준 메시·본 영향·Skeleton 연결·inverse bind 캐시.
-- `Source/Editor/Settings/SettingsPanel.*`: 명시적 임포트 UI.
+## 코드 구성
 
-OBJ 임포터/OBJ Bake에는 의존하지 않는다. 기존 엔진 자료형과 리소스 생성 API를 사용한다.
-스태틱 메시 빌드는 기존과 같은 탄젠트 계산 → 섹션 내 삼각형 정렬 → 버퍼/BVH → 렌더 상태 구성을 따른다.
-스켈레탈 메시도 각 LOD의 삼각형 정렬 후 기존 BuildTriangleBVH를 호출해 기준 기하의 BVH를 만든다.
-기준 기하 수정 시 재생성해야 하며, 컴포넌트별 스키닝으로 변형된 형상의 검사는 별도 런타임 처리 대상이다.
-현재 정점 버퍼 형식은 바뀌지 않는다.
+| 코드 | 역할 |
+| --- | --- |
+| `Source/Runtime/Asset/FbxImporter/FbxImporter.*` | SDK Parse/Cook, 메시 분류·출력 묶음·좌표 변환·Combine·본 영향 정리 |
+| `FbxAssetBake.*` | 타입·버전 헤더와 CPU 데이터 직렬화. 페이로드 버전 4 |
+| `FbxAssetLoader.*` | 참조 해석, 엔진 객체·GPU 리소스 생성, 출력 교체와 애셋 등록 |
+| `FbxPath.*` | UTF-8 경로, 원본 식별자, 출력 경계와 파일명 처리 |
+| `Source/Runtime/Animation/ReferenceSkeleton.*`, `Skeleton.h` | 부모 우선 본 계층·로컬 기준 자세와 공유 Skeleton |
+| `Source/Runtime/Render/SkeletalMesh.*` | 메시·LOD·본 영향·Skeleton 연결과 inverse bind |
+| `Source/Editor/EditorUI/EditorUI.*` | 임포트 창과 원본·출력 폴더 탐색기 |
 
-## 런타임 담당 연결점
+Cook은 UV 선택·변환과 원본 탄젠트 변환을 수행하고, 누락·비정상 탄젠트를 계산한다.
+바이너리는 완성된 정점 데이터를 저장한다.
+스태틱 메시 리소스 생성은 섹션 내 삼각형 정렬 → 버퍼/BVH → 렌더 상태 구성 순서다.
+스켈레탈 메시의 각 LOD도 삼각형 정렬 후 BuildTriangleBVH로 기준 기하의 BVH를 만든다.
 
-`USkeletalMesh::MeshData`, `SkinWeights`가 LOD0이고 `AdditionalLODs`가 이후 단계다.
-`GetMeshData(LOD)`, `GetSkinWeights(LOD)`로 같은 LOD를 조회한다.
-정점 i의 본 인덱스/가중치는 `InfluenceBones[i]` / `InfluenceWeights[i]`다.
-본 번호는 메시 자신의 RefSkeleton 인덱스이며 섹션 BoneMap은 없다.
-인덱스는 uint16 4개(8바이트), 가중치는 별도의 float 4개다.
+## 스켈레탈 메시 로딩
 
-`RefSkeleton.RefBonePose`는 부모 상대 로컬 변환이다. `GetModelSpaceMatrices`는 로컬 × 부모 누적 순서로
-모델 기준 행렬을 만든다. `RefBasesInvMatrix`는 그 역행렬이며 로딩 시 재생성한다.
-현재 포즈의 모델 행렬과 곱해 CPU 스키닝에 사용한다.
-포즈 평가·프레임별 변형·스켈레탈 GPU 버퍼/프록시/ShowFlag는 이 변경에 포함하지 않는다.
-자동 스켈레탈 LOD 생성기도 추가하지 않는다.
+- `USkeletalMesh::MeshData`, `SkinWeights`는 LOD0이며 `AdditionalLODs`가 이후 단계를 담는다.
+- 로더는 LOD별 정점과 `InfluenceBones`·`InfluenceWeights`를 같은 순서로 복사한다.
+- 메시의 `RefSkeleton`과 참조한 `USkeleton`을 연결한다.
+- `RefBasesInvMatrix`는 메시의 Reference Pose로부터 로딩 시 계산한다.
 
-애니메이션 확장은 SDK 장면을 읽은 직후의 주석 위치와 Skeleton 애셋을 기준으로 연결할 수 있다.
+기하·LOD·좌표 변환의 상세 규칙은 [FBX_IMPORT_POLICY.md](FBX_IMPORT_POLICY.md)를 따른다.
+
+## 머티리얼과 텍스처 연결
+
+| 코드 | 처리 |
+| --- | --- |
+| FImport::Material | FBX 머티리얼을 FFbxMaterialData로 구성하고 텍스처 애셋 키를 연결한다. |
+| FImport::Texture | ImageLoader로 이미지를 읽어 Texture2D 출력 데이터를 만든다. 내장 이미지는 SDK 추출 경로에서 읽는다. |
+| FImport::OpacityTexture | 색상·불투명도 이미지를 합성하고 머티리얼별 Texture2D 출력을 만든다. |
+| FImport::SurfaceUV | 렌더링에 사용하는 텍스처의 UV 요구를 메시의 머티리얼별로 판정한다. |
+| FImport::Run | 최종 머티리얼에서 참조하는 텍스처만 출력 목록에 남기고 데이터를 검증한다. |
+| FLoadBatch | Material·Texture2D 참조를 해석하고 UMaterial 인스턴스와 GPU 리소스를 구성한다. |
+
+머티리얼 로딩은 CreateInstance(DefaultMaterial)로 셰이더·텍스처 슬롯·파라미터 버퍼를 준비한 뒤
+FFbxMaterialData의 프로퍼티를 복사한다. Diffuse와 NormalMap은 텍스처 슬롯 0과 1을 사용한다.
+UVTiling은 (1, 1), UVScrollSpeed와 WorldUVTileSize는 (0, 0)으로 설정한다.
 
 ## 교체와 오류
 
-Cook → 임시 바이너리 쓰기/재검사 → 새 객체/리소스 생성 → 검색표 준비 → 파일 교체 → 검색표 교체 순서다.
-파일 교체 도중 실패하면 이전 파일을 복원한다. 복원 자체를 OS가 거부하면 복구용 백업 폴더를 남기고 경로를 오류에 표시한다.
-백업 폴더는 `.fbx-import-*` 이름이며 정상 종료/일반 실패 시 제거된다.
-전원 종료까지 포함한 파일 시스템 트랜잭션은 아니다.
+```text
+Cook
+→ 임시 바이너리 쓰기·재검사
+→ 새 객체·리소스 생성
+→ 등록표 준비
+→ 파일 교체
+→ 등록표 반영
+```
 
-새 객체 등록 후 이전 객체는 retired 상태로 남는다. 기존 컴포넌트의 직접 참조와 이전 의존 객체는 유지하고,
-새 검색과 에디터 선택 목록에서는 신버전을 사용한다. 이 메모리는 엔진 종료까지 유지된다.
-컴포넌트의 머티리얼 편집은 기존처럼 메모리 복제본과 씬 인라인 저장을 사용한다.
+실행 중 파일 교체가 실패하면 백업으로 복원한다. 복원이 실패하면 백업 경로를 오류에 표시하고 보관한다.
+임시·백업 폴더는 출력 폴더 아래의 `.fbx-import-*`이며 정상 종료와 복구 완료 시 정리한다.
 
-헤더 버전 불일치는 로딩 오류다. 원본 FBX를 자동 파싱하지 않으며 에디터에서 다시 임포트한다.
-공통 출처 필드(SourcePath/SourceObject)는 페이로드 버전과 별도로 같은 위치를 유지해야 한다.
-FVertex 레이아웃이나 직렬화 필드를 바꾸면 페이로드 버전을 올린다.
+대체된 객체는 retired로 표시하고 기존 참조와 리소스를 엔진 종료까지 유지한다.
+새 조회는 같은 키의 활성 객체를 사용한다.
 
-## 현재 표현 범위
+헤더·버전 오류는 에디터 재임포트로 복구한다.
+헤더와 데이터 직렬화는 FbxAssetBake.cpp에서 관리한다. SourcePath/SourceObject는 출력의 출처를 식별한다.
 
-기존 정책 문서 `FBX_IMPORT_POLICY.md`를 따른다. 다음은 구현에서 사용하는 보완/제한이다.
+## Cook 처리 흐름
 
-- DQ/Blend는 경고하고 Linear 본·가중치로 읽는다. Additive도 현재 정규화 Linear로 근사하고 경고한다.
-- FBX의 평가 행렬을 엔진 FTransform의 TRS로 표현하면서 차이가 생기면 경고한다. 별도의 shear 표현을 추가하지 않았다.
-- 유효 BindPose 항목을 노드별로 찾아 우선하고 Cluster, 평가된 0시점 변환으로 보완한다.
-  서로 다른 바인드 행렬은 경고한다. 임의의 DCC 리그를 동일하게 재현하는 변환기는 아니다.
-- 소스 LOD0~3을 유지한다. Combine 시 없는 단계의 조각을 반복하지 않는다.
-- 거리 LOD는 60도 기준의 화면 크기 휴리스틱으로 바꾼다. 카메라가 달라지면 소스 DCC의 전환과 정확히 일치하지 않는다.
-- UV0만 사용한다. 텍스처의 다른 UV Set과 UV 변환은 경고하며 변환 없이 가져온다.
-- 이미지 디코딩은 기존 ImageLoader 범위다. DDS는 기존 로더처럼 최상위 밉만 보존한다.
-- 숨김/충돌 메시를 제외한다. 특수 애니메이션·모프·레이어드 머티리얼·물리 애셋은 변환하지 않는다.
+| 함수 | 역할 |
+| --- | --- |
+| Gather, FindRigs | 표시 메시와 LODGroup을 수집하고 스킨 연결·계층으로 리그를 구성한다. |
+| PreparePoses, PoseMatrix, Bind, MeshBind | 노드별 바인드 행렬을 검증하고 선택·보완한다. |
+| BuildRig | 부모 우선 본 계층과 로컬 기준 자세를 만든다. |
+| AppendMesh | 좌표·UV·탄젠트를 변환하고 정점·인덱스·섹션·본 영향을 구성한다. |
+| CookMesh, LODThresholds | 출력 묶음별 LOD 데이터와 전환 임계값을 만든다. |
 
 ## 자동 검증
+
+저장소 루트에서 실행한다.
 
 ```powershell
 ./Setup/premake5.exe --file=Setup/premake5.lua --fbx-tests vs2026
@@ -123,12 +146,28 @@ FVertex 레이아웃이나 직렬화 필드를 바꾸면 페이로드 버전을 
 ./Build/Bin/Debug-windows-x86_64/FbxImporterTests.exe
 ```
 
-저장소 루트에서 실행한다. SDK로 작은 FBX 장면을 생성하므로 외부 모델 다운로드가 필요 없다.
-테스트는 `Assets/.fbx-test-fixtures`를 새로 만들며 이미 존재하면 덮어쓰지 않는다.
-실패 시 내용을 조사할 수 있게 남긴다. 정상 종료 시 이번 테스트 폴더만 정리한다.
-GPU 객체 검증에는 기존 D3D11 렌더 장치를 사용한다.
+테스트는 SDK로 합성 FBX를 생성하고 D3D11 장치로 런타임 리소스를 검증한다.
+테스트 폴더는 `Assets/.fbx-test-fixtures`와 `Build/.fbx-external-test-fixtures`다.
+폴더가 이미 존재하면 검사를 중단한다. 정상 종료 시 생성한 폴더를 정리하고 실패 시 조사용으로 보관한다.
 
-2026-11-03 검증: Debug 에디터/통합 테스트 빌드와 SDK 없는 Executable 빌드 통과.
-합성 FBX의 Bake/Combine, 계층·본 영향, LOD, 외부/내장/한글 경로 텍스처,
-바이너리 버전·잘림, 재임포트 retired 처리, 파일 잠금 중 교체 롤백, 바이너리 의존 로딩 검증 통과.
-에디터에서 실제 모델을 배치해 보는 시각 검증은 수행하지 않았다.
+검증 항목은 다음과 같다.
+
+- Bake/Combine, 계층·본 영향과 LOD 구성.
+- UV 세트 선택·충돌·변환, Wrap 선택·충돌·축별 혼합, 원본 탄젠트 보존·반전·대체 계산.
+- Diffuse 색상·계수, Shininess 변환, Specular·Emissive 상수 매핑과 바이너리 복원.
+- Bump 경고와 NormalMap 선택.
+- 상수·맵 투명도 판정, 알파·RGB 마스크 베이크, 공유 Diffuse 보존, 불투명도 전용 머티리얼, 크기 보간, GPU 알파 업로드와 블렌드 모드의 바이너리 복원.
+- 외부 FBX, 한글 경로·상대 참조·내장 텍스처, 출력 폴더와 경로 경계.
+- 파일명 충돌, 재임포트, retired 처리와 파일 교체 롤백.
+- 바이너리 버전·잘림 검사와 메시·Skeleton·머티리얼·텍스처의 바이너리 의존 로딩.
+
+## 참고 구현
+
+- `Engine/Source/Runtime/Engine/Public/ReferenceSkeleton.h`.
+- `Engine/Source/Runtime/Engine/Private/SkeletalMesh.cpp`: CalculateInvRefMatrices.
+- `Engine/Plugins/Interchange/Runtime/Source/Parsers/Fbx/Private/FbxScene.cpp`: 장면·계층 해석.
+- `Engine/Plugins/Interchange/Runtime/Source/Parsers/Fbx/Private/FbxMesh.cpp`: 기하·영향·바인드 정보.
+- `Engine/Plugins/Interchange/Runtime/Source/Pipelines/Private/InterchangePipelineMeshesUtilities.cpp`: 분류·루트·메시 묶음.
+- `Engine/Plugins/Interchange/Runtime/Source/Pipelines/Private/InterchangeLODDataParser.cpp`: LOD 구성.
+- `Engine/Plugins/Interchange/Runtime/Source/Pipelines/Public/InterchangeGenericAssetsPipelineSharedSettings.h`.
+- `Engine/Plugins/Interchange/Runtime/Source/Pipelines/Public/InterchangeGenericMeshPipeline.h`.

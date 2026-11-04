@@ -15,7 +15,7 @@ struct FStaticMeshSection
 struct FStaticMaterialSlot
 {
 	FString Name;
-	FVector4 BaseColor = FVector4(1, 1, 1, 1);
+	FVector4 BaseColor = FVector4(1, 1, 1, 1); // 선형 diffuse 계수와 불투명도
 	FString DiffuseTexturePath;
 	FString NormalTexturePath{};
 };

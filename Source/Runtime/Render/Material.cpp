@@ -7,6 +7,7 @@
 #include "Asset/AssetManager.h"
 #include "Components/ActorComponent.h"
 #include "Render/Mesh.h"
+#include "Render/SkeletalMesh.h"
 #include "UObject/UObjectGlobals.h"
 #include "Serialization/TypeSerializer.h"
 #include "Serialization/MathSerialization.h"
@@ -99,12 +100,16 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 	Instance->SetBlendState(Source->BlendState);
 	Instance->SamplerState = Source->SamplerState;
 	Instance->ShadingModel = Source->ShadingModel;
-	Instance->BaseColor = Source->BaseColor;
+	Instance->DiffuseOrFactor = Source->DiffuseOrFactor;
 	Instance->UVScrollSpeed = Source->UVScrollSpeed;
 	Instance->UVTiling = Source->UVTiling;
 	Instance->WorldUVTileSize = Source->WorldUVTileSize;
 	Instance->bWorldUVLocalSpace = Source->bWorldUVLocalSpace;
 	Instance->Shininess = Source->Shininess;
+	Instance->SpecularColor = Source->SpecularColor;
+	Instance->SpecularFactor = Source->SpecularFactor;
+	Instance->EmissiveColor = Source->EmissiveColor;
+	Instance->EmissiveFactor = Source->EmissiveFactor;
 
 	// ParamBuffer는 TUniquePtr라 복사할 수 없다.
 	// 원본이 갖고 있으면 같은 크기로 새로 만들어 준다. 내용은 매 프레임 갱신되므로 옮기지 않는다.
@@ -113,7 +118,6 @@ UMaterial* UMaterial::CreateInstance(const UMaterial* Source)
 		Instance->ParamBuffer = RenderCommand::CreateConstantBuffer(Source->ParamBuffer->GetBufferSize());
 	}
 
-	Instance->BaseColor = Source->BaseColor;
 	Instance->bIsInstance = true;
 	Instance->Parent = Source;
 
@@ -145,7 +149,11 @@ void UMaterial::ReleaseUnusedInstances()
 	TSet<UMaterial*> Referenced;
 	for (UObject* Object : GUObjectArray)
 	{
-		if (const UActorComponent* Component = Cast<UActorComponent>(Object))
+		if (UMaterial* Material = Cast<UMaterial>(Object); Material && !Material->GetPath().empty())
+		{
+			Referenced.Add(Material);
+		}
+		else if (const UActorComponent* Component = Cast<UActorComponent>(Object))
 		{
 			Component->AddReferencedMaterials(Referenced);
 		}
@@ -155,6 +163,10 @@ void UMaterial::ReleaseUnusedInstances()
 			{
 				Referenced.Add(Material);
 			}
+		}
+		else if (const USkeletalMesh* Mesh = Cast<USkeletalMesh>(Object))
+		{
+			for (UMaterial* Material : Mesh->Materials) Referenced.Add(Material);
 		}
 	}
 
@@ -214,14 +226,17 @@ json UMaterial::SaveMaterial(const UMaterial* Material)
 
 	const UMaterial* Base = Material->GetBaseAsset();
 	Out["Base"] = Base ? Base->GetPath() : FString("DefaultMaterial");
-	Out["BaseColor"] = Material->BaseColor;
+	Out["DiffuseOrFactor"] = Material->DiffuseOrFactor;
+	Out["SpecularColor"] = Material->SpecularColor;
+	Out["SpecularFactor"] = Material->SpecularFactor;
+	Out["EmissiveColor"] = Material->EmissiveColor;
+	Out["EmissiveFactor"] = Material->EmissiveFactor;
 	Out["ShadingModel"] = ShadingModelToString(Material->ShadingModel);
 	Out["Shininess"] = Material->Shininess;
 	Out["UVScrollSpeed"] = {
 		Material->UVScrollSpeed.X,
 		Material->UVScrollSpeed.Y
 	};
-	Out["Shininess"] = Material->Shininess;
 	Out["UVTiling"] = {
 		Material->UVTiling.X,
 		Material->UVTiling.Y
@@ -274,10 +289,14 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 		return nullptr;
 	}
 
-	if (In.contains("BaseColor"))
+	if (In.contains("DiffuseOrFactor"))
 	{
-		In["BaseColor"].get_to(Instance->BaseColor);
+		In["DiffuseOrFactor"].get_to(Instance->DiffuseOrFactor);
 	}
+	if (In.contains("SpecularColor")) In["SpecularColor"].get_to(Instance->SpecularColor);
+	if (In.contains("SpecularFactor")) In["SpecularFactor"].get_to(Instance->SpecularFactor);
+	if (In.contains("EmissiveColor")) In["EmissiveColor"].get_to(Instance->EmissiveColor);
+	if (In.contains("EmissiveFactor")) In["EmissiveFactor"].get_to(Instance->EmissiveFactor);
 	if (In.contains("ShadingModel"))
 	{
 		Instance->ShadingModel = ShadingModelFromString(In["ShadingModel"].get<FString>());
@@ -301,10 +320,6 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 		const auto& UV = In["UVScrollSpeed"];
 		Instance->UVScrollSpeed = FVector2(UV[0].get<float>(), UV[1].get<float>());
 	}
-	if (In.contains("Shininess"))
-	{
-		Instance->Shininess = In["Shininess"].get<float>();
-	}
 	if (In.contains("UVTiling"))
 	{
 		const auto& Tiling = In["UVTiling"];
@@ -312,17 +327,8 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	}
 	if (In.contains("WorldUVTileSize"))
 	{
-		// 예전 파일은 숫자 하나(정사각형)로 저장되어 있다.
 		const auto& Tile = In["WorldUVTileSize"];
-		if (Tile.is_number())
-		{
-			const float Size = Tile.get<float>();
-			Instance->WorldUVTileSize = FVector2(Size, Size);
-		}
-		else
-		{
-			Instance->WorldUVTileSize = FVector2(Tile[0].get<float>(), Tile[1].get<float>());
-		}
+		Instance->WorldUVTileSize = FVector2(Tile[0].get<float>(), Tile[1].get<float>());
 	}
 	if (In.contains("WorldUVLocalSpace"))
 	{
@@ -405,11 +411,10 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 
 	FArchive& Ar = Record.GetUnderlyingArchive();
 
-	Record << SA_VALUE("BaseColor", BaseColor)
-		   << SA_VALUE("Shininess", Shininess)
+	Record << SA_VALUE("DiffuseOrFactor", DiffuseOrFactor);
+	Record << SA_VALUE("Shininess", Shininess)
 		   << SA_VALUE("UVScrollSpeed", UVScrollSpeed);
 
-	// 필드가 없는 기존 씬은 생성자/부모에서 받은 기본 모델을 유지한다.
 	if (TOptional<FStructuredArchive::FSlot> ModelSlot = Record.TryEnterField("ShadingModel", Ar.IsSaving()))
 	{
 		FString Model = ShadingModelToString(ShadingModel);
@@ -420,7 +425,7 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 		}
 	}
 
-	// 기본값(1, 1)이면 저장하지 않아, 이 값이 없던 예전 씬도 그대로 읽힌다.
+	// 기본값 (1, 1)은 생략한다.
 	const bool bCustomTiling = UVTiling.X != 1.0f || UVTiling.Y != 1.0f;
 	if (TOptional<FStructuredArchive::FSlot> TilingSlot = Record.TryEnterField("UVTiling", Ar.IsSaving() && bCustomTiling))
 	{
@@ -430,14 +435,6 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 	if (TOptional<FStructuredArchive::FSlot> TileSlot = Record.TryEnterField("WorldUVTile", Ar.IsSaving() && WorldUVTileSize.X > 0.0f))
 	{
 		TileSlot.GetValue() << WorldUVTileSize;
-	}
-	// 예전 씬은 "WorldUVTileSize"에 숫자 하나로 저장했다. 저장할 때는 쓰지 않고, 불러올 때 있으면 정사각형으로 읽는다.
-	// 저장·불러오기가 같은 순서로 TryEnterField를 불러야 바이너리 포맷에서도 맞는다.
-	if (TOptional<FStructuredArchive::FSlot> LegacyTileSlot = Record.TryEnterField("WorldUVTileSize", false))
-	{
-		float LegacySize = 0.0f;
-		LegacyTileSlot.GetValue() << LegacySize;
-		WorldUVTileSize = FVector2(LegacySize, LegacySize);
 	}
 	// 기본값(월드 축)이면 저장하지 않는다.
 	if (TOptional<FStructuredArchive::FSlot> SpaceSlot = Record.TryEnterField("WorldUVLocalSpace", Ar.IsSaving() && bWorldUVLocalSpace))
@@ -483,4 +480,9 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 			Textures.Add(Path.empty() ? nullptr : FindOrLoadTexture(Path));
 		}
 	}
+
+	if (auto ValueSlot = Record.TryEnterField("SpecularColor", Ar.IsSaving())) ValueSlot.GetValue() << SpecularColor;
+	if (auto ValueSlot = Record.TryEnterField("SpecularFactor", Ar.IsSaving())) ValueSlot.GetValue() << SpecularFactor;
+	if (auto ValueSlot = Record.TryEnterField("EmissiveColor", Ar.IsSaving())) ValueSlot.GetValue() << EmissiveColor;
+	if (auto ValueSlot = Record.TryEnterField("EmissiveFactor", Ar.IsSaving())) ValueSlot.GetValue() << EmissiveFactor;
 }

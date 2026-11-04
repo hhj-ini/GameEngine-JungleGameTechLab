@@ -3,6 +3,7 @@
 #include "Editor/EditorUI/EditorPanel.h"
 
 #include "Editor/LevelEditor/LevelEditorToolbar.h"
+#include "Asset/FbxImporter/FbxInfo.h"
 
 #include <functional>
 
@@ -36,6 +37,17 @@ private:
 	bool bPassthruCentralNode = false;
 
 	void DrawMainMenuBar();
+	void DrawFbxImportDialog();
+	void BrowseFbxSource();
+	void BrowseFbxOutputDirectory();
+	void UpdateFbxOutputDirectory();
+	bool bRequestFbxImportDialog = false;
+	bool bFbxImportDialogOpen = false;
+	char FbxSourcePath[2048]{};
+	char FbxOutputDirectory[2048]{};
+	bool bFbxOutputDirectoryEdited = false;
+	FFbxImportOptions FbxOptions;
+	FFbxImportResult FbxResult;
 
 	TArray<TUniquePtr<IEditorPanel>> Panels;
 	TUniquePtr<FLevelEditorToolbar> Toolbar;

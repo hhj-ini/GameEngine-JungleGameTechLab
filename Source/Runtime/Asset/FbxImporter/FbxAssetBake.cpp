@@ -11,7 +11,7 @@
 namespace
 {
 // 헤더나 직렬화 필드를 변경하면 올린다. 구버전은 에디터에서 명시적으로 재임포트한다.
-constexpr uint32 FbxBakeVersion = 1;
+constexpr uint32 FbxBakeVersion = 4;
 constexpr uint32 MaxElements = 1000000;
 constexpr uint32 MaxImageBytes = 512u * 1024u * 1024u;
 struct FFbxBakeHeader
@@ -21,7 +21,7 @@ struct FFbxBakeHeader
 	uint32 Type = 0;
 };
 
-// OBJ Bake와 같은 명시적 배열/문자열 포맷이지만, OBJ 모듈에는 의존하지 않는다.
+// 고정 크기 필드·배열·문자열을 순서대로 직렬화한다.
 class FBinary
 {
 public:
@@ -117,10 +117,18 @@ void Serialize(FBinary& Ar, FFbxAssetData& Data)
 	else if (Data.Type == EFbxAssetType::Skeleton) Skeleton(Ar, Data.RefSkeleton);
 	else if (Data.Type == EFbxAssetType::Material)
 	{
-		Ar.Pod(Data.Material.BaseColor); Ar.Pod(Data.Material.Shininess);
+		Ar.Pod(Data.Material.DiffuseOrFactor); Ar.Pod(Data.Material.Shininess);
+		Ar.Pod(Data.Material.SpecularColor); Ar.Pod(Data.Material.SpecularFactor);
+		Ar.Pod(Data.Material.EmissiveColor); Ar.Pod(Data.Material.EmissiveFactor);
 		uint32 Model = static_cast<uint32>(Data.Material.ShadingModel); Ar.Pod(Model);
 		if (Model > static_cast<uint32>(ELightingModel::Unlit)) { Ar.bGood = false; return; }
 		Data.Material.ShadingModel = static_cast<ELightingModel>(Model);
+		uint32 Sampler = static_cast<uint32>(Data.Material.SamplerState); Ar.Pod(Sampler);
+		if (Sampler > static_cast<uint32>(ESamplerState::LinearWrap)) { Ar.bGood = false; return; }
+		Data.Material.SamplerState = static_cast<ESamplerState>(Sampler);
+		uint32 Blend = static_cast<uint32>(Data.Material.BlendState); Ar.Pod(Blend);
+		if (Blend > static_cast<uint32>(EBlendState::AlphaBlend)) { Ar.bGood = false; return; }
+		Data.Material.BlendState = static_cast<EBlendState>(Blend);
 		Ar.String(Data.Material.DiffuseTexture); Ar.String(Data.Material.NormalTexture);
 	}
 	else if (Data.Type == EFbxAssetType::Texture2D)
@@ -174,9 +182,21 @@ bool FFbxAssetData::Validate(FString& Error) const
 	else if (Type == EFbxAssetType::Skeleton) return RefSkeleton.Validate(Error);
 	else if (Type == EFbxAssetType::Material)
 	{
-		const auto& C = Material.BaseColor;
+		const auto& C = Material.DiffuseOrFactor;
 		if (!std::isfinite(C.X) || !std::isfinite(C.Y) || !std::isfinite(C.Z) || !std::isfinite(C.W) || !std::isfinite(Material.Shininess))
 		{ Error = "Non-finite material"; return false; }
+		for (const FVector Color : { Material.SpecularColor, Material.EmissiveColor })
+		{
+			if (!std::isfinite(Color.X) || !std::isfinite(Color.Y) || !std::isfinite(Color.Z))
+			{ Error = "Non-finite material color"; return false; }
+		}
+		if (!std::isfinite(Material.SpecularFactor) || !std::isfinite(Material.EmissiveFactor) ||
+			Material.SpecularFactor < 0.f || Material.EmissiveFactor < 0.f)
+		{ Error = "Invalid material factor"; return false; }
+		if (Material.SamplerState != ESamplerState::LinearClamp && Material.SamplerState != ESamplerState::LinearWrap)
+		{ Error = "Unsupported FBX material sampler"; return false; }
+		if (Material.BlendState != EBlendState::Opaque && Material.BlendState != EBlendState::AlphaBlend)
+		{ Error = "Unsupported FBX material blend mode"; return false; }
 	}
 	else if (Type == EFbxAssetType::Texture2D)
 	{

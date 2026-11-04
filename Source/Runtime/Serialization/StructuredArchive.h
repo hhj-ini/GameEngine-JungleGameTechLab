@@ -10,6 +10,7 @@ using FArchiveFormatterType = FStructuredArchiveFormatter;
 
 class FStructuredArchive
 {
+	friend class FSlotBase;
 	friend class FStructuredArchiveSlot;
 	friend class FStructuredArchiveRecord;
 	friend class FStructuredArchiveArray;

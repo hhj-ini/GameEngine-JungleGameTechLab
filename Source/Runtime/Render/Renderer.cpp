@@ -1269,10 +1269,14 @@ void FRenderer::UpdateMaterialParams(const FRenderPacket& RenderPacket)
 		const float TotalTime = EngineTimer::GetTotalTime();
 
 		FStaticMeshMaterialParams Params{};
-		Params.BaseColor = RenderPacket.Material->BaseColor;
+		Params.DiffuseOrFactor = RenderPacket.Material->DiffuseOrFactor;
 		Params.UVOffset = RenderPacket.Material->UVScrollSpeed * TotalTime;
 		Params.bOpaque = RenderPacket.Material->BlendState == EBlendState::Opaque ? 1.0f : 0.0f;
 		Params.Shininess = RenderPacket.Material->Shininess;
+		Params.SpecularColor = RenderPacket.Material->SpecularColor;
+		Params.SpecularFactor = RenderPacket.Material->SpecularFactor;
+		Params.EmissiveColor = RenderPacket.Material->EmissiveColor;
+		Params.EmissiveFactor = RenderPacket.Material->EmissiveFactor;
 		Params.WorldUVTileSize = RenderPacket.Material->WorldUVTileSize;
 		Params.UVTiling = RenderPacket.Material->UVTiling;
 		Params.WorldUVLocalSpace = RenderPacket.Material->bWorldUVLocalSpace ? 1.0f : 0.0f;
