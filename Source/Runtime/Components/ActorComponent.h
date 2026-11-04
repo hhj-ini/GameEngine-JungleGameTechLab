@@ -37,6 +37,11 @@ public:
 	void SetHiddenInDetails(bool bInHidden) { bHiddenInDetails = bInHidden; }
 	bool IsHiddenInDetails() const { return bHiddenInDetails; }
 
+	// 액터 클래스가 만들지 않고 나중에 추가된 컴포넌트. 클래스가 만든 컴포넌트는 씬을 불러올 때
+	// 이름으로 찾으므로, 이름을 바꾸면 찾지 못해 같은 컴포넌트가 하나 더 생긴다.
+	void MarkUserCreated() { bUserCreated = true; }
+	bool IsUserCreated() const { return bUserCreated; }
+
 	// UE와 같이 기본값은 bCanEverTick = false. Tick이 필요한 컴포넌트만 생성자에서 켠다.
 	FActorComponentTickFunction PrimaryComponentTick;
 
@@ -76,6 +81,7 @@ private:
 	AActor* Owner = nullptr;
 	bool bBeingDestroyed = false;
 	bool bHiddenInDetails = false;
+	bool bUserCreated = false;
 	bool bIsActive = true;
 	bool bRegistered = false;
 

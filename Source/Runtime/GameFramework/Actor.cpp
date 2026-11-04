@@ -188,6 +188,10 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 			}
 
 			Component = AddComponent(ComponentClass, FName(Name));
+			if (Component)
+			{
+				Component->MarkUserCreated();
+			}
 		}
 
 		if (!Component || Component->GetClass()->Name != ClassName)

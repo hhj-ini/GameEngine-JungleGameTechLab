@@ -7,6 +7,7 @@
 #include "Components/ActorComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Editor/HitoriEd/EditorDragDrop.h"
+#include "UObject/UObjectGlobals.h"
 
 bool FOutlinerPanel::Init()
 {
@@ -62,6 +63,10 @@ void FOutlinerPanel::OnRender()
 	if (PendingDeleteActor)
 	{
 		CollapsedActors.Remove(PendingDeleteActor);
+		if (RenamingActor == PendingDeleteActor)
+		{
+			RenamingActor = nullptr;
+		}
 		if (DeleteCallback)
 		{
 			DeleteCallback(PendingDeleteActor);
@@ -138,6 +143,52 @@ void FOutlinerPanel::AddActorRows(AActor* Actor, int32 Depth)
 	}
 }
 
+void FOutlinerPanel::BeginActorRename(AActor* Actor)
+{
+	RenamingActor = Actor;
+	strncpy_s(ActorRenameBuffer, sizeof(ActorRenameBuffer), Actor->GetName().c_str(), _TRUNCATE);
+	bFocusActorRename = true;
+}
+
+void FOutlinerPanel::DrawActorRenameField(AActor* Actor)
+{
+	ImGui::SameLine();
+	if (bFocusActorRename)
+	{
+		ImGui::SetKeyboardFocusHere();
+		bFocusActorRename = false;
+	}
+
+	// 목록 클리퍼가 줄 높이를 일정하게 가정하므로 입력칸도 글자 높이에 맞춘다.
+	ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, 0.0f);
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	const bool bConfirmed = ImGui::InputText("##RenameActor", ActorRenameBuffer, sizeof(ActorRenameBuffer),
+		ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+	const bool bDeactivated = ImGui::IsItemDeactivated();
+	ImGui::PopStyleVar();
+
+	const bool bCancelled = ImGui::IsKeyPressed(ImGuiKey_Escape);
+	if (!bCancelled && !bConfirmed && !bDeactivated)
+	{
+		return;
+	}
+
+	const FName NewName(ActorRenameBuffer);
+	if (!bCancelled && ActorRenameBuffer[0] != '\0' && NewName != NAME_None && NewName != Actor->GetFName())
+	{
+		// 같은 Outer의 같은 이름은 NewObject가 재활용하고, 뷰 타깃 복원도 이름으로 찾으므로 겹치면 안 된다.
+		if (!StaticFindObjectFast(nullptr, Actor->GetOuter(), NewName))
+		{
+			Actor->SetName(NewName);
+		}
+		else
+		{
+			HTR_LOG(Warning, "An actor with the name '{}' already exists in this level.", ActorRenameBuffer);
+		}
+	}
+	RenamingActor = nullptr;
+}
+
 // Actor를 ImGui TreeNode로 출력
 void FOutlinerPanel::DrawActorNode(const FOutlinerRow& Row)
 {
@@ -176,7 +227,8 @@ void FOutlinerPanel::DrawActorNode(const FOutlinerRow& Row)
 		ImGui::SetNextItemOpen(!bCollapsed, ImGuiCond_Always);
 	}
 
-	const bool bOpen = ImGui::TreeNodeEx(Actor, Flags, "%s", ActorName.c_str());
+	const bool bIsRenaming = RenamingActor == Actor;
+	const bool bOpen = ImGui::TreeNodeEx(Actor, Flags, "%s", bIsRenaming ? "" : ActorName.c_str());
 	if (Row.bHasChildren && bOpen == bCollapsed)
 	{
 		if (bOpen)
@@ -189,10 +241,26 @@ void FOutlinerPanel::DrawActorNode(const FOutlinerRow& Row)
 		}
 	}
 
+	if (bIsRenaming)
+	{
+		DrawActorRenameField(Actor);
+		if (IndentWidth > 0.0f)
+		{
+			ImGui::Unindent(IndentWidth);
+		}
+		return;
+	}
+
 	// UI에서 Actor 클릭
 	if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
 	{
 		SelectActor(Actor);
+	}
+
+	if (SelectedObject == Actor && !ImGui::GetIO().WantTextInput
+		&& ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_F2, false))
+	{
+		BeginActorRename(Actor);
 	}
 
 	if (ImGui::BeginDragDropSource())
@@ -215,6 +283,11 @@ void FOutlinerPanel::DrawActorNode(const FOutlinerRow& Row)
 
 	if (ImGui::BeginPopupContextItem())
 	{
+		if (ImGui::MenuItem("Rename", "F2"))
+		{
+			BeginActorRename(Actor);
+		}
+
 		if (ImGui::MenuItem("Detach", nullptr, false, Actor->GetAttachParentActor() != nullptr))
 		{
 			PendingAttachActor = Actor;
