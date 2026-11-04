@@ -15,6 +15,57 @@ std::string ToUTF8String(const fs::path& Path)
 }
 
 constexpr double FolderRefreshSeconds = 1.0;
+constexpr int MaxAssetNameLines = 2;
+
+// 이름이 Width 폭으로 줄바꿈했을 때 MaxLines 안에 들어가는지 본다. 파일명의 ##을 숨기지 않도록 그대로 잰다.
+bool FitsInLines(const std::string& Text, float Width, int MaxLines)
+{
+	const float Height = ImGui::CalcTextSize(Text.c_str(), nullptr, false, Width).y;
+	return Height <= ImGui::GetTextLineHeight() * MaxLines + 0.5f;
+}
+
+// 다 들어가면 그대로 돌려주고, 넘치면 들어가는 만큼만 남기고 ...을 붙인다.
+std::string FitNameToLines(const std::string& Name, float Width, int MaxLines)
+{
+	if (FitsInLines(Name, Width, MaxLines))
+	{
+		return Name;
+	}
+
+	// UTF-8 글자 중간에서 자르지 않도록 글자 시작 위치만 후보로 삼는다.
+	std::vector<size_t> Boundaries;
+	for (size_t Index = 0; Index < Name.size(); ++Index)
+	{
+		if ((static_cast<unsigned char>(Name[Index]) & 0xC0) != 0x80)
+		{
+			Boundaries.push_back(Index);
+		}
+	}
+
+	size_t Low = 0;
+	size_t High = Boundaries.size();
+	while (Low + 1 < High)
+	{
+		const size_t Mid = (Low + High) / 2;
+		if (FitsInLines(Name.substr(0, Boundaries[Mid]) + "...", Width, MaxLines))
+		{
+			Low = Mid;
+		}
+		else
+		{
+			High = Mid;
+		}
+	}
+	return Name.substr(0, Boundaries.empty() ? 0 : Boundaries[Low]) + "...";
+}
+
+// 툴팁과 드래그 미리보기에서 전체 이름을 그린다. 긴 이름이 상자를 화면 밖까지 늘리지 않게 줄바꿈한다.
+void DrawFullName(const std::string& Name)
+{
+	ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + EditorUIScale::Px(400.0f));
+	ImGui::TextUnformatted(Name.c_str());
+	ImGui::PopTextWrapPos();
+}
 }
 
 bool FContentDrawerPanel::Init()
@@ -168,6 +219,7 @@ void FContentDrawerPanel::OnRender()
 					// 썸네일이 없어도 같은 자리에서 클릭과 드래그를 받는다.
 					ImGui::Button("##NoThumbnail", { thumbnailSize + GridStyle.FramePadding.x * 2.0f, thumbnailSize + GridStyle.FramePadding.y * 2.0f });
 				}
+				const bool bThumbnailHovered = ImGui::IsItemHovered();
 
 				// 페이로드에 포인터를 그대로 실어서 받는 쪽이 AssetMap을 다시 뒤지지 않게 한다.
 				if (TextureAsset && ImGui::BeginDragDropSource())
@@ -179,7 +231,7 @@ void FContentDrawerPanel::OnRender()
 					{
 						ImGui::Image((ImTextureID)TextureAsset->GetResource()->GetSRV(), { thumbnailSize, thumbnailSize });
 					}
-					ImGui::TextUnformatted(FilenameString.c_str());
+					DrawFullName(FilenameString);
 
 					ImGui::EndDragDropSource();
 				}
@@ -187,7 +239,7 @@ void FContentDrawerPanel::OnRender()
 				{
 					ImGui::SetDragDropPayload(EditorDragDrop::Font, &FontAsset, sizeof(UFont*));
 
-					ImGui::TextUnformatted(FilenameString.c_str());
+					DrawFullName(FilenameString);
 
 					ImGui::EndDragDropSource();
 				}
@@ -196,7 +248,7 @@ void FContentDrawerPanel::OnRender()
 				{
 					ImGui::SetDragDropPayload(EditorDragDrop::ScriptFile, PathString.c_str(), PathString.size() + 1);
 
-					ImGui::TextUnformatted(FilenameString.c_str());
+					DrawFullName(FilenameString);
 
 					ImGui::EndDragDropSource();
 				}
@@ -212,8 +264,15 @@ void FContentDrawerPanel::OnRender()
 						OpenAssetCallback(FileAsset);
 					}
 				}
-				// 파일 이름 표시
-				ImGui::TextWrapped("%s", FilenameString.c_str());
+				// 파일 이름 표시. 긴 이름이 행 높이를 늘리지 않게 줄 수를 제한하고, 전체 이름은 툴팁으로 보여 준다.
+				const std::string DisplayName = FitNameToLines(FilenameString, ImGui::GetContentRegionAvail().x, MaxAssetNameLines);
+				ImGui::TextWrapped("%s", DisplayName.c_str());
+				if (DisplayName != FilenameString && (bThumbnailHovered || ImGui::IsItemHovered()) && !ImGui::IsDragDropActive())
+				{
+					ImGui::BeginTooltip();
+					DrawFullName(FilenameString);
+					ImGui::EndTooltip();
+				}
 
 				ImGui::PopID();
 			}
