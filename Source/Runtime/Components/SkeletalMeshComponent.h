@@ -1,38 +1,18 @@
 #pragma once
 
-#include "MeshComponent.h"
-// PROPERTY(SkeletalMesh) 리플렉션이 UObject 파생 여부를 검사하므로 전방 선언이 아닌 완전한 정의가 필요하다
-#include "Render/SkeletalMesh.h"
+#include "SkinnedMeshComponent.h"
 
-// 캐릭터마다 따로, 매 프레임 바뀜
-class USkeletalMeshComponent : public UMeshComponent
+// 언리얼 USkeletalMeshComponent에 해당한다.
+// 부모 기준 로컬 포즈(BoneSpaceTransforms)를 가지고 포즈를 만든다. 스키닝과 렌더는 USkinnedMeshComponent가 맡는다.
+// 나중에 애니메이션(AnimInstance)과 물리 바디가 여기에 붙는다.
+class USkeletalMeshComponent : public USkinnedMeshComponent
 {
-	DECLARE_CLASS(USkeletalMeshComponent, UMeshComponent)
-
-	REFLECT_START(USkeletalMeshComponent)
-		PROPERTY(SkeletalMesh)
-	REFLECT_END()
+	DECLARE_CLASS(USkeletalMeshComponent, USkinnedMeshComponent)
 public:
 	USkeletalMeshComponent();
 	virtual ~USkeletalMeshComponent() override;
 
-	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime) override;
-
-	// 메시가 바뀌면 슬롯 구성이 달라지므로 덮어쓰기를 비운다
-	void SetSkeletalMesh(USkeletalMesh* InSkeletalMesh);
-	USkeletalMesh* GetSkeletalMesh() const { return SkeletalMesh; }
-
-	virtual const FStaticMeshData* GetMeshData() const override;
-
-	virtual UStaticMesh* GetRenderMesh() const override { return RenderMesh; }
-
-	virtual int32 GetNumMaterials() const override;
-	virtual FString GetMaterialSlotName(int32 SlotIndex) const override;
-	virtual UMaterial* GetDefaultMaterial(int32 SlotIndex) const override;
-
-	int32 GetBoneCount() const { return BoneSpaceTransforms.Num(); }
-	int32 FindBoneIndex(const FString& BoneName) const;
 
 	// 부모 기준 자세 하나를 바꾸고 다시 누적 + 스키닝한다
 	void SetBoneLocalTransform(int32 BoneIndex, const FTransform& LocalTransform);
@@ -41,41 +21,16 @@ public:
 
 	void ResetToRefPose();
 
+	// 부모 기준. 언리얼 USkeletalMeshComponent처럼 FTransform으로 두어 에디터가 위치 / 회전 / 스케일을 그대로 고친다
 	const TArray<FTransform>& GetBoneSpaceTransforms() const { return BoneSpaceTransforms; }
-	const TArray<FMatrix>& GetComponentSpaceTransforms() const { return ComponentSpaceTransforms; }
 
-	FVector GetBoneLocation(int32 BoneIndex) const;
+	virtual void RefreshBoneTransforms() override;
 
-	const TArray<FMatrix>& GetSkinningMatrices() const { return SkinningMatrices; }
-	const TArray<FVertex>& GetSkinnedVertices() const { return SkinnedVertices; }
-
-	void SubmitToRenderQueue(FRenderQueue& Queue) override;
-
-	// Log
-	void LogBoneTransforms() const;
-	void LogSkinningMatrices() const;	
+protected:
+	virtual void InitPoseFromMesh() override;
 
 private:
-	void InitPoseFromMesh();
+	bool IsValidBoneIndex(int32 BoneIndex) const { return BoneIndex >= 0 && BoneIndex < BoneSpaceTransforms.Num(); }
 
-	void EnsurePoseInitialized();
-
-	void RefreshBoneTransforms();
-	bool IsValidBoneIndex(int32 BoneIndex) const {return BoneIndex >= 0 && BoneIndex < BoneSpaceTransforms.Num(); }
-
-	void CreateRenderMesh();
-	void DestroyRenderMesh();
-	void UpdateSkinnedVertices();
-
-	USkeletalMesh* SkeletalMesh = nullptr;
-
-	// 부모 기준. 언리얼 USkinnedMeshComponent처럼 FTransform으로 두어 에디터가 위치 / 회전 / 스케일을 그대로 고친다
 	TArray<FTransform> BoneSpaceTransforms;
-	TArray<FMatrix> ComponentSpaceTransforms;
-
-	TArray<FMatrix> SkinningMatrices;
-
-	USkeletalMesh* PoseSourceMesh = nullptr;
-	UStaticMesh* RenderMesh = nullptr;
-	TArray<FVertex> SkinnedVertices;
 };
