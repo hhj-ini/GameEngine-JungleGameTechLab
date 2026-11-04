@@ -36,11 +36,13 @@ public:
 
     // 안 보이면 skip. 월드, 카메라, 스키닝 갱신이 들어올 곳
     void Tick(float DeltaTime);
-    // 창을 열고(X 버튼, 가시성 기록) 3칸 레이아웃으로 나눔
+    // 루트 창(X 버튼)과 전용 도킹 공간을 열고 트리, 뷰포트, 디테일 패널을 그림
     void OnRender();
 
     // X로 닫혔는지 확인. Manager가 삭제할 때 씀
     bool IsOpen() const { return bIsOpen; }
+    // 지난 프레임에 포커스였는지. 레벨 단축키를 막을 때 씀
+    bool IsFocused() const { return bIsFocused; }
     // 다음 프레임에 이 창을 앞으로 가져오도록 예약
     void Focus() { bFocusRequested = true; }
     // 같은 에셋이 이미 열려 있는지 비교할 때 씀. 재임포트되면 IsRetired()가 true
@@ -49,7 +51,7 @@ public:
     FString GetSelectedBoneName() const;
     void SelectBoneByName(const FString& BoneName);
 
-    // 이번 프레임에 프리뷰를 그려야 하는지. 창이 보이고 렌더 타깃이 있을 때만
+    // 이번 프레임에 프리뷰를 그려야 하는지. 뷰포트 패널이 보이고 렌더 타깃이 있을 때만
     bool ShouldRenderPreview() const { return bIsVisible && ColorTarget != nullptr; }
     // UEditorEngine이 프리뷰 View를 그릴 때 쓰는 값들
     UWorld* GetPreviewWorld() const { return PreviewWorld; }
@@ -120,6 +122,10 @@ private:
     USkeletalMesh* Mesh = nullptr;  // 소유는 UAssetManager. 재임포트되어도 지워지지 않는다
     int32 EditorId = 0;
     FString WindowTitle;    // 파일 이름###에셋 키. 에셋별로 창 위치가 저장된다
+    // 패널 창 제목(이름###에셋 키). 에셋별로 패널 배치가 저장된다
+    FString TreePanelTitle;
+    FString ViewportPanelTitle;
+    FString DetailsPanelTitle;
 
     UWorld* PreviewWorld = nullptr;         // 이 에디터 전용 월드. 엔진 WorldList에 넣지 않는다
     AStaticMeshActor* FloorActor = nullptr; // 소유는 PreviewWorld
@@ -169,6 +175,7 @@ private:
     bool bLocalScale = true;
     bool bRevealSelectedInTree = false;         // 뷰포트에서 고르면 다음 트리 그릴 때 펼치고 스크롤
     bool bIsOpen = true;
-    bool bIsVisible = false;    // 지난 프레임 Begin 결과. 접힘 / 다른 도킹 탭 뒤면 false
+    bool bIsVisible = false;    // 지난 프레임 뷰포트 패널의 Begin 결과. 다른 도킹 탭 뒤면 false
+    bool bIsFocused = false;    // 지난 프레임에 루트 창이나 패널 중 하나가 포커스였는지
     bool bFocusRequested = true;
 };

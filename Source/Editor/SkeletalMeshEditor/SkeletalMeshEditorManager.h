@@ -27,6 +27,9 @@ public:
 	// 이번 프레임에 프리뷰를 그릴 에디터들. 패널이 꺼져 있으면 비어 있다
 	void GetPreviewsToRender(TArray<const FSkeletalMeshEditor*>& OutEditors) const;
 
+	// 에디터 창 중 하나가 포커스인지. 이때는 레벨 단축키가 동작하지 않게 한다
+	bool IsAnyEditorFocused() const;
+
 private:
 	// 재임포트로 retired 된 에셋을 같은 키의 새 객체로 다시 연다. 창 ID가 키라 위치 / 도킹은 그대로
 	void ReopenRetiredEditors();

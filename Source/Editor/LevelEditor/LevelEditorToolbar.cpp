@@ -35,15 +35,16 @@ void FLevelEditorToolbar::Draw()
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { EditorUIScale::Px(8.0f), PaddingY });
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { EditorUIScale::Px(4.0f), EditorUIScale::Px(4.0f) });
 	const float Height = ImGui::GetFrameHeight() + PaddingY * 2.0f;
-	const bool bOpen = ImGui::BeginViewportSideBar("##LevelEditorToolbar", ImGui::GetMainViewport(),
-		ImGuiDir_Up, Height, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings);
+	// Level Editor 창 안에 그려서 창과 함께 움직이고, 다른 루트 탭을 보면 함께 가려진다
+	const bool bOpen = ImGui::BeginChild("##LevelEditorToolbar", ImVec2(0.0f, Height),
+		ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
 	if (bOpen)
 	{
 		DrawFileGroup();
 		DrawPlayGroup();
 	}
-	ImGui::End(); // Begin 결과와 관계없이 항상 End
+	ImGui::EndChild(); // BeginChild 결과와 관계없이 항상 EndChild
 	ImGui::PopStyleVar(2);
 }
 

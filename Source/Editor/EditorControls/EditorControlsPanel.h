@@ -35,6 +35,7 @@ public:
 	inline void SetGizmo(FGizmo* InGizmo) { Gizmo = InGizmo; }
 	inline void SetWorld(UWorld* InWorld) { World = InWorld; }
 	inline void SetIsPlayingQuery(std::function<bool()> InQuery) { IsPlayingQuery = InQuery; }
+	inline void SetIsShortcutBlockedQuery(std::function<bool()> InQuery) { IsShortcutBlockedQuery = InQuery; }
 
 	float DeltaTime = 1.0f;
 	UWorld* World = nullptr; // SpawnActor 대상 월드
@@ -102,4 +103,5 @@ private:
 	void DrawCameraProperties();
 	FViewportsPanel* ViewportsPanel = nullptr;
 	std::function<bool()> IsPlayingQuery;
+	std::function<bool()> IsShortcutBlockedQuery;
 };

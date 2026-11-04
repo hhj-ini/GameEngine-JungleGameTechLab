@@ -1,6 +1,7 @@
 #include "EnginePCH.h"
 
 #include "Editor/SkeletalMeshEditor/SkeletalMeshEditor.h"
+#include "Editor/EditorUI/EditorUI.h"
 #include "Editor/EditorUI/EditorUIScale.h"
 
 #include "Asset/AssetManager.h"
@@ -238,12 +239,43 @@ namespace
 	}
 }
 
+namespace
+{
+	// 저장된 배치가 없을 때의 기본 배치: 왼쪽 트리 | 가운데 뷰포트 | 오른쪽 디테일
+	void BuildDefaultPanelLayout(ImGuiID DockId, const ImVec2& Size, const char* TreePanel, const char* ViewportPanel, const char* DetailsPanel)
+	{
+		// 디테일 칸 초기 폭: 라벨 + 아이콘 2개 + 값 3칸("-179.999")에 표 / 창 여백을 더한다
+		const ImGuiStyle& Style = ImGui::GetStyle();
+		const float TreeWidth = EditorUIScale::Px(250.0f);
+		const float DetailsWidth = ImGui::CalcTextSize("Location").x + ImGui::GetFrameHeight() * 2.0f
+			+ (ImGui::CalcTextSize("-179.999").x + Style.FramePadding.x * 2.0f + Style.ItemInnerSpacing.x) * 3.0f
+			+ Style.CellPadding.x * 8.0f + Style.WindowPadding.x * 2.0f;
+		const float TreeRatio = std::clamp(TreeWidth / Size.x, 0.1f, 0.4f);
+		const float DetailsRatio = std::clamp(DetailsWidth / (Size.x - TreeWidth), 0.1f, 0.6f);
+
+		ImGui::DockBuilderAddNode(DockId, ImGuiDockNodeFlags_DockSpace);
+		ImGui::DockBuilderSetNodeSize(DockId, Size);
+
+		ImGuiID CenterId = DockId;
+		const ImGuiID TreeId = ImGui::DockBuilderSplitNode(CenterId, ImGuiDir_Left, TreeRatio, nullptr, &CenterId);
+		const ImGuiID DetailsId = ImGui::DockBuilderSplitNode(CenterId, ImGuiDir_Right, DetailsRatio, nullptr, &CenterId);
+
+		ImGui::DockBuilderDockWindow(TreePanel, TreeId);
+		ImGui::DockBuilderDockWindow(ViewportPanel, CenterId);
+		ImGui::DockBuilderDockWindow(DetailsPanel, DetailsId);
+		ImGui::DockBuilderFinish(DockId);
+	}
+}
+
 FSkeletalMeshEditor::FSkeletalMeshEditor(USkeletalMesh* InMesh, int32 InEditorId)
 	: Mesh(InMesh)
 	, EditorId(InEditorId)
 	// ### 뒤가 ImGui 창 ID. 에셋 키로 두어 imgui.ini에 에셋별 마지막 위치 / 도킹이 저장되게 한다
 	// 같은 에셋은 Manager가 한 창만 열게 막고, 재임포트한 새 객체도 키가 같아 같은 자리에 열린다
 	, WindowTitle(std::format("{} - Skeletal Mesh Editor###SkeletalMeshEditor_{}", GetDisplayName(InMesh->GetPath()), InMesh->GetPath()))
+	, TreePanelTitle(std::format("Skeleton Tree###SkeletonTree_{}", InMesh->GetPath()))
+	, ViewportPanelTitle(std::format("Viewport###SkeletalMeshViewport_{}", InMesh->GetPath()))
+	, DetailsPanelTitle(std::format("Details###SkeletalMeshDetails_{}", InMesh->GetPath()))
 {
 	// 자식 목록은 ParentIndex로 한 번만 만든다. 포즈(처음엔 Bind Pose)는 CreatePreviewScene에서 만드는 컴포넌트가 들고 있다
 	const FReferenceSkeleton& RefSkeleton = Mesh->RefSkeleton;
@@ -949,61 +981,66 @@ void FSkeletalMeshEditor::OnRender()
 	}
 
 	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(1100.0f), EditorUIScale::Px(650.0f)), ImGuiCond_FirstUseEver);
-	bIsVisible = ImGui::Begin(WindowTitle.c_str(), &bIsOpen);
-	if (!bIsVisible)
+	// 루트 창이라 Level Editor나 다른 FBX 뷰어와 붙을 수 있고, 레벨 패널과는 섞이지 않는다
+	ImGui::SetNextWindowClass(&FEditorUI::GetRootWindowClass());
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+	const bool bHostVisible = ImGui::Begin(WindowTitle.c_str(), &bIsOpen,
+		ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+	ImGui::PopStyleVar();
+	bool bAnyPanelFocused = bHostVisible && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+
+	// 이 에셋의 패널끼리만 붙는 도킹 공간. ID가 창 ID에서 나오므로 재임포트해도 배치가 유지된다
+	const ImGuiID PanelDockId = ImGui::GetID("PanelDockSpace");
+	ImGuiWindowClass PanelClass;
+	PanelClass.ClassId = PanelDockId;
+	PanelClass.DockingAllowUnclassed = false;
+	if (!ImGui::DockBuilderGetNode(PanelDockId))
 	{
-		ImGui::End();
-		return;
+		BuildDefaultPanelLayout(PanelDockId, ImGui::GetWindowSize(), TreePanelTitle.c_str(), ViewportPanelTitle.c_str(), DetailsPanelTitle.c_str());
 	}
+	// 탭이 가려져 Begin이 false여도 호출해야 패널의 도킹이 풀리지 않는다
+	ImGui::DockSpace(PanelDockId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None, &PanelClass);
+	ImGui::End();
+
+	const auto BeginPanel = [&](const FString& Title, ImGuiWindowFlags Flags)
+	{
+		ImGui::SetNextWindowClass(&PanelClass);
+		const bool bPanelVisible = ImGui::Begin(Title.c_str(), nullptr, Flags | ImGuiWindowFlags_NoCollapse);
+		bAnyPanelFocused |= bPanelVisible && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+		return bPanelVisible;
+	};
+
+	// 깊은 본 이름이 칸 끝에서 잘리지 않도록 가로로 스크롤할 수 있게 한다
+	if (BeginPanel(TreePanelTitle, ImGuiWindowFlags_HorizontalScrollbar))
+	{
+		DrawSkeletonTree();
+	}
+	ImGui::End();
+
+	// 휠은 줌에 쓰므로 스크롤을 끈다
+	bIsVisible = BeginPanel(ViewportPanelTitle, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+	if (bIsVisible)
+	{
+		DrawViewport();
+	}
+	ImGui::End();
+
+	if (BeginPanel(DetailsPanelTitle, ImGuiWindowFlags_None))
+	{
+		DrawDetails();
+	}
+	ImGui::End();
+
+	bIsFocused = bAnyPanelFocused;
 
 	// 레벨 에디터(FEditorControlsPanel)와 같이 Space로 이동 → 회전 → 크기 순환
-	// 트리에서 본을 고른 직후에도 되도록 뷰포트 hover가 아니라 이 창(자식 포함)이 포커스일 때 받는다
-	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput
+	// 트리에서 본을 고른 직후에도 되도록 뷰포트 hover가 아니라 패널 중 하나가 포커스일 때 받는다
+	if (bIsFocused && !ImGui::GetIO().WantTextInput
 		&& ImGui::IsKeyPressed(ImGuiKey_Space, false) && !BoneGizmo.IsUsing())
 	{
 		const int NextMode = (static_cast<int>(BoneGizmo.GetMode()) + 1) % 3;
 		BoneGizmo.SetMode(static_cast<EGizmoMode>(NextMode));
 	}
-
-	// 왼쪽 트리 | 가운데 뷰포트 | 오른쪽 디테일. 열 경계선을 드래그해 폭을 바꾼다
-	// 폭은 imgui.ini에 창 ID(에셋)별로 저장된다. 창 크기가 바뀌면 뷰포트(Stretch)만 늘고 준다
-	constexpr ImGuiTableFlags LayoutFlags = ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV;
-	// 저장되는 폭은 이 이름에 묶인다. 폭 계산이 바뀌면 옛 저장값이 덮어쓰지 않도록 이름을 바꿨다
-	if (ImGui::BeginTable("##SkeletalMeshEditorColumns", 3, LayoutFlags))
-	{
-		// 디테일 칸 초기 폭: 라벨 + 아이콘 2개 + 값 3칸("-179.999")에 표 / 창 여백을 더한다
-		const ImGuiStyle& Style = ImGui::GetStyle();
-		const float DetailsWidth = ImGui::CalcTextSize("Location").x + ImGui::GetFrameHeight() * 2.0f
-			+ (ImGui::CalcTextSize("-179.999").x + Style.FramePadding.x * 2.0f + Style.ItemInnerSpacing.x) * 3.0f
-			+ Style.CellPadding.x * 8.0f + Style.WindowPadding.x * 2.0f;
-
-		ImGui::TableSetupColumn("SkeletonTree", ImGuiTableColumnFlags_WidthFixed, EditorUIScale::Px(250.0f));
-		ImGui::TableSetupColumn("Viewport", ImGuiTableColumnFlags_WidthStretch);
-		ImGui::TableSetupColumn("Details", ImGuiTableColumnFlags_WidthFixed, DetailsWidth);
-		ImGui::TableNextRow();
-
-		// 칸마다 Child로 감싸 따로 스크롤되게 한다. 높이 0 = 창 아래 끝까지
-		ImGui::TableSetColumnIndex(0);
-		// 깊은 본 이름이 칸 끝에서 잘리지 않도록 가로로 스크롤할 수 있게 한다
-		ImGui::BeginChild("SkeletonTree", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
-		DrawSkeletonTree();
-		ImGui::EndChild();
-
-		ImGui::TableSetColumnIndex(1);
-		// 휠은 줌에 쓰므로 스크롤을 끈다
-		ImGui::BeginChild("Viewport", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-		DrawViewport();
-		ImGui::EndChild();
-
-		ImGui::TableSetColumnIndex(2);
-		ImGui::BeginChild("Details");
-		DrawDetails();
-		ImGui::EndChild();
-
-		ImGui::EndTable();
-	}
-
-	ImGui::End();
 }
 
 void FSkeletalMeshEditor::DrawSkeletonTree()

@@ -7,9 +7,14 @@
 
 #include <functional>
 
+struct ImGuiWindowClass;
+
 class FEditorUI
 {
 public:
+	// 바깥 도킹 공간에 붙는 루트 창(Level Editor, FBX 뷰어)의 클래스. 레벨 패널과 섞이지 않는다
+	static const ImGuiWindowClass& GetRootWindowClass();
+
 	bool Init(bool bInUseDockSpace = true, bool bInPassthruCentralNode = false);
 	void Tick(float DeltaTime);
 	void OnRender();

@@ -11,6 +11,10 @@
 
 namespace
 {
+constexpr ImGuiID RootWindowClassId = 0x524F4F54;
+// 예전 메인 도킹 공간의 ID 그대로. 저장된 imgui.ini의 패널 배치를 유지한다
+constexpr ImGuiID LevelDockSpaceId = 0xF5B08511;
+
 HRESULT ChooseFbxOutputFolder(HWND Owner, const fs::path& InitialDirectory, FString& Selected)
 {
 	HRESULT Result = E_FAIL;
@@ -75,6 +79,18 @@ HRESULT ChooseFbxOutputFolder(HWND Owner, const fs::path& InitialDirectory, FStr
 }
 }
 
+const ImGuiWindowClass& FEditorUI::GetRootWindowClass()
+{
+	static const ImGuiWindowClass RootClass = []
+	{
+		ImGuiWindowClass Class;
+		Class.ClassId = RootWindowClassId;
+		Class.DockingAllowUnclassed = false;
+		return Class;
+	}();
+	return RootClass;
+}
+
 bool FEditorUI::Init(bool bInUseDockSpace, bool bInPassthruCentralNode)
 {
 	bUseDockSpace = bInUseDockSpace;
@@ -97,11 +113,6 @@ void FEditorUI::Tick(float DeltaTime)
 void FEditorUI::OnRender()
 {
 	DrawMainMenuBar();
-
-	if (Toolbar)
-	{
-		Toolbar->Draw();
-	}
 
 	if (bUseDockSpace)
 	{
@@ -169,13 +180,34 @@ void FEditorUI::OnRender()
 
 		// Submit the DockSpace
 		ImGuiIO& io = ImGui::GetIO();
-		if (io.ConfigFlags & ImGuiConfigFlags_DockingEnable)
+		const bool bDockingEnabled = (io.ConfigFlags & ImGuiConfigFlags_DockingEnable) != 0;
+		const ImGuiWindowClass& RootClass = GetRootWindowClass();
+		ImGuiID RootDockId = 0;
+		if (bDockingEnabled)
 		{
-			ImGuiID dockspace_id = ImGui::GetID("EngineDockingSpace");
-			ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), dockspaceFlags);
+			// 루트 창끼리만 붙는 바깥 도킹 공간. 루트 창의 탭은 하나뿐이어도 항상 보인다
+			RootDockId = ImGui::GetID("MainWindowDockSpace");
+			ImGui::DockSpace(RootDockId, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None, &RootClass);
 		}
 
 		ImGui::End();
+
+		if (bDockingEnabled)
+		{
+			// 레벨 패널이 붙는 루트 창. 패널은 클래스가 없어서 바깥 도킹 공간과 FBX 뷰어에 붙지 않는다
+			ImGui::SetNextWindowClass(&RootClass);
+			ImGui::SetNextWindowDockID(RootDockId, ImGuiCond_FirstUseEver);
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+			ImGui::Begin("Level Editor###LevelEditorRootWindow", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+			ImGui::PopStyleVar();
+			if (Toolbar)
+			{
+				Toolbar->Draw();
+			}
+			// 탭이 가려져 Begin이 false여도 호출해야 패널의 도킹이 풀리지 않는다
+			ImGui::DockSpace(LevelDockSpaceId, ImVec2(0.0f, 0.0f), dockspaceFlags);
+			ImGui::End();
+		}
 	}
 
 	for (auto& Panel : Panels)

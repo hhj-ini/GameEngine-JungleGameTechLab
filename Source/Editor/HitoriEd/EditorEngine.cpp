@@ -307,6 +307,8 @@ bool UEditorEngine::Init()
 	EditorControlsPanel->SetWorld(GetActiveWorld());
 	EditorControlsPanel->SetIsPlayingQuery([this]()
 		{ return IsPlaying(); });
+	EditorControlsPanel->SetIsShortcutBlockedQuery([this]()
+		{ return SkeletalMeshEditorManager->IsAnyEditorFocused(); });
 	EditorControlsPanel->SetGizmo(Gizmo.get());
 	EditorControlsPanel->SetViewportsPanel(ViewportsPanel);
 
@@ -548,7 +550,7 @@ void UEditorEngine::BeginFrame(const float DeltaTime)
 	FStatOverlay::Tick(DeltaTime);
 	EditorControlsPanel->FEditorControlsPanel::DeltaTime = DeltaTime;
 
-	if (!ImGui::GetIO().WantTextInput && FInputSystem::IsKeyPressed(EKeyCode::Delete))
+	if (!ImGui::GetIO().WantTextInput && !SkeletalMeshEditorManager->IsAnyEditorFocused() && FInputSystem::IsKeyPressed(EKeyCode::Delete))
 	{
 		DeleteActor(OutlinerPanel->GetSelectedActor());
 	}
