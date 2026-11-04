@@ -79,10 +79,18 @@ public:
 			Created.push_back(Material); Object = Material;
 			if ((Base->ParamBuffer && !Material->ParamBuffer) || Material->Textures.Num() < 2)
 			{ Error = "Cannot initialize FBX material resources"; return nullptr; }
-			Material->BaseColor = Asset.Material.BaseColor;
+			Material->DiffuseOrFactor = Asset.Material.DiffuseOrFactor;
 			Material->Shininess = Asset.Material.Shininess;
+			Material->SpecularColor = Asset.Material.SpecularColor;
+			Material->SpecularFactor = Asset.Material.SpecularFactor;
+			Material->EmissiveColor = Asset.Material.EmissiveColor;
+			Material->EmissiveFactor = Asset.Material.EmissiveFactor;
 			Material->ShadingModel = Asset.Material.ShadingModel;
-			Material->SetBlendState(Material->BaseColor.W < 1.f ? EBlendState::AlphaBlend : EBlendState::Opaque);
+			Material->SamplerState = Asset.Material.SamplerState;
+			Material->UVTiling = FVector2(1, 1);
+			Material->UVScrollSpeed = FVector2(0, 0);
+			Material->WorldUVTileSize = FVector2(0, 0);
+			Material->SetBlendState(Asset.Material.BlendState);
 			const FString Keys[]{ Asset.Material.DiffuseTexture, Asset.Material.NormalTexture };
 			for (int I = 0; I < 2; ++I) if (!Keys[I].empty())
 			{
@@ -108,8 +116,7 @@ public:
 				{
 					FStaticMeshLODResource Resource;
 					Resource.Data = Asset.LODs[L].MeshData;
-					// 기존 스태틱 메시와 같은 빌드 순서다. OBJ 임포터에는 의존하지 않는다.
-					Resource.Data.BuildTangentSpace();
+					// Cook에서 완성한 UV와 탄젠트를 사용한다.
 					Resource.Data.OptimizeTriangleOrderForVertexCache();
 					if (!Resource.Data.Indices.IsEmpty())
 					{
@@ -138,7 +145,6 @@ public:
 				for (int32 L = 0; L < Asset.LODs.Num(); ++L)
 				{
 					FSkeletalMeshLODResource Resource{ Asset.LODs[L].MeshData, Asset.LODs[L].SkinWeights };
-					Resource.Data.BuildTangentSpace();
 					// 정점 배열은 변경하지 않는다. 본 영향 배열은 이 인덱스와 일치해야 한다.
 					Resource.Data.OptimizeTriangleOrderForVertexCache();
 					// 각 LOD의 기준 기하로 만든다. 컴포넌트별 스키닝 결과는 반영하지 않는다.
@@ -215,27 +221,27 @@ URenderAsset* FFbxAssetLoader::LoadAsset(const FString& Path, FString& Error)
 	catch (const std::exception& E) { Error = E.what(); return nullptr; }
 }
 
-FFbxImportResult FFbxAssetLoader::Import(const FString& SourcePath, const FFbxImportOptions& Options)
+FFbxImportResult FFbxAssetLoader::Import(const FString& SourcePath, const FFbxImportOptions& Options, const FString& OutputDirectory)
 {
 	FFbxImportResult Result;
 	try
 	{
 		FString SourceKey;
-		if (!FbxPath::GetAssetKey(SourcePath, SourceKey, Result.Error)) return Result;
-		const fs::path Source = fs::canonical(FbxPath::FromString(SourcePath));
-		FString Extension = Source.extension().string();
-		for (char& C : Extension) C = static_cast<char>(std::tolower(static_cast<unsigned char>(C)));
-		if (Extension != ".fbx") { Result.Error = "Select an FBX file inside Assets"; return Result; }
+		fs::path Source, Destination;
+		if (!FbxPath::GetSourcePath(SourcePath, Source, SourceKey, Result.Error) ||
+			!FbxPath::GetOutputDirectory(OutputDirectory.empty() ? FbxPath::DefaultOutputDirectory(SourcePath) : OutputDirectory, Destination, Result.Error)) return Result;
+		fs::create_directories(Destination);
 		FImportFolder Folder;
 		for (uint32 I = 0; I < 100; ++I)
 		{
-			Folder.Path = Source.parent_path() / (".fbx-import-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" + std::to_string(I));
+			Folder.Path = Destination / (".fbx-import-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" + std::to_string(I));
 			if (fs::create_directory(Folder.Path)) break;
 			Folder.Path.clear();
 		}
 		if (Folder.Path.empty()) { Result.Error = "Cannot create FBX staging directory"; return Result; }
 		TArray<FFbxAssetData> Cooked;
-		if (!FFbxImporter::Cook(FbxPath::ToString(Source), Options, FbxPath::ToString(Folder.Path), Cooked, Result.Warnings, Result.Error)) return Result;
+		if (!FFbxImporter::Cook(FbxPath::ToString(Source), Options, FbxPath::ToString(Folder.Path), Cooked, Result.Warnings, Result.Error,
+			FbxPath::ToString(Destination))) return Result;
 		FLoadBatch Batch; Batch.TextureFactory = CreateTexture; Batch.bAllowDiskDependencies = false;
 		struct FReplacement { fs::path Target, Staged, Backup; bool bBackedUp = false, bInstalled = false; };
 		std::vector<FReplacement> Files;

@@ -8,7 +8,7 @@ class FFbxAssetLoader
 {
 public:
 	static URenderAsset* LoadAsset(const FString& Path, FString& Error);
-	static FFbxImportResult Import(const FString& SourcePath, const FFbxImportOptions& Options);
+	static FFbxImportResult Import(const FString& SourcePath, const FFbxImportOptions& Options, const FString& OutputDirectory = {});
 private:
 	static URenderAsset* CreateTexture(const FImageData& Image, FString& Error);
 };

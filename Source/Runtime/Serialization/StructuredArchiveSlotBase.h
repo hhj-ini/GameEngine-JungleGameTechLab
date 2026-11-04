@@ -20,6 +20,7 @@ class FSlotBase
 
 public:
 	FArchive& GetUnderlyingArchive() const;
+	bool HasDocumentTree() const;
 
 protected:
 	FSlotBase(FStructuredArchive& InAr, int32 InDepth, FElementId InId)

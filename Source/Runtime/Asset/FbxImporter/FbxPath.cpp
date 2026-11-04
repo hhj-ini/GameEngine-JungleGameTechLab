@@ -1,6 +1,8 @@
 #include "EnginePCH.h"
 #include "FbxPath.h"
 #include <cwchar>
+#include <algorithm>
+#include <cctype>
 
 FString FbxPath::ToString(const fs::path& Path)
 {
@@ -38,6 +40,47 @@ bool FbxPath::ResolveKey(const FString& Key, FString& Path, FString& Error)
 	Path = ToString(fs::path("Assets") / Relative);
 	FString Verified;
 	return GetAssetKey(Path, Verified, Error, false);
+}
+
+bool FbxPath::GetSourcePath(const FString& Input, fs::path& Path, FString& Identity, FString& Error)
+{
+	std::error_code Ec;
+	Path = fs::canonical(FromString(Input), Ec);
+	if (Ec || !fs::is_regular_file(Path, Ec))
+	{ Error = "FBX source file does not exist: " + Input; return false; }
+	FString Extension = ToString(Path.extension());
+	std::transform(Extension.begin(), Extension.end(), Extension.begin(), [](unsigned char C) { return static_cast<char>(std::tolower(C)); });
+	if (Extension != ".fbx") { Error = "Select an FBX file"; return false; }
+	// 출처 식별자: Assets 내부는 상대 경로, 외부는 정규화한 절대 경로다.
+	FString Ignored;
+	if (!GetAssetKey(ToString(Path), Identity, Ignored)) Identity = ToString(Path);
+	return true;
+}
+
+FString FbxPath::DefaultOutputDirectory(const FString& Source)
+{
+	const fs::path Root = fs::path("Assets") / "Imported";
+	return ToString(Source.empty() ? Root : Root / FromString(FileName(ToString(FromString(Source).stem()))));
+}
+
+bool FbxPath::GetOutputDirectory(const FString& Input, fs::path& Path, FString& Error)
+{
+	std::error_code Ec;
+	const fs::path Root = fs::canonical("Assets", Ec);
+	if (Ec) { Error = "Assets directory is not available"; return false; }
+	if (Input.empty()) { Error = "Select an output folder inside Assets"; return false; }
+	Path = fs::weakly_canonical(FromString(Input), Ec);
+	if (Ec || Path.empty()) { Error = "Invalid FBX output directory: " + Input; return false; }
+	auto P = Path.begin();
+	for (auto R = Root.begin(); R != Root.end(); ++R, ++P)
+	{
+		if (P == Path.end() || _wcsicmp(R->c_str(), P->c_str()) != 0)
+		{ Error = "FBX output directory must be inside Assets: " + Input; return false; }
+	}
+	if (fs::exists(Path, Ec) && !fs::is_directory(Path, Ec))
+	{ Error = "FBX output path is not a directory: " + Input; return false; }
+	if (Ec) { Error = "Cannot access FBX output directory: " + Input; return false; }
+	return true;
 }
 
 uint64 FbxPath::StableHash(const FString& Value)

@@ -6,6 +6,23 @@
 struct FColor;
 struct FLinearColor;
 
+namespace FMath
+{
+// 표시용 sRGB와 선형 색상 파라미터 사이의 변환. 알파에는 적용하지 않는다.
+// float 정밀도를 유지하고, HDR 값도 보존하도록 상한을 자르지 않는다.
+inline float SRGBToLinear(float Color)
+{
+	Color = Max(Color, 0.0f);
+	return Color <= 0.04045f ? Color / 12.92f : std::pow((Color + 0.055f) / 1.055f, 2.4f);
+}
+
+inline float LinearToSRGB(float Color)
+{
+	Color = Max(Color, 0.0f);
+	return Color <= 0.0031308f ? Color * 12.92f : 1.055f * std::pow(Color, 1.0f / 2.4f) - 0.055f;
+}
+}
+
 struct FLinearColor
 {
 	union

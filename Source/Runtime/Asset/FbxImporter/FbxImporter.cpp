@@ -122,6 +122,109 @@ bool Near(const FbxAMatrix& A, const FbxAMatrix& B)
 	return true;
 }
 
+FbxFileTexture* FileTexture(FbxSurfaceMaterial* Material, const char* PropertyName)
+{
+	const FbxProperty Property = Material ? Material->FindProperty(PropertyName) : FbxProperty();
+	return Property.IsValid() ? Property.GetSrcObject<FbxFileTexture>(0) : nullptr;
+}
+
+// FBX UV에 적용하는 2D affine 변환. 엔진의 V 반전은 이 변환 이후에 수행한다.
+struct FUVTransform
+{
+	double M[2][3]{ {1, 0, 0}, {0, 1, 0} };
+	bool bValid = true;
+	FbxVector2 Apply(const FbxVector2& UV) const
+	{
+		return { M[0][0] * UV[0] + M[0][1] * UV[1] + M[0][2], M[1][0] * UV[0] + M[1][1] * UV[1] + M[1][2] };
+	}
+};
+
+FUVTransform UVTransform(FbxFileTexture* Texture)
+{
+	FUVTransform Out;
+	if (!Texture) return Out;
+	FbxAMatrix Scale, Rotation, Translation, ScalePivot, InvScalePivot, RotationPivot, InvRotationPivot;
+	Scale.SetS(FbxVector4(Texture->GetScaleU(), Texture->GetScaleV(), 1));
+	Rotation.SetR(FbxVector4(Texture->GetRotationU(), Texture->GetRotationV(), Texture->GetRotationW()));
+	Translation.SetT(FbxVector4(Texture->GetTranslationU(), Texture->GetTranslationV(), 0));
+	const FbxDouble3 SP = Texture->ScalingPivot.Get(), RP = Texture->RotationPivot.Get();
+	ScalePivot.SetT(FbxVector4(SP[0], SP[1], SP[2])); InvScalePivot.SetT(FbxVector4(-SP[0], -SP[1], -SP[2]));
+	RotationPivot.SetT(FbxVector4(RP[0], RP[1], RP[2])); InvRotationPivot.SetT(FbxVector4(-RP[0], -RP[1], -RP[2]));
+	const FbxAMatrix Matrix = Translation * RotationPivot * Rotation * InvRotationPivot * ScalePivot * Scale * InvScalePivot;
+	FbxVector4 O = Matrix.MultT(FbxVector4(0, 0, 0)), U = Matrix.MultT(FbxVector4(1, 0, 0)), V = Matrix.MultT(FbxVector4(0, 1, 0));
+	if (Texture->GetSwapUV()) { std::swap(O[0], O[1]); std::swap(U[0], U[1]); std::swap(V[0], V[1]); }
+	for (int I = 0; I < 2; ++I)
+	{
+		Out.M[I][0] = U[I] - O[I]; Out.M[I][1] = V[I] - O[I]; Out.M[I][2] = O[I];
+		for (double Value : Out.M[I]) Out.bValid &= std::isfinite(Value);
+	}
+	Out.bValid &= Texture->GetMappingType() == FbxTexture::eUV;
+	return Out;
+}
+
+bool Near(const FUVTransform& A, const FUVTransform& B)
+{
+	for (int R = 0; R < 2; ++R) for (int C = 0; C < 3; ++C)
+		if (std::abs(A.M[R][C] - B.M[R][C]) > 1.e-6 * (1 + std::max(std::abs(A.M[R][C]), std::abs(B.M[R][C])))) return false;
+	return true;
+}
+
+struct FSurfaceUV
+{
+	FString Set;
+	FUVTransform Transform;
+	FbxGeometryElementTangent* Tangents = nullptr;
+	FbxGeometryElementBinormal* Binormals = nullptr;
+};
+
+template<class T> bool CornerVector(T* Element, FbxMesh* Mesh, int Polygon, int Corner, FbxVector4& Out)
+{
+	if (!Element) return false;
+	int Index;
+	switch (Element->GetMappingMode())
+	{
+	case FbxLayerElement::eByControlPoint: Index = Mesh->GetPolygonVertex(Polygon, Corner); break;
+	case FbxLayerElement::eByPolygonVertex: Index = Mesh->GetPolygonVertexIndex(Polygon) + Corner; break;
+	case FbxLayerElement::eByPolygon: Index = Polygon; break;
+	case FbxLayerElement::eAllSame: Index = 0; break;
+	default: return false;
+	}
+	if (Element->GetReferenceMode() == FbxLayerElement::eIndexToDirect)
+	{
+		if (Index < 0 || Index >= Element->GetIndexArray().GetCount()) return false;
+		Index = Element->GetIndexArray().GetAt(Index);
+	}
+	if (Index < 0 || Index >= Element->GetDirectArray().GetCount()) return false;
+	Out = Element->GetDirectArray().GetAt(Index);
+	return std::isfinite(Out[0]) && std::isfinite(Out[1]) && std::isfinite(Out[2]);
+}
+
+bool ImportTangent(const FSurfaceUV& UV, FbxMesh* Mesh, int Polygon, int Corner, const FMatrix& GeometryTransform, FVertex& Vertex)
+{
+	FbxVector4 T, B;
+	if (!CornerVector(UV.Tangents, Mesh, Polygon, Corner, T)) return false;
+	if (!CornerVector(UV.Binormals, Mesh, Polygon, Corner, B))
+	{
+		FbxVector4 N;
+		if (!Mesh->GetPolygonVertexNormal(Polygon, Corner, N) || !std::isfinite(T[3]) || std::abs(std::abs(T[3]) - 1) > 1.e-4) return false;
+		B = N.CrossProduct(T) * T[3];
+	}
+	auto Direction = [&](const FbxVector4& V) { return GeometryTransform.TransformVector(FVector(static_cast<float>(V[0]), static_cast<float>(V[1]), static_cast<float>(V[2]))); };
+	const FVector GT = Direction(T), GB = Direction(B);
+	// 최종 UV의 Jacobian 역행렬로 원본 T/B를 옮긴다. 두 번째 행의 부호는 1-V 변환이다.
+	const auto& M = UV.Transform.M;
+	const double J00 = M[0][0], J01 = M[0][1], J10 = -M[1][0], J11 = -M[1][1];
+	const double Det = J00 * J11 - J01 * J10;
+	if (!std::isfinite(Det) || std::abs(Det) < 1.e-12) return false;
+	FVector Tangent = GT * static_cast<float>(J11 / Det) + GB * static_cast<float>(-J10 / Det);
+	const FVector Bitangent = GT * static_cast<float>(-J01 / Det) + GB * static_cast<float>(J00 / Det);
+	Tangent = (Tangent - Vertex.Normal * Vertex.Normal.Dot(Tangent)).GetSafeNormal();
+	const float Orientation = Vertex.Normal.Cross(Tangent).Dot(Bitangent);
+	if (!std::isfinite(Orientation) || std::abs(Orientation) < 1.e-8f || Tangent.SizeSquared() < 1.e-8f) return false;
+	Vertex.Tangent = FVector4(Tangent, Orientation < 0 ? -1.f : 1.f);
+	return true;
+}
+
 struct FMeshItem
 {
 	FbxNode* Node = nullptr;
@@ -155,14 +258,15 @@ struct FOutputGroup
 struct FCornerKey
 {
 	int CP;
+	int Surface;
 	FVertex Vertex;
-	bool operator==(const FCornerKey& Other) const { return CP == Other.CP && !std::memcmp(&Vertex, &Other.Vertex, sizeof(Vertex)); }
+	bool operator==(const FCornerKey& Other) const { return CP == Other.CP && Surface == Other.Surface && !std::memcmp(&Vertex, &Other.Vertex, sizeof(Vertex)); }
 };
 struct FCornerHash
 {
 	size_t operator()(const FCornerKey& Key) const
 	{
-		uint64 Hash = static_cast<uint32>(Key.CP);
+		uint64 Hash = static_cast<uint32>(Key.CP) ^ (static_cast<uint64>(Key.Surface) << 32);
 		for (size_t I = 0; I < sizeof(FVertex); ++I) Hash = (Hash ^ reinterpret_cast<const uint8*>(&Key.Vertex)[I]) * 1099511628211ull;
 		return Hash;
 	}
@@ -175,6 +279,7 @@ public:
 	FFbxImportOptions Options;
 	FString SourceKey;
 	fs::path Source;
+	fs::path Destination;
 	double UnitScale = 1;
 	bool bBlender = false;
 	TArray<FFbxAssetData>& Output;
@@ -186,14 +291,15 @@ public:
 	std::unordered_map<FbxMesh*, FbxAMatrix> ClusterMeshes;
 	std::unordered_map<FbxNode*, FbxAMatrix> BindCache;
 	std::unordered_map<FbxSurfaceMaterial*, FString> Materials;
+	std::unordered_set<FbxSurfaceMaterial*> SkippedOpacityTextures;
 	std::unordered_map<FString, FString> Textures;
 	std::unordered_map<FString, FString> FileOwners;
 	std::unordered_set<FString> Warned;
 	std::vector<FbxPose*> Poses;
 
-	FImport(FbxScene* S, const FFbxImportOptions& O, const FString& K, const fs::path& P,
+	FImport(FbxScene* S, const FFbxImportOptions& O, const FString& K, const fs::path& P, const fs::path& D,
 		TArray<FFbxAssetData>& Out, TArray<FString>& W, FString& E)
-		: Scene(S), Options(O), SourceKey(K), Source(P), Output(Out), Warnings(W), Error(E) {}
+		: Scene(S), Options(O), SourceKey(K), Source(P), Destination(D), Output(Out), Warnings(W), Error(E) {}
 
 	void Warn(const FString& Message) { if (Warned.insert(Message).second) Warnings.Add(Message); }
 	FString MakeKey(const char* Prefix, const FString& Label, const FString& Identity);
@@ -208,8 +314,10 @@ public:
 	FbxAMatrix Bind(FbxNode* Node);
 	FbxAMatrix MeshBind(const FMeshItem& Item);
 	bool BuildRig(FRig& Rig);
-	FString Material(FbxSurfaceMaterial* SourceMaterial, const FString& FirstUV);
-	FString Texture(FbxProperty Property, const FString& FirstUV);
+	FString Material(FbxSurfaceMaterial* SourceMaterial);
+	FString Texture(FbxProperty Property);
+	FString OpacityTexture(FbxSurfaceMaterial* Material, const FString& DiffuseKey, const FString& OpacityKey, const FString& Identity, ESamplerState Sampler);
+	FSurfaceUV SurfaceUV(FbxSurfaceMaterial* SourceMaterial, FbxMesh* Mesh, const FString& Context);
 	bool CookMesh(const FOutputGroup& Group);
 	bool AppendMesh(const FMeshItem& Item, FFbxAssetData& Asset, int LOD, std::map<uint32, std::vector<uint32>>& Sections);
 	void LODThresholds(const FOutputGroup& Group, FFbxAssetData& Asset);
@@ -219,7 +327,7 @@ public:
 FString FImport::MakeKey(const char* Prefix, const FString& Label, const FString& Identity)
 {
 	const FString Base = FString(Prefix) + "_" + FbxPath::FileName(FbxPath::ToString(Source.stem())) + "_" + FbxPath::FileName(Label);
-	FString Candidate = FbxPath::ToString(Source.parent_path() / FbxPath::FromString(Base + ".fbxbin"));
+	FString Candidate = FbxPath::ToString(Destination / FbxPath::FromString(Base + ".fbxbin"));
 	FString Key;
 	if (!FbxPath::GetAssetKey(Candidate, Key, Error, false)) return {};
 	bool Conflict = false;
@@ -234,7 +342,7 @@ FString FImport::MakeKey(const char* Prefix, const FString& Label, const FString
 	if (Conflict)
 	{
 		std::ostringstream Hash; Hash << std::hex << FbxPath::StableHash(SourceKey + "/" + Identity);
-		Candidate = FbxPath::ToString(Source.parent_path() / FbxPath::FromString(Base + "_" + Hash.str() + ".fbxbin"));
+		Candidate = FbxPath::ToString(Destination / FbxPath::FromString(Base + "_" + Hash.str() + ".fbxbin"));
 		if (!FbxPath::GetAssetKey(Candidate, Key, Error, false)) return {};
 		if (fs::exists(FbxPath::FromString(Candidate)))
 		{
@@ -290,7 +398,7 @@ void FImport::FindRigs()
 		for (int D = 0; D < Item.Mesh->GetDeformerCount(FbxDeformer::eSkin); ++D)
 		{
 			auto* Skin = static_cast<FbxSkin*>(Item.Mesh->GetDeformer(D, FbxDeformer::eSkin));
-			if (D) Warn("Additional Skin deformers are ignored, matching the mesh influence import path: " + NodePath(Item.Node));
+			if (D) Warn("Additional Skin deformers are ignored: " + NodePath(Item.Node));
 			if (Skin->GetSkinningType() != FbxSkin::eLinear && Skin->GetSkinningType() != FbxSkin::eRigid)
 				Warn("DQ/Blend skinning is imported as Linear: " + NodePath(Item.Node));
 			for (int C = 0; C < Skin->GetClusterCount(); ++C)
@@ -300,7 +408,7 @@ void FImport::FindRigs()
 				FbxNode* Link = Cluster->GetLink(); Links.insert(Link);
 				FbxAMatrix B, M; Cluster->GetTransformLinkMatrix(B); Cluster->GetTransformMatrix(M);
 				if (auto It = ClusterBones.find(Link); It != ClusterBones.end())
-				{ if (!Near(It->second, B)) Warn("Conflicting bind matrices; the selected UE-style bind pose is retained: " + NodePath(Link)); }
+				{ if (!Near(It->second, B)) Warn("Conflicting bind matrices; selected bind pose retained: " + NodePath(Link)); }
 				else ClusterBones.emplace(Link, B);
 				if (auto It = ClusterMeshes.find(Item.Mesh); It != ClusterMeshes.end())
 				{ if (!Near(It->second, M)) Warn("Conflicting mesh bind matrices; first Cluster fallback retained: " + NodePath(Item.Node)); }
@@ -352,7 +460,7 @@ bool FImport::PoseMatrix(FbxPose* Pose, FbxNode* Node, FbxAMatrix& Out)
 {
 	const int Index = Pose->Find(Node);
 	if (Index < 0) return false;
-	// UE RetrievePoseFromBindPose는 리그 전체의 Pose 하나를 고정하지 않고 노드마다 검증한다.
+	// BindPose는 노드별로 검증한다.
 	FbxArray<FbxNode*> Ancestors, Deformers, DeformerAncestors, Wrong;
 	bool Valid = Pose->IsValidBindPoseVerbose(Node, Ancestors, Deformers, DeformerAncestors, Wrong, 1.e-4);
 	if (!Valid)
@@ -453,19 +561,65 @@ bool FImport::BuildRig(FRig& Rig)
 	return true;
 }
 
-FString FImport::Texture(FbxProperty Property, const FString& FirstUV)
+FSurfaceUV FImport::SurfaceUV(FbxSurfaceMaterial* Material, FbxMesh* Mesh, const FString& Context)
+{
+	FSurfaceUV Out;
+	FbxStringList Names; Mesh->GetUVSetNames(Names);
+	const FString First = Names.GetCount() ? Names[0].Buffer() : "";
+	FbxFileTexture* Inputs[]{ FileTexture(Material, FbxSurfaceMaterial::sDiffuse), FileTexture(Material, FbxSurfaceMaterial::sNormalMap),
+		SkippedOpacityTextures.contains(Material) ? nullptr : FileTexture(Material, FbxSurfaceMaterial::sTransparentColor) };
+	FString Sets[3]; bool Missing = false;
+	for (int I = 0; I < 3; ++I) if (Inputs[I])
+	{
+		const FString Requested = Inputs[I]->UVSet.Get().Buffer();
+		for (int N = 0; N < Names.GetCount(); ++N) if (Requested == Names[N].Buffer()) { Sets[I] = Requested; break; }
+		if (Sets[I].empty() && (Requested.empty() || Requested == "default")) Sets[I] = First;
+		if (Sets[I].empty())
+		{
+			Missing = true;
+			Warn("UV set not found: " + Context + ", texture=" + Inputs[I]->GetName() + ", requested=" + Requested);
+		}
+	}
+	Out.Set = First;
+	for (const auto& Set : Sets) if (!Set.empty()) { Out.Set = Set; break; }
+	bool DifferentSets = false;
+	for (int I = 0; I < 3; ++I) DifferentSets |= !Missing && Inputs[I] && Sets[I] != Out.Set;
+	if (DifferentSets)
+		Warn("Different texture UV sets: " + Context + ", diffuse=" + Sets[0] + ", normal=" + Sets[1] + ", opacity=" + Sets[2] + "; selected=" + Out.Set + ", UV transforms ignored");
+	else if (Missing)
+		Warn("UV fallback: " + Context + "; selected=" + Out.Set + ", UV transforms ignored");
+	else
+	{
+		FUVTransform Selected; bool HasSelected = false, Invalid = false, Different = false;
+		for (auto* Input : Inputs) if (Input)
+		{
+			const FUVTransform Transform = UVTransform(Input); Invalid |= !Transform.bValid;
+			if (HasSelected) Different |= !Near(Selected, Transform);
+			else { Selected = Transform; HasSelected = true; }
+		}
+		if (Invalid)
+			Warn("Unsupported or invalid texture UV mapping: " + Context + "; UV transforms ignored");
+		else if (Different)
+			Warn("Different texture UV transforms: " + Context + "; selected=" + Out.Set + ", UV transforms ignored");
+		else Out.Transform = Selected;
+	}
+	// UV 세트가 속한 레이어의 탄젠트를 사용한다. 다른 세트의 기저를 재사용하지 않는다.
+	for (int L = 0; L < Mesh->GetLayerCount(); ++L)
+	{
+		auto* Layer = Mesh->GetLayer(L); const auto UVSets = Layer->GetUVSets();
+		for (int U = 0; U < UVSets.GetCount(); ++U)
+			if (UVSets[U] && Out.Set == UVSets[U]->GetName()) { Out.Tangents = Layer->GetTangents(); Out.Binormals = Layer->GetBinormals(); return Out; }
+	}
+	return Out;
+}
+
+FString FImport::Texture(FbxProperty Property)
 {
 	if (!Property.IsValid()) return {};
 	if (Property.GetSrcObjectCount<FbxLayeredTexture>()) Warn("Layered textures are not converted: " + FString(Property.GetNameAsCStr()));
 	if (!Property.GetSrcObjectCount<FbxFileTexture>()) return {};
 	if (Property.GetSrcObjectCount<FbxFileTexture>() > 1) Warn("Only the first texture connection is used: " + FString(Property.GetNameAsCStr()));
 	auto* T = Property.GetSrcObject<FbxFileTexture>(0);
-	const FString UV = T->UVSet.Get().Buffer();
-	if (!UV.empty() && UV != FirstUV) Warn("Texture uses another UV set; rebuild it for UV0: " + FString(T->GetName()));
-	if (std::abs(T->GetTranslationU()) > 1.e-8 || std::abs(T->GetTranslationV()) > 1.e-8 ||
-		std::abs(T->GetScaleU() - 1) > 1.e-8 || std::abs(T->GetScaleV() - 1) > 1.e-8 ||
-		std::abs(T->GetRotationU()) > 1.e-8 || std::abs(T->GetRotationV()) > 1.e-8 || std::abs(T->GetRotationW()) > 1.e-8)
-		Warn("Texture UV transform ignored; rebuild the texture for UV0: " + FString(T->GetName()));
 	std::vector<fs::path> Candidates;
 	if (T->GetFileName()[0]) Candidates.push_back(FbxPath::FromString(T->GetFileName()));
 	if (T->GetRelativeFileName()[0]) Candidates.push_back(Source.parent_path() / FbxPath::FromString(T->GetRelativeFileName()));
@@ -477,8 +631,9 @@ FString FImport::Texture(FbxProperty Property, const FString& FirstUV)
 		if (fs::is_regular_file(Candidate)) { SourceTexture = FbxPath::ToString(Candidate); break; }
 	}
 	if (SourceTexture.empty()) { Error = "Texture file not found: " + FString(T->GetFileName()); return {}; }
-	FString TextureKey;
-	if (!FbxPath::GetAssetKey(SourceTexture, TextureKey, Error)) return {};
+	// 입력 텍스처도 원본과 같이 외부에서 읽을 수 있다. 결과에는 픽셀/압축 블록만 남긴다.
+	SourceTexture = FbxPath::ToString(fs::canonical(FbxPath::FromString(SourceTexture)));
+	const FString TextureKey = SourceTexture;
 	if (auto It = Textures.find(Lower(TextureKey)); It != Textures.end()) return It->second;
 	FImageData Image = ImageLoader::LoadAuto(SourceTexture);
 	if (!Image.IsValid()) { Error = "Texture format is not supported by the existing image loader: " + SourceTexture; return {}; }
@@ -493,7 +648,88 @@ FString FImport::Texture(FbxProperty Property, const FString& FirstUV)
 	return Key;
 }
 
-FString FImport::Material(FbxSurfaceMaterial* M, const FString& UV)
+FString FImport::OpacityTexture(FbxSurfaceMaterial* Material, const FString& DiffuseKey, const FString& OpacityKey,
+	const FString& Identity, ESamplerState Sampler)
+{
+	const FImageData* Diffuse = nullptr; const FImageData* Opacity = nullptr;
+	for (const auto& Asset : Output) if (Asset.Type == EFbxAssetType::Texture2D)
+	{
+		if (Asset.Key == DiffuseKey) Diffuse = &Asset.Texture;
+		if (Asset.Key == OpacityKey) Opacity = &Asset.Texture;
+	}
+	if (!Opacity) { Error = "Missing opacity image: " + FString(Material->GetName()); return {}; }
+	auto Supported = [](const FImageData& Image)
+	{
+		switch (Image.Format)
+		{
+		case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+		case DXGI_FORMAT_B8G8R8A8_UNORM: case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+		case DXGI_FORMAT_B8G8R8X8_UNORM: case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB:
+			return Image.BytesPerPixel == 4;
+		case DXGI_FORMAT_R8_UNORM: case DXGI_FORMAT_A8_UNORM: return Image.BytesPerPixel == 1;
+		default: return false;
+		}
+	};
+	if (!Supported(*Opacity) || (Diffuse && !Supported(*Diffuse)))
+	{
+		Warn("Opacity baking skipped: " + FString(Material->GetName()) +
+			"; unsupported image format (diffuse=" + (Diffuse ? std::to_string(Diffuse->Format) : "none") +
+			", opacity=" + std::to_string(Opacity->Format) + "); original Diffuse and scalar opacity used");
+		return {};
+	}
+	auto Pixel = [](const FImageData& Image, uint32 X, uint32 Y) -> std::array<uint8, 4>
+	{
+		const uint8* P = Image.Pixels.GetData() + static_cast<size_t>(Y) * Image.GetRowPitch() + X * Image.BytesPerPixel;
+		switch (Image.Format)
+		{
+		case DXGI_FORMAT_R8_UNORM: return { P[0], P[0], P[0], 255 };
+		case DXGI_FORMAT_A8_UNORM: return { 255, 255, 255, P[0] };
+		case DXGI_FORMAT_B8G8R8A8_UNORM: case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: return { P[2], P[1], P[0], P[3] };
+		case DXGI_FORMAT_B8G8R8X8_UNORM: case DXGI_FORMAT_B8G8R8X8_UNORM_SRGB: return { P[2], P[1], P[0], 255 };
+		default: return { P[0], P[1], P[2], P[3] };
+		}
+	};
+	const auto AlphaSource = FileTexture(Material, FbxSurfaceMaterial::sTransparentColor)->GetAlphaSource();
+	bool UseAlpha = AlphaSource == FbxTexture::eBlack;
+	if (AlphaSource == FbxTexture::eNone)
+		for (uint32 Y = 0; Y < Opacity->Height && !UseAlpha; ++Y)
+			for (uint32 X = 0; X < Opacity->Width && !UseAlpha; ++X) UseAlpha = Pixel(*Opacity, X, Y)[3] != 255;
+	auto Address = [Sampler](int Value, uint32 Size)
+	{
+		const int Count = static_cast<int>(Size);
+		return static_cast<uint32>(Sampler == ESamplerState::LinearWrap ? ((Value % Count) + Count) % Count : std::clamp(Value, 0, Count - 1));
+	};
+	auto OpacityAt = [&](int X, int Y)
+	{
+		const auto P = Pixel(*Opacity, Address(X, Opacity->Width), Address(Y, Opacity->Height));
+		// 알파/불투명도 마스크는 수치 데이터다. RGB 밝기를 사용할 때도 sRGB 디코딩하지 않는다.
+		return UseAlpha ? static_cast<double>(P[3]) : .2126 * P[0] + .7152 * P[1] + .0722 * P[2];
+	};
+	FImageData Image;
+	Image.Width = Diffuse ? Diffuse->Width : Opacity->Width; Image.Height = Diffuse ? Diffuse->Height : Opacity->Height;
+	Image.Format = DXGI_FORMAT_R8G8B8A8_UNORM; Image.BytesPerPixel = 4;
+	Image.Pixels.SetNum(static_cast<int32>(Image.Width * Image.Height * 4));
+	for (uint32 Y = 0; Y < Image.Height; ++Y) for (uint32 X = 0; X < Image.Width; ++X)
+	{
+		const auto Color = Diffuse ? Pixel(*Diffuse, X, Y) : std::array<uint8, 4>{ 255, 255, 255, 255 };
+		uint8* P = Image.Pixels.GetData() + (static_cast<size_t>(Y) * Image.Width + X) * 4;
+		std::copy_n(Color.begin(), 3, P);
+		const double SX = (X + .5) * Opacity->Width / Image.Width - .5, SY = (Y + .5) * Opacity->Height / Image.Height - .5;
+		const int IX = static_cast<int>(std::floor(SX)), IY = static_cast<int>(std::floor(SY));
+		const double FX = SX - IX, FY = SY - IY;
+		const double Top = OpacityAt(IX, IY) * (1 - FX) + OpacityAt(IX + 1, IY) * FX;
+		const double Bottom = OpacityAt(IX, IY + 1) * (1 - FX) + OpacityAt(IX + 1, IY + 1) * FX;
+		P[3] = static_cast<uint8>(std::clamp(std::lround(Top * (1 - FY) + Bottom * FY), 0l, 255l));
+	}
+	const FString SourceObject = "OpacityTexture:" + Identity;
+	const FString Key = MakeKey("T", FString(Material->GetName()) + "_Opacity", SourceObject);
+	if (Key.empty()) return {};
+	auto Asset = Data(EFbxAssetType::Texture2D, Key, SourceObject); Asset.Texture = std::move(Image);
+	Output.Add(std::move(Asset));
+	return Key;
+}
+
+FString FImport::Material(FbxSurfaceMaterial* M)
 {
 	if (!M) return "DefaultMaterial";
 	if (auto It = Materials.find(M); It != Materials.end()) return It->second;
@@ -503,26 +739,80 @@ FString FImport::Material(FbxSurfaceMaterial* M, const FString& UV)
 	const FString Key = MakeKey("M", M->GetName(), Identity);
 	if (Key.empty()) return {};
 	auto Asset = Data(EFbxAssetType::Material, Key, Identity);
+	float DiffuseFactor = 1.f;
 	if (auto* Lambert = FbxCast<FbxSurfaceLambert>(M))
 	{
 		const FbxDouble3 Color = Lambert->Diffuse.Get();
 		const double Factor = Lambert->DiffuseFactor.Get();
-		Asset.Material.BaseColor = FVector4(static_cast<float>(Color[0] * Factor), static_cast<float>(Color[1] * Factor),
+		DiffuseFactor = static_cast<float>(Factor);
+		// Diffuse를 선형 색상으로 해석하는 임포트 기본값이다. 강도 계수도 선형 공간에서 곱한다.
+		Asset.Material.DiffuseOrFactor = FVector4(static_cast<float>(Color[0] * Factor), static_cast<float>(Color[1] * Factor),
 			static_cast<float>(Color[2] * Factor), static_cast<float>(std::clamp(1. - Lambert->TransparencyFactor.Get(), 0., 1.)));
 		Asset.Material.ShadingModel = ELightingModel::Lambert;
+		Asset.Material.SpecularFactor = 0.f;
+		const FbxDouble3 Emissive = Lambert->Emissive.Get();
+		Asset.Material.EmissiveColor = FVector(static_cast<float>(Emissive[0]), static_cast<float>(Emissive[1]), static_cast<float>(Emissive[2]));
+		Asset.Material.EmissiveFactor = static_cast<float>(Lambert->EmissiveFactor.Get());
 	}
 	else Warn("Unsupported material model; engine default used: " + FString(M->GetName()));
 	if (auto* Phong = FbxCast<FbxSurfacePhong>(M))
 	{
 		Asset.Material.ShadingModel = ELightingModel::BlinnPhong;
-		Asset.Material.Shininess = static_cast<float>(std::max(0., Phong->Shininess.Get()));
+		const FbxDouble3 Specular = Phong->Specular.Get();
+		Asset.Material.SpecularColor = FVector(static_cast<float>(Specular[0]), static_cast<float>(Specular[1]), static_cast<float>(Specular[2]));
+		Asset.Material.SpecularFactor = static_cast<float>(Phong->SpecularFactor.Get());
+		// Phong의 반사 벡터 지수를 Blinn-Phong의 하프 벡터 지수로 근사한다.
+		Asset.Material.Shininess = static_cast<float>(4. * std::max(0., Phong->Shininess.Get()));
 	}
-	Asset.Material.DiffuseTexture = Texture(M->FindProperty(FbxSurfaceMaterial::sDiffuse), UV);
+	for (const char* PropertyName : { FbxSurfaceMaterial::sSpecular, FbxSurfaceMaterial::sSpecularFactor,
+		FbxSurfaceMaterial::sEmissive, FbxSurfaceMaterial::sEmissiveFactor })
+	{
+		const FbxProperty Property = M->FindProperty(PropertyName);
+		if (Property.IsValid() && Property.GetSrcObjectCount<FbxTexture>() > 0)
+			Warn("Unsupported material texture: " + FString(M->GetName()) + ", property=" + PropertyName + "; constant color/factor used");
+	}
+	auto* Diffuse = FileTexture(M, FbxSurfaceMaterial::sDiffuse); auto* Normal = FileTexture(M, FbxSurfaceMaterial::sNormalMap);
+	auto* Opacity = FileTexture(M, FbxSurfaceMaterial::sTransparentColor);
+	auto* Sampler = Diffuse ? Diffuse : (Normal ? Normal : Opacity);
+	const FString SamplerName = Diffuse ? "Diffuse" : (Normal ? "Normal" : "Opacity");
+	for (auto* Input : { Diffuse, Normal, Opacity }) if (Input)
+	{
+		if (Input != Sampler && (Sampler->GetWrapModeU() != Input->GetWrapModeU() || Sampler->GetWrapModeV() != Input->GetWrapModeV()))
+			Warn("Different texture Wrap modes: " + FString(M->GetName()) + "; " + SamplerName + " Wrap selected");
+		if (Input->GetWrapModeU() != Input->GetWrapModeV())
+			Warn("Unsupported mixed U/V Wrap modes: " + FString(M->GetName()) + ", texture=" + Input->GetName() +
+				(Input == Sampler ? "; LinearClamp selected" : "; " + SamplerName + " Wrap selected"));
+	}
+	if (Sampler && Sampler->GetWrapModeU() == Sampler->GetWrapModeV() && Sampler->GetWrapModeU() == FbxTexture::eRepeat)
+		Asset.Material.SamplerState = ESamplerState::LinearWrap;
+	Asset.Material.DiffuseTexture = Texture(M->FindProperty(FbxSurfaceMaterial::sDiffuse));
 	if (!Error.empty()) return {};
-	Asset.Material.NormalTexture = Texture(M->FindProperty(FbxSurfaceMaterial::sNormalMap), UV);
+	if (!Asset.Material.DiffuseTexture.empty())
+	{
+		// 색상 맵이 있으면 DiffuseFactor를 RGB 공통 배율로 사용한다. W는 불투명도다.
+		Asset.Material.DiffuseOrFactor.X = Asset.Material.DiffuseOrFactor.Y = Asset.Material.DiffuseOrFactor.Z = DiffuseFactor;
+	}
+	Asset.Material.NormalTexture = Texture(M->FindProperty(FbxSurfaceMaterial::sNormalMap));
 	if (!Error.empty()) return {};
-	if (Asset.Material.NormalTexture.empty()) Asset.Material.NormalTexture = Texture(M->FindProperty(FbxSurfaceMaterial::sBump), UV);
+	const FbxProperty Bump = M->FindProperty(FbxSurfaceMaterial::sBump);
+	if (!Normal && Bump.IsValid() && Bump.GetSrcObjectCount<FbxTexture>() > 0)
+		Warn("Unsupported Bump map: " + FString(M->GetName()) + "; normal input left empty");
+	Asset.Material.BlendState = Asset.Material.DiffuseOrFactor.W < 1.f ? EBlendState::AlphaBlend : EBlendState::Opaque;
+	const FString OpacityKey = Texture(M->FindProperty(FbxSurfaceMaterial::sTransparentColor));
 	if (!Error.empty()) return {};
+	if (!OpacityKey.empty())
+	{
+		const FString BakedTexture = OpacityTexture(M, Asset.Material.DiffuseTexture, OpacityKey, Identity, Asset.Material.SamplerState);
+		if (!Error.empty()) return {};
+		if (!BakedTexture.empty())
+		{
+			Asset.Material.DiffuseTexture = BakedTexture;
+			// 연결된 맵이 불투명도 입력을 제공한다. 상수 계수와 원본 Diffuse 알파를 중복 적용하지 않는다.
+			Asset.Material.DiffuseOrFactor.W = 1.f;
+			Asset.Material.BlendState = EBlendState::AlphaBlend;
+		}
+		else SkippedOpacityTextures.insert(M);
+	}
 	Output.Add(std::move(Asset)); Materials[M] = Key;
 	return Key;
 }
@@ -543,15 +833,20 @@ bool FImport::AppendMesh(const FMeshItem& Item, FFbxAssetData& Asset, int LODInd
 	if (!FiniteMatrix(Transform)) { Error = "Invalid mesh transform: " + NodePath(Item.Node); return false; }
 	const FMatrix NormalMatrix = Transform.Inverse().GetTransposed();
 	const bool Reverse = Transform.Determinant() < 0;
-	FbxStringList UVSets; Item.Mesh->GetUVSetNames(UVSets);
-	const FString FirstUV = UVSets.GetCount() ? UVSets[0].Buffer() : "";
 	std::vector<uint32> MaterialMap;
+	std::vector<FSurfaceUV> Surfaces;
+	std::vector<int> SurfaceGroups;
 	const int SlotCount = std::max(1, Item.Node->GetMaterialCount());
 	for (int I = 0; I < SlotCount; ++I)
 	{
 		FbxSurfaceMaterial* SourceMaterial = I < Item.Node->GetMaterialCount() ? Item.Node->GetMaterial(I) : nullptr;
-		const FString Key = Material(SourceMaterial, FirstUV);
+		const FString Key = Material(SourceMaterial);
 		if (!Error.empty()) return false;
+		const FSurfaceUV UV = SurfaceUV(SourceMaterial, Item.Mesh, NodePath(Item.Node) + (SourceMaterial ? SourceMaterial->GetName() : "Default"));
+		int SurfaceGroup = I;
+		for (int Previous = 0; Previous < I; ++Previous)
+			if (UV.Set == Surfaces[Previous].Set && Near(UV.Transform, Surfaces[Previous].Transform)) { SurfaceGroup = SurfaceGroups[Previous]; break; }
+		Surfaces.push_back(UV); SurfaceGroups.push_back(SurfaceGroup);
 		int Index = -1;
 		for (int M = 0; M < Asset.MaterialKeys.Num(); ++M) if (Asset.MaterialKeys[M] == Key) { Index = M; break; }
 		if (Index < 0)
@@ -611,20 +906,26 @@ bool FImport::AppendMesh(const FMeshItem& Item, FFbxAssetData& Asset, int LODInd
 			if (Index < MaterialsElement->GetIndexArray().GetCount()) Slot = MaterialsElement->GetIndexArray().GetAt(Index);
 		}
 		if (Slot < 0 || Slot >= static_cast<int>(MaterialMap.size())) { Warn("Invalid material slot replaced with the first slot: " + NodePath(Item.Node)); Slot = 0; }
-		FVertex Vertices[3]; int CPs[3];
+		const auto& Surface = Surfaces[Slot];
+		FVertex Vertices[3]; int CPs[3]; bool MappedUVs[3]{};
 		for (int C = 0; C < 3; ++C)
 		{
 			const int CP = Item.Mesh->GetPolygonVertex(P, C); CPs[C] = CP;
 			if (CP < 0 || CP >= CPCount) { Error = "Invalid polygon control point index"; return false; }
 			auto& V = Vertices[C];
+			V.Tangent = FVector4(0, 0, 0, 0);
 			V.Position = Reflect(Full.MultT(Item.Mesh->GetControlPointAt(CP))) * static_cast<float>(UnitScale);
 			FbxVector4 N;
 			if (Item.Mesh->GetPolygonVertexNormal(P, C, N)) V.Normal = NormalMatrix.TransformVector(FVector(static_cast<float>(N[0]), static_cast<float>(N[1]), static_cast<float>(N[2]))).GetSafeNormal();
-			if (!FirstUV.empty())
+			if (!Surface.Set.empty())
 			{
 				FbxVector2 UV; bool Unmapped = false;
-				if (Item.Mesh->GetPolygonVertexUV(P, C, FirstUV.c_str(), UV, Unmapped) && !Unmapped)
+				if (Item.Mesh->GetPolygonVertexUV(P, C, Surface.Set.c_str(), UV, Unmapped) && !Unmapped)
+				{
+					UV = Surface.Transform.Apply(UV); MappedUVs[C] = true;
 					V.UV = FVector2(static_cast<float>(UV[0]), 1.f - static_cast<float>(UV[1]));
+				}
+				else Warn("Unmapped UV corner: " + NodePath(Item.Node) + ", selected=" + Surface.Set + "; zero UV used");
 			}
 			if (auto* Colors = Item.Mesh->GetElementVertexColor())
 			{
@@ -652,11 +953,13 @@ bool FImport::AppendMesh(const FMeshItem& Item, FFbxAssetData& Asset, int LODInd
 		for (int C = 0; C < 3; ++C)
 		{
 			if (Vertices[C].Normal.SizeSquared() < 1.e-12f) Vertices[C].Normal = FaceNormal;
+			if (MappedUVs[C] && !ImportTangent(Surface, Item.Mesh, P, C, Transform, Vertices[C]) && Surface.Tangents)
+				Warn("Invalid source tangent basis: " + NodePath(Item.Node) + ", UV set=" + Surface.Set + "; affected tangents recalculated");
 			const auto& V = Vertices[C];
 			if (!std::isfinite(V.Position.X) || !std::isfinite(V.Position.Y) || !std::isfinite(V.Position.Z) ||
 				!std::isfinite(V.Normal.X) || !std::isfinite(V.Normal.Y) || !std::isfinite(V.Normal.Z) ||
 				!std::isfinite(V.UV.X) || !std::isfinite(V.UV.Y)) { Error = "Invalid FBX vertex attribute"; return false; }
-			const FCornerKey Key{ CPs[C], Vertices[C] };
+			const FCornerKey Key{ CPs[C], SurfaceGroups[Slot], Vertices[C] };
 			if (auto It = Cache.find(Key); It != Cache.end()) { Corners[C] = It->second; continue; }
 			Corners[C] = Mesh.Vertices.Num(); Mesh.Vertices.Add(Vertices[C]); Cache.emplace(Key, Corners[C]);
 			// 기존 스태틱 LOD 생성기에 필요한 원본 위치/이음매 식별자다.
@@ -749,6 +1052,14 @@ bool FImport::CookMesh(const FOutputGroup& Group)
 		}
 		if (!Mesh.Vertices.IsEmpty())
 		{
+			std::vector<std::pair<int32, FVector4>> SourceTangents;
+			for (int32 I = 0; I < Mesh.Vertices.Num(); ++I)
+				if (Mesh.Vertices[I].Tangent.W != 0) SourceTangents.emplace_back(I, Mesh.Vertices[I].Tangent);
+			if (SourceTangents.size() != static_cast<size_t>(Mesh.Vertices.Num()))
+			{
+				Mesh.BuildTangentSpace();
+				for (const auto& [Index, Tangent] : SourceTangents) Mesh.Vertices[Index].Tangent = Tangent;
+			}
 			FVector Min = Mesh.Vertices[0].Position, Max = Min;
 			for (const auto& V : Mesh.Vertices)
 			{
@@ -786,6 +1097,13 @@ bool FImport::Run()
 		Group.Items.push_back(&Item);
 	}
 	for (const auto& [Key, Group] : Groups) if (!CookMesh(Group)) return false;
+	std::set<FString> ReferencedTextures;
+	for (const auto& Asset : Output) if (Asset.Type == EFbxAssetType::Material)
+	{
+		ReferencedTextures.insert(Asset.Material.DiffuseTexture); ReferencedTextures.insert(Asset.Material.NormalTexture);
+	}
+	for (int32 I = Output.Num() - 1; I >= 0; --I)
+		if (Output[I].Type == EFbxAssetType::Texture2D && !ReferencedTextures.contains(Output[I].Key)) Output.RemoveAt(I);
 	for (const auto& Asset : Output) if (!Asset.Validate(Error)) return false;
 	return true;
 }
@@ -795,21 +1113,26 @@ bool FImport::Run()
 bool FFbxImporter::IsAvailable() { return WITH_FBX_SDK != 0; }
 
 bool FFbxImporter::Cook(const FString& SourcePath, const FFbxImportOptions& Options, const FString& ExtractionDirectory,
-	TArray<FFbxAssetData>& Out, TArray<FString>& Warnings, FString& Error)
+	TArray<FFbxAssetData>& Out, TArray<FString>& Warnings, FString& Error, const FString& OutputDirectory)
 {
 	Out.Empty(); Warnings.Empty(); Error.clear();
 #if WITH_FBX_SDK
-	FString SourceKey;
-	if (!FbxPath::GetAssetKey(SourcePath, SourceKey, Error)) return false;
 	try
 	{
+		FString SourceKey;
+		fs::path Source, Destination, Extraction;
+		if (!FbxPath::GetSourcePath(SourcePath, Source, SourceKey, Error) ||
+			!FbxPath::GetOutputDirectory(OutputDirectory.empty() ? FbxPath::DefaultOutputDirectory(SourcePath) : OutputDirectory, Destination, Error) ||
+			!FbxPath::GetOutputDirectory(ExtractionDirectory, Extraction, Error)) return false;
 		struct FManagerDelete { void operator()(FbxManager* P) const { if (P) P->Destroy(); } };
 		std::unique_ptr<FbxManager, FManagerDelete> Manager(FbxManager::Create());
 		if (!Manager) { Error = "Cannot create FBX SDK manager"; return false; }
 		Manager->SetIOSettings(FbxIOSettings::Create(Manager.get(), IOSROOT));
 		FbxImporter* Parser = FbxImporter::Create(Manager.get(), "");
-		if (!Parser->Initialize(SourcePath.c_str(), -1, Manager->GetIOSettings())) { Error = Parser->GetStatus().GetErrorString(); return false; }
-		Parser->SetEmbeddingExtractionFolder(ExtractionDirectory.c_str());
+		const FString CanonicalSource = FbxPath::ToString(Source);
+		const FString CanonicalExtraction = FbxPath::ToString(Extraction);
+		if (!Parser->Initialize(CanonicalSource.c_str(), -1, Manager->GetIOSettings())) { Error = Parser->GetStatus().GetErrorString(); return false; }
+		Parser->SetEmbeddingExtractionFolder(CanonicalExtraction.c_str());
 		FbxScene* Scene = FbxScene::Create(Manager.get(), "Import");
 		if (!Parser->Import(Scene)) { Error = Parser->GetStatus().GetErrorString(); return false; }
 		// 후속 애니메이션 임포트: AnimStack/Layer/Curve를 별도 애셋으로 샘플링한다.
@@ -823,7 +1146,7 @@ bool FFbxImporter::Cook(const FString& SourcePath, const FFbxImportOptions& Opti
 		Target.DeepConvertScene(Scene);
 		FbxGeometryConverter Converter(Manager.get());
 		if (!Converter.Triangulate(Scene, true)) { Error = "FBX SDK triangulation failed"; return false; }
-		FImport Import(Scene, Options, SourceKey, fs::canonical(FbxPath::FromString(SourcePath)), Out, Warnings, Error);
+		FImport Import(Scene, Options, SourceKey, Source, Destination, Out, Warnings, Error);
 		Import.UnitScale = UnitScale; Import.bBlender = Blender;
 		const bool Result = Import.Run();
 		if (!Result) Out.Empty();

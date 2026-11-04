@@ -33,11 +33,42 @@
 #include "GameFramework/Actor.h"
 #include "Core/EngineLog.h"
 #include "Render/SkeletalMesh.h"
+#include "Math/Color.h"
 #include <algorithm>
 
 
 namespace
 {
+bool DrawLinearColorEdit3(const char* Label, float* LinearRGB)
+{
+	float Display[3] = { FMath::LinearToSRGB(LinearRGB[0]), FMath::LinearToSRGB(LinearRGB[1]), FMath::LinearToSRGB(LinearRGB[2]) };
+	const float Previous[3] = { Display[0], Display[1], Display[2] };
+	if (!ImGui::ColorEdit3(Label, Display, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float)) return false;
+	for (int32 I = 0; I < 3; ++I) if (Display[I] != Previous[I]) LinearRGB[I] = FMath::SRGBToLinear(Display[I]);
+	return true;
+}
+
+// ImGui의 표시/입력 RGB는 sRGB, 엔진의 색상 파라미터는 선형이다.
+bool DrawLinearColorEdit4(const char* Label, float* LinearRGBA)
+{
+	float DisplayColor[4] = { FMath::LinearToSRGB(LinearRGBA[0]), FMath::LinearToSRGB(LinearRGBA[1]),
+		FMath::LinearToSRGB(LinearRGBA[2]), LinearRGBA[3] };
+	const float PreviousRGB[3] = { DisplayColor[0], DisplayColor[1], DisplayColor[2] };
+	if (!ImGui::ColorEdit4(Label, DisplayColor))
+	{
+		return false;
+	}
+	for (int32 Channel = 0; Channel < 3; ++Channel)
+	{
+		if (DisplayColor[Channel] != PreviousRGB[Channel])
+		{
+			LinearRGBA[Channel] = FMath::SRGBToLinear(DisplayColor[Channel]);
+		}
+	}
+	LinearRGBA[3] = DisplayColor[3];
+	return true;
+}
+
 bool DrawAxisControl(const FString& _label, float& _value, float _speed, float _minValue, float _maxValue, float _resetValue, FVector4 _color)
 {
 	bool isValueChanged = false;
@@ -777,20 +808,20 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				ImGui::TableNextRow();
 
-				// 3: Base Color
+				// 3: Diffuse Or Factor
 				ImGui::TableSetColumnIndex(0);
-				ImGui::Text("Base Color");
+				ImGui::Text("Diffuse Or Factor");
 
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 
-				FVector4 TempColor = Effective ? Effective->BaseColor : FVector4(1.0f, 1.0f, 1.0f, 1.0f);
-				if (ImGui::ColorEdit4("##BaseColor", &TempColor.X))
+				FVector4 TempColor = Effective ? Effective->DiffuseOrFactor : FVector4(1.0f, 1.0f, 1.0f, 1.0f);
+				if (DrawLinearColorEdit4("##DiffuseOrFactor", &TempColor.X))
 				{
 					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 					if (Override)
 					{
-						Override->BaseColor = TempColor;
+						Override->DiffuseOrFactor = TempColor;
 						Effective = Override;
 					}
 				}
@@ -815,6 +846,35 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				}
 
 				ImGui::TableNextRow();
+
+				auto DrawMaterialColor = [&](const char* Label, const char* ID, FVector UMaterial::* Member, const FVector& Default)
+				{
+					ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(Label);
+					ImGui::TableSetColumnIndex(1); ImGui::SetNextItemWidth(-1.f);
+					FVector Value = Effective ? Effective->*Member : Default;
+					if (DrawLinearColorEdit3(ID, &Value.X))
+					{
+						Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+						if (Override) { Override->*Member = Value; Effective = Override; }
+					}
+					ImGui::TableNextRow();
+				};
+				auto DrawMaterialFactor = [&](const char* Label, const char* ID, float UMaterial::* Member)
+				{
+					ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(Label);
+					ImGui::TableSetColumnIndex(1); ImGui::SetNextItemWidth(-1.f);
+					float Value = Effective ? Effective->*Member : 1.f;
+					if (ImGui::DragFloat(ID, &Value, .01f))
+					{
+						Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+						if (Override) { Override->*Member = std::max(0.f, Value); Effective = Override; }
+					}
+					ImGui::TableNextRow();
+				};
+				DrawMaterialColor("Specular Color", "##SpecularColor", &UMaterial::SpecularColor, FVector(1, 1, 1));
+				DrawMaterialFactor("Specular Factor", "##SpecularFactor", &UMaterial::SpecularFactor);
+				DrawMaterialColor("Emissive Color", "##EmissiveColor", &UMaterial::EmissiveColor, FVector(0, 0, 0));
+				DrawMaterialFactor("Emissive Factor", "##EmissiveFactor", &UMaterial::EmissiveFactor);
 
 				// 4: UV Scroll Speed
 				ImGui::TableSetColumnIndex(0);
@@ -1073,9 +1133,8 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 
 	case EPropertyType::LinearColor:
 	{
-		// 타입은 Vector4와 같고 위젯만 색상 선택기다
 		FLinearColor* Value = static_cast<FLinearColor*>(ValuePtr);
-		bChanged = ImGui::ColorEdit4(Label.c_str(), &Value->R);
+		bChanged = DrawLinearColorEdit4(Label.c_str(), Value->RGBA);
 		break;
 	}
 	case EPropertyType::String:

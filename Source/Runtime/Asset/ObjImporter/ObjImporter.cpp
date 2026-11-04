@@ -396,6 +396,7 @@ bool FObjImporter::Cook(const FObjInfo& Raw, FStaticMeshData& Out)
 	{
 		FStaticMaterialSlot CookedMtl{};
 		CookedMtl.Name = RawMtl.Name;
+		// Kd를 선형 diffuse 계수로 해석한다 (Blender 출력과 같은 규약).
 		CookedMtl.BaseColor.Set(RawMtl.Kd, RawMtl.D);
 		CookedMtl.DiffuseTexturePath = RawMtl.MapKd;
 		CookedMtl.NormalTexturePath = RawMtl.MapBump;
