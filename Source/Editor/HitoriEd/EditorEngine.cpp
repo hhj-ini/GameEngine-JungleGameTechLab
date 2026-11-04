@@ -307,6 +307,8 @@ bool UEditorEngine::Init()
 	EditorControlsPanel->SetWorld(GetActiveWorld());
 	EditorControlsPanel->SetIsPlayingQuery([this]()
 		{ return IsPlaying(); });
+	EditorControlsPanel->SetKeyboardBlockedQuery([this]()
+		{ return SkeletalMeshEditorManager->HasFocusedEditor(); });
 	EditorControlsPanel->SetGizmo(Gizmo.get());
 	EditorControlsPanel->SetViewportsPanel(ViewportsPanel);
 
@@ -548,7 +550,8 @@ void UEditorEngine::BeginFrame(const float DeltaTime)
 	FStatOverlay::Tick(DeltaTime);
 	EditorControlsPanel->FEditorControlsPanel::DeltaTime = DeltaTime;
 
-	if (!ImGui::GetIO().WantTextInput && FInputSystem::IsKeyPressed(EKeyCode::Delete))
+	// 뷰어에 포커스가 있으면 레벨 액터를 지우지 않는다
+	if (!ImGui::GetIO().WantTextInput && !SkeletalMeshEditorManager->HasFocusedEditor() && FInputSystem::IsKeyPressed(EKeyCode::Delete))
 	{
 		DeleteActor(OutlinerPanel->GetSelectedActor());
 	}

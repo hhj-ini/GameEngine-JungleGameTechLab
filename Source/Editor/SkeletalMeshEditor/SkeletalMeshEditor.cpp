@@ -969,6 +969,7 @@ void FSkeletalMeshEditor::OnRender()
 
 	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(1100.0f), EditorUIScale::Px(650.0f)), ImGuiCond_FirstUseEver);
 	bIsVisible = ImGui::Begin(WindowTitle.c_str(), &bIsOpen);
+	bIsFocused = bIsVisible && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 	if (!bIsVisible)
 	{
 		ImGui::End();
@@ -977,7 +978,7 @@ void FSkeletalMeshEditor::OnRender()
 
 	// 레벨 에디터(FEditorControlsPanel)와 같이 Space로 이동 → 회전 → 크기 순환
 	// 트리에서 본을 고른 직후에도 되도록 뷰포트 hover가 아니라 이 창(자식 포함)이 포커스일 때 받는다
-	if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput
+	if (bIsFocused && !ImGui::GetIO().WantTextInput
 		&& ImGui::IsKeyPressed(ImGuiKey_Space, false) && !BoneGizmo.IsUsing())
 	{
 		const int NextMode = (static_cast<int>(BoneGizmo.GetMode()) + 1) % 3;

@@ -41,6 +41,8 @@ public:
 
     // X로 닫혔는지 확인. Manager가 삭제할 때 씀
     bool IsOpen() const { return bIsOpen; }
+    // 이 창(자식 포함)이 키보드 포커스를 가졌는지. 지난 프레임 값. 레벨 단축키를 막을 때 쓴다
+    bool IsFocused() const { return bIsFocused; }
     // 다음 프레임에 이 창을 앞으로 가져오도록 예약
     void Focus() { bFocusRequested = true; }
     // 같은 에셋이 이미 열려 있는지 비교할 때 씀. 재임포트되면 IsRetired()가 true
@@ -173,5 +175,6 @@ private:
     bool bRevealSelectedInTree = false;         // 뷰포트에서 고르면 다음 트리 그릴 때 펼치고 스크롤
     bool bIsOpen = true;
     bool bIsVisible = false;    // 지난 프레임 Begin 결과. 접힘 / 다른 도킹 탭 뒤면 false
+    bool bIsFocused = false;    // 지난 프레임 포커스 여부
     bool bFocusRequested = true;
 };
