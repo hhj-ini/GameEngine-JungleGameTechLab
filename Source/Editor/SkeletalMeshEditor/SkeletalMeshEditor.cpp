@@ -29,6 +29,9 @@ namespace
 	constexpr int32 NumConeSides = 4;        // 사각뿔
 	constexpr float BonePickMargin = 5.0f;   // 그려진 구 / 뿔 둘레 클릭 여유 (픽셀). 언리얼 FViewport::HitProxySize
 
+	constexpr float FloorSize = 40.0f;       // 바닥 한 변 (m)
+	constexpr float FloorThickness = 1.0f;   // 바닥 두께 (m)
+
 	// 언리얼 UPersonaOptions 기본 색은 Linear 값이다. 프리뷰 타깃은 톤 매핑 뒤 화면 값이라 감마를 씌워 같은 색으로 보이게 한다
 	FVector4 LinearToDisplay(float R, float G, float B)
 	{
@@ -278,6 +281,7 @@ FSkeletalMeshEditor::FSkeletalMeshEditor(USkeletalMesh* InMesh, int32 InEditorId
 	GizmoLocalIcon = UAssetManager::Get().LoadTexture(EditorResourcePaths::GizmoLocalIcon);
 
 	CreatePreviewScene();
+	SceneRadius = ComputeSceneRadius();
 	FocusOnMesh();
 }
 
@@ -761,7 +765,9 @@ void FSkeletalMeshEditor::UpdatePreviewCamera()
 	// 이 엔진의 FRotator는 Pitch +가 아래라서 부호를 뒤집는다
 	const FQuat Rotation = FRotator(-OrbitPitch, OrbitYaw, 0.0f).Quaternion();
 
-	const FCameraProjection Projection{ EProjectionMode::Perspective, 60.0f, 10.0f, 0.01f, 100.0f };
+	// 카메라 → 오빗 대상 → 원점 → 장면 끝까지 더한 값. 어떤 줌과 패닝에서도 장면에서 가장 먼 점이 이 안에 든다
+	const float FarClip = OrbitDistance + OrbitTarget.Size() + SceneRadius;
+	const FCameraProjection Projection{ EProjectionMode::Perspective, 60.0f, 10.0f, 0.01f, FarClip };
 	ViewportClient.SetCameraOverride(Location, Forward, Projection, &Rotation);
 }
 
@@ -892,7 +898,9 @@ void FSkeletalMeshEditor::CreatePreviewScene()
 
 	// -X 방향으로 40도 내려 비춘다.
 	const FTransform LightTransform(FRotator(40.0f, 180.0f, 0.0f), FVector(0.0f, 0.0f, 3.0f));
-	PreviewWorld->SpawnActor<ADirectionalLightActor>(NAME_None, &LightTransform);
+	ADirectionalLightActor* DirectionalLight = PreviewWorld->SpawnActor<ADirectionalLightActor>(NAME_None, &LightTransform);
+	// 그림자 맵 한 장으로는 메시 근처가 거칠어서 가까운 쪽에 해상도를 몰아준다. 이름과 달리 Directional 컴포넌트를 돌려준다
+	DirectionalLight->GetPointLightComponent()->SetCSMEnabled(true);
 
 	// 그늘진 면도 보이게 고른 환경광 (언리얼 프리뷰 씬의 Sky Light). 아이콘이 메시와 겹치지 않게 라이트와 같은 높이에 둔다
 	// 기본 Intensity 1은 그늘이 거의 없어 낮춘다
@@ -901,8 +909,6 @@ void FSkeletalMeshEditor::CreatePreviewScene()
 	SkyLight->GetSkyLightComponent()->SetIntensity(0.3f);
 
 	// 윗면이 바닥 높이에 오도록 두께 절반만큼 내린다
-	constexpr float FloorSize = 40.0f;
-	constexpr float FloorThickness = 1.0f;
 	const FTransform FloorTransform(FRotator(0.0f, 0.0f, 0.0f), FVector(0.0f, 0.0f, ComputeFloorHeight() - FloorThickness * 0.5f), FVector(FloorSize, FloorSize, FloorThickness));
 	FloorActor = PreviewWorld->SpawnActor<AStaticMeshActor>(NAME_None, &FloorTransform);
 	// AStaticMeshActor::SetPrimitiveType은 비어 있어서 메시를 직접 지정한다
@@ -931,6 +937,19 @@ float FSkeletalMeshEditor::ComputeFloorHeight() const
 		MinZ = Vertex.Position.Z < MinZ ? Vertex.Position.Z : MinZ;
 	}
 	return MinZ;
+}
+
+float FSkeletalMeshEditor::ComputeSceneRadius() const
+{
+	// 바닥 아랫면 귀퉁이까지의 거리로 시작한다
+	const float HalfFloor = FloorSize * 0.5f;
+	float Radius = FVector(HalfFloor, HalfFloor, ComputeFloorHeight() - FloorThickness).Size();
+	for (const FVertex& Vertex : Mesh->GetMeshData().Vertices)
+	{
+		const float Distance = Vertex.Position.Size();
+		Radius = Distance > Radius ? Distance : Radius;
+	}
+	return Radius;
 }
 
 void FSkeletalMeshEditor::OnRender()
