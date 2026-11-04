@@ -235,9 +235,18 @@ void AActor::Serialize(FStructuredArchive::FRecord Record)
 		}
 	}
 
-	if (Ar.IsLoading() && PreviousRoot != RootComponent && IsDefaultSceneRoot(PreviousRoot) && LoadedComponents.Find(PreviousRoot) == -1)
+	// 파일에 없는 이전 루트: 기본 루트는 지우고, 생성자가 만든 컴포넌트는 새 루트 아래에 붙인다.
+	// 그냥 두면 어디에도 붙지 않은 채 월드 원점에 남고, 디테일 패널 트리에서도 찾을 수 없다.
+	if (Ar.IsLoading() && PreviousRoot && PreviousRoot != RootComponent && LoadedComponents.Find(PreviousRoot) == -1)
 	{
-		DestroyComponent(PreviousRoot);
+		if (IsDefaultSceneRoot(PreviousRoot))
+		{
+			DestroyComponent(PreviousRoot);
+		}
+		else if (RootComponent && !PreviousRoot->GetAttachParent())
+		{
+			PreviousRoot->AttachToComponent(RootComponent, EAttachmentRule::KeepRelative);
+		}
 	}
 }
 
@@ -503,6 +512,11 @@ bool AActor::CanDestroyComponent(const UActorComponent* Component) const
 	}
 
 	return false;
+}
+
+bool AActor::CanUserDestroyComponent(const UActorComponent* Component) const
+{
+	return CanDestroyComponent(Component) && (Component->IsUserCreated() || IsDefaultSceneRoot(Component));
 }
 
 bool AActor::DestroyComponent(UActorComponent* Component)

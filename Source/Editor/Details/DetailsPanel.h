@@ -77,6 +77,7 @@ private:
 	void BeginComponentRename(UActorComponent* Component);
 	void DrawComponentRenameField(UActorComponent* Component);
 	void DrawComponentRenameMenuItem(UActorComponent* Component);
+	void DrawComponentDeleteMenuItem(UActorComponent* Component);
 	void HandleComponentRenameShortcut(UActorComponent* Component, const UActorComponent* SelectedComponent);
 
 	USceneComponent* PendingDroppedComponent = nullptr;

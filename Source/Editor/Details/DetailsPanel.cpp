@@ -1176,7 +1176,7 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 	// 패널이 넓으면 라벨 | 값을 한 줄에, 좁거나 라벨이 길면 라벨 아래 줄에 값을 놓는다.
 	const float StartX = ImGui::GetCursorPosX();
 	const float AvailableWidth = ImGui::GetContentRegionAvail().x;
-	const float LabelWidth = AvailableWidth * 0.45f;
+	const float LabelWidth = AvailableWidth * 0.5f;
 
 	// 데칼 머티리얼은 슬롯이 여러 줄이라 맞춰지도록 모두 라벨 아래에 놓는다.
 	const bool bDecalMaterial = Property.Type == EPropertyType::Object && Property.Class == UMaterial::StaticClass() && Cast<UDecalComponent>(Object);
@@ -1979,10 +1979,7 @@ void FDetailsPanel::DrawCompoenetList(AActor* SelectedActor, UActorComponent*& O
 		if (ImGui::BeginPopupContextItem("Component Context"))
 		{
 			DrawComponentRenameMenuItem(ActorComp);
-			if (ImGui::MenuItem("Delete", nullptr, false, ActorComp != Root))
-			{
-				PendingDeleteComponent = ActorComp;
-			}
+			DrawComponentDeleteMenuItem(ActorComp);
 			ImGui::EndPopup();
 		}
 
@@ -2019,6 +2016,20 @@ void FDetailsPanel::DrawComponentRenameMenuItem(UActorComponent* Component)
 	if (!Component->IsUserCreated() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 	{
 		ImGui::SetTooltip("Components created by the actor class cannot be renamed.");
+	}
+}
+
+void FDetailsPanel::DrawComponentDeleteMenuItem(UActorComponent* Component)
+{
+	const AActor* Owner = Component->GetOwner();
+	const bool bCanDelete = Owner && Owner->CanUserDestroyComponent(Component);
+	if (ImGui::MenuItem("Delete", nullptr, false, bCanDelete))
+	{
+		PendingDeleteComponent = Component;
+	}
+	if (!bCanDelete && Owner && !Component->IsUserCreated() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+	{
+		ImGui::SetTooltip("Components created by the actor class cannot be deleted.");
 	}
 }
 
@@ -2137,11 +2148,7 @@ void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneCom
 				PendingMakeRootComponent = Component;
 			}
 
-			AActor* Owner = Component->GetOwner();
-			if (ImGui::MenuItem("Delete", nullptr, false, Owner && Owner->CanDestroyComponent(Component)))
-			{
-				PendingDeleteComponent = Component;
-			}
+			DrawComponentDeleteMenuItem(Component);
 			ImGui::EndPopup();
 		}
 

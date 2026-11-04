@@ -110,6 +110,8 @@ private:
 	void RenderMultipleViewports();
 	// PIE View가 PlayWorld 메인 카메라로 보이도록 ViewportClient Override를 갱신하고 게임 카메라 입력을 켜고 끈다.
 	void UpdatePIEViewCamera();
+	// PIE 중 Esc 종료, Shift+F1 커서 해제, 뷰포트 클릭 재잠금을 처리한다.
+	void UpdatePIEInput();
 
 	// 별도 PIE 창(New Editor Window)을 만들고 정리한다.
 	bool CreatePIEWindow();
@@ -218,6 +220,8 @@ private:
 	bool bRequestEndPlayMapQueued = false;
 	bool bStepRequested = false;
 	bool bIsPaused = false;
+	// Shift+F1로 잠금을 풀었다. 뷰포트를 클릭하면 다시 잠근다.
+	bool bPIEMouseReleased = false;
 
 	void ResetSceneSelection();
 	// 입력 대상 View의 카메라를 액터 전체가 들어오게 옮긴다. PIE 게임 카메라를 쓰는 View나 다른 월드를 그리는 View는 옮기지 않는다.

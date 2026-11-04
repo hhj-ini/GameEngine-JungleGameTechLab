@@ -4,7 +4,7 @@
 #include "Editor/Gizmo/Gizmo.h"
 
 #include "GameFramework/Actor/ParticleActor.h"
-#include "GameFramework/Actor/PlayerActor.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/Actor/StaticMeshActor.h"
 #include "GameFramework/Actor/LightActorBase.h"
 #include "GameFramework/Actor/TextRenderActor.h"
@@ -55,7 +55,7 @@ public:
 		"ExponentialHeightFog",
 		"FakeSpotLight",
 		"Particle",
-		"Player",
+		"Pawn",
 		"PointLight",
 		"RectLight",
 		"Sequence",
@@ -83,7 +83,7 @@ public:
 		AExponentialHeightFogActor::StaticClass(),
 		AFakeSpotLightActor::StaticClass(),
 		AParticleActor::StaticClass(),
-		APlayerActor::StaticClass(),
+		APawn::StaticClass(),
 		APointLightActor::StaticClass(),
 		ARectLightActor::StaticClass(),
 		ASequenceActor::StaticClass(),

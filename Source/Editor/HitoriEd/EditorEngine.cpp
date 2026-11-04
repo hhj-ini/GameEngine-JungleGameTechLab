@@ -561,6 +561,47 @@ void UEditorEngine::BeginFrame(const float DeltaTime)
 	{
 		DeleteActor(OutlinerPanel->GetSelectedActor());
 	}
+
+	UpdatePIEInput();
+}
+
+// UE의 PIE 조작: Esc로 끝내고, Shift+F1로 게임을 돌린 채 커서를 꺼내며, 뷰포트를 클릭하면 다시 들어간다.
+void UEditorEngine::UpdatePIEInput()
+{
+	if (!PlayWorld)
+	{
+		return;
+	}
+
+	// 이름 편집의 취소나 FBX 뷰어 조작까지 PIE 종료로 받지 않는다.
+	if (!ImGui::GetIO().WantTextInput && !SkeletalMeshEditorManager->HasFocusedEditor() && Stop.Shortcut.IsPressedThisFrame())
+	{
+		Stop.TryExecute();
+		return;
+	}
+
+	APlayerController* PlayerController{ PlayWorld->GetPlayerController() };
+	if (!PlayerController)
+	{
+		return;
+	}
+
+	// 커서를 꺼낸 동안 스크립트가 입력을 무시할 수 있도록 커서 모드를 함께 바꾼다.
+	if (PlayerController->GetCursorMode() == ECursorMode::Locked)
+	{
+		bPIEMouseReleased = false;
+		const FInputChord ReleaseMouse{ EKeyCode::F1, false, false, true };
+		if (ReleaseMouse.IsPressedThisFrame())
+		{
+			bPIEMouseReleased = true;
+			PlayerController->SetCursorMode(ECursorMode::Free);
+		}
+	}
+	else if (bPIEMouseReleased && !bIsPaused && FInputSystem::IsMousePressed(EMouseButton::Left) && GetGameViewportInfo(PlayWorld).bAcceptsMouseInput)
+	{
+		bPIEMouseReleased = false;
+		PlayerController->SetCursorMode(ECursorMode::Locked);
+	}
 }
 
 void UEditorEngine::UpdateViewports(const float DeltaTime)
@@ -1434,7 +1475,7 @@ void UEditorEngine::DeleteComponent(UActorComponent* Component)
 	}
 
 	AActor* Owner = Component->GetOwner();
-	if (!Owner || !Owner->CanDestroyComponent(Component))
+	if (!Owner || !Owner->CanUserDestroyComponent(Component))
 	{
 		return;
 	}
@@ -1631,6 +1672,7 @@ void UEditorEngine::EndPlayMap()
 	PlayWorld->EndPlay();
 	// 스크립트가 마우스를 잠근 채 끝나도 에디터가 마우스를 되찾는다.
 	FMouseCapture::Release();
+	bPIEMouseReleased = false;
 	PlayWorld->ClearWorld();
 	DestroyWorldContext(PlayWorld);
 	delete PlayWorld;

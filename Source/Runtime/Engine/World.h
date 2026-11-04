@@ -171,6 +171,10 @@ public:
 
 private:
 	void InitializePlayCamera();
+	// 레벨에 배치된 첫 카메라. 없으면 nullptr.
+	UCameraComponent* FindLevelCamera() const;
+	void ApplyPlayStartView(UCameraComponent& Camera) const;
+	void SpawnDefaultPawn();
 	void UpdateGameTime(float DeltaTime);
 
 	EWorldType WorldType = EWorldType::None;

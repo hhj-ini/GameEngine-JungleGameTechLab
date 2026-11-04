@@ -16,9 +16,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 0.47,
-                                            "Y": 0.44,
-                                            "Z": 0.38
+                                            "X": 0.4699999988079071,
+                                            "Y": 0.4399999976158142,
+                                            "Z": 0.3799999952316284
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -35,7 +35,7 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 0.1,
+                                        "SpecularFactor": 0.10000000149011612,
                                         "Textures": [
                                             "WhiteTexture",
                                             "FlatNormalTexture"
@@ -88,7 +88,16 @@
                             "Name": "UDirectionalLightComponent",
                             "Parent": "",
                             "Properties": {
+                                "CascadeCount": 4,
+                                "CascadeDistributionExponent": 3.0,
+                                "CascadeTransitionFraction": 0.10000000149011612,
                                 "Intensity": 1.25,
+                                "LightColor": 4294967295,
+                                "ShadowBias": 0.0010000000474974513,
+                                "ShadowDistance": 100.0,
+                                "ShadowMapResolution": 1024,
+                                "ShadowPCFKernelSize": 2,
+                                "SourceAngle": 1.1459156274795532,
                                 "Transform": {
                                     "Location": {
                                         "X": -6.0,
@@ -105,7 +114,112 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
+                                },
+                                "bCastShadows": true,
+                                "bUseCSM": false,
+                                "bUsePCSS": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "Material": {
+                                "Base": "SubUVMaterial",
+                                "Instance": {
+                                    "BlendState": "AlphaBlend",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Icons/Directional.png"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
                                 }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "UDirectionalLightComponent",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "Name": "UArrowComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Asset": "EditorArrowMaterial"
+                                }
+                            ],
+                            "Parent": "UDirectionalLightComponent",
+                            "Properties": {
+                                "StaticMesh": "Arrow",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 90.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 0.30000001192092896,
+                                        "Y": 0.30000001192092896,
+                                        "Z": 0.5
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         }
                     ],
@@ -121,7 +235,8 @@
                             "Name": "USkyLightComponent",
                             "Parent": "",
                             "Properties": {
-                                "Intensity": 0.45,
+                                "Intensity": 0.44999998807907104,
+                                "LightColor": 4294967295,
                                 "Transform": {
                                     "Location": {
                                         "X": 6.0,
@@ -138,7 +253,73 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
+                                },
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "Material": {
+                                "Base": "SubUVMaterial",
+                                "Instance": {
+                                    "BlendState": "AlphaBlend",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Icons/Sky.png"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
                                 }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "USkyLightComponent",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         }
                     ],
@@ -147,22 +328,24 @@
                     "RootComponent": "USkyLightComponent"
                 },
                 {
-                    "Class": "APlayerActor",
-                    "Name": "Player",
-                    "Properties": {
-                        "bAutoPossessPlayer": true
-                    },
-                    "RootComponent": "CollisionComponent",
+                    "Class": "APawn",
                     "Components": [
+                        {
+                            "Class": "UScriptComponent",
+                            "Name": "ScriptComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "ScriptPath": "Assets/Scripts/Samples/FootprintPlayer.lua"
+                            }
+                        },
                         {
                             "Class": "UCapsuleComponent",
                             "Name": "CollisionComponent",
                             "Parent": "",
                             "Properties": {
                                 "CapsuleHalfHeight": 1.0,
-                                "CapsuleRadius": 0.3,
-                                "bBlockComponent": true,
-                                "bDrawOnlyIfSelected": true,
+                                "CapsuleRadius": 0.30000001192092896,
+                                "ShapeColor": 4288517599,
                                 "Transform": {
                                     "Location": {
                                         "X": -8.0,
@@ -179,7 +362,14 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
+                                },
+                                "bBlockComponent": true,
+                                "bCastShadow": true,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         },
                         {
@@ -187,12 +377,11 @@
                             "Name": "FirstPersonCamera",
                             "Parent": "CollisionComponent",
                             "Properties": {
-                                "mFieldOfView": 75.0,
                                 "Transform": {
                                     "Location": {
                                         "X": 0.0,
                                         "Y": 0.0,
-                                        "Z": 0.7
+                                        "Z": 0.699999988079071
                                     },
                                     "Rotation": {
                                         "Pitch": 0.0,
@@ -204,24 +393,24 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
-                            }
-                        },
-                        {
-                            "Class": "UScriptComponent",
-                            "Name": "ScriptComponent",
-                            "Parent": "",
-                            "Properties": {
-                                "ScriptPath": "Assets/Scripts/Samples/FootprintPlayer.lua"
+                                },
+                                "mAspectRatio": 1.7777777910232544,
+                                "mFarClipPlane": 10000.0,
+                                "mFieldOfView": 75.0,
+                                "mIsOrthogonal": false,
+                                "mNearClipPlane": 0.10000000149011612,
+                                "mOrthoWidth": 16.0
                             }
                         }
-                    ]
+                    ],
+                    "Name": "Player",
+                    "Properties": {
+                        "bAutoPossessPlayer": true
+                    },
+                    "RootComponent": "CollisionComponent"
                 },
                 {
                     "Class": "ABoxActor",
-                    "Name": "Pillar_0",
-                    "Properties": {},
-                    "RootComponent": "CollisionComponent",
                     "Components": [
                         {
                             "Class": "UBoxComponent",
@@ -229,12 +418,11 @@
                             "Parent": "",
                             "Properties": {
                                 "BoxExtent": {
-                                    "X": 0.6,
-                                    "Y": 0.6,
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.6000000238418579,
                                     "Z": 2.0
                                 },
-                                "bBlockComponent": true,
-                                "bDrawOnlyIfSelected": true,
+                                "ShapeColor": 4288517599,
                                 "Transform": {
                                     "Location": {
                                         "X": 0.0,
@@ -251,13 +439,19 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
+                                },
+                                "bBlockComponent": true,
+                                "bCastShadow": true,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         },
                         {
                             "Class": "UStaticMeshComponent",
                             "Name": "Mesh",
-                            "Parent": "CollisionComponent",
                             "OverrideMaterials": [
                                 {
                                     "Base": "DefaultMaterial",
@@ -265,9 +459,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 0.32,
-                                            "Y": 0.34,
-                                            "Z": 0.38
+                                            "X": 0.3199999928474426,
+                                            "Y": 0.3400000035762787,
+                                            "Z": 0.3799999952316284
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -284,7 +478,7 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 0.1,
+                                        "SpecularFactor": 0.10000000149011612,
                                         "Textures": [
                                             "WhiteTexture",
                                             "FlatNormalTexture"
@@ -296,6 +490,7 @@
                                     }
                                 }
                             ],
+                            "Parent": "CollisionComponent",
                             "Properties": {
                                 "StaticMesh": "Cube",
                                 "Transform": {
@@ -310,8 +505,8 @@
                                         "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 1.2,
-                                        "Y": 1.2,
+                                        "X": 1.2000000476837158,
+                                        "Y": 1.2000000476837158,
                                         "Z": 4.0
                                     }
                                 },
@@ -323,13 +518,13 @@
                                 "bVisible": true
                             }
                         }
-                    ]
+                    ],
+                    "Name": "Pillar_0",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent"
                 },
                 {
                     "Class": "ABoxActor",
-                    "Name": "Pillar_1",
-                    "Properties": {},
-                    "RootComponent": "CollisionComponent",
                     "Components": [
                         {
                             "Class": "UBoxComponent",
@@ -337,12 +532,11 @@
                             "Parent": "",
                             "Properties": {
                                 "BoxExtent": {
-                                    "X": 0.6,
-                                    "Y": 0.6,
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.6000000238418579,
                                     "Z": 2.0
                                 },
-                                "bBlockComponent": true,
-                                "bDrawOnlyIfSelected": true,
+                                "ShapeColor": 4288517599,
                                 "Transform": {
                                     "Location": {
                                         "X": 0.0,
@@ -359,13 +553,19 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
+                                },
+                                "bBlockComponent": true,
+                                "bCastShadow": true,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         },
                         {
                             "Class": "UStaticMeshComponent",
                             "Name": "Mesh",
-                            "Parent": "CollisionComponent",
                             "OverrideMaterials": [
                                 {
                                     "Base": "DefaultMaterial",
@@ -373,9 +573,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 0.32,
-                                            "Y": 0.34,
-                                            "Z": 0.38
+                                            "X": 0.3199999928474426,
+                                            "Y": 0.3400000035762787,
+                                            "Z": 0.3799999952316284
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -392,7 +592,7 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 0.1,
+                                        "SpecularFactor": 0.10000000149011612,
                                         "Textures": [
                                             "WhiteTexture",
                                             "FlatNormalTexture"
@@ -404,6 +604,7 @@
                                     }
                                 }
                             ],
+                            "Parent": "CollisionComponent",
                             "Properties": {
                                 "StaticMesh": "Cube",
                                 "Transform": {
@@ -418,8 +619,8 @@
                                         "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 1.2,
-                                        "Y": 1.2,
+                                        "X": 1.2000000476837158,
+                                        "Y": 1.2000000476837158,
                                         "Z": 4.0
                                     }
                                 },
@@ -431,13 +632,13 @@
                                 "bVisible": true
                             }
                         }
-                    ]
+                    ],
+                    "Name": "Pillar_1",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent"
                 },
                 {
                     "Class": "ABoxActor",
-                    "Name": "Pillar_2",
-                    "Properties": {},
-                    "RootComponent": "CollisionComponent",
                     "Components": [
                         {
                             "Class": "UBoxComponent",
@@ -445,12 +646,11 @@
                             "Parent": "",
                             "Properties": {
                                 "BoxExtent": {
-                                    "X": 0.6,
-                                    "Y": 0.6,
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.6000000238418579,
                                     "Z": 2.0
                                 },
-                                "bBlockComponent": true,
-                                "bDrawOnlyIfSelected": true,
+                                "ShapeColor": 4288517599,
                                 "Transform": {
                                     "Location": {
                                         "X": 8.0,
@@ -467,13 +667,19 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
+                                },
+                                "bBlockComponent": true,
+                                "bCastShadow": true,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         },
                         {
                             "Class": "UStaticMeshComponent",
                             "Name": "Mesh",
-                            "Parent": "CollisionComponent",
                             "OverrideMaterials": [
                                 {
                                     "Base": "DefaultMaterial",
@@ -481,9 +687,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 0.32,
-                                            "Y": 0.34,
-                                            "Z": 0.38
+                                            "X": 0.3199999928474426,
+                                            "Y": 0.3400000035762787,
+                                            "Z": 0.3799999952316284
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -500,7 +706,7 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 0.1,
+                                        "SpecularFactor": 0.10000000149011612,
                                         "Textures": [
                                             "WhiteTexture",
                                             "FlatNormalTexture"
@@ -512,6 +718,7 @@
                                     }
                                 }
                             ],
+                            "Parent": "CollisionComponent",
                             "Properties": {
                                 "StaticMesh": "Cube",
                                 "Transform": {
@@ -526,8 +733,8 @@
                                         "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 1.2,
-                                        "Y": 1.2,
+                                        "X": 1.2000000476837158,
+                                        "Y": 1.2000000476837158,
                                         "Z": 4.0
                                     }
                                 },
@@ -539,13 +746,13 @@
                                 "bVisible": true
                             }
                         }
-                    ]
+                    ],
+                    "Name": "Pillar_2",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent"
                 },
                 {
                     "Class": "ABoxActor",
-                    "Name": "Pillar_3",
-                    "Properties": {},
-                    "RootComponent": "CollisionComponent",
                     "Components": [
                         {
                             "Class": "UBoxComponent",
@@ -553,12 +760,11 @@
                             "Parent": "",
                             "Properties": {
                                 "BoxExtent": {
-                                    "X": 0.6,
-                                    "Y": 0.6,
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.6000000238418579,
                                     "Z": 2.0
                                 },
-                                "bBlockComponent": true,
-                                "bDrawOnlyIfSelected": true,
+                                "ShapeColor": 4288517599,
                                 "Transform": {
                                     "Location": {
                                         "X": 5.0,
@@ -575,13 +781,19 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
+                                },
+                                "bBlockComponent": true,
+                                "bCastShadow": true,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         },
                         {
                             "Class": "UStaticMeshComponent",
                             "Name": "Mesh",
-                            "Parent": "CollisionComponent",
                             "OverrideMaterials": [
                                 {
                                     "Base": "DefaultMaterial",
@@ -589,9 +801,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 0.32,
-                                            "Y": 0.34,
-                                            "Z": 0.38
+                                            "X": 0.3199999928474426,
+                                            "Y": 0.3400000035762787,
+                                            "Z": 0.3799999952316284
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -608,7 +820,7 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 0.1,
+                                        "SpecularFactor": 0.10000000149011612,
                                         "Textures": [
                                             "WhiteTexture",
                                             "FlatNormalTexture"
@@ -620,6 +832,7 @@
                                     }
                                 }
                             ],
+                            "Parent": "CollisionComponent",
                             "Properties": {
                                 "StaticMesh": "Cube",
                                 "Transform": {
@@ -634,8 +847,8 @@
                                         "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 1.2,
-                                        "Y": 1.2,
+                                        "X": 1.2000000476837158,
+                                        "Y": 1.2000000476837158,
                                         "Z": 4.0
                                     }
                                 },
@@ -647,13 +860,13 @@
                                 "bVisible": true
                             }
                         }
-                    ]
+                    ],
+                    "Name": "Pillar_3",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent"
                 },
                 {
                     "Class": "ABoxActor",
-                    "Name": "Pillar_4",
-                    "Properties": {},
-                    "RootComponent": "CollisionComponent",
                     "Components": [
                         {
                             "Class": "UBoxComponent",
@@ -661,12 +874,11 @@
                             "Parent": "",
                             "Properties": {
                                 "BoxExtent": {
-                                    "X": 0.6,
-                                    "Y": 0.6,
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.6000000238418579,
                                     "Z": 2.0
                                 },
-                                "bBlockComponent": true,
-                                "bDrawOnlyIfSelected": true,
+                                "ShapeColor": 4288517599,
                                 "Transform": {
                                     "Location": {
                                         "X": 5.0,
@@ -683,13 +895,19 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
+                                },
+                                "bBlockComponent": true,
+                                "bCastShadow": true,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         },
                         {
                             "Class": "UStaticMeshComponent",
                             "Name": "Mesh",
-                            "Parent": "CollisionComponent",
                             "OverrideMaterials": [
                                 {
                                     "Base": "DefaultMaterial",
@@ -697,9 +915,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 0.32,
-                                            "Y": 0.34,
-                                            "Z": 0.38
+                                            "X": 0.3199999928474426,
+                                            "Y": 0.3400000035762787,
+                                            "Z": 0.3799999952316284
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -716,7 +934,7 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 0.1,
+                                        "SpecularFactor": 0.10000000149011612,
                                         "Textures": [
                                             "WhiteTexture",
                                             "FlatNormalTexture"
@@ -728,6 +946,7 @@
                                     }
                                 }
                             ],
+                            "Parent": "CollisionComponent",
                             "Properties": {
                                 "StaticMesh": "Cube",
                                 "Transform": {
@@ -742,8 +961,8 @@
                                         "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 1.2,
-                                        "Y": 1.2,
+                                        "X": 1.2000000476837158,
+                                        "Y": 1.2000000476837158,
                                         "Z": 4.0
                                     }
                                 },
@@ -755,13 +974,13 @@
                                 "bVisible": true
                             }
                         }
-                    ]
+                    ],
+                    "Name": "Pillar_4",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent"
                 },
                 {
                     "Class": "ABoxActor",
-                    "Name": "Pillar_5",
-                    "Properties": {},
-                    "RootComponent": "CollisionComponent",
                     "Components": [
                         {
                             "Class": "UBoxComponent",
@@ -769,12 +988,11 @@
                             "Parent": "",
                             "Properties": {
                                 "BoxExtent": {
-                                    "X": 0.6,
-                                    "Y": 0.6,
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.6000000238418579,
                                     "Z": 2.0
                                 },
-                                "bBlockComponent": true,
-                                "bDrawOnlyIfSelected": true,
+                                "ShapeColor": 4288517599,
                                 "Transform": {
                                     "Location": {
                                         "X": -3.0,
@@ -791,13 +1009,19 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                }
+                                },
+                                "bBlockComponent": true,
+                                "bCastShadow": true,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
                             }
                         },
                         {
                             "Class": "UStaticMeshComponent",
                             "Name": "Mesh",
-                            "Parent": "CollisionComponent",
                             "OverrideMaterials": [
                                 {
                                     "Base": "DefaultMaterial",
@@ -805,9 +1029,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 0.32,
-                                            "Y": 0.34,
-                                            "Z": 0.38
+                                            "X": 0.3199999928474426,
+                                            "Y": 0.3400000035762787,
+                                            "Z": 0.3799999952316284
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -824,7 +1048,7 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 0.1,
+                                        "SpecularFactor": 0.10000000149011612,
                                         "Textures": [
                                             "WhiteTexture",
                                             "FlatNormalTexture"
@@ -836,6 +1060,7 @@
                                     }
                                 }
                             ],
+                            "Parent": "CollisionComponent",
                             "Properties": {
                                 "StaticMesh": "Cube",
                                 "Transform": {
@@ -850,8 +1075,8 @@
                                         "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 1.2,
-                                        "Y": 1.2,
+                                        "X": 1.2000000476837158,
+                                        "Y": 1.2000000476837158,
                                         "Z": 4.0
                                     }
                                 },
@@ -863,7 +1088,10 @@
                                 "bVisible": true
                             }
                         }
-                    ]
+                    ],
+                    "Name": "Pillar_5",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent"
                 },
                 {
                     "Class": "AFakeSpotLightActor",
@@ -1000,14 +1228,14 @@
                             "Properties": {
                                 "DecalColor": {
                                     "W": 1.0,
-                                    "X": 0.6,
-                                    "Y": 0.36,
-                                    "Z": 0.14
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.36000001430511475,
+                                    "Z": 0.14000000059604645
                                 },
                                 "DecalSize": {
                                     "X": 3.5,
-                                    "Y": 2.6,
-                                    "Z": 2.6
+                                    "Y": 2.5999999046325684,
+                                    "Z": 2.5999999046325684
                                 },
                                 "FadeDuration": 0.0,
                                 "FadeInDuration": 0.0,
@@ -1174,14 +1402,14 @@
                             "Properties": {
                                 "DecalColor": {
                                     "W": 1.0,
-                                    "X": 0.14,
-                                    "Y": 0.3,
-                                    "Z": 0.62
+                                    "X": 0.14000000059604645,
+                                    "Y": 0.30000001192092896,
+                                    "Z": 0.6200000047683716
                                 },
                                 "DecalSize": {
                                     "X": 3.5,
-                                    "Y": 2.6,
-                                    "Z": 2.6
+                                    "Y": 2.5999999046325684,
+                                    "Z": 2.5999999046325684
                                 },
                                 "FadeDuration": 0.0,
                                 "FadeInDuration": 0.0,
@@ -1348,14 +1576,14 @@
                             "Properties": {
                                 "DecalColor": {
                                     "W": 1.0,
-                                    "X": 0.6,
-                                    "Y": 0.36,
-                                    "Z": 0.14
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.36000001430511475,
+                                    "Z": 0.14000000059604645
                                 },
                                 "DecalSize": {
                                     "X": 3.5,
-                                    "Y": 2.6,
-                                    "Z": 2.6
+                                    "Y": 2.5999999046325684,
+                                    "Z": 2.5999999046325684
                                 },
                                 "FadeDuration": 0.0,
                                 "FadeInDuration": 0.0,
@@ -1522,14 +1750,14 @@
                             "Properties": {
                                 "DecalColor": {
                                     "W": 1.0,
-                                    "X": 0.14,
-                                    "Y": 0.3,
-                                    "Z": 0.62
+                                    "X": 0.14000000059604645,
+                                    "Y": 0.30000001192092896,
+                                    "Z": 0.6200000047683716
                                 },
                                 "DecalSize": {
                                     "X": 3.5,
-                                    "Y": 2.6,
-                                    "Z": 2.6
+                                    "Y": 2.5999999046325684,
+                                    "Z": 2.5999999046325684
                                 },
                                 "FadeDuration": 0.0,
                                 "FadeInDuration": 0.0,
@@ -1696,14 +1924,14 @@
                             "Properties": {
                                 "DecalColor": {
                                     "W": 1.0,
-                                    "X": 0.6,
-                                    "Y": 0.36,
-                                    "Z": 0.14
+                                    "X": 0.6000000238418579,
+                                    "Y": 0.36000001430511475,
+                                    "Z": 0.14000000059604645
                                 },
                                 "DecalSize": {
                                     "X": 3.5,
-                                    "Y": 2.6,
-                                    "Z": 2.6
+                                    "Y": 2.5999999046325684,
+                                    "Z": 2.5999999046325684
                                 },
                                 "FadeDuration": 0.0,
                                 "FadeInDuration": 0.0,
@@ -1870,14 +2098,14 @@
                             "Properties": {
                                 "DecalColor": {
                                     "W": 1.0,
-                                    "X": 0.14,
-                                    "Y": 0.3,
-                                    "Z": 0.62
+                                    "X": 0.14000000059604645,
+                                    "Y": 0.30000001192092896,
+                                    "Z": 0.6200000047683716
                                 },
                                 "DecalSize": {
                                     "X": 3.5,
-                                    "Y": 2.6,
-                                    "Z": 2.6
+                                    "Y": 2.5999999046325684,
+                                    "Z": 2.5999999046325684
                                 },
                                 "FadeDuration": 0.0,
                                 "FadeInDuration": 0.0,

@@ -7,6 +7,7 @@
 #include "Engine/Engine.h"
 #include "GameFramework/Actor/StaticMeshActor.h"
 
+#include "GameFramework/Actor/DefaultPawn.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -352,6 +353,13 @@ APlayerController* UWorld::GetPlayerController()
 				break;
 			}
 		}
+
+		// 조종할 것도 볼 카메라도 없는 씬은 PIE에서 날아다니며 볼 수 있게 한다.
+		// 배치된 카메라로 보여 주는 씬과 패키징된 게임의 동작은 바꾸지 않는다.
+		if (WorldType == EWorldType::PIE && !mPlayerController->GetPawn() && !mPlayCameraComponent && !FindLevelCamera())
+		{
+			SpawnDefaultPawn();
+		}
 	}
 	return mPlayerController;
 }
@@ -363,6 +371,24 @@ APlayerCameraManager* UWorld::GetPlayerCameraManager()
 }
 
 void UWorld::InitializePlayCamera()
+{
+	mPlayCameraComponent = FindLevelCamera();
+
+	if (!mPlayCameraComponent)
+	{
+		const FTransform CameraTransform{ PlayStartView.GetRotation(), PlayStartView.GetLocation() };
+		ACameraActor* CameraActor{ Cast<ACameraActor>(SpawnActor(ACameraActor::StaticClass(), NAME_None, &CameraTransform)) };
+		if (CameraActor)
+		{
+			// 실행 중 만든 카메라는 씬에 저장하지 않는다.
+			CameraActor->SetFlags(EObjectFlags::RF_Transient);
+			mPlayCameraComponent = CameraActor->GetCameraComponent();
+			ApplyPlayStartView(*mPlayCameraComponent);
+		}
+	}
+}
+
+UCameraComponent* UWorld::FindLevelCamera() const
 {
 	for (ULevel* Level : Levels)
 	{
@@ -381,35 +407,36 @@ void UWorld::InitializePlayCamera()
 			for (UActorComponent* Component : Actor->GetComponents())
 			{
 				UCameraComponent* Camera{ Cast<UCameraComponent>(Component) };
-				if (!Camera || !Camera->IsRegistered())
+				if (Camera && Camera->IsRegistered())
 				{
-					continue;
-				}
-
-				if (!mPlayCameraComponent)
-				{
-					mPlayCameraComponent = Camera;
+					return Camera;
 				}
 			}
 		}
 	}
+	return nullptr;
+}
 
-	if (!mPlayCameraComponent)
+void UWorld::ApplyPlayStartView(UCameraComponent& Camera) const
+{
+	Camera.SetFieldOfView(PlayStartView.GetFieldOfView());
+	Camera.SetAspectRatio(PlayStartView.GetAspectRatio());
+	Camera.SetNearZ(PlayStartView.GetNearZ());
+	Camera.SetFarZ(PlayStartView.GetFarZ());
+	Camera.SetIsOrthogonal(PlayStartView.GetIsOrthogonal());
+	Camera.SetOrthoWidth(PlayStartView.GetOrthoWidth());
+}
+
+void UWorld::SpawnDefaultPawn()
+{
+	const FTransform PawnTransform{ PlayStartView.GetRotation(), PlayStartView.GetLocation() };
+	ADefaultPawn* Pawn{ Cast<ADefaultPawn>(SpawnActor(ADefaultPawn::StaticClass(), NAME_None, &PawnTransform)) };
+	if (Pawn)
 	{
-		const FTransform CameraTransform{ PlayStartView.GetRotation(), PlayStartView.GetLocation() };
-		ACameraActor* CameraActor{ Cast<ACameraActor>(SpawnActor(ACameraActor::StaticClass(), NAME_None, &CameraTransform)) };
-		if (CameraActor)
-		{
-			// 실행 중 만든 카메라는 씬에 저장하지 않는다.
-			CameraActor->SetFlags(EObjectFlags::RF_Transient);
-			mPlayCameraComponent = CameraActor->GetCameraComponent();
-			mPlayCameraComponent->SetFieldOfView(PlayStartView.GetFieldOfView());
-			mPlayCameraComponent->SetAspectRatio(PlayStartView.GetAspectRatio());
-			mPlayCameraComponent->SetNearZ(PlayStartView.GetNearZ());
-			mPlayCameraComponent->SetFarZ(PlayStartView.GetFarZ());
-			mPlayCameraComponent->SetIsOrthogonal(PlayStartView.GetIsOrthogonal());
-			mPlayCameraComponent->SetOrthoWidth(PlayStartView.GetOrthoWidth());
-		}
+		// 실행 중 만든 Pawn은 씬에 저장하지 않는다.
+		Pawn->SetFlags(EObjectFlags::RF_Transient);
+		ApplyPlayStartView(*Pawn->GetCameraComponent());
+		mPlayerController->Possess(Pawn);
 	}
 }
 

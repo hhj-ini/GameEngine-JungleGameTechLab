@@ -66,6 +66,8 @@ public:
 
 	UActorComponent* AddComponent(UClass* ComponentClass, FName Name);
 	bool CanDestroyComponent(const UActorComponent* Component) const;
+	// 에디터 사용자가 지울 수 있는가. 클래스 생성자가 만든 컴포넌트는 UE처럼 지울 수 없다.
+	bool CanUserDestroyComponent(const UActorComponent* Component) const;
 	// 게임 Tick 중이면 Tick이 끝난 뒤에 지우고, 아니면 바로 지운다. UWorld::DestroyActor와 같은 방식이다.
 	bool DestroyComponent(UActorComponent* Component);
 

@@ -1,5 +1,5 @@
 -- 1인칭 투명인간. WASD로 걷고(Shift 달리기) 마우스로 둘러보며, 지나온 길에 시간이 지나면 사라지는 발자국을 남긴다.
--- Esc로 마우스를 풀고 다시 묶는다. APlayerActor의 ScriptComponent에 붙이고, 카메라 컴포넌트를 루트 아래에 둔다.
+-- 커서 해제(Shift+F1)와 재진입(뷰포트 클릭), 종료(Esc)는 에디터가 처리한다. Pawn의 ScriptComponent에 붙이고, 카메라 컴포넌트를 루트 아래에 둔다.
 
 local WALK_SPEED = 2.4
 local RUN_SPEED = 4.5
@@ -107,11 +107,7 @@ function BeginPlay()
 end
 
 function Tick(DeltaTime)
-    if IsKeyPressed(Key.Escape) then
-        SetMouseLocked(GetCursorMode() ~= CursorMode.Locked)
-    end
-
-    -- 마우스를 푼 동안에는 툴바를 눌러도 시점이 돌지 않게 입력을 무시한다.
+    -- 커서를 꺼낸 동안에는 툴바로 가는 마우스에 시점이 돌지 않게 입력을 무시한다.
     if GetCursorMode() == CursorMode.Locked then
         UpdateLook()
         UpdateMove(DeltaTime)
