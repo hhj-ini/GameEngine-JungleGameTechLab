@@ -73,7 +73,11 @@ private:
 	UActorComponent* EditingNameComponent = nullptr;
 	char ComponentNameEditBuffer[256] = {};
 	bool bFocusNameEdit = false;
-	bool bIsEditingName = false;
+
+	void BeginComponentRename(UActorComponent* Component);
+	void DrawComponentRenameField(UActorComponent* Component);
+	void DrawComponentRenameMenuItem(UActorComponent* Component);
+	void HandleComponentRenameShortcut(UActorComponent* Component, const UActorComponent* SelectedComponent);
 
 	USceneComponent* PendingDroppedComponent = nullptr;
 	USceneComponent* PendingDragComponent = nullptr;

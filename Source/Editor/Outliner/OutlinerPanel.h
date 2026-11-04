@@ -47,6 +47,8 @@ public:
 
 private:
 	void AddActorRows(AActor* Actor, int32 Depth);
+	void BeginActorRename(AActor* Actor);
+	void DrawActorRenameField(AActor* Actor);
 
 	UWorld* World = nullptr;
 	UObject* SelectedObject = nullptr;
@@ -60,4 +62,8 @@ private:
 	AActor* PendingAttachActor = nullptr;
 	AActor* PendingAttachParent = nullptr;
 	bool bPendingAttach = false;
+
+	AActor* RenamingActor = nullptr;
+	char ActorRenameBuffer[256] = {};
+	bool bFocusActorRename = false;
 };

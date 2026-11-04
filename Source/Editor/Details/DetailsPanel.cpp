@@ -258,6 +258,7 @@ void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex, const char* SlotL
 	const FString CurrentPath = Texture ? Texture->GetPath() : "";
 	const FString CurrentFileName = Texture ? GetAssetDisplayName(CurrentPath) : "None";
 	ImGui::SetNextItemWidth(-1.0f);
+	EditorUIScale::LimitNextComboPopupWidth();
 	const bool bOpen = ImGui::BeginCombo("##Texture", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Texture)
 	{
@@ -314,6 +315,7 @@ void DrawFontSlot(UObject* Owner, UFont** FontPtr)
 
 	ImGui::SetNextItemWidth(-1.0f);
 
+	EditorUIScale::LimitNextComboPopupWidth();
 	bool bOpen = ImGui::BeginCombo("##Font", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Current)
 	{
@@ -370,6 +372,7 @@ void DrawMeshSlot(UObject* Owner, UStaticMesh** StaticMeshPtr)
 
 	ImGui::SetNextItemWidth(-1.0f);
 
+	EditorUIScale::LimitNextComboPopupWidth();
 	bool bOpen = ImGui::BeginCombo("##StaticMesh", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Current)
 	{
@@ -444,6 +447,7 @@ void DrawSkeletalMeshSlot(UObject* Owner, USkeletalMesh** SkeletalMeshPtr)
 
 	ImGui::SetNextItemWidth(-1.0f);
 
+	EditorUIScale::LimitNextComboPopupWidth();
 	bool bOpen = ImGui::BeginCombo("##SkeletalMesh", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Current)
 	{
@@ -737,6 +741,7 @@ void DrawMaterialTextureSlot(UMeshComponent* MeshComponent, int32 MaterialSlot, 
 	const FString CurrentPath{ Texture ? Texture->GetPath() : "" };
 	const FString CurrentFileName{ Texture ? GetAssetDisplayName(CurrentPath) : "None" };
 	ImGui::SetNextItemWidth(-1.0f);
+	EditorUIScale::LimitNextComboPopupWidth();
 	const bool Open{ ImGui::BeginCombo("##Texture", CurrentFileName.c_str()) };
 	if (ImGui::IsItemHovered() && Texture)
 	{
@@ -1505,6 +1510,7 @@ void DrawActorHeader(AActor* Actor, UActorComponent*& OutSelectedComponent, UAct
 				OutAddedComponent = Actor->AddComponent(Class, FString(ComponentNameInputBuf));
 				if (OutAddedComponent)
 				{
+					OutAddedComponent->MarkUserCreated();
 					OutSelectedComponent = OutAddedComponent;
 				}
 				ComponentNameInputBuf[0] = '\0';
@@ -1952,16 +1958,27 @@ void FDetailsPanel::DrawCompoenetList(AActor* SelectedActor, UActorComponent*& O
 		FString Label = ActorComp->GetName();
 		const ImVec2 RowStart = ImGui::GetCursorScreenPos();
 		const float RowWidth = ImGui::GetContentRegionAvail().x;
+		const bool bIsEditingName = EditingNameComponent == ActorComp;
 
-		ImGui::TreeNodeEx("ActorComponentNode", Flags, "%s", Label.c_str());
+		ImGui::TreeNodeEx("ActorComponentNode", Flags, "%s", bIsEditingName ? "" : Label.c_str());
+
+		if (bIsEditingName)
+		{
+			DrawComponentRenameField(ActorComp);
+			ImGui::PopID();
+			continue;
+		}
 
 		if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
 		{
 			OutSelectedComponent = ActorComp;
 		}
 
+		HandleComponentRenameShortcut(ActorComp, OutSelectedComponent);
+
 		if (ImGui::BeginPopupContextItem("Component Context"))
 		{
+			DrawComponentRenameMenuItem(ActorComp);
 			if (ImGui::MenuItem("Delete", nullptr, false, ActorComp != Root))
 			{
 				PendingDeleteComponent = ActorComp;
@@ -1975,6 +1992,70 @@ void FDetailsPanel::DrawCompoenetList(AActor* SelectedActor, UActorComponent*& O
 
 		ImGui::PopID();
 	}
+}
+
+void FDetailsPanel::BeginComponentRename(UActorComponent* Component)
+{
+	EditingNameComponent = Component;
+	strncpy_s(ComponentNameEditBuffer, sizeof(ComponentNameEditBuffer), Component->GetName().c_str(), _TRUNCATE);
+	bFocusNameEdit = true;
+}
+
+void FDetailsPanel::HandleComponentRenameShortcut(UActorComponent* Component, const UActorComponent* SelectedComponent)
+{
+	if (Component == SelectedComponent && Component->IsUserCreated() && !ImGui::GetIO().WantTextInput
+		&& ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_F2, false))
+	{
+		BeginComponentRename(Component);
+	}
+}
+
+void FDetailsPanel::DrawComponentRenameMenuItem(UActorComponent* Component)
+{
+	if (ImGui::MenuItem("Rename", "F2", false, Component->IsUserCreated()))
+	{
+		BeginComponentRename(Component);
+	}
+	if (!Component->IsUserCreated() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+	{
+		ImGui::SetTooltip("Components created by the actor class cannot be renamed.");
+	}
+}
+
+void FDetailsPanel::DrawComponentRenameField(UActorComponent* Component)
+{
+	ImGui::SameLine();
+	if (bFocusNameEdit)
+	{
+		ImGui::SetKeyboardFocusHere();
+		bFocusNameEdit = false;
+	}
+
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	const bool bConfirmed = ImGui::InputText("##Rename", ComponentNameEditBuffer,
+		sizeof(ComponentNameEditBuffer), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+	const bool bCancelled = ImGui::IsKeyPressed(ImGuiKey_Escape);
+	// 수정 없이 다른 곳을 눌러도 편집을 끝낸다.
+	if (!bCancelled && !bConfirmed && !ImGui::IsItemDeactivated())
+	{
+		return;
+	}
+
+	const FName NewName(ComponentNameEditBuffer);
+	AActor* Owner = Component->GetOwner();
+	if (!bCancelled && ComponentNameEditBuffer[0] != '\0' && NewName != NAME_None && NewName != Component->GetFName())
+	{
+		// 같은 Outer의 같은 이름은 NewObject가 재활용하므로 컴포넌트가 아닌 객체까지 함께 검사한다.
+		if (Owner && !Owner->FindComponentByName(NewName) && !StaticFindObjectFast(nullptr, Owner, NewName))
+		{
+			Component->SetName(NewName);
+		}
+		else
+		{
+			HTR_LOG(Warning, "A component with this name already exists in this Actor.");
+		}
+	}
+	EditingNameComponent = nullptr;
 }
 
 void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneComponent* Root, UActorComponent*& OutSelectedComponent)
@@ -1996,7 +2077,7 @@ void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneCom
 	}
 
 	const bool bIsLeaf = Children.IsEmpty();
-	bIsEditingName = (EditingNameComponent == Component);
+	const bool bIsEditingName = EditingNameComponent == Component;
 
 	ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow;
 	if (Component == OutSelectedComponent)
@@ -2046,15 +2127,11 @@ void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneCom
 			OutSelectedComponent = Component;
 		}
 
-		if (Component != Root && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-		{
-			EditingNameComponent = Component;
-			strncpy_s(ComponentNameEditBuffer, sizeof(ComponentNameEditBuffer), Component->GetName().c_str(), _TRUNCATE);
-			bFocusNameEdit = true;
-		}
+		HandleComponentRenameShortcut(Component, OutSelectedComponent);
 
 		if (ImGui::BeginPopupContextItem("Component Context"))
 		{
+			DrawComponentRenameMenuItem(Component);
 			if (ImGui::MenuItem("Make Root", nullptr, false, Component != Root))
 			{
 				PendingMakeRootComponent = Component;
@@ -2074,36 +2151,7 @@ void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneCom
 	}
 	else
 	{
-		ImGui::SameLine();
-		if (bFocusNameEdit)
-		{
-			ImGui::SetKeyboardFocusHere();
-			bFocusNameEdit = false;
-		}
-
-		const bool bConfirmed = ImGui::InputText("Rename", ComponentNameEditBuffer,
-			sizeof(ComponentNameEditBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
-		const bool bCancelled = ImGui::IsItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape);
-		const bool bFinished = bConfirmed || ImGui::IsItemDeactivatedAfterEdit();
-		if (bCancelled || bFinished)
-		{
-			if (!bCancelled && ComponentNameEditBuffer[0] != '\0')
-			{
-				FName NewName(ComponentNameEditBuffer);
-				AActor* Owner = Component->GetOwner();
-
-				UActorComponent* Existing = Owner->FindComponentByName(NewName);
-				if (!Existing)
-				{
-					Component->SetName(FName(ComponentNameEditBuffer));
-				}
-				else
-				{
-					HTR_LOG(Warning, "A component with this name already exists in this Actor.");
-				}
-			}
-			EditingNameComponent = nullptr;
-		}
+		DrawComponentRenameField(Component);
 	}
 
 	if (bOpen && !bIsLeaf)
