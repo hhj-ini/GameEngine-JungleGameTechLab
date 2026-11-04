@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "Editor/Settings/SettingsPanel.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include "Editor/HitoriEd/EditorResourcePaths.h"
 #include "Editor/Viewports/ViewportsPanel.h"
 #include "Camera/CameraActor.h"
@@ -35,9 +36,14 @@ void FSettingsPanel::Tick(float DeltaTime)
 // ImGui 조작으로 렌더·카메라 설정과 저장·복원 요청을 처리한다.
 void FSettingsPanel::OnRender()
 {
-	ImGui::SetNextWindowSize(ImVec2(400, 300), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(400.0f), EditorUIScale::Px(300.0f)), ImGuiCond_FirstUseEver);
 	ImGui::Begin("Settings");
+	// 안내문이 패널 끝에서 잘리지 않도록 이 창의 텍스트는 줄바꿈한다.
+	ImGui::PushTextWrapPos(0.0f);
 	RenderFbxImport();
+
+	// 입력칸 오른쪽에 가장 긴 라벨만큼 자리를 남겨 라벨이 창 밖으로 잘리지 않게 한다.
+	ImGui::PushItemWidth(-(ImGui::CalcTextSize("Camera Rotate Sensitivity").x + ImGui::GetStyle().ItemInnerSpacing.x));
 
 	//////////////////////////////////////////////////////////
 
@@ -86,10 +92,8 @@ void FSettingsPanel::OnRender()
 	ImGui::SeparatorText("Grid");
 
 	// 언리얼처럼 그리기 방식은 투영으로 정해진다: 원근 = PS 그리드, 직교 = 배치 라인 그리드.
-	ImGui::SetNextItemWidth(200.0f);
 	ImGui::SliderInt("Grid Spacing", &Settings.GridSpacing, 1, 100);
 
-	ImGui::SetNextItemWidth(200.0f);
 	ImGui::SliderFloat("Grid Range", &Settings.GridRange, 1.0f, 1000.0f, "%.0f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
 	if (ImGui::IsItemHovered())
 	{
@@ -103,10 +107,8 @@ void FSettingsPanel::OnRender()
 	ImGui::SeparatorText("Editor Settings");
 
 	// 에디터 카메라 조작은 FEditorViewportClient가 이 값을 매 프레임 읽어 쓴다.
-	ImGui::SetNextItemWidth(200.0f);
 	ImGui::SliderFloat("Camera Rotate Sensitivity", &Settings.MouseSensitivity, 0.01f, 1.0f, "%.2f");
 
-	ImGui::SetNextItemWidth(200.0f);
 	ImGui::SliderFloat("Camera Speed", &Settings.CameraSpeed, 0.1f, 10.0f, "%.2f");
 
 	//////////////////////////////////////////////////////////
@@ -133,12 +135,17 @@ void FSettingsPanel::OnRender()
 
 	//////////////////////////////////////////////////////////
 
+	ImGui::PopItemWidth();
+	ImGui::PopTextWrapPos();
 	ImGui::End();
 }
 
 void FSettingsPanel::RenderFbxImport()
 {
 	if (!ImGui::CollapsingHeader("FBX Import")) return;
+	// 입력칸 오른쪽에 라벨과 Browse 버튼이 들어갈 자리를 남긴다.
+	const ImGuiStyle& FbxStyle = ImGui::GetStyle();
+	ImGui::SetNextItemWidth(-(FbxStyle.ItemInnerSpacing.x + ImGui::CalcTextSize("Source FBX").x + FbxStyle.ItemSpacing.x + EditorUIScale::ButtonWidth("Browse...")));
 	ImGui::InputText("Source FBX", FbxSourcePath, sizeof(FbxSourcePath));
 	ImGui::SameLine();
 	if (ImGui::Button("Browse..."))

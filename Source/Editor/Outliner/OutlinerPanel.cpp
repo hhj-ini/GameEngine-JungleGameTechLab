@@ -81,19 +81,6 @@ void FOutlinerPanel::DrawActors(ULevel* Level)
 
 	const TArray<AActor*>& Actors = Level->GetActors();
 
-	struct FActorGroup
-	{
-		EPrimitiveType Type;
-		const char* Name;
-	};
-
-	const FActorGroup Groups[] = {
-		{ EPrimitiveType::Sphere, "Sphere" },
-		{ EPrimitiveType::Cube, "Cube" },
-		{ EPrimitiveType::Cone, "Cone" },
-		{ EPrimitiveType::Plane, "Plane" }
-	};
-
 	Rows.Reset();
 	for (AActor* Actor : Actors)
 	{

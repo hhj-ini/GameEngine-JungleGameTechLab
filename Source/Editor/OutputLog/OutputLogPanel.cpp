@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "Editor/OutputLog/OutputLogPanel.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include "Render/ShadowSettings.h"
 #include "Core/StatOverlay.h"
 
@@ -57,16 +58,27 @@ void FOutputLogPanel::Tick(float DeltaTime)
 
 void FOutputLogPanel::OnRender()
 {
-	ImGui::SetNextWindowSize(ImVec2(520, 600), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(520.0f), EditorUIScale::Px(600.0f)), ImGuiCond_FirstUseEver);
 
 	ImGui::Begin("Output Log");
 
 	//////////////////////////////////////////////////////////
 
+	ImGui::AlignTextToFramePadding();
 	ImGui::TextDisabled("Filter");
 	ImGui::SameLine();
 
-	Filter.Draw("##Filter", 180.0f);
+	// 패널 폭이 충분하면 Filter/옵션을 한 줄에, 좁으면 옵션을 다음 줄로 내린다.
+	const ImGuiStyle& ToolbarStyle = ImGui::GetStyle();
+	const float HelpWidth = ImGui::CalcTextSize("[?]").x + ToolbarStyle.ItemSpacing.x;
+	const float OptionsWidth = ImGui::GetFrameHeight() + ToolbarStyle.ItemInnerSpacing.x + ImGui::CalcTextSize("Auto-scroll").x
+		+ ImGui::CalcTextSize("Clear").x + ImGui::CalcTextSize("Copy").x + ToolbarStyle.FramePadding.x * 4.0f
+		+ ToolbarStyle.ItemSpacing.x * 3.0f;
+	const float FilterMinWidth = ImGui::CalcTextSize("incl,-excl").x + ToolbarStyle.FramePadding.x * 2.0f;
+	const float FilterMaxWidth = ImGui::GetFontSize() * 14.0f;
+	const float LineWidth = ImGui::GetContentRegionAvail().x - HelpWidth;
+	const bool bOptionsInline = LineWidth - OptionsWidth >= FilterMinWidth;
+	Filter.Draw("##Filter", std::min(bOptionsInline ? LineWidth - OptionsWidth : LineWidth, FilterMaxWidth));
 
 	ImGui::SameLine();
 	ImGui::TextDisabled("[?]");
@@ -80,17 +92,20 @@ void FOutputLogPanel::OnRender()
 			"error,-warn  Combine filters");
 	}
 
-	ImGui::SameLine();
+	if (bOptionsInline)
+	{
+		ImGui::SameLine();
+	}
 	ImGui::Checkbox("Auto-scroll", &AutoScroll);
 
 	ImGui::SameLine();
-	if (ImGui::SmallButton("Clear"))
+	if (ImGui::Button("Clear"))
 	{
 		ClearLog();
 	}
 
 	ImGui::SameLine();
-	bool CopyToClipboard = ImGui::SmallButton("Copy");
+	bool CopyToClipboard = ImGui::Button("Copy");
 
 	ImGui::Separator();
 
@@ -98,7 +113,7 @@ void FOutputLogPanel::OnRender()
 
 	ImGuiStyle& style = ImGui::GetStyle();
 	const float footer_height_to_reserve = style.SeparatorSize + style.ItemSpacing.y + ImGui::GetFrameHeightWithSpacing();
-	if (ImGui::BeginChild("ScrollingRegion", ImVec2(0, -footer_height_to_reserve), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_HorizontalScrollbar)) // ImGui Window 안에 Child Window를 생성
+	if (ImGui::BeginChild("ScrollingRegion", ImVec2(0, -footer_height_to_reserve), ImGuiChildFlags_NavFlattened)) // ImGui Window 안에 Child Window를 생성
 	{
 		if (ImGui::BeginPopupContextWindow())
 		{
@@ -114,6 +129,7 @@ void FOutputLogPanel::OnRender()
 		{
 			ImGui::LogToClipboard();
 		}
+		ImGui::PushTextWrapPos(0.0f); // 긴 줄이 패널 끝에서 잘리지 않게 줄바꿈한다
 		for (const FLogData& item : Items)
 		{
 			if (!Filter.PassFilter(item.message.c_str()))
@@ -126,6 +142,7 @@ void FOutputLogPanel::OnRender()
 			ImGui::TextUnformatted(item.message.c_str());
 			ImGui::PopStyleColor();
 		}
+		ImGui::PopTextWrapPos();
 		if (CopyToClipboard)
 		{
 			ImGui::LogFinish();
@@ -145,6 +162,7 @@ void FOutputLogPanel::OnRender()
 
 	bool reclaim_focus = false;
 	ImGuiInputTextFlags input_text_flags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_EscapeClearsAll | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackHistory;
+	ImGui::AlignTextToFramePadding();
 	ImGui::TextDisabled(">");
 
 	ImGui::SameLine();

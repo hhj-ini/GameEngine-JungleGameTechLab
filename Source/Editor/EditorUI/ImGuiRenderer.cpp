@@ -245,14 +245,8 @@ bool FImGuiRenderer::Init(HWND WindowHandle, ID3D11Device* Device, ID3D11DeviceC
 
 	FWindow::SetWndProcHook(&ImGuiWndProcHook);
 
-	ApplyDefaultStyle();
-
-	// 프로세스가 Per-Monitor DPI Aware라 창이 실제 픽셀 크기로 잡힌다. 모니터 배율(예: 150%)만큼 UI를 키운다.
-	// 1.92+ 동적 폰트 아틀라스라 FontScaleDpi로 키워도 글자가 해당 크기로 다시 래스터화되어 흐려지지 않는다.
-	const float DpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(WindowHandle);
-	ImGuiStyle& Style = ImGui::GetStyle();
-	Style.ScaleAllSizes(DpiScale); // 패딩·간격·스크롤바 등 크기 (ApplyDefaultStyle 이후에 적용)
-	Style.FontScaleDpi = DpiScale; // 글자 크기
+	MainWindowHandle = WindowHandle;
+	ApplyDpiScale(ImGui_ImplWin32_GetDpiScaleForHwnd(WindowHandle));
 	// 다른 배율의 모니터로 창을 옮기면 글자 배율을 자동으로 갱신한다.
 	io.ConfigDpiScaleFonts = true;
 	io.ConfigDpiScaleViewports = true;
@@ -260,8 +254,32 @@ bool FImGuiRenderer::Init(HWND WindowHandle, ID3D11Device* Device, ID3D11DeviceC
 	return true;
 }
 
+// 프로세스가 Per-Monitor DPI Aware라 창이 실제 픽셀 크기로 잡힌다. 모니터 배율(예: 150%)만큼 UI를 키운다.
+// 1.92+ 동적 폰트 아틀라스라 FontScaleDpi로 키워도 글자가 해당 크기로 다시 래스터화되어 흐려지지 않는다.
+void FImGuiRenderer::ApplyDpiScale(float DpiScale)
+{
+	ImGuiStyle& Style = ImGui::GetStyle();
+	const float FontSizeBase = Style.FontSizeBase;
+	const float FontScaleMain = Style.FontScaleMain;
+
+	Style = ImGuiStyle();
+	Style.FontSizeBase = FontSizeBase;
+	Style.FontScaleMain = FontScaleMain;
+	ApplyDefaultStyle();
+	Style.ScaleAllSizes(DpiScale); // 패딩·간격·스크롤바 등 크기 (ApplyDefaultStyle 이후에 적용)
+	Style.FontScaleDpi = DpiScale; // 글자 크기
+	AppliedDpiScale = DpiScale;
+}
+
 void FImGuiRenderer::Begin()
 {
+	// 메인 창이 배율이 다른 모니터로 옮겨 가면 여백도 글자와 함께 바꾼다.
+	const float DpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(MainWindowHandle);
+	if (DpiScale != AppliedDpiScale)
+	{
+		ApplyDpiScale(DpiScale);
+	}
+
 	ImGui_ImplDX11_NewFrame();
 	ImGui_ImplWin32_NewFrame();
 

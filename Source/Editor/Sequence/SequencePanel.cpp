@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "SequencePanel.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include "Sequence/SequenceActor.h"
 #include <type_traits>
 #include <cmath>
@@ -94,10 +95,10 @@ void FSequencePanel::OnRender()
 		{
 			return;
 		}
-		ImGui::SetNextWindowSize(ImVec2(900.0f, 300.0f), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(900.0f), EditorUIScale::Px(300.0f)), ImGuiCond_FirstUseEver);
 		if (ImGui::Begin(GetPanelName(), &bOpen))
 		{
-			ImGui::TextUnformatted("Select a Sequence Actor in the Outliner to edit its sequence.");
+			ImGui::TextWrapped("%s", "Select a Sequence Actor in the Outliner to edit its sequence.");
 			ImGui::BeginDisabled(!CreateSequenceActorCallback);
 			if (ImGui::Button("Add Sequence Actor") && CreateSequenceActorCallback)
 			{
@@ -148,7 +149,7 @@ void FSequencePanel::OnRender()
 	}
 	LastFadeValueFrame = PlaybackFrame;
 
-	ImGui::SetNextWindowSize(ImVec2(900.0f, 300.0f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(900.0f), EditorUIScale::Px(300.0f)), ImGuiCond_FirstUseEver);
 	if (ImGui::Begin(GetPanelName(), &bOpen))
 	{
 		ImGui::Text("Sequence: %s", Actor->GetName().c_str());
@@ -164,7 +165,7 @@ void FSequencePanel::OnRender()
 			}
 			PlaybackFrame = PreviewPlayer.GetPlaybackFrame();
 		}
-		ImGui::SameLine();
+		EditorUIScale::SameLineIfFits(EditorUIScale::Px(100.0f) + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("FPS").x);
 
 		static constexpr int FPSValues[]{ 30, 45, 60, 90, 144, 240, 480 };
 		static const char* FPSLabels[]{ "30", "45", "60", "90", "144", "240", "480" };
@@ -177,14 +178,14 @@ void FSequencePanel::OnRender()
 				break;
 			}
 		}
-		ImGui::SetNextItemWidth(100.0f);
+		ImGui::SetNextItemWidth(EditorUIScale::Px(100.0f));
 		bool bRangeChanged = ImGui::Combo("FPS", &FPSIndex, FPSLabels, IM_ARRAYSIZE(FPSLabels));
 		if (bRangeChanged) // ComboBox에 따른 FPSIndex 세팅
 		{
 			PlaybackFPS = FPSValues[FPSIndex]; // FPSIndex 기반으로 값 호출
 		}
 
-		ImGui::SameLine();
+		EditorUIScale::SameLineIfFits(ImGui::CalcTextSize("Frame: 00000.00").x);
 		ImGui::Text("Frame: %.2f", PlaybackFrame);
 
 		if (Rows.empty())
@@ -195,7 +196,7 @@ void FSequencePanel::OnRender()
 			return;
 		}
 		SelectedTrack = FMath::Clamp(SelectedTrack, 0, static_cast<int>(Rows.size()) - 1);
-		ImGui::SetNextItemWidth(140.0f);
+		ImGui::SetNextItemWidth(EditorUIScale::Px(140.0f));
 		if (ImGui::BeginCombo("Track", Rows[SelectedTrack].Name.c_str()))
 		{
 			for (int Index = 0; Index < static_cast<int>(Rows.size()); ++Index)
@@ -213,7 +214,7 @@ void FSequencePanel::OnRender()
 		auto* SelectedCameraTrack{ std::get_if<FCameraTimelineTrack>(&SelectedRow.Rows) };
 		if (SelectedCameraTrack)
 		{
-			ImGui::SameLine();
+			EditorUIScale::SameLineIfFits(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Catmull-Rom").x);
 			if (ImGui::Checkbox("Catmull-Rom", &SelectedCameraTrack->mUseCatmullRom))
 			{
 				PreviewPlayer.Pause();
@@ -270,16 +271,16 @@ void FSequencePanel::OnRender()
 			bFadeOverlap = !IsFadeLayoutValid(Candidate);
 			bCanAddKey = !bFadeOverlap;
 		}
-		ImGui::SameLine();
+		EditorUIScale::SameLineIfFits(EditorUIScale::ButtonWidth("Add Key"));
 		ImGui::BeginDisabled(!bCanAddKey);
 		// 버튼은 요청만 기록한다. 컨테이너 변경은 타임라인 진입 후 안전한 시점에 처리한다.
 		const bool bAddKeyRequested = ImGui::Button("Add Key");
 		ImGui::EndDisabled();
-		ImGui::SameLine();
+		EditorUIScale::SameLineIfFits(EditorUIScale::ButtonWidth("Clear Keys"));
 		ImGui::BeginDisabled(!bHasSections);
 		const bool bClearKeysRequested = ImGui::Button("Clear Keys");
 		ImGui::EndDisabled();
-		ImGui::SameLine();
+		EditorUIScale::SameLineIfFits(ImGui::CalcTextSize("Keys: 0000").x);
 		ImGui::Text("Keys: %d", TotalKeys);
 		if (bFadeOverlap)
 		{
@@ -293,7 +294,7 @@ void FSequencePanel::OnRender()
 		const ImVec2 BodyAvailable = ImGui::GetContentRegionAvail();
 		const float FooterY = ImGui::GetCursorPosY() + ImMax(0.0f, BodyAvailable.y - ImGui::GetFrameHeight());
 		const float TimelineHeight = BodyAvailable.y - ImGui::GetFrameHeightWithSpacing();
-		if (BodyAvailable.x > 240.0f && TimelineHeight > 80.0f)
+		if (BodyAvailable.x > EditorUIScale::Px(240.0f) && TimelineHeight > EditorUIScale::Px(80.0f))
 		{
 			if (ImGui::BeginChild("SequenceTimelineArea", ImVec2(0.0f, TimelineHeight)))
 			{
@@ -438,16 +439,16 @@ void FSequencePanel::OnRender()
 												ImGui::Separator();
 												ImGui::Text("Camera Key %d | Frame %d", KeyIndex + 1, Section.KeyFrames[KeyIndex]);
 												auto& Key = Section.KeyCam[KeyIndex];
-												ImGui::SetNextItemWidth(260.0f);
+												ImGui::SetNextItemWidth(EditorUIScale::Px(260.0f));
 												bool bChanged = ImGui::DragFloat3("Location (X/Y/Z)", Key.Location.V, 0.1f);
-												ImGui::SetNextItemWidth(260.0f);
+												ImGui::SetNextItemWidth(EditorUIScale::Px(260.0f));
 												if (ImGui::DragFloat3("Rotation (Pitch/Yaw/Roll)", Key.Rotation.V, 0.1f))
 												{
 													// 직접 입력한 회전량은 자동 보정으로 덮어쓰지 않는다.
 													Section.bUseShortestRotation = false;
 													bChanged = true;
 												}
-												ImGui::SetNextItemWidth(120.0f);
+												ImGui::SetNextItemWidth(EditorUIScale::Px(120.0f));
 												bChanged |= ImGui::DragFloat("FOV", &Key.FieldOfView, 0.1f, 1.0f, 179.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 												if (bChanged){ PreviewPlayer.Pause();
 }
@@ -471,7 +472,7 @@ void FSequencePanel::OnRender()
 										if (Section.Curve == CurveType::EaseIn || Section.Curve == CurveType::EaseOut)
 										{
 											ImGui::Separator();
-											ImGui::SetNextItemWidth(120.0f);
+											ImGui::SetNextItemWidth(EditorUIScale::Px(120.0f));
 											if (ImGui::DragFloat("Ease Exp", &Section.EaseExp, 0.05f, 1.0f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp))
 											{
 												if (FadeTrack){
@@ -512,7 +513,7 @@ void FSequencePanel::OnRender()
 		}
 
 		ImGui::SetCursorPosY(FooterY);
-		const float DurationWidth = 100.0f;
+		const float DurationWidth = EditorUIScale::Px(100.0f);
 		const float DurationTotalWidth = DurationWidth + ImGui::GetStyle().ItemInnerSpacing.x +
 			ImGui::CalcTextSize("Duration (s)").x;
 		ImGui::SetCursorPosX(ImGui::GetCursorPosX() +

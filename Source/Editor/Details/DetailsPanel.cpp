@@ -2,6 +2,7 @@
 #include "Editor/Details/DetailsPanel.h"
 
 #include "imgui_internal.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include "Editor/HitoriEd/EditorDragDrop.h"
 #include "Editor/HitoriEd/EditorResourcePaths.h"
 #include "Components/PrimitiveComponent.h"
@@ -42,7 +43,7 @@ bool DrawAxisControl(const FString& _label, float& _value, float _speed, float _
 {
 	bool isValueChanged = false;
 
-	float lineHeight = GImGui->Font->LegacySize + GImGui->Style.FramePadding.y * 2.0f;
+	float lineHeight = ImGui::GetFrameHeight();
 	ImVec4 color(_color.X, _color.Y, _color.Z, _color.W);
 	ImVec2 buttonSize = { lineHeight + 2.0f, lineHeight };
 
@@ -67,12 +68,13 @@ bool DrawAxisControl(const FString& _label, float& _value, float _speed, float _
 	return isValueChanged;
 }
 
-bool DrawVector3Controller(const FString& _label, float* _values, float _resetValue, float _columnWidth)
+bool DrawVector3Controller(const FString& _label, float* _values, float _resetValue)
 {
 	ImGuiIO& io = ImGui::GetIO();
 	auto boldFont = io.Fonts->Fonts[0];
 
-	ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;
+	// 저장된 열 폭이 있으면 초기 폭을 무시하므로 저장하지 않는다.
+	ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
 
 	bool isVectorChanged = false;
 
@@ -81,16 +83,19 @@ bool DrawVector3Controller(const FString& _label, float* _values, float _resetVa
 	{
 		// ImGuiTableColumnFlags_WidthFixed: 초기 너비 고정
 		// ImGuiTableColumnFlags_WidthStretch: 창 크기에 따라 너비 조절 (기본값)
-		ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, _columnWidth);
+		ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Location").x);
 		ImGui::TableSetupColumn("Content", ImGuiTableColumnFlags_WidthStretch);
 
 		ImGui::TableNextRow();
 		ImGui::TableSetColumnIndex(0);
-		ImGui::Text(_label.c_str()); // 왼쪽 열: 레이블
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(_label.c_str()); // 왼쪽 열: 레이블
 
 		ImGui::TableSetColumnIndex(1);
 		// [컨트롤러 UI 코드] // 오른쪽 열: 컨트롤러
-		ImGui::PushMultiItemsWidths(3, ImGui::CalcItemWidth());
+		// 축 버튼 3개와 그 사이 간격(2px 5칸)을 뺀 폭을 입력칸 3개가 나눠 쓴다.
+		const float AxisButtonWidth = ImGui::GetFrameHeight() + 2.0f;
+		ImGui::PushMultiItemsWidths(3, ImGui::GetContentRegionAvail().x - AxisButtonWidth * 3.0f - 2.0f * 5.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{ 2, 0 });
 		ImGui::PushFont(boldFont);
 
@@ -113,8 +118,6 @@ bool DrawVector3Controller(const FString& _label, float* _values, float _resetVa
 		ImGui::EndTable();
 	}
 
-	ImGui::Columns(1);
-
 	ImGui::PopID();
 
 	return isVectorChanged;
@@ -125,7 +128,7 @@ bool DrawVector3Controller(const FString& _label, float* _values, float _resetVa
 bool DrawRotatorAsXYZ(const FString& _label, FRotator& _rotator)
 {
 	float Euler[3] = { _rotator.Roll, _rotator.Pitch, _rotator.Yaw };
-	const bool isChanged = DrawVector3Controller(_label, Euler, 0.0f, 55.0f);
+	const bool isChanged = DrawVector3Controller(_label, Euler, 0.0f);
 	if (isChanged)
 	{
 		_rotator.Roll = Euler[0];
@@ -179,8 +182,8 @@ void SetTextureOnMaterialRef(UMaterial** MaterialPtr, int32 SlotIndex, UTexture2
 
 void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex, const char* SlotLabel)
 {
-	const float ThumbnailSize = 64.0f;
-	const float ItemThumbnailSize = 24.0f;
+	const float ThumbnailSize = EditorUIScale::Px(64.0f);
+	const float ItemThumbnailSize = EditorUIScale::Px(24.0f);
 
 	UMaterial* Material = *MaterialPtr;
 	UTexture2D* Texture = nullptr;
@@ -500,7 +503,7 @@ void DrawScriptComponentActions(UScriptComponent& ScriptComponent)
 	}
 
 	// Enter를 눌렀을 때만 true
-	ImGui::SetNextItemWidth(-90.0f);
+	ImGui::SetNextItemWidth(-(EditorUIScale::ButtonWidth("Apply") + ImGui::GetStyle().ItemSpacing.x));
 
 	const bool bEnterPressed = ImGui::InputText(
 		"##ScriptFileName",
@@ -617,8 +620,8 @@ bool SetMaterialTexture(UMeshComponent* MeshComponent, int32 MaterialSlot, int32
 
 void DrawMaterialTextureSlot(UMeshComponent* MeshComponent, int32 MaterialSlot, int32 TextureSlot, const char* Label, UMaterial*& Effective, UMaterial*& Override)
 {
-	const float ThumbnailSize{ 64.0f };
-	const float ItemThumbnailSize{ 24.0f };
+	const float ThumbnailSize{ EditorUIScale::Px(64.0f) };
+	const float ItemThumbnailSize{ EditorUIScale::Px(24.0f) };
 	UTexture2D* Texture{ Effective && Effective->Textures.IsValidIndex(TextureSlot) ? Effective->Textures[TextureSlot] : nullptr };
 
 	ImGui::TableNextRow();
@@ -724,6 +727,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 		ImGui::PushID(Slot);
 
 		FString SlotLabel = std::format("[{}] {}", Slot, MeshComponent->GetMaterialSlotName(Slot));
+		ImGui::AlignTextToFramePadding(); // 같은 줄의 Reset 버튼과 높이를 맞춘다
 		bool bOpen = ImGui::TreeNode(SlotLabel.c_str());
 
 		UMaterial* Override = MeshComponent->GetOverrideMaterial(Slot);
@@ -736,7 +740,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 			ImGui::TextDisabled("Override");
 			ImGui::SameLine();
 
-			if (ImGui::SmallButton("Reset"))
+			if (ImGui::Button("Reset"))
 			{
 				MeshComponent->SetMaterial(Slot, nullptr);
 				Override = nullptr;
@@ -752,11 +756,12 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 		{
 			if (ImGui::BeginTable("MaterialProperties", 2))
 			{
-				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("World Tile Space").x);
 				ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 
 				ImGui::TableNextRow();
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Shading Model");
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
@@ -779,6 +784,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// 3: Base Color
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Base Color");
 
 				ImGui::TableSetColumnIndex(1);
@@ -798,6 +804,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::TableNextRow();
 
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Shininess");
 
 				ImGui::TableSetColumnIndex(1);
@@ -818,6 +825,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// 4: UV Scroll Speed
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("UV Scroll");
 
 				ImGui::TableSetColumnIndex(1);
@@ -838,6 +846,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// UV Tiling: 메시 UV에 곱하는 반복 횟수. 반복해 보이려면 Sampler가 Linear Wrap이어야 한다.
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("UV Tiling");
 
 				ImGui::TableSetColumnIndex(1);
@@ -858,6 +867,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// World Tile Size: 0보다 크면 메시 UV 대신 월드 좌표로 이 크기마다 한 장씩 깐다.
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("World Tile");
 
 				ImGui::TableSetColumnIndex(1);
@@ -884,6 +894,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// World Tile Space: 무늬를 월드 축에 고정할지, 메시 로컬 축을 따라 돌릴지
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("World Tile Space");
 
 				ImGui::TableSetColumnIndex(1);
@@ -916,6 +927,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// 5: Sampler State
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Sampler");
 
 				ImGui::TableSetColumnIndex(1);
@@ -949,6 +961,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// 6: Blend State
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Blend Mode");
 
 				ImGui::TableSetColumnIndex(1);
@@ -1005,7 +1018,7 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 	// 데칼 머티리얼은 슬롯이 여러 줄이라 맞춰지도록 모두 라벨 아래에 놓는다.
 	const bool bDecalMaterial = Property.Type == EPropertyType::Object && Property.Class == UMaterial::StaticClass() && Cast<UDecalComponent>(Object);
 
-	const bool bInline = Property.Type != EPropertyType::Transform && !bDecalMaterial && AvailableWidth >= 260.0f && ImGui::CalcTextSize(DisplayName).x < LabelWidth;
+	const bool bInline = Property.Type != EPropertyType::Transform && !bDecalMaterial && AvailableWidth >= EditorUIScale::Px(260.0f) && ImGui::CalcTextSize(DisplayName).x < LabelWidth;
 
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextWrapped("%s", DisplayName);
@@ -1102,14 +1115,12 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 	{
 		FTransform* Value = static_cast<FTransform*>(ValuePtr);
 
-		ImGui::NewLine();
-
 		FTransform Transform = *Value;
 		bool bChange = false;
 
-		bChanged |= DrawVector3Controller("Location", Value->Location.V, 0.0f, 55.0f);
+		bChanged |= DrawVector3Controller("Location", Value->Location.V, 0.0f);
 		bChanged |= DrawRotatorAsXYZ("Rotation", Value->Rotation);
-		bChanged |= DrawVector3Controller("Scale", Value->Scale.V, 1.0f, 55.0f);
+		bChanged |= DrawVector3Controller("Scale", Value->Scale.V, 1.0f);
 
 		break;
 	}
@@ -1254,7 +1265,7 @@ void DrawPlayerCameraManagerDetails(const APlayerCameraManager& CameraManager)
 		const UCameraComponent* Camera{ CameraManager.GetViewTargetCamera() };
 		if (ImGui::BeginTable("ViewTargetDetails", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
-			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Shake Scale").x);
 			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 			DrawCameraDetailRow("Actor", ViewTarget ? ViewTarget->GetName() : "None");
 			DrawCameraDetailRow("Class", ViewTarget ? ViewTarget->GetClass()->Name : "None");
@@ -1284,7 +1295,7 @@ void DrawPlayerCameraManagerDetails(const APlayerCameraManager& CameraManager)
 		}
 		if (ImGui::BeginTable("ModifierDetails", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
-			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Shake Scale").x);
 			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 			const char* State{ Modifier->IsDisabled() ? "Disabled" : Modifier->IsPendingDisable() ? "Blending out"
 																								  : "Enabled" };
@@ -1373,7 +1384,9 @@ void FDetailsPanel::DrawShadowMapPreview(const ULightComponent& Light)
 		// 화면 조명에 선택되지 않은 Directional에는 그림자 작업이 생성되지 않는다.
 		if (LightWorld && LightWorld->GetScene().GetPrimaryDirectionalLight() != Light.SceneProxy)
 		{
+			ImGui::PushTextWrapPos(0.0f);
 			ImGui::TextDisabled("This directional light is not used by this world.");
+			ImGui::PopTextWrapPos();
 			ImGui::TextWrapped("Only the first visible directional light is used.");
 			return;
 		}
@@ -1528,7 +1541,9 @@ void FDetailsPanel::DrawShadowMapPreview(const ULightComponent& Light)
 	}
 	if (Renderer->IsShadowKnownEmpty(*Light.SceneProxy, ProjectionIndex, ViewId))
 	{
+		ImGui::PushTextWrapPos(0.0f);
 		ImGui::TextDisabled("No casters: depth target allocation skipped.");
+		ImGui::PopTextWrapPos();
 		return;
 	}
 	// Spot은 기존 공유 키 (0, 0)를 사용한다.
@@ -1569,7 +1584,7 @@ void FDetailsPanel::DrawShadowMapPreview(const ULightComponent& Light)
 	}
 
 	// 현재 Spot Shadow Map은 정사각형이며, 패널 폭 안에서 표시한다.
-	const float PreviewSize = std::min(256.0f, ImGui::GetContentRegionAvail().x);
+	const float PreviewSize = std::min(EditorUIScale::Px(256.0f), ImGui::GetContentRegionAvail().x);
 	if (PreviewSize <= 0.0f)
 	{
 		return;
@@ -1613,7 +1628,7 @@ void FDetailsPanel::Tick(float DeltaTime)
 
 void FDetailsPanel::OnRender()
 {
-	ImGui::SetNextWindowSize(ImVec2(400, 200), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(400.0f), EditorUIScale::Px(200.0f)), ImGuiCond_FirstUseEver);
 
 	ImGui::Begin("Details");
 

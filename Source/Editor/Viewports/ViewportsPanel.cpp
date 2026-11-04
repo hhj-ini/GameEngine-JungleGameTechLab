@@ -6,6 +6,7 @@
 #include "Input/InputSystem.h"
 #include "Render/RenderCommand.h"
 #include "Editor/EditorUI/ShowFlagUI.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include <algorithm>
 #include <cassert>
 #include <format>
@@ -78,7 +79,7 @@ void FViewportsPanel::UpdateViewports(const float DeltaTime, const float MoveSpe
 // 창 크기와 Single/Quad 전환으로 Aspect가 바뀌어도 카메라 투영과 렌더 타깃을 함께 맞춘다.
 void FViewportsPanel::UpdateLayout()
 {
-	Layout.Update(GetContentSize(), SplitterThickness);
+	Layout.Update(GetContentSize(), EditorUIScale::Px(SplitterThickness));
 	for (int32 ViewIndex = 0; ViewIndex < ViewCount; ++ViewIndex)
 	{
 		const FRect& Rect = Layout.GetViewRect(ViewIndex);
@@ -264,6 +265,8 @@ void FViewportsPanel::OnRender()
 		ImGuiWindowFlags_NoScrollbar |
 			ImGuiWindowFlags_NoScrollWithMouse |
 			ImGuiWindowFlags_NoTitleBar);
+	// 창 자체의 여백만 없앤다. 계속 유지하면 안에서 여는 콤보·서브메뉴까지 여백이 0이 된다.
+	ImGui::PopStyleVar();
 
 	ContentOrigin = ImGui::GetCursorScreenPos();
 	ContentSize = ImGui::GetContentRegionAvail();
@@ -301,15 +304,16 @@ void FViewportsPanel::OnRender()
 		const float SplitX = (TopLeft.X + TopLeft.Width + Layout.GetViewRect(1).X) * 0.5f;
 		const float SplitY = (TopLeft.Y + TopLeft.Height + Layout.GetViewRect(2).Y) * 0.5f;
 
-		const ImVec2 VerticalMin{ ContentOrigin.x + SplitX - SplitterThickness * 0.5f, ContentOrigin.y };
-		const ImVec2 VerticalMax{ VerticalMin.x + SplitterThickness, ContentOrigin.y + ContentSize.y };
-		const ImVec2 HorizontalMin{ ContentOrigin.x, ContentOrigin.y + SplitY - SplitterThickness * 0.5f };
-		const ImVec2 HorizontalMax{ ContentOrigin.x + ContentSize.x, HorizontalMin.y + SplitterThickness };
+		const float Thickness = EditorUIScale::Px(SplitterThickness);
+		const ImVec2 VerticalMin{ ContentOrigin.x + SplitX - Thickness * 0.5f, ContentOrigin.y };
+		const ImVec2 VerticalMax{ VerticalMin.x + Thickness, ContentOrigin.y + ContentSize.y };
+		const ImVec2 HorizontalMin{ ContentOrigin.x, ContentOrigin.y + SplitY - Thickness * 0.5f };
+		const ImVec2 HorizontalMax{ ContentOrigin.x + ContentSize.x, HorizontalMin.y + Thickness };
 
 		ImGui::SetCursorScreenPos(VerticalMin);
-		ImGui::InvisibleButton("##MultipleViewportsHorizontalSplitter", { SplitterThickness, ContentSize.y });
+		ImGui::InvisibleButton("##MultipleViewportsHorizontalSplitter", { Thickness, ContentSize.y });
 		ImGui::SetCursorScreenPos(HorizontalMin);
-		ImGui::InvisibleButton("##MultipleViewportsVerticalSplitter", { ContentSize.x, SplitterThickness });
+		ImGui::InvisibleButton("##MultipleViewportsVerticalSplitter", { ContentSize.x, Thickness });
 
 		const bool bVerticalHovered = bHovered && ImGui::IsMouseHoveringRect(VerticalMin, VerticalMax);
 		const bool bHorizontalHovered = bHovered && ImGui::IsMouseHoveringRect(HorizontalMin, HorizontalMax);
@@ -373,9 +377,9 @@ void FViewportsPanel::OnRender()
 		FEditorViewportClient& Client = ViewportClients[ViewIndex];
 		const FRect& Rect = Layout.GetViewRect(ViewIndex);
 
-		const float Left = ContentOrigin.x + Rect.X + 8.0f;
-		const float Top = ContentOrigin.y + Rect.Y + 8.0f;
-		const float Width = std::max(1.0f, Rect.Width - 16.0f);
+		const float Left = ContentOrigin.x + Rect.X + EditorUIScale::Px(8.0f);
+		const float Top = ContentOrigin.y + Rect.Y + EditorUIScale::Px(8.0f);
+		const float Width = std::max(1.0f, Rect.Width - EditorUIScale::Px(16.0f));
 
 		ImVec2 Cursor{ Left, Top };
 
@@ -400,7 +404,7 @@ void FViewportsPanel::OnRender()
 			return ImGui::CalcTextSize(LongestLabel).x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f;
 		};
 
-		auto SmallButtonWidth = [](const char* Label)
+		auto ButtonWidth = [](const char* Label)
 		{
 			return ImGui::CalcTextSize(Label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 		};
@@ -419,7 +423,7 @@ void FViewportsPanel::OnRender()
 			FEngineShowFlags Flags = Client.GetShowFlags();
 			ImGui::SetNextItemWidth(PlaceToolbarItem(ComboWidth("Show Flags")));
 
-			if (ImGui::BeginCombo("##ViewShowFlags", "Show Flags"))
+			if (ImGui::BeginCombo("##ViewShowFlags", "Show Flags", ImGuiComboFlags_HeightLargest))
 			{
 				if (ShowFlagUI::DrawFlags(Flags, EShowFlagScope::View, EShowFlagGroup::Viewport))
 				{
@@ -483,8 +487,8 @@ void FViewportsPanel::OnRender()
 		// 화면 배치는 다음 프레임의 UpdateViewports에서 다시 계산한다.
 		if (Layout.GetLayoutMode() == ELayoutMode::QuadSplit)
 		{
-			PlaceToolbarItem(SmallButtonWidth("Single"));
-			if (ImGui::SmallButton("Single"))
+			PlaceToolbarItem(ButtonWidth("Single"));
+			if (ImGui::Button("Single"))
 			{
 				Layout.SetSingleViewIndex(ViewIndex);
 				Layout.SetLayoutMode(ELayoutMode::Single);
@@ -492,8 +496,8 @@ void FViewportsPanel::OnRender()
 		}
 		else if (ViewIndex == Layout.GetSingleViewIndex())
 		{
-			PlaceToolbarItem(SmallButtonWidth("Quad"));
-			if (ImGui::SmallButton("Quad"))
+			PlaceToolbarItem(ButtonWidth("Quad"));
+			if (ImGui::Button("Quad"))
 			{
 				Layout.SetLayoutMode(ELayoutMode::QuadSplit);
 			}
@@ -505,8 +509,8 @@ void FViewportsPanel::OnRender()
 			(FStatOverlay::IsEnabled(EStatFlags::Profile) ||
 				FStatRegistry::Find(EditorStats::STAT_PickingTime)))
 		{
-			PlaceToolbarItem(SmallButtonWidth("Reset Stats"));
-			if (ImGui::SmallButton("Reset Stats"))
+			PlaceToolbarItem(ButtonWidth("Reset Stats"));
+			if (ImGui::Button("Reset Stats"))
 			{
 				FStatRegistry::Reset();
 			}
@@ -536,7 +540,6 @@ void FViewportsPanel::OnRender()
 	}
 
 	ImGui::End();
-	ImGui::PopStyleVar();
 }
 
 // 항목별 줄을 모아 한 번에 배경과 텍스트를 그린다.
@@ -767,9 +770,11 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 
 	// 제어 위젯 한 줄 아래에서 시작해 Combo와 겹치지 않게 한다.
 	const float LineHeight = ImGui::GetTextLineHeight();
+	const float Margin = EditorUIScale::Px(StatOverlayMargin);
+	const float Padding = EditorUIScale::Px(StatOverlayPadding);
 	const ImVec2 Origin{
-		ViewMin.x + StatOverlayMargin,
-		ViewMin.y + StatOverlayMargin + ImGui::GetFrameHeight() + StatOverlayMargin
+		ViewMin.x + Margin,
+		ViewMin.y + Margin + ImGui::GetFrameHeight() + Margin
 	};
 
 	// 최대 너비 계산
@@ -791,7 +796,7 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 		NameWidth = std::max(NameWidth, TextWidth);
 		for (int32 Column = 0; Column < 3; ++Column)
 		{
-			ValueWidths[Column] = std::max(MinValueWidth, ImGui::CalcTextSize(Line.Values[Column].c_str()).x);
+			ValueWidths[Column] = std::max(ValueWidths[Column], ImGui::CalcTextSize(Line.Values[Column].c_str()).x);
 		}
 	}
 
@@ -807,12 +812,12 @@ void FViewportsPanel::DrawStatOverlay(ImDrawList* DrawList, const ImVec2& ViewMi
 		MaxWidth = std::max(MaxWidth, Width);
 	}
 
-	const ImVec2 BackgroundMin{ Origin.x - StatOverlayPadding, Origin.y - StatOverlayPadding };
+	const ImVec2 BackgroundMin{ Origin.x - Padding, Origin.y - Padding };
 	const ImVec2 BackgroundMax{
-		Origin.x + MaxWidth + StatOverlayPadding,
-		Origin.y + LineHeight * static_cast<float>(Lines.Num() + ProfileLines.Num()) + StatOverlayPadding
+		Origin.x + MaxWidth + Padding,
+		Origin.y + LineHeight * static_cast<float>(Lines.Num() + ProfileLines.Num()) + Padding
 	};
-	DrawList->AddRectFilled(BackgroundMin, BackgroundMax, StatOverlayBackgroundColor, 4.0f);
+	DrawList->AddRectFilled(BackgroundMin, BackgroundMax, StatOverlayBackgroundColor, EditorUIScale::Px(4.0f));
 
 	// Lines 그리기
 	for (int32 Index = 0; Index < Lines.Num(); ++Index)

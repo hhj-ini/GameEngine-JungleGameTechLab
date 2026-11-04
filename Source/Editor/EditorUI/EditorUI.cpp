@@ -76,7 +76,7 @@ void FEditorUI::OnRender()
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 		}
 
-		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, false ? ImVec2(6.0f, 6.0f) : ImVec2(0.0f, 0.0f));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
 		ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4{ 0.0f, 0.0f, 0.0f, 0.0f });
 
@@ -117,8 +117,8 @@ void FEditorUI::OnRender()
 // 파일 메뉴의 요청을 애플리케이션 콜백으로 전달한다.
 void FEditorUI::DrawMainMenuBar()
 {
-	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 10.0f));
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 10.0f));
+	// 메뉴바 높이만 글자 크기에 맞춰 키운다. 간격을 함께 바꾸면 펼친 메뉴까지 물려받는다.
+	ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, ImGui::GetFontSize() * 0.5f);
 
 	if (ImGui::BeginMainMenuBar())
 	{
@@ -175,5 +175,5 @@ void FEditorUI::DrawMainMenuBar()
 
 		ImGui::EndMainMenuBar();
 	}
-	ImGui::PopStyleVar(2);
+	ImGui::PopStyleVar();
 }

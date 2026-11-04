@@ -1,6 +1,7 @@
 #include "EnginePCH.h"
 #include "Asset/FbxImporter/FbxPath.h"
 #include "Editor/ContentDrawer/ContentDrawerPanel.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include "Asset/AssetManager.h"
 #include "Text/Font.h"
 #include "Editor/HitoriEd/EditorDragDrop.h"
@@ -12,6 +13,8 @@ std::string ToUTF8String(const fs::path& Path)
 	const std::u8string UTF8Path = Path.generic_u8string();
 	return std::string{ UTF8Path.begin(), UTF8Path.end() };
 }
+
+constexpr double FolderRefreshSeconds = 1.0;
 }
 
 bool FContentDrawerPanel::Init()
@@ -23,26 +26,51 @@ void FContentDrawerPanel::Tick(float DeltaTime)
 {
 }
 
+const FContentDrawerPanel::FFolderListing& FContentDrawerPanel::GetFolderListing(const fs::path& Path)
+{
+	FFolderListing& Listing = FolderCache[ToUTF8String(Path)];
+	const double Now = ImGui::GetTime();
+	if (Listing.LastReadTime >= 0.0 && Now - Listing.LastReadTime < FolderRefreshSeconds)
+	{
+		return Listing;
+	}
+
+	Listing.LastReadTime = Now;
+	Listing.Entries.Reset();
+
+	std::error_code IterateError;
+	fs::directory_iterator It(Path, IterateError);
+	const fs::directory_iterator End;
+	for (; !IterateError && It != End; It.increment(IterateError))
+	{
+		std::error_code TypeError;
+		const bool bIsDirectory = It->is_directory(TypeError);
+		if (!TypeError)
+		{
+			Listing.Entries.Add({ It->path(), bIsDirectory });
+		}
+	}
+	Listing.bReadFailed = static_cast<bool>(IterateError);
+	return Listing;
+}
+
 void FContentDrawerPanel::OnRender()
 {
 	ImGui::Begin("Content Drawer");
-	std::error_code Error;
 
-	if (!fs::is_directory(CurrentPath, Error))
+	if (GetFolderListing(CurrentPath).bReadFailed)
 	{
 		CurrentPath = AssetRootPath;
 	}
 
-	Error.clear();
-
-	if (!fs::is_directory(AssetRootPath, Error))
+	if (GetFolderListing(AssetRootPath).bReadFailed)
 	{
 		ImGui::TextUnformatted("Asset folder is unavailable.");
 		ImGui::End();
 		return;
 	}
 
-	float treeViewWidth = 200.0f;
+	float treeViewWidth = EditorUIScale::Px(200.0f);
 	ImGui::BeginChild("FolderTreeView", ImVec2(treeViewWidth, 0));
 	{
 		// 루트 노드
@@ -63,10 +91,12 @@ void FContentDrawerPanel::OnRender()
 	ImGui::BeginChild("AssetGridView");
 	{
 		// 그리드 레이아웃 계산
-		float padding = 16.0f;
-		float thumbnailSize = 80.0f;
-		float cellSize = thumbnailSize + padding;
+		// 칸 폭에는 썸네일 외에 버튼 프레임 여백과 테이블 셀 여백이 함께 들어간다.
+		const ImGuiStyle& GridStyle = ImGui::GetStyle();
+		float padding = GridStyle.FramePadding.x * 2.0f + GridStyle.CellPadding.x * 2.0f;
 		float panelWidth = ImGui::GetContentRegionAvail().x;
+		float thumbnailSize = std::max(1.0f, std::min(EditorUIScale::Px(80.0f), panelWidth - padding));
+		float cellSize = thumbnailSize + padding;
 		int ColumnCount = static_cast<int>(panelWidth / cellSize);
 		if (ColumnCount < 1)
 		{
@@ -76,21 +106,10 @@ void FContentDrawerPanel::OnRender()
 		// 테이블 기반 그리드 시작
 		if (ImGui::BeginTable("AssetGridTable", ColumnCount))
 		{
-			std::error_code IterateError;
-			fs::directory_iterator It(CurrentPath, IterateError);
-			const fs::directory_iterator End;
-
-			for (; !IterateError && It != End; It.increment(IterateError))
+			for (const FFolderEntry& Entry : GetFolderListing(CurrentPath).Entries)
 			{
-				const fs::path Path = It->path();
-
-				std::error_code TypeError;
-				const bool bIsDirectory = fs::is_directory(Path, TypeError);
-
-				if (TypeError)
-				{
-					continue;
-				}
+				const fs::path& Path = Entry.Path;
+				const bool bIsDirectory = Entry.bIsDirectory;
 
 				ImGui::TableNextColumn();
 
@@ -140,9 +159,14 @@ void FContentDrawerPanel::OnRender()
 						Thumbnail = UAssetManager::Get().LoadTexture(EditorResourcePaths::FileIcon);
 					}
 				}
-				if (Thumbnail)
+				if (Thumbnail && Thumbnail->GetResource())
 				{
 					ImGui::ImageButton(PathString.c_str(), (ImTextureID)Thumbnail->GetResource()->GetSRV(), { thumbnailSize, thumbnailSize });
+				}
+				else
+				{
+					// 썸네일이 없어도 같은 자리에서 클릭과 드래그를 받는다.
+					ImGui::Button("##NoThumbnail", { thumbnailSize + GridStyle.FramePadding.x * 2.0f, thumbnailSize + GridStyle.FramePadding.y * 2.0f });
 				}
 
 				// 페이로드에 포인터를 그대로 실어서 받는 쪽이 AssetMap을 다시 뒤지지 않게 한다.
@@ -151,7 +175,10 @@ void FContentDrawerPanel::OnRender()
 					ImGui::SetDragDropPayload(EditorDragDrop::Texture, &TextureAsset, sizeof(UTexture2D*));
 
 					// 끌고 다니는 동안 커서를 따라다니는 미리보기
-					ImGui::Image((ImTextureID)TextureAsset->GetResource()->GetSRV(), { thumbnailSize, thumbnailSize });
+					if (TextureAsset->GetResource())
+					{
+						ImGui::Image((ImTextureID)TextureAsset->GetResource()->GetSRV(), { thumbnailSize, thumbnailSize });
+					}
 					ImGui::TextUnformatted(FilenameString.c_str());
 
 					ImGui::EndDragDropSource();
@@ -190,22 +217,16 @@ void FContentDrawerPanel::OnRender()
 
 void FContentDrawerPanel::RenderFolderTree(const fs::path& Path, fs::path& SelectedPath)
 {
-	std::error_code IterateError;
-	fs::directory_iterator It(Path, IterateError);
-	const fs::directory_iterator End;
+	const FFolderListing& Listing = GetFolderListing(Path);
 
-	for (; !IterateError && It != End; It.increment(IterateError))
+	for (const FFolderEntry& Child : Listing.Entries)
 	{
-		const fs::path Entry = It->path();
-
-		std::error_code TypeError;
-		const bool bIsDirectory =
-			fs::is_directory(Entry, TypeError);
-
-		if (TypeError || !bIsDirectory)
+		if (!Child.bIsDirectory)
 		{
 			continue;
 		}
+
+		const fs::path& Entry = Child.Path;
 
 		const FString FilenameString =
 			ToUTF8String(Entry.filename());
@@ -235,7 +256,7 @@ void FContentDrawerPanel::RenderFolderTree(const fs::path& Path, fs::path& Selec
 		}
 	}
 
-	if (IterateError)
+	if (Listing.bReadFailed)
 	{
 		ImGui::TextUnformatted("Could not read this folder.");
 	}
