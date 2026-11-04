@@ -5,6 +5,8 @@
 
 #include <filesystem>
 #include <functional>
+#include <string>
+#include <unordered_map>
 
 namespace fs = std::filesystem;
 
@@ -22,6 +24,23 @@ public:
 	void SetOpenAssetCallback(std::function<void(URenderAsset*)> InCallback) { OpenAssetCallback = std::move(InCallback); }
 
 private:
+	struct FFolderEntry
+	{
+		fs::path Path;
+		bool bIsDirectory = false;
+	};
+
+	struct FFolderListing
+	{
+		TArray<FFolderEntry> Entries;
+		bool bReadFailed = false;
+		double LastReadTime = -1.0;
+	};
+
+	// 매 프레임 디스크를 읽지 않도록 폴더 목록을 잠시 캐시한다. 바뀐 파일은 다음 갱신 때 보인다.
+	const FFolderListing& GetFolderListing(const fs::path& Path);
+
+	std::unordered_map<std::string, FFolderListing> FolderCache;
 	std::function<void(URenderAsset*)> OpenAssetCallback;
 	// 사용자 콘텐츠(Assets)만 보여준다. 엔진 내장 파일(Resources)은 여기서 다루지 않는다.
 	fs::path AssetRootPath = EditorResourcePaths::AssetRoot;

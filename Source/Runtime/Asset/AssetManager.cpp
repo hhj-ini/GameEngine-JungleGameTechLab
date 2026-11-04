@@ -102,6 +102,8 @@ UStaticMesh* CreateStaticMesh(const FStaticMeshData* MeshData)
 			return nullptr;
 		}
 		Material->DiffuseOrFactor = Slot.BaseColor;
+		Material->SpecularColor = Slot.SpecularColor;
+		Material->Shininess = Slot.Shininess;
 		Material->SetBlendState(Material->DiffuseOrFactor.W < 1.0f ? EBlendState::AlphaBlend : EBlendState::Opaque);
 
 		if (!Slot.DiffuseTexturePath.empty())

@@ -76,11 +76,16 @@ bool ToolbarButton(const char* Id, const FEditorCommand& Command, float IconSize
 		return false;
 	}
 
+	if (IconSize <= 0.0f)
+	{
+		IconSize = std::round(ImGui::GetFontSize());
+	}
+
 	const bool bEnabled = Command.CanExecuteNow();
 	ImGui::BeginDisabled(!bEnabled);
 
 	bool bClicked = false;
-	if (Command.Icon)
+	if (Command.Icon && Command.Icon->GetResource())
 	{
 		// 비활성일 때는 BeginDisabled가 알파를 낮춰 준다.
 		bClicked = ImGui::ImageButton(Id, (ImTextureID)Command.Icon->GetResource()->GetSRV(),

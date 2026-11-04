@@ -49,7 +49,8 @@ struct FEditorCommand
 namespace EditorCommandUI
 {
 // 툴바용 버튼. 보이지 않으면 아무것도 그리지 않고 false.
-bool ToolbarButton(const char* Id, const FEditorCommand& Command, float IconSize = 20.0f);
+// IconSize가 0이면 글자 크기에 맞춰 다른 프레임 위젯과 높이를 맞춘다.
+bool ToolbarButton(const char* Id, const FEditorCommand& Command, float IconSize = 0.0f);
 // 메뉴용 항목 (MainMenuBar 등에서 재사용)
 bool MenuItem(const FEditorCommand& Command);
 // 등록된 커맨드들의 단축키를 검사해 실행

@@ -2,7 +2,9 @@
 #include "Editor/Details/DetailsPanel.h"
 
 #include "imgui_internal.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include "Editor/HitoriEd/EditorDragDrop.h"
+#include "Editor/HitoriEd/EditorFileUtils.h"
 #include "Editor/HitoriEd/EditorResourcePaths.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -49,12 +51,12 @@ bool DrawLinearColorEdit3(const char* Label, float* LinearRGB)
 }
 
 // ImGui의 표시/입력 RGB는 sRGB, 엔진의 색상 파라미터는 선형이다.
-bool DrawLinearColorEdit4(const char* Label, float* LinearRGBA)
+bool DrawLinearColorEdit4(const char* Label, float* LinearRGBA, ImGuiColorEditFlags Flags = ImGuiColorEditFlags_None)
 {
 	float DisplayColor[4] = { FMath::LinearToSRGB(LinearRGBA[0]), FMath::LinearToSRGB(LinearRGBA[1]),
 		FMath::LinearToSRGB(LinearRGBA[2]), LinearRGBA[3] };
 	const float PreviousRGB[3] = { DisplayColor[0], DisplayColor[1], DisplayColor[2] };
-	if (!ImGui::ColorEdit4(Label, DisplayColor))
+	if (!ImGui::ColorEdit4(Label, DisplayColor, Flags))
 	{
 		return false;
 	}
@@ -73,7 +75,7 @@ bool DrawAxisControl(const FString& _label, float& _value, float _speed, float _
 {
 	bool isValueChanged = false;
 
-	float lineHeight = GImGui->Font->LegacySize + GImGui->Style.FramePadding.y * 2.0f;
+	float lineHeight = ImGui::GetFrameHeight();
 	ImVec4 color(_color.X, _color.Y, _color.Z, _color.W);
 	ImVec2 buttonSize = { lineHeight + 2.0f, lineHeight };
 
@@ -98,12 +100,13 @@ bool DrawAxisControl(const FString& _label, float& _value, float _speed, float _
 	return isValueChanged;
 }
 
-bool DrawVector3Controller(const FString& _label, float* _values, float _resetValue, float _columnWidth)
+bool DrawVector3Controller(const FString& _label, float* _values, float _resetValue)
 {
 	ImGuiIO& io = ImGui::GetIO();
 	auto boldFont = io.Fonts->Fonts[0];
 
-	ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;
+	// 저장된 열 폭이 있으면 초기 폭을 무시하므로 저장하지 않는다.
+	ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings;
 
 	bool isVectorChanged = false;
 
@@ -112,16 +115,19 @@ bool DrawVector3Controller(const FString& _label, float* _values, float _resetVa
 	{
 		// ImGuiTableColumnFlags_WidthFixed: 초기 너비 고정
 		// ImGuiTableColumnFlags_WidthStretch: 창 크기에 따라 너비 조절 (기본값)
-		ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, _columnWidth);
+		ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Location").x);
 		ImGui::TableSetupColumn("Content", ImGuiTableColumnFlags_WidthStretch);
 
 		ImGui::TableNextRow();
 		ImGui::TableSetColumnIndex(0);
-		ImGui::Text(_label.c_str()); // 왼쪽 열: 레이블
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(_label.c_str()); // 왼쪽 열: 레이블
 
 		ImGui::TableSetColumnIndex(1);
 		// [컨트롤러 UI 코드] // 오른쪽 열: 컨트롤러
-		ImGui::PushMultiItemsWidths(3, ImGui::CalcItemWidth());
+		// 축 버튼 3개와 그 사이 간격(2px 5칸)을 뺀 폭을 입력칸 3개가 나눠 쓴다.
+		const float AxisButtonWidth = ImGui::GetFrameHeight() + 2.0f;
+		ImGui::PushMultiItemsWidths(3, ImGui::GetContentRegionAvail().x - AxisButtonWidth * 3.0f - 2.0f * 5.0f);
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{ 2, 0 });
 		ImGui::PushFont(boldFont);
 
@@ -144,8 +150,6 @@ bool DrawVector3Controller(const FString& _label, float* _values, float _resetVa
 		ImGui::EndTable();
 	}
 
-	ImGui::Columns(1);
-
 	ImGui::PopID();
 
 	return isVectorChanged;
@@ -156,7 +160,7 @@ bool DrawVector3Controller(const FString& _label, float* _values, float _resetVa
 bool DrawRotatorAsXYZ(const FString& _label, FRotator& _rotator)
 {
 	float Euler[3] = { _rotator.Roll, _rotator.Pitch, _rotator.Yaw };
-	const bool isChanged = DrawVector3Controller(_label, Euler, 0.0f, 55.0f);
+	const bool isChanged = DrawVector3Controller(_label, Euler, 0.0f);
 	if (isChanged)
 	{
 		_rotator.Roll = Euler[0];
@@ -210,8 +214,8 @@ void SetTextureOnMaterialRef(UMaterial** MaterialPtr, int32 SlotIndex, UTexture2
 
 void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex, const char* SlotLabel)
 {
-	const float ThumbnailSize = 64.0f;
-	const float ItemThumbnailSize = 24.0f;
+	const float ThumbnailSize = EditorUIScale::Px(64.0f);
+	const float ItemThumbnailSize = EditorUIScale::Px(24.0f);
 
 	UMaterial* Material = *MaterialPtr;
 	UTexture2D* Texture = nullptr;
@@ -254,6 +258,7 @@ void DrawTextureSlot(UMaterial** MaterialPtr, int32 SlotIndex, const char* SlotL
 	const FString CurrentPath = Texture ? Texture->GetPath() : "";
 	const FString CurrentFileName = Texture ? GetAssetDisplayName(CurrentPath) : "None";
 	ImGui::SetNextItemWidth(-1.0f);
+	EditorUIScale::LimitNextComboPopupWidth();
 	const bool bOpen = ImGui::BeginCombo("##Texture", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Texture)
 	{
@@ -310,6 +315,7 @@ void DrawFontSlot(UObject* Owner, UFont** FontPtr)
 
 	ImGui::SetNextItemWidth(-1.0f);
 
+	EditorUIScale::LimitNextComboPopupWidth();
 	bool bOpen = ImGui::BeginCombo("##Font", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Current)
 	{
@@ -366,6 +372,7 @@ void DrawMeshSlot(UObject* Owner, UStaticMesh** StaticMeshPtr)
 
 	ImGui::SetNextItemWidth(-1.0f);
 
+	EditorUIScale::LimitNextComboPopupWidth();
 	bool bOpen = ImGui::BeginCombo("##StaticMesh", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Current)
 	{
@@ -440,6 +447,7 @@ void DrawSkeletalMeshSlot(UObject* Owner, USkeletalMesh** SkeletalMeshPtr)
 
 	ImGui::SetNextItemWidth(-1.0f);
 
+	EditorUIScale::LimitNextComboPopupWidth();
 	bool bOpen = ImGui::BeginCombo("##SkeletalMesh", CurrentFileName.c_str());
 	if (ImGui::IsItemHovered() && Current)
 	{
@@ -500,10 +508,36 @@ void DrawSkeletalMeshSlot(UObject* Owner, USkeletalMesh** SkeletalMeshPtr)
 	}
 }
 
+// 탐색기나 드래그로 고른 파일을 적용한다. 스크립트는 Assets/Scripts 기준으로 저장되므로 밖의 파일은 받지 않는다.
+bool AssignScriptFile(UScriptComponent& ScriptComponent, const std::filesystem::path& SelectedFile)
+{
+	const std::filesystem::path ScriptRoot = "Assets/Scripts";
+
+	std::error_code ErrorCode;
+	const std::filesystem::path AbsoluteRoot = std::filesystem::weakly_canonical(ScriptRoot, ErrorCode);
+	const std::filesystem::path AbsoluteFile = std::filesystem::weakly_canonical(SelectedFile, ErrorCode);
+	const std::filesystem::path RelativePath = AbsoluteFile.lexically_relative(AbsoluteRoot);
+
+	if (ErrorCode || RelativePath.empty() || *RelativePath.begin() == "..")
+	{
+		HTR_LOG(Warning, "[Lua] Script must be inside {}: {}", ScriptRoot.generic_string(), SelectedFile.generic_string());
+		return false;
+	}
+
+	return ScriptComponent.SetScriptPath((ScriptRoot / RelativePath).generic_string());
+}
+
 void DrawScriptComponentActions(UScriptComponent& ScriptComponent)
 {
 	static UScriptComponent* EditingComponent = nullptr;
 	static char FileNameBuffer[256] = {};
+
+	// 확장자가 자동으로 붙거나 파일을 새로 고를 수 있으므로 적용된 파일명으로 다시 맞춘다.
+	const auto SyncFileName = [&ScriptComponent]()
+	{
+		const FString AppliedFileName = std::filesystem::path(ScriptComponent.GetScriptPath()).filename().string();
+		strncpy_s(FileNameBuffer, sizeof(FileNameBuffer), AppliedFileName.c_str(), _TRUNCATE);
+	};
 
 	// 다른 ScriptComponent를 선택했을 때만 버퍼 초기화
 	if (EditingComponent != &ScriptComponent)
@@ -531,7 +565,8 @@ void DrawScriptComponentActions(UScriptComponent& ScriptComponent)
 	}
 
 	// Enter를 눌렀을 때만 true
-	ImGui::SetNextItemWidth(-90.0f);
+	const float ButtonsWidth = EditorUIScale::ButtonWidth("Apply") + EditorUIScale::ButtonWidth("Browse...") + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+	ImGui::SetNextItemWidth(-ButtonsWidth);
 
 	const bool bEnterPressed = ImGui::InputText(
 		"##ScriptFileName",
@@ -539,25 +574,44 @@ void DrawScriptComponentActions(UScriptComponent& ScriptComponent)
 		sizeof(FileNameBuffer),
 		ImGuiInputTextFlags_EnterReturnsTrue);
 
+	// Content Drawer에서 끌어 온 .lua 파일을 받는다.
+	if (ImGui::BeginDragDropTarget())
+	{
+		if (const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload(EditorDragDrop::ScriptFile))
+		{
+			const std::string Utf8Path = static_cast<const char*>(Payload->Data);
+			if (AssignScriptFile(ScriptComponent, std::u8string(Utf8Path.begin(), Utf8Path.end())))
+			{
+				SyncFileName();
+			}
+		}
+		ImGui::EndDragDropTarget();
+	}
+	if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
+	{
+		ImGui::SetTooltip("Type a file name, or drag a .lua file from the Content Drawer.");
+	}
+
 	ImGui::SameLine();
 
 	const bool bApplyClicked = ImGui::Button("Apply");
+
+	ImGui::SameLine();
+
+	if (ImGui::Button("Browse..."))
+	{
+		const FString SelectedFile = FEditorFileUtils::OpenScriptDialog(std::filesystem::absolute("Assets/Scripts").string());
+		if (!SelectedFile.empty() && AssignScriptFile(ScriptComponent, SelectedFile))
+		{
+			SyncFileName();
+		}
+	}
 
 	if (bEnterPressed || bApplyClicked)
 	{
 		if (ScriptComponent.SetScriptPath(FileNameBuffer))
 		{
-			// 확장자가 자동으로 붙었을 수 있으므로 적용된 파일명으로 다시 맞춘다.
-			const FString AppliedFileName = std::filesystem::path(
-				ScriptComponent.GetScriptPath())
-												.filename()
-												.string();
-
-			strncpy_s(
-				FileNameBuffer,
-				sizeof(FileNameBuffer),
-				AppliedFileName.c_str(),
-				_TRUNCATE);
+			SyncFileName();
 		}
 	}
 
@@ -648,8 +702,8 @@ bool SetMaterialTexture(UMeshComponent* MeshComponent, int32 MaterialSlot, int32
 
 void DrawMaterialTextureSlot(UMeshComponent* MeshComponent, int32 MaterialSlot, int32 TextureSlot, const char* Label, UMaterial*& Effective, UMaterial*& Override)
 {
-	const float ThumbnailSize{ 64.0f };
-	const float ItemThumbnailSize{ 24.0f };
+	const float ThumbnailSize{ EditorUIScale::Px(64.0f) };
+	const float ItemThumbnailSize{ EditorUIScale::Px(24.0f) };
 	UTexture2D* Texture{ Effective && Effective->Textures.IsValidIndex(TextureSlot) ? Effective->Textures[TextureSlot] : nullptr };
 
 	ImGui::TableNextRow();
@@ -687,6 +741,7 @@ void DrawMaterialTextureSlot(UMeshComponent* MeshComponent, int32 MaterialSlot, 
 	const FString CurrentPath{ Texture ? Texture->GetPath() : "" };
 	const FString CurrentFileName{ Texture ? GetAssetDisplayName(CurrentPath) : "None" };
 	ImGui::SetNextItemWidth(-1.0f);
+	EditorUIScale::LimitNextComboPopupWidth();
 	const bool Open{ ImGui::BeginCombo("##Texture", CurrentFileName.c_str()) };
 	if (ImGui::IsItemHovered() && Texture)
 	{
@@ -755,6 +810,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 		ImGui::PushID(Slot);
 
 		FString SlotLabel = std::format("[{}] {}", Slot, MeshComponent->GetMaterialSlotName(Slot));
+		ImGui::AlignTextToFramePadding(); // 같은 줄의 Reset 버튼과 높이를 맞춘다
 		bool bOpen = ImGui::TreeNode(SlotLabel.c_str());
 
 		UMaterial* Override = MeshComponent->GetOverrideMaterial(Slot);
@@ -767,7 +823,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 			ImGui::TextDisabled("Override");
 			ImGui::SameLine();
 
-			if (ImGui::SmallButton("Reset"))
+			if (ImGui::Button("Reset"))
 			{
 				MeshComponent->SetMaterial(Slot, nullptr);
 				Override = nullptr;
@@ -783,11 +839,12 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 		{
 			if (ImGui::BeginTable("MaterialProperties", 2))
 			{
-				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("World Tile Space").x);
 				ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 
 				ImGui::TableNextRow();
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Shading Model");
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
@@ -808,15 +865,17 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				ImGui::TableNextRow();
 
-				// 3: Diffuse Or Factor
+				// 3: Diffuse (DiffuseOrFactor.rgb)
 				ImGui::TableSetColumnIndex(0);
-				ImGui::Text("Diffuse Or Factor");
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("Diffuse");
 
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 
 				FVector4 TempColor = Effective ? Effective->DiffuseOrFactor : FVector4(1.0f, 1.0f, 1.0f, 1.0f);
-				if (DrawLinearColorEdit4("##DiffuseOrFactor", &TempColor.X))
+				// 알파는 아래 Opacity 행에서 따로 편집한다. 저장은 DiffuseOrFactor.a 그대로다.
+				if (DrawLinearColorEdit4("##DiffuseOrFactor", &TempColor.X, ImGuiColorEditFlags_NoAlpha))
 				{
 					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 					if (Override)
@@ -829,13 +888,60 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::TableNextRow();
 
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
+				ImGui::Text("Opacity");
+
+				ImGui::TableSetColumnIndex(1);
+				ImGui::SetNextItemWidth(-1.0f);
+
+				// Opaque는 셰이더가 알파를 1로 고정하고, Additive는 알파를 색에 곱하지 않아 값을 바꿔도 변화가 없다.
+				const bool bOpacityUsed = Effective && Effective->BlendState == EBlendState::AlphaBlend;
+				float TempOpacity = Effective ? Effective->DiffuseOrFactor.W : 1.0f;
+				ImGui::BeginDisabled(!bOpacityUsed);
+				if (ImGui::SliderFloat("##Opacity", &TempOpacity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+				{
+					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
+					if (Override)
+					{
+						Override->DiffuseOrFactor.W = TempOpacity;
+						Effective = Override;
+					}
+				}
+				ImGui::EndDisabled();
+				if (!bOpacityUsed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				{
+					ImGui::SetTooltip("Opacity applies only when Blend Mode is Alpha Blend.");
+				}
+
+				ImGui::TableNextRow();
+
+				// Specular는 Blinn-Phong만 계산한다. 다른 모델에서는 값을 바꿔도 변화가 없다.
+				const bool bSpecularUsed = !Effective || Effective->ShadingModel == ELightingModel::BlinnPhong;
+				const char* SpecularHint = !bSpecularUsed ? "Specular applies only to the Blinn-Phong shading model."
+					: (Effective && Effective->SpecularFactor <= 0.0f) ? "Specular Factor is 0, so no highlight is visible."
+					: nullptr;
+				const auto DrawSpecularHint = [SpecularHint]()
+				{
+					if (SpecularHint && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					{
+						ImGui::SetTooltip("%s", SpecularHint);
+					}
+				};
+
+				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Shininess");
 
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 
 				float TempShininess = Effective ? Effective->Shininess : 32.0f;
-				if (ImGui::DragFloat("##Shininess", &TempShininess, 0.5f, 1.0f, 256.0f))
+				ImGui::BeginDisabled(!bSpecularUsed);
+				// MTL Ns와 FBX 변환값은 256을 넘을 수 있으므로 위쪽은 제한하지 않는다.
+				const bool bShininessChanged = ImGui::DragFloat("##Shininess", &TempShininess, 0.5f, 1.0f, FLT_MAX);
+				ImGui::EndDisabled();
+				DrawSpecularHint();
+				if (bShininessChanged)
 				{
 					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 					if (Override)
@@ -849,7 +955,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				auto DrawMaterialColor = [&](const char* Label, const char* ID, FVector UMaterial::* Member, const FVector& Default)
 				{
-					ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(Label);
+					ImGui::TableSetColumnIndex(0); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(Label);
 					ImGui::TableSetColumnIndex(1); ImGui::SetNextItemWidth(-1.f);
 					FVector Value = Effective ? Effective->*Member : Default;
 					if (DrawLinearColorEdit3(ID, &Value.X))
@@ -857,11 +963,12 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 						Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 						if (Override) { Override->*Member = Value; Effective = Override; }
 					}
+					if (Member == &UMaterial::SpecularColor) { DrawSpecularHint(); }
 					ImGui::TableNextRow();
 				};
 				auto DrawMaterialFactor = [&](const char* Label, const char* ID, float UMaterial::* Member)
 				{
-					ImGui::TableSetColumnIndex(0); ImGui::TextUnformatted(Label);
+					ImGui::TableSetColumnIndex(0); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(Label);
 					ImGui::TableSetColumnIndex(1); ImGui::SetNextItemWidth(-1.f);
 					float Value = Effective ? Effective->*Member : 1.f;
 					if (ImGui::DragFloat(ID, &Value, .01f))
@@ -869,15 +976,19 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 						Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 						if (Override) { Override->*Member = std::max(0.f, Value); Effective = Override; }
 					}
+					if (Member == &UMaterial::SpecularFactor) { DrawSpecularHint(); }
 					ImGui::TableNextRow();
 				};
+				ImGui::BeginDisabled(!bSpecularUsed);
 				DrawMaterialColor("Specular Color", "##SpecularColor", &UMaterial::SpecularColor, FVector(1, 1, 1));
 				DrawMaterialFactor("Specular Factor", "##SpecularFactor", &UMaterial::SpecularFactor);
+				ImGui::EndDisabled();
 				DrawMaterialColor("Emissive Color", "##EmissiveColor", &UMaterial::EmissiveColor, FVector(0, 0, 0));
 				DrawMaterialFactor("Emissive Factor", "##EmissiveFactor", &UMaterial::EmissiveFactor);
 
 				// 4: UV Scroll Speed
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("UV Scroll");
 
 				ImGui::TableSetColumnIndex(1);
@@ -898,6 +1009,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// UV Tiling: 메시 UV에 곱하는 반복 횟수. 반복해 보이려면 Sampler가 Linear Wrap이어야 한다.
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("UV Tiling");
 
 				ImGui::TableSetColumnIndex(1);
@@ -918,6 +1030,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// World Tile Size: 0보다 크면 메시 UV 대신 월드 좌표로 이 크기마다 한 장씩 깐다.
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("World Tile");
 
 				ImGui::TableSetColumnIndex(1);
@@ -944,6 +1057,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// World Tile Space: 무늬를 월드 축에 고정할지, 메시 로컬 축을 따라 돌릴지
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("World Tile Space");
 
 				ImGui::TableSetColumnIndex(1);
@@ -976,6 +1090,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// 5: Sampler State
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Sampler");
 
 				ImGui::TableSetColumnIndex(1);
@@ -1009,6 +1124,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				// 6: Blend State
 				ImGui::TableSetColumnIndex(0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("Blend Mode");
 
 				ImGui::TableSetColumnIndex(1);
@@ -1065,7 +1181,7 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 	// 데칼 머티리얼은 슬롯이 여러 줄이라 맞춰지도록 모두 라벨 아래에 놓는다.
 	const bool bDecalMaterial = Property.Type == EPropertyType::Object && Property.Class == UMaterial::StaticClass() && Cast<UDecalComponent>(Object);
 
-	const bool bInline = Property.Type != EPropertyType::Transform && !bDecalMaterial && AvailableWidth >= 260.0f && ImGui::CalcTextSize(DisplayName).x < LabelWidth;
+	const bool bInline = Property.Type != EPropertyType::Transform && !bDecalMaterial && AvailableWidth >= EditorUIScale::Px(260.0f) && ImGui::CalcTextSize(DisplayName).x < LabelWidth;
 
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextWrapped("%s", DisplayName);
@@ -1161,14 +1277,12 @@ void DrawProperty(UObject* Object, const FProperty& Property, ImFont* CustomFont
 	{
 		FTransform* Value = static_cast<FTransform*>(ValuePtr);
 
-		ImGui::NewLine();
-
 		FTransform Transform = *Value;
 		bool bChange = false;
 
-		bChanged |= DrawVector3Controller("Location", Value->Location.V, 0.0f, 55.0f);
+		bChanged |= DrawVector3Controller("Location", Value->Location.V, 0.0f);
 		bChanged |= DrawRotatorAsXYZ("Rotation", Value->Rotation);
-		bChanged |= DrawVector3Controller("Scale", Value->Scale.V, 1.0f, 55.0f);
+		bChanged |= DrawVector3Controller("Scale", Value->Scale.V, 1.0f);
 
 		break;
 	}
@@ -1313,7 +1427,7 @@ void DrawPlayerCameraManagerDetails(const APlayerCameraManager& CameraManager)
 		const UCameraComponent* Camera{ CameraManager.GetViewTargetCamera() };
 		if (ImGui::BeginTable("ViewTargetDetails", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
-			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Shake Scale").x);
 			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 			DrawCameraDetailRow("Actor", ViewTarget ? ViewTarget->GetName() : "None");
 			DrawCameraDetailRow("Class", ViewTarget ? ViewTarget->GetClass()->Name : "None");
@@ -1343,7 +1457,7 @@ void DrawPlayerCameraManagerDetails(const APlayerCameraManager& CameraManager)
 		}
 		if (ImGui::BeginTable("ModifierDetails", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg))
 		{
-			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+			ImGui::TableSetupColumn("Property", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Shake Scale").x);
 			ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 			const char* State{ Modifier->IsDisabled() ? "Disabled" : Modifier->IsPendingDisable() ? "Blending out"
 																								  : "Enabled" };
@@ -1396,6 +1510,7 @@ void DrawActorHeader(AActor* Actor, UActorComponent*& OutSelectedComponent, UAct
 				OutAddedComponent = Actor->AddComponent(Class, FString(ComponentNameInputBuf));
 				if (OutAddedComponent)
 				{
+					OutAddedComponent->MarkUserCreated();
 					OutSelectedComponent = OutAddedComponent;
 				}
 				ComponentNameInputBuf[0] = '\0';
@@ -1432,7 +1547,9 @@ void FDetailsPanel::DrawShadowMapPreview(const ULightComponent& Light)
 		// 화면 조명에 선택되지 않은 Directional에는 그림자 작업이 생성되지 않는다.
 		if (LightWorld && LightWorld->GetScene().GetPrimaryDirectionalLight() != Light.SceneProxy)
 		{
+			ImGui::PushTextWrapPos(0.0f);
 			ImGui::TextDisabled("This directional light is not used by this world.");
+			ImGui::PopTextWrapPos();
 			ImGui::TextWrapped("Only the first visible directional light is used.");
 			return;
 		}
@@ -1587,7 +1704,9 @@ void FDetailsPanel::DrawShadowMapPreview(const ULightComponent& Light)
 	}
 	if (Renderer->IsShadowKnownEmpty(*Light.SceneProxy, ProjectionIndex, ViewId))
 	{
+		ImGui::PushTextWrapPos(0.0f);
 		ImGui::TextDisabled("No casters: depth target allocation skipped.");
+		ImGui::PopTextWrapPos();
 		return;
 	}
 	// Spot은 기존 공유 키 (0, 0)를 사용한다.
@@ -1628,7 +1747,7 @@ void FDetailsPanel::DrawShadowMapPreview(const ULightComponent& Light)
 	}
 
 	// 현재 Spot Shadow Map은 정사각형이며, 패널 폭 안에서 표시한다.
-	const float PreviewSize = std::min(256.0f, ImGui::GetContentRegionAvail().x);
+	const float PreviewSize = std::min(EditorUIScale::Px(256.0f), ImGui::GetContentRegionAvail().x);
 	if (PreviewSize <= 0.0f)
 	{
 		return;
@@ -1672,7 +1791,7 @@ void FDetailsPanel::Tick(float DeltaTime)
 
 void FDetailsPanel::OnRender()
 {
-	ImGui::SetNextWindowSize(ImVec2(400, 200), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(400.0f), EditorUIScale::Px(200.0f)), ImGuiCond_FirstUseEver);
 
 	ImGui::Begin("Details");
 
@@ -1839,16 +1958,27 @@ void FDetailsPanel::DrawCompoenetList(AActor* SelectedActor, UActorComponent*& O
 		FString Label = ActorComp->GetName();
 		const ImVec2 RowStart = ImGui::GetCursorScreenPos();
 		const float RowWidth = ImGui::GetContentRegionAvail().x;
+		const bool bIsEditingName = EditingNameComponent == ActorComp;
 
-		ImGui::TreeNodeEx("ActorComponentNode", Flags, "%s", Label.c_str());
+		ImGui::TreeNodeEx("ActorComponentNode", Flags, "%s", bIsEditingName ? "" : Label.c_str());
+
+		if (bIsEditingName)
+		{
+			DrawComponentRenameField(ActorComp);
+			ImGui::PopID();
+			continue;
+		}
 
 		if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
 		{
 			OutSelectedComponent = ActorComp;
 		}
 
+		HandleComponentRenameShortcut(ActorComp, OutSelectedComponent);
+
 		if (ImGui::BeginPopupContextItem("Component Context"))
 		{
+			DrawComponentRenameMenuItem(ActorComp);
 			if (ImGui::MenuItem("Delete", nullptr, false, ActorComp != Root))
 			{
 				PendingDeleteComponent = ActorComp;
@@ -1862,6 +1992,70 @@ void FDetailsPanel::DrawCompoenetList(AActor* SelectedActor, UActorComponent*& O
 
 		ImGui::PopID();
 	}
+}
+
+void FDetailsPanel::BeginComponentRename(UActorComponent* Component)
+{
+	EditingNameComponent = Component;
+	strncpy_s(ComponentNameEditBuffer, sizeof(ComponentNameEditBuffer), Component->GetName().c_str(), _TRUNCATE);
+	bFocusNameEdit = true;
+}
+
+void FDetailsPanel::HandleComponentRenameShortcut(UActorComponent* Component, const UActorComponent* SelectedComponent)
+{
+	if (Component == SelectedComponent && Component->IsUserCreated() && !ImGui::GetIO().WantTextInput
+		&& ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_F2, false))
+	{
+		BeginComponentRename(Component);
+	}
+}
+
+void FDetailsPanel::DrawComponentRenameMenuItem(UActorComponent* Component)
+{
+	if (ImGui::MenuItem("Rename", "F2", false, Component->IsUserCreated()))
+	{
+		BeginComponentRename(Component);
+	}
+	if (!Component->IsUserCreated() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+	{
+		ImGui::SetTooltip("Components created by the actor class cannot be renamed.");
+	}
+}
+
+void FDetailsPanel::DrawComponentRenameField(UActorComponent* Component)
+{
+	ImGui::SameLine();
+	if (bFocusNameEdit)
+	{
+		ImGui::SetKeyboardFocusHere();
+		bFocusNameEdit = false;
+	}
+
+	ImGui::SetNextItemWidth(-FLT_MIN);
+	const bool bConfirmed = ImGui::InputText("##Rename", ComponentNameEditBuffer,
+		sizeof(ComponentNameEditBuffer), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+	const bool bCancelled = ImGui::IsKeyPressed(ImGuiKey_Escape);
+	// 수정 없이 다른 곳을 눌러도 편집을 끝낸다.
+	if (!bCancelled && !bConfirmed && !ImGui::IsItemDeactivated())
+	{
+		return;
+	}
+
+	const FName NewName(ComponentNameEditBuffer);
+	AActor* Owner = Component->GetOwner();
+	if (!bCancelled && ComponentNameEditBuffer[0] != '\0' && NewName != NAME_None && NewName != Component->GetFName())
+	{
+		// 같은 Outer의 같은 이름은 NewObject가 재활용하므로 컴포넌트가 아닌 객체까지 함께 검사한다.
+		if (Owner && !Owner->FindComponentByName(NewName) && !StaticFindObjectFast(nullptr, Owner, NewName))
+		{
+			Component->SetName(NewName);
+		}
+		else
+		{
+			HTR_LOG(Warning, "A component with this name already exists in this Actor.");
+		}
+	}
+	EditingNameComponent = nullptr;
 }
 
 void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneComponent* Root, UActorComponent*& OutSelectedComponent)
@@ -1883,7 +2077,7 @@ void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneCom
 	}
 
 	const bool bIsLeaf = Children.IsEmpty();
-	bIsEditingName = (EditingNameComponent == Component);
+	const bool bIsEditingName = EditingNameComponent == Component;
 
 	ImGuiTreeNodeFlags Flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow;
 	if (Component == OutSelectedComponent)
@@ -1933,15 +2127,11 @@ void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneCom
 			OutSelectedComponent = Component;
 		}
 
-		if (Component != Root && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-		{
-			EditingNameComponent = Component;
-			strncpy_s(ComponentNameEditBuffer, sizeof(ComponentNameEditBuffer), Component->GetName().c_str(), _TRUNCATE);
-			bFocusNameEdit = true;
-		}
+		HandleComponentRenameShortcut(Component, OutSelectedComponent);
 
 		if (ImGui::BeginPopupContextItem("Component Context"))
 		{
+			DrawComponentRenameMenuItem(Component);
 			if (ImGui::MenuItem("Make Root", nullptr, false, Component != Root))
 			{
 				PendingMakeRootComponent = Component;
@@ -1961,36 +2151,7 @@ void FDetailsPanel::DrawSceneComponentNode(USceneComponent* Component, USceneCom
 	}
 	else
 	{
-		ImGui::SameLine();
-		if (bFocusNameEdit)
-		{
-			ImGui::SetKeyboardFocusHere();
-			bFocusNameEdit = false;
-		}
-
-		const bool bConfirmed = ImGui::InputText("Rename", ComponentNameEditBuffer,
-			sizeof(ComponentNameEditBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
-		const bool bCancelled = ImGui::IsItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape);
-		const bool bFinished = bConfirmed || ImGui::IsItemDeactivatedAfterEdit();
-		if (bCancelled || bFinished)
-		{
-			if (!bCancelled && ComponentNameEditBuffer[0] != '\0')
-			{
-				FName NewName(ComponentNameEditBuffer);
-				AActor* Owner = Component->GetOwner();
-
-				UActorComponent* Existing = Owner->FindComponentByName(NewName);
-				if (!Existing)
-				{
-					Component->SetName(FName(ComponentNameEditBuffer));
-				}
-				else
-				{
-					HTR_LOG(Warning, "A component with this name already exists in this Actor.");
-				}
-			}
-			EditingNameComponent = nullptr;
-		}
+		DrawComponentRenameField(Component);
 	}
 
 	if (bOpen && !bIsLeaf)
