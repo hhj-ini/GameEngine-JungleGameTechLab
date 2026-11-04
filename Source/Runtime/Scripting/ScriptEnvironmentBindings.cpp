@@ -2,10 +2,12 @@
 #include "Scripting/ScriptEnvironmentBindings.h"
 
 #include "Components/ActorComponent.h"
+#include "Components/DecalComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/SceneTransitionManager.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Actor/DecalActor.h"
 #include "GameFramework/PlayerController.h"
 #include "Asset/AssetManager.h"
 #include "Core/ResourcePaths.h"
@@ -109,6 +111,47 @@ void BindScriptWorldEnvironment(sol::environment& TargetEnvironment, UActorCompo
 		{
 		UWorld* World = GetOwnerWorld();
 		return GEngine && World && GEngine->SetGameMouseCapture(World, Enabled); });
+
+	// 런타임에 데칼을 찍는다. 페이드가 끝나면 액터까지 스스로 지워지고, 씬에는 저장되지 않는다.
+	// Desc 필드: Location, Rotation, Size(반 길이), Texture, NormalTexture, SpecularFactor, FadeInDuration, FadeStartDelay, FadeDuration
+	TargetEnvironment.set_function("SpawnDecal", [GetOwnerWorld](const sol::table& Desc)
+		{
+		UWorld* World = GetOwnerWorld();
+		if (!World)
+		{
+			return false;
+		}
+
+		const FTransform Transform{ Desc.get<sol::optional<FRotator>>("Rotation").value_or(FRotator()), Desc.get<sol::optional<FVector>>("Location").value_or(FVector()) };
+		ADecalActor* Actor = Cast<ADecalActor>(World->SpawnActor(ADecalActor::StaticClass(), NAME_None, &Transform));
+		UDecalComponent* Decal = Actor ? Actor->GetDecal() : nullptr;
+		if (!Decal)
+		{
+			return false;
+		}
+		Actor->SetFlags(EObjectFlags::RF_Transient);
+
+		Decal->SetDecalSize(Desc.get<sol::optional<FVector>>("Size").value_or(FVector(1.0f, 1.0f, 1.0f)));
+		Decal->SetFadeInDuration(Desc.get_or("FadeInDuration", 0.0f));
+		Decal->SetFadeStartDelay(Desc.get_or("FadeStartDelay", 0.0f));
+		Decal->SetFadeDuration(Desc.get_or("FadeDuration", 0.0f));
+
+		// UDecalComponent 생성자가 데칼마다 만든 머티리얼 인스턴스라서 바로 고쳐 써도 다른 데칼에 번지지 않는다.
+		if (UMaterial* Material = Decal->GetDecalMaterial())
+		{
+			Material->SpecularFactor = Desc.get_or("SpecularFactor", Material->SpecularFactor);
+			const FString TexturePath = Desc.get_or("Texture", FString());
+			const FString NormalPath = Desc.get_or("NormalTexture", FString());
+			if (UTexture2D* Texture = TexturePath.empty() ? nullptr : UAssetManager::Get().LoadTexture(TexturePath))
+			{
+				Material->Textures[0] = Texture;
+			}
+			if (UTexture2D* Normal = NormalPath.empty() ? nullptr : UAssetManager::Get().LoadTexture(NormalPath))
+			{
+				Material->Textures[1] = Normal;
+			}
+		}
+		return true; });
 
 	// 커서 모드와 화면 UI는 스크립트 World의 PlayerController가 가진다. 에디터 World에는 없으므로 아무 일도 하지 않는다.
 	const auto GetPlayerController = [GetOwnerWorld]() -> APlayerController*

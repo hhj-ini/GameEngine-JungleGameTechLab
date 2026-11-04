@@ -1045,9 +1045,6 @@ void FSkeletalMeshEditor::OnRender()
 
 void FSkeletalMeshEditor::DrawSkeletonTree()
 {
-	ImGui::TextUnformatted("Skeleton Tree");
-	ImGui::Separator();
-
 	// 키보드 내비게이션을 끈다. 켜 두면 클릭한 노드가 포커스를 받아 Space가 노드 접기 / 펼치기로 먹힌다
 	ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
 	for (const int32 RootIndex : RootBones)
