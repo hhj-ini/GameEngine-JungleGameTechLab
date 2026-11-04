@@ -13,7 +13,7 @@
 #include "Math/Frustum.h"
 #include "Render/ProjectedShadowInfo.h"
 #include "Render/ShadowSettings.h"
-#include "Components/SkeletalMeshComponent.h"
+#include "Components/SkinnedMeshComponent.h"
 
 #include <algorithm>
 #include <cmath>
@@ -77,7 +77,7 @@ void FSceneGatherer::GatherRenderPackets(FScene& Scene, FRenderQueue& RenderQueu
 					return;
 				}
 
-				if (!bDrawSkeletalMesh && Cast<USkeletalMeshComponent>(Proxy->GetComponent()))
+				if (!bDrawSkeletalMesh && Cast<USkinnedMeshComponent>(Proxy->GetComponent()))
 				{
 					return;
 				}
@@ -595,8 +595,8 @@ void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& Sh
 
 		// 이번 범위는 정적 메시이며, 에디터 표시용 메시를 제외한다.
 		auto* StaticComponent = Cast<UStaticMeshComponent>(Proxy->GetComponent());
-		auto* SkeletalMeshComponent = Cast<USkeletalMeshComponent>(Proxy->GetComponent());
-		if ((!StaticComponent || StaticComponent->IsEditorIcon()) && !SkeletalMeshComponent)
+		auto* SkinnedMeshComponent = Cast<USkinnedMeshComponent>(Proxy->GetComponent());
+		if ((!StaticComponent || StaticComponent->IsEditorIcon()) && !SkinnedMeshComponent)
 		{
 			return;
 		}
@@ -624,9 +624,9 @@ void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& Sh
 			StaticComponent->SubmitToRenderQueue(MeshPackets, 0);
 
 		}
-		else if (SkeletalMeshComponent)
+		else if (SkinnedMeshComponent)
 		{
-			SkeletalMeshComponent->SubmitToRenderQueue(MeshPackets);
+			SkinnedMeshComponent->SubmitToRenderQueue(MeshPackets);
 		}
 
 		bool bPacketAdded = false;
