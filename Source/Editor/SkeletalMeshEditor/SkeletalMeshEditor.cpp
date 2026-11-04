@@ -1,6 +1,7 @@
 #include "EnginePCH.h"
 
 #include "Editor/SkeletalMeshEditor/SkeletalMeshEditor.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 
 #include "Asset/AssetManager.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -132,6 +133,12 @@ namespace
 		Reset,
 	};
 
+	// 불러오지 못한 아이콘은 글자나 기본 화살표로 대신한다
+	bool IsIconReady(const UTexture2D* Icon)
+	{
+		return Icon && Icon->GetResource();
+	}
+
 	// 표 안의 작은 아이콘 버튼. 배경은 투명
 	bool DrawIconButton(const char* Id, UTexture2D* Icon)
 	{
@@ -159,7 +166,7 @@ namespace
 		{
 			return false;
 		}
-		ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, 60.0f);
+		ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Location").x);
 		ImGui::TableSetupColumn("Space", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
 		ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 		ImGui::TableSetupColumn("Reset", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
@@ -183,7 +190,7 @@ namespace
 		{
 			// 아이콘을 못 불러오면 글자
 			UTexture2D* SpaceIcon = *bLocalSpace ? Icons.Local : Icons.World;
-			const bool bClicked = SpaceIcon ? DrawIconButton("##Space", SpaceIcon) : ImGui::SmallButton(*bLocalSpace ? "L##Space" : "W##Space");
+			const bool bClicked = IsIconReady(SpaceIcon) ? DrawIconButton("##Space", SpaceIcon) : ImGui::Button(*bLocalSpace ? "L##Space" : "W##Space", ImVec2(ImGui::GetFrameHeight(), 0.0f));
 			if (bClicked)
 			{
 				*bLocalSpace = !*bLocalSpace;
@@ -205,7 +212,7 @@ namespace
 		if (bCanReset)
 		{
 			// 아이콘을 못 불러오면 ImGui 기본 화살표
-			const bool bClicked = Icons.Reset ? DrawIconButton("##Reset", Icons.Reset) : ImGui::ArrowButton("##Reset", ImGuiDir_Left);
+			const bool bClicked = IsIconReady(Icons.Reset) ? DrawIconButton("##Reset", Icons.Reset) : ImGui::ArrowButton("##Reset", ImGuiDir_Left);
 			if (bClicked)
 			{
 				Result = ETransformRowResult::Reset;
@@ -960,7 +967,7 @@ void FSkeletalMeshEditor::OnRender()
 		bFocusRequested = false;
 	}
 
-	ImGui::SetNextWindowSize(ImVec2(1100, 650), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(1100.0f), EditorUIScale::Px(650.0f)), ImGuiCond_FirstUseEver);
 	bIsVisible = ImGui::Begin(WindowTitle.c_str(), &bIsOpen);
 	if (!bIsVisible)
 	{
@@ -980,16 +987,24 @@ void FSkeletalMeshEditor::OnRender()
 	// 왼쪽 트리 | 가운데 뷰포트 | 오른쪽 디테일. 열 경계선을 드래그해 폭을 바꾼다
 	// 폭은 imgui.ini에 창 ID(에셋)별로 저장된다. 창 크기가 바뀌면 뷰포트(Stretch)만 늘고 준다
 	constexpr ImGuiTableFlags LayoutFlags = ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV;
-	if (ImGui::BeginTable("##SkeletalMeshEditorLayout", 3, LayoutFlags))
+	// 저장되는 폭은 이 이름에 묶인다. 폭 계산이 바뀌면 옛 저장값이 덮어쓰지 않도록 이름을 바꿨다
+	if (ImGui::BeginTable("##SkeletalMeshEditorColumns", 3, LayoutFlags))
 	{
-		ImGui::TableSetupColumn("SkeletonTree", ImGuiTableColumnFlags_WidthFixed, 250.0f);
+		// 디테일 칸 초기 폭: 라벨 + 아이콘 2개 + 값 3칸("-179.999")에 표 / 창 여백을 더한다
+		const ImGuiStyle& Style = ImGui::GetStyle();
+		const float DetailsWidth = ImGui::CalcTextSize("Location").x + ImGui::GetFrameHeight() * 2.0f
+			+ (ImGui::CalcTextSize("-179.999").x + Style.FramePadding.x * 2.0f + Style.ItemInnerSpacing.x) * 3.0f
+			+ Style.CellPadding.x * 8.0f + Style.WindowPadding.x * 2.0f;
+
+		ImGui::TableSetupColumn("SkeletonTree", ImGuiTableColumnFlags_WidthFixed, EditorUIScale::Px(250.0f));
 		ImGui::TableSetupColumn("Viewport", ImGuiTableColumnFlags_WidthStretch);
-		ImGui::TableSetupColumn("Details", ImGuiTableColumnFlags_WidthFixed, 300.0f);
+		ImGui::TableSetupColumn("Details", ImGuiTableColumnFlags_WidthFixed, DetailsWidth);
 		ImGui::TableNextRow();
 
 		// 칸마다 Child로 감싸 따로 스크롤되게 한다. 높이 0 = 창 아래 끝까지
 		ImGui::TableSetColumnIndex(0);
-		ImGui::BeginChild("SkeletonTree");
+		// 깊은 본 이름이 칸 끝에서 잘리지 않도록 가로로 스크롤할 수 있게 한다
+		ImGui::BeginChild("SkeletonTree", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
 		DrawSkeletonTree();
 		ImGui::EndChild();
 
@@ -1058,7 +1073,7 @@ void FSkeletalMeshEditor::DrawBoneTreeNode(int32 BoneIndex)
 		SelectedBoneIndex = BoneIndex;
 	}
 	UTexture2D* Icon = BoneHasWeights[BoneIndex] != 0 ? BoneIcon : BoneNonWeightedIcon;
-	if (Icon)
+	if (IsIconReady(Icon))
 	{
 		const float IconSize = ImGui::GetTextLineHeight();
 		ImGui::SameLine();
@@ -1128,11 +1143,11 @@ void FSkeletalMeshEditor::DrawViewport()
 		// 왼쪽 위 통계 (레벨 뷰포트 stat 표시처럼 이미지 위에 겹쳐 그린다)
 		const FString Stats = std::format("Bones: {}\nVertices: {}\nTriangles: {}",
 			Mesh->RefSkeleton.GetNum(), Mesh->GetMeshData().Vertices.Num(), Mesh->GetMeshData().Indices.Num() / 3);
-		const ImVec2 StatsPos(ImagePos.x + 8.0f, ImagePos.y + 8.0f);
+		const ImVec2 StatsPos(ImagePos.x + EditorUIScale::Px(8.0f), ImagePos.y + EditorUIScale::Px(8.0f));
 		const ImVec2 StatsSize = ImGui::CalcTextSize(Stats.c_str());
 		ImDrawList* DrawList = ImGui::GetWindowDrawList();
-		DrawList->AddRectFilled(ImVec2(StatsPos.x - 4.0f, StatsPos.y - 4.0f),
-			ImVec2(StatsPos.x + StatsSize.x + 4.0f, StatsPos.y + StatsSize.y + 4.0f), IM_COL32(0, 0, 0, 110), 3.0f);
+		DrawList->AddRectFilled(ImVec2(StatsPos.x - EditorUIScale::Px(4.0f), StatsPos.y - EditorUIScale::Px(4.0f)),
+			ImVec2(StatsPos.x + StatsSize.x + EditorUIScale::Px(4.0f), StatsPos.y + StatsSize.y + EditorUIScale::Px(4.0f)), IM_COL32(0, 0, 0, 110), EditorUIScale::Px(3.0f));
 		DrawList->AddText(StatsPos, IM_COL32(255, 255, 255, 230), Stats.c_str());
 
 		// Image는 입력을 받지 않으므로 같은 자리에 같은 크기의 투명 버튼을 올려 마우스 입력을 받는다

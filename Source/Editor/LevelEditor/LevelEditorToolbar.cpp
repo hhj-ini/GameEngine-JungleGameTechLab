@@ -2,6 +2,7 @@
 #include "LevelEditorToolbar.h"
 
 #include "Asset/AssetManager.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 
 namespace
 {
@@ -21,32 +22,25 @@ void EndToolbarGroup()
 
 	ImDrawList* DL = ImGui::GetWindowDrawList();
 	DL->ChannelsSetCurrent(0);
-	DL->AddRectFilled({ Min.x - 4, Min.y - 2 }, { Max.x + 4, Max.y + 2 }, IM_COL32(45, 45, 45, 255), 4.0f);
+	const float MarginX = EditorUIScale::Px(4.0f);
+	const float MarginY = EditorUIScale::Px(2.0f);
+	DL->AddRectFilled({ Min.x - MarginX, Min.y - MarginY }, { Max.x + MarginX, Max.y + MarginY }, IM_COL32(45, 45, 45, 255), EditorUIScale::Px(4.0f));
 	DL->ChannelsMerge();
-}
-
-void ToolbarSeparator()
-{
-	ImGui::SameLine(0, 12);
-	const ImVec2 P = ImGui::GetCursorScreenPos();
-	const float H = ImGui::GetFrameHeight();
-	ImGui::GetWindowDrawList()->AddLine({ P.x, P.y }, { P.x, P.y + H }, IM_COL32(70, 70, 70, 255));
-	ImGui::Dummy({ 1, H });
-	ImGui::SameLine(0, 12);
 }
 }
 
 void FLevelEditorToolbar::Draw()
 {
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 8, 6 });
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 4, 4 });
+	const float PaddingY = EditorUIScale::Px(4.0f);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { EditorUIScale::Px(8.0f), PaddingY });
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { EditorUIScale::Px(4.0f), EditorUIScale::Px(4.0f) });
+	const float Height = ImGui::GetFrameHeight() + PaddingY * 2.0f;
 	const bool bOpen = ImGui::BeginViewportSideBar("##LevelEditorToolbar", ImGui::GetMainViewport(),
 		ImGuiDir_Up, Height, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings);
 
 	if (bOpen)
 	{
 		DrawFileGroup();
-		ToolbarSeparator();
 		DrawPlayGroup();
 	}
 	ImGui::End(); // Begin 결과와 관계없이 항상 End

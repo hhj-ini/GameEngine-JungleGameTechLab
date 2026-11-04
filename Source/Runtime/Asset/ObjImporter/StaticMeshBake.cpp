@@ -21,7 +21,7 @@ static_assert(std::is_trivially_copyable_v<FLODSourceVertex>);
 namespace
 {
 // FStaticMeshData, FVertex, FStaticMeshSection, FStaticMaterialSlot 구조가 바뀌면 올린다
-constexpr uint32 BakeVersion{ 5 };
+constexpr uint32 BakeVersion{ 6 };
 
 struct FBakeHeader
 {
@@ -135,7 +135,7 @@ TUniquePtr<FStaticMeshData> FStaticMeshBake::ReadBaked(const FString& BinPath)
 	for (uint32 i = 0; i < MaterialSlotsNum; ++i)
 	{
 		FStaticMaterialSlot Slot{};
-		if (!ReadString(In, Slot.Name) || !ReadPod<FVector4>(In, Slot.BaseColor) || !ReadString(In, Slot.DiffuseTexturePath) || !ReadString(In, Slot.NormalTexturePath))
+		if (!ReadString(In, Slot.Name) || !ReadPod<FVector4>(In, Slot.BaseColor) || !ReadPod<FVector>(In, Slot.SpecularColor) || !ReadPod<float>(In, Slot.Shininess) || !ReadString(In, Slot.DiffuseTexturePath) || !ReadString(In, Slot.NormalTexturePath))
 		{
 			return nullptr;
 		}
@@ -181,6 +181,8 @@ void FStaticMeshBake::WriteBaked(const FString& BinPath, const FStaticMeshData& 
 	{
 		WriteString(Out, Slot.Name);
 		WritePod<FVector4>(Out, Slot.BaseColor);
+		WritePod<FVector>(Out, Slot.SpecularColor);
+		WritePod<float>(Out, Slot.Shininess);
 		WriteString(Out, Slot.DiffuseTexturePath);
 		WriteString(Out, Slot.NormalTexturePath);
 	}
