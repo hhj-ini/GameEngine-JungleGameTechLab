@@ -83,6 +83,8 @@ private:
     void CreatePreviewScene();
     // 메시에서 가장 낮은 정점의 Z. 바닥 높이
     float ComputeFloorHeight() const;
+    // 원점에서 바닥 귀퉁이와 메시 정점 중 가장 먼 거리. 카메라 Far 계산에 쓴다
+    float ComputeSceneRadius() const;
     // 뷰포트 칸 크기가 바뀌었으면 렌더 타깃을 다시 만든다
     void UpdateRenderTargets();
     // 오빗 값(Target, Yaw, Pitch, Distance)으로 카메라 위치와 방향 설정
@@ -151,6 +153,7 @@ private:
     float OrbitYaw = -90.0f;
     float OrbitPitch = -15.0f;
     float OrbitDistance = 3.0f;               // m
+    float SceneRadius = 0.0f;                 // m. 생성자에서 한 번 구한다
 
     TArray<TArray<int32>> BoneChildren;         // 트리 / 자식 연결용. 생성자에서 한 번 만든다
     TArray<int32> RootBones;                    // ParentIndex가 -1인 본들

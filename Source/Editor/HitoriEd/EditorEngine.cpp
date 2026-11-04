@@ -307,8 +307,8 @@ bool UEditorEngine::Init()
 	EditorControlsPanel->SetWorld(GetActiveWorld());
 	EditorControlsPanel->SetIsPlayingQuery([this]()
 		{ return IsPlaying(); });
-	EditorControlsPanel->SetIsShortcutBlockedQuery([this]()
-		{ return SkeletalMeshEditorManager->IsAnyEditorFocused(); });
+	EditorControlsPanel->SetKeyboardBlockedQuery([this]()
+		{ return SkeletalMeshEditorManager->HasFocusedEditor(); });
 	EditorControlsPanel->SetGizmo(Gizmo.get());
 	EditorControlsPanel->SetViewportsPanel(ViewportsPanel);
 
@@ -550,7 +550,8 @@ void UEditorEngine::BeginFrame(const float DeltaTime)
 	FStatOverlay::Tick(DeltaTime);
 	EditorControlsPanel->FEditorControlsPanel::DeltaTime = DeltaTime;
 
-	if (!ImGui::GetIO().WantTextInput && !SkeletalMeshEditorManager->IsAnyEditorFocused() && FInputSystem::IsKeyPressed(EKeyCode::Delete))
+	// 뷰어에 포커스가 있으면 레벨 액터를 지우지 않는다
+	if (!ImGui::GetIO().WantTextInput && !SkeletalMeshEditorManager->HasFocusedEditor() && FInputSystem::IsKeyPressed(EKeyCode::Delete))
 	{
 		DeleteActor(OutlinerPanel->GetSelectedActor());
 	}
@@ -645,6 +646,11 @@ void UEditorEngine::RenderMultipleViewports()
 		PrepareView(PIEViewIndex, PIERenderingInfo);
 	}
 
+	// Skeletal Mesh Editor 프리뷰도 같은 그림자 작업에 넣으므로 그림자보다 먼저 준비한다.
+	TArray<const FSkeletalMeshEditor*> Previews;
+	TArray<FSceneView> PreviewViews;
+	PrepareSkeletalMeshPreviews(Previews, PreviewViews);
+
 	// 같은 World를 보는 View를 묶어 지역광 작업을 공유하고, 모든 World의 그림자를 한 번에 그린다.
 	// 빈 목록도 넘겨 이전 프레임의 작업·바인딩·타일 할당을 정리한다.
 	TArray<FSceneShadowViews> ShadowViews;
@@ -659,6 +665,14 @@ void UEditorEngine::RenderMultipleViewports()
 				Group.Views.Add(&SceneViews[ViewIndex]);
 			}
 		}
+		ShadowViews.Add(Group);
+	}
+	// 프리뷰는 에디터마다 월드가 따로라 View 하나씩 묶는다.
+	for (int32 PreviewIndex = 0; PreviewIndex < Previews.Num(); ++PreviewIndex)
+	{
+		FSceneShadowViews Group{};
+		Group.World = Previews[PreviewIndex]->GetPreviewWorld();
+		Group.Views.Add(&PreviewViews[PreviewIndex]);
 		ShadowViews.Add(Group);
 	}
 	SceneRenderer->RenderShadowDepths(ShadowViews);
@@ -720,36 +734,45 @@ void UEditorEngine::RenderMultipleViewports()
 	}
 
 	// Skeletal Mesh Editor 프리뷰는 레벨 View와 월드가 달라 따로 그린다. ImGui가 그리기 전에 끝나야 한다.
-	RenderSkeletalMeshPreviews();
+	RenderSkeletalMeshPreviews(Previews, PreviewViews);
 }
 
-void UEditorEngine::RenderSkeletalMeshPreviews()
+void UEditorEngine::PrepareSkeletalMeshPreviews(TArray<const FSkeletalMeshEditor*>& OutPreviews, TArray<FSceneView>& OutViews)
 {
-	TArray<const FSkeletalMeshEditor*> Previews;
-	SkeletalMeshEditorManager->GetPreviewsToRender(Previews);
+	SkeletalMeshEditorManager->GetPreviewsToRender(OutPreviews);
 
-	for (const FSkeletalMeshEditor* Preview : Previews)
+	for (const FSkeletalMeshEditor* Preview : OutPreviews)
 	{
+		// 그림자 작업이 최신 Transform을 쓰도록 먼저 반영한다
+		SceneRenderer->BeginRenderViews(*Preview->GetPreviewWorld());
+
+		// MakeSceneView와 같지만 ViewIndex 대신 에디터 값을 쓴다
+		FSceneView View{};
+		Preview->GetViewportClient().CalcSceneView(View);
+		View.ViewId = Preview->GetViewId();
+		View.SceneTargets = Preview->GetRenderingInfo();
+		View.SceneTargets.ColorRenderTargets[0].Texture = Preview->GetHDRTarget();
+		View.bDrawPrimitives = true;
+		View.bDynamicShadows = true;
+		View.bFog = false;
+		View.Exposure = SettingsPanel->GetSettings().Exposure;
+		View.SkyPanorama = EditorResourcePaths::AssetViewerSkyPanorama;
+		OutViews.Add(View);
+	}
+}
+
+void UEditorEngine::RenderSkeletalMeshPreviews(const TArray<const FSkeletalMeshEditor*>& Previews, const TArray<FSceneView>& Views)
+{
+	for (int32 PreviewIndex = 0; PreviewIndex < Previews.Num(); ++PreviewIndex)
+	{
+		const FSkeletalMeshEditor* Preview = Previews[PreviewIndex];
+		const FSceneView& View = Views[PreviewIndex];
 		UWorld& PreviewWorld = *Preview->GetPreviewWorld();
 		const FEditorViewportClient& Client = Preview->GetViewportClient();
 		const FRenderingInfo& PreviewRenderingInfo = Preview->GetRenderingInfo();
 
 		// 레벨 View 뒤라 라이트 버퍼를 이 월드 것으로 다시 채운다. 다음 프레임 레벨 View도 다시 채운다.
-		SceneRenderer->BeginRenderViews(PreviewWorld);
 		PreviewWorld.GetScene().UpdateLights(Renderer);
-
-		// MakeSceneView와 같지만 ViewIndex 대신 에디터 값을 쓴다
-		FSceneView View{};
-		Client.CalcSceneView(View);
-		View.ViewId = Preview->GetViewId();
-		View.SceneTargets = PreviewRenderingInfo;
-		View.SceneTargets.ColorRenderTargets[0].Texture = Preview->GetHDRTarget();
-		View.bDrawPrimitives = true;
-		// 그림자는 프레임 시작에 레벨 View와 한 번에 그리므로 프리뷰는 끈다
-		View.bDynamicShadows = false;
-		View.bFog = false;
-		View.Exposure = SettingsPanel->GetSettings().Exposure;
-		View.SkyPanorama = EditorResourcePaths::AssetViewerSkyPanorama;
 
 		BuildRenderQueue(Client, PreviewWorld);
 		SceneRenderer->RenderView(PreviewWorld, View, RenderQueue, PreviewRenderingInfo.ColorRenderTargets[0].Texture);

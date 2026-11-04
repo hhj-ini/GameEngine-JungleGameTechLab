@@ -108,6 +108,24 @@ void FSkeletalMeshEditorManager::ReopenRetiredEditors()
 	}
 }
 
+bool FSkeletalMeshEditorManager::HasFocusedEditor() const
+{
+	// 패널이 꺼지면 OnRender가 안 불려 에디터의 포커스 값이 갱신되지 않으므로 여기서 막는다
+	if (!IsOpen())
+	{
+		return false;
+	}
+
+	for (const auto& Editor : Editors)
+	{
+		if (Editor->IsFocused())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void FSkeletalMeshEditorManager::GetPreviewsToRender(TArray<const FSkeletalMeshEditor*>& OutEditors) const
 {
 	OutEditors.Reset();
