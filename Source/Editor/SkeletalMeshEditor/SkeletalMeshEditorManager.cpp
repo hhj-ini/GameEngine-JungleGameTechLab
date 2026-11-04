@@ -44,24 +44,6 @@ void FSkeletalMeshEditorManager::OnRender()
 	}
 }
 
-bool FSkeletalMeshEditorManager::IsAnyEditorFocused() const
-{
-	// 패널이 꺼지면 OnRender가 안 불려 포커스 값이 갱신되지 않는다
-	if (!IsOpen())
-	{
-		return false;
-	}
-
-	for (const auto& Editor : Editors)
-	{
-		if (Editor->IsFocused())
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
 void FSkeletalMeshEditorManager::OpenEditor(USkeletalMesh* Mesh)
 {
 	if (!Mesh)
