@@ -22,6 +22,7 @@
 // 피킹 결과와 View별 Billboard 행렬 공급에 사용한다.
 #include "Collision/HitResult.h"
 #include "Components/BillboardComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/Actor/LightActorBase.h"
 
 #include "Asset/AssetManager.h"
@@ -287,6 +288,11 @@ bool UEditorEngine::Init()
 		[this](AActor* Actor)
 		{
 			DeleteActor(Actor);
+		});
+	OutlinerPanel->SetActorDoubleClickCallback(
+		[this](AActor* Actor)
+		{
+			FocusViewportOnActor(Actor);
 		});
 	DetailsPanel->SetDeleteComponentCallback(
 		[this](UActorComponent* Component)
@@ -1519,6 +1525,84 @@ UWorld* UEditorEngine::CreatePIEWorldByDuplication(FWorldContext& PIEContext, UW
 	UWorld* NewPIEWorld = UWorld::GetDuplicatedWorldForPIE(InEditorWorld);
 	PIEContext.SetCurrentWorld(NewPIEWorld);
 	return NewPIEWorld;
+}
+
+// 라이트 아이콘처럼 화면 크기를 위한 에디터 표시와 메시가 없어 크기가 0인 프리미티브는 액터의 크기로 치지 않는다.
+static bool TryGetActorFramingBounds(const AActor& Actor, FBox& OutBounds)
+{
+	constexpr float MinimumExtent = 1.0e-4f;
+	bool bHasBounds = false;
+	for (UActorComponent* Component : Actor.GetComponents())
+	{
+		const UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Component);
+		if (!Primitive)
+		{
+			continue;
+		}
+
+		const UBillboardComponent* Billboard = Cast<UBillboardComponent>(Component);
+		const UStaticMeshComponent* StaticMesh = Cast<UStaticMeshComponent>(Component);
+		if ((Billboard && Billboard->IsEditorIcon()) || (StaticMesh && StaticMesh->IsEditorIcon()))
+		{
+			continue;
+		}
+
+		const FBox Bounds = Primitive->CalcBounds();
+		const FVector Size = Bounds.Max - Bounds.Min;
+		if (Size.X <= MinimumExtent && Size.Y <= MinimumExtent && Size.Z <= MinimumExtent)
+		{
+			continue;
+		}
+
+		if (bHasBounds)
+		{
+			OutBounds.Expand(Bounds);
+		}
+		else
+		{
+			OutBounds = Bounds;
+			bHasBounds = true;
+		}
+	}
+	return bHasBounds;
+}
+
+void UEditorEngine::FocusViewportOnActor(AActor* Actor)
+{
+	if (!Actor)
+	{
+		return;
+	}
+
+	int32 ViewIndex = ViewportsPanel->GetActiveViewIndex();
+	if (!ViewportsPanel->IsViewActive(ViewIndex))
+	{
+		ViewIndex = ViewportsPanel->GetEditorViewIndex();
+	}
+	if (!ViewportsPanel->IsViewActive(ViewIndex))
+	{
+		return;
+	}
+
+	// PIE 중 아웃라이너는 PlayWorld를 보여주지만 PIE가 아닌 View는 EditorWorld를 그리므로 같은 월드일 때만 옮긴다.
+	FEditorViewportClient& Client = ViewportsPanel->GetViewportClient(ViewIndex);
+	if (GetWorldForView(ViewIndex) != Actor->GetWorld() || Client.HasCameraOverride())
+	{
+		HTR_LOG(Info, "Cannot frame {}: the active view is not showing its world with an editor camera.", Actor->GetName());
+		return;
+	}
+
+	FBox Bounds;
+	if (TryGetActorFramingBounds(*Actor, Bounds))
+	{
+		Client.FrameBounds((Bounds.Min + Bounds.Max) * 0.5f, (Bounds.Max - Bounds.Min) * 0.5f);
+	}
+	else
+	{
+		// 라이트·빈 액터는 크기가 없으므로 한 변 2m 상자를 비추는 거리로 위치를 보여준다.
+		constexpr float DefaultHalfExtent = 1.0f;
+		Client.FrameBounds(Actor->GetActorLocation(), FVector(DefaultHalfExtent, DefaultHalfExtent, DefaultHalfExtent));
+	}
 }
 
 void UEditorEngine::OnActiveWorldChanged()

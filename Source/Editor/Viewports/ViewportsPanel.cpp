@@ -69,6 +69,11 @@ void FViewportsPanel::UpdateViewports(const float DeltaTime, const float MoveSpe
 {
 	UpdateLayout();
 	UpdateInput(DeltaTime, MoveSpeed, MouseSensitivity);
+	// 이동 도중 입력 대상이 다른 View로 바뀌어도 끝까지 진행되도록 모든 View를 갱신한다.
+	for (FEditorViewportClient& Client : ViewportClients)
+	{
+		Client.TickFrameTransition(DeltaTime);
+	}
 	// 겹친 창은 Hover 선택에서 제외하고 우클릭 Capture를 우선한다.
 	if (IsHovered() || CapturedViewIndex != InvalidViewIndex)
 	{

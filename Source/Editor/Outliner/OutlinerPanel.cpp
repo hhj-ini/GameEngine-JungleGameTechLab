@@ -257,6 +257,12 @@ void FOutlinerPanel::DrawActorNode(const FOutlinerRow& Row)
 		SelectActor(Actor);
 	}
 
+	// 화살표를 빠르게 두 번 눌러 접고 펴는 동작은 더블 클릭으로 치지 않는다.
+	if (DoubleClickCallback && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
+	{
+		DoubleClickCallback(Actor);
+	}
+
 	if (SelectedObject == Actor && !ImGui::GetIO().WantTextInput
 		&& ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_F2, false))
 	{

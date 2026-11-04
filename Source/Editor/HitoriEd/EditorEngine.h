@@ -220,6 +220,8 @@ private:
 	bool bIsPaused = false;
 
 	void ResetSceneSelection();
+	// 입력 대상 View의 카메라를 액터 전체가 들어오게 옮긴다. PIE 게임 카메라를 쓰는 View나 다른 월드를 그리는 View는 옮기지 않는다.
+	void FocusViewportOnActor(AActor* Actor);
 
 	void CreateNewScene();
 	void OpenScene();

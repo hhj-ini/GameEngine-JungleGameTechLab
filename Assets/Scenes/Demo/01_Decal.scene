@@ -16,9 +16,9 @@
                                         "BlendState": "Opaque",
                                         "DiffuseOrFactor": {
                                             "W": 1.0,
-                                            "X": 1.0,
-                                            "Y": 1.0,
-                                            "Z": 1.0
+                                            "X": 0.47,
+                                            "Y": 0.44,
+                                            "Z": 0.38
                                         },
                                         "EmissiveColor": {
                                             "X": 0.0,
@@ -35,18 +35,14 @@
                                             "Y": 1.0,
                                             "Z": 1.0
                                         },
-                                        "SpecularFactor": 1.0,
+                                        "SpecularFactor": 0.1,
                                         "Textures": [
-                                            "Assets/Textures/T_BrickWall.png",
+                                            "WhiteTexture",
                                             "FlatNormalTexture"
                                         ],
                                         "UVScrollSpeed": [
                                             0.0,
                                             0.0
-                                        ],
-                                        "UVTiling": [
-                                            2.0,
-                                            2.0
                                         ]
                                     }
                                 }
@@ -56,19 +52,19 @@
                                 "StaticMesh": "Cube",
                                 "Transform": {
                                     "Location": {
-                                        "X": 5.0,
+                                        "X": 0.0,
                                         "Y": 0.0,
-                                        "Z": 5.0
+                                        "Z": -0.5
                                     },
                                     "Rotation": {
                                         "Pitch": 0.0,
                                         "Roll": 0.0,
-                                        "Yaw": -1.8147408962249756
+                                        "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 10.0,
-                                        "Y": 10.0,
-                                        "Z": 10.0
+                                        "X": 60.0,
+                                        "Y": 60.0,
+                                        "Z": 1.0
                                     }
                                 },
                                 "bBlockComponent": false,
@@ -80,225 +76,57 @@
                             }
                         }
                     ],
-                    "Name": "AStaticMeshActor_0",
+                    "Name": "Floor",
                     "Properties": {},
                     "RootComponent": "UStaticMeshComponent"
                 },
                 {
-                    "Class": "ADecalActor",
+                    "Class": "ADirectionalLightActor",
                     "Components": [
                         {
-                            "Class": "UDecalComponent",
-                            "DecalMaterial": {
-                                "Base": "DefaultMaterial",
-                                "Instance": {
-                                    "BlendState": "Opaque",
-                                    "DiffuseOrFactor": {
-                                        "W": 1.0,
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    },
-                                    "EmissiveColor": {
-                                        "X": 0.0,
-                                        "Y": 0.0,
-                                        "Z": 0.0
-                                    },
-                                    "EmissiveFactor": 1.0,
-                                    "Properties": {},
-                                    "SamplerState": "LinearClamp",
-                                    "ShadingModel": "BlinnPhong",
-                                    "Shininess": 32.0,
-                                    "SpecularColor": {
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    },
-                                    "SpecularFactor": 1.0,
-                                    "Textures": [
-                                        "Assets/Textures/T_BulletHole.png",
-                                        "FlatNormalTexture"
-                                    ],
-                                    "UVScrollSpeed": [
-                                        0.0,
-                                        0.0
-                                    ]
-                                }
-                            },
-                            "Name": "UDecalComponent",
+                            "Class": "UDirectionalLightComponent",
+                            "Name": "UDirectionalLightComponent",
                             "Parent": "",
                             "Properties": {
-                                "DecalColor": {
-                                    "W": 1.0,
-                                    "X": 1.0,
-                                    "Y": 1.0,
-                                    "Z": 1.0
-                                },
-                                "DecalSize": {
-                                    "X": 1.0,
-                                    "Y": 1.0,
-                                    "Z": 1.0
-                                },
-                                "FadeDuration": 2.0,
-                                "FadeInDuration": 2.0,
-                                "FadeInStartDelay": 2.0,
-                                "FadeStartDelay": 6.0,
-                                "SortOrder": 0,
+                                "Intensity": 1.25,
                                 "Transform": {
                                     "Location": {
-                                        "X": -0.7890963554382324,
-                                        "Y": 0.0,
-                                        "Z": 5.026411056518555
+                                        "X": -6.0,
+                                        "Y": -6.0,
+                                        "Z": 12.0
                                     },
                                     "Rotation": {
-                                        "Pitch": 0.0,
+                                        "Pitch": 40.0,
                                         "Roll": 0.0,
-                                        "Yaw": 0.0
+                                        "Yaw": 35.0
                                     },
                                     "Scale": {
                                         "X": 1.0,
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                },
-                                "bDestroyOwnerAfterFade": true
-                            }
-                        },
-                        {
-                            "Class": "UBillboardComponent",
-                            "Material": {
-                                "Base": "SubUVMaterial",
-                                "Instance": {
-                                    "BlendState": "AlphaBlend",
-                                    "DiffuseOrFactor": {
-                                        "W": 1.0,
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    },
-                                    "EmissiveColor": {
-                                        "X": 0.0,
-                                        "Y": 0.0,
-                                        "Z": 0.0
-                                    },
-                                    "EmissiveFactor": 1.0,
-                                    "Properties": {},
-                                    "SamplerState": "LinearClamp",
-                                    "ShadingModel": "BlinnPhong",
-                                    "Shininess": 32.0,
-                                    "SpecularColor": {
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    },
-                                    "SpecularFactor": 1.0,
-                                    "Textures": [
-                                        "Resources/Icons/Decal.png"
-                                    ],
-                                    "UVScrollSpeed": [
-                                        0.0,
-                                        0.0
-                                    ]
                                 }
-                            },
-                            "Name": "UBillboardComponent",
-                            "Parent": "UDecalComponent",
-                            "Properties": {
-                                "Transform": {
-                                    "Location": {
-                                        "X": 0.0,
-                                        "Y": 0.0,
-                                        "Z": 0.0
-                                    },
-                                    "Rotation": {
-                                        "Pitch": 0.0,
-                                        "Roll": 0.0,
-                                        "Yaw": 0.0
-                                    },
-                                    "Scale": {
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    }
-                                },
-                                "bBlockComponent": false,
-                                "bCastShadow": true,
-                                "bGenerateOverlapEvents": false,
-                                "bReceiveShadow": true,
-                                "bReceivesDecals": true,
-                                "bVisible": true
                             }
                         }
                     ],
-                    "Name": "ADecalActor_0",
+                    "Name": "Sun",
                     "Properties": {},
-                    "RootComponent": "UDecalComponent"
+                    "RootComponent": "UDirectionalLightComponent"
                 },
                 {
-                    "Class": "ADecalActor",
+                    "Class": "ASkyLightActor",
                     "Components": [
                         {
-                            "Class": "UDecalComponent",
-                            "DecalMaterial": {
-                                "Base": "DefaultMaterial",
-                                "Instance": {
-                                    "BlendState": "Opaque",
-                                    "DiffuseOrFactor": {
-                                        "W": 1.0,
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    },
-                                    "EmissiveColor": {
-                                        "X": 0.0,
-                                        "Y": 0.0,
-                                        "Z": 0.0
-                                    },
-                                    "EmissiveFactor": 1.0,
-                                    "Properties": {},
-                                    "SamplerState": "LinearClamp",
-                                    "ShadingModel": "BlinnPhong",
-                                    "Shininess": 32.0,
-                                    "SpecularColor": {
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    },
-                                    "SpecularFactor": 1.0,
-                                    "Textures": [
-                                        "Assets/Textures/T_BulletHole.png",
-                                        "FlatNormalTexture"
-                                    ],
-                                    "UVScrollSpeed": [
-                                        0.0,
-                                        0.0
-                                    ]
-                                }
-                            },
-                            "Name": "UDecalComponent",
+                            "Class": "USkyLightComponent",
+                            "Name": "USkyLightComponent",
                             "Parent": "",
                             "Properties": {
-                                "DecalColor": {
-                                    "W": 1.0,
-                                    "X": 1.0,
-                                    "Y": 1.0,
-                                    "Z": 1.0
-                                },
-                                "DecalSize": {
-                                    "X": 1.0,
-                                    "Y": 1.0,
-                                    "Z": 1.0
-                                },
-                                "FadeDuration": 0.0,
-                                "FadeInDuration": 0.0,
-                                "FadeInStartDelay": 0.0,
-                                "FadeStartDelay": 0.0,
-                                "SortOrder": 0,
+                                "Intensity": 0.45,
                                 "Transform": {
                                     "Location": {
-                                        "X": -0.5341982841491699,
-                                        "Y": -2.656777858734131,
-                                        "Z": 4.047743320465088
+                                        "X": 6.0,
+                                        "Y": -6.0,
+                                        "Z": 12.0
                                     },
                                     "Rotation": {
                                         "Pitch": 0.0,
@@ -310,50 +138,166 @@
                                         "Y": 1.0,
                                         "Z": 1.0
                                     }
-                                },
-                                "bDestroyOwnerAfterFade": true
+                                }
+                            }
+                        }
+                    ],
+                    "Name": "Sky",
+                    "Properties": {},
+                    "RootComponent": "USkyLightComponent"
+                },
+                {
+                    "Class": "APlayerActor",
+                    "Name": "Player",
+                    "Properties": {
+                        "bAutoPossessPlayer": true
+                    },
+                    "RootComponent": "CollisionComponent",
+                    "Components": [
+                        {
+                            "Class": "UCapsuleComponent",
+                            "Name": "CollisionComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "CapsuleHalfHeight": 1.0,
+                                "CapsuleRadius": 0.3,
+                                "bBlockComponent": true,
+                                "bDrawOnlyIfSelected": true,
+                                "Transform": {
+                                    "Location": {
+                                        "X": -8.0,
+                                        "Y": 0.0,
+                                        "Z": 1.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
                             }
                         },
                         {
-                            "Class": "UBillboardComponent",
-                            "Material": {
-                                "Base": "SubUVMaterial",
-                                "Instance": {
-                                    "BlendState": "AlphaBlend",
-                                    "DiffuseOrFactor": {
-                                        "W": 1.0,
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
-                                    },
-                                    "EmissiveColor": {
+                            "Class": "UCameraComponent",
+                            "Name": "FirstPersonCamera",
+                            "Parent": "CollisionComponent",
+                            "Properties": {
+                                "mFieldOfView": 75.0,
+                                "Transform": {
+                                    "Location": {
                                         "X": 0.0,
                                         "Y": 0.0,
-                                        "Z": 0.0
+                                        "Z": 0.7
                                     },
-                                    "EmissiveFactor": 1.0,
-                                    "Properties": {},
-                                    "SamplerState": "LinearClamp",
-                                    "ShadingModel": "BlinnPhong",
-                                    "Shininess": 32.0,
-                                    "SpecularColor": {
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
                                         "X": 1.0,
                                         "Y": 1.0,
                                         "Z": 1.0
-                                    },
-                                    "SpecularFactor": 1.0,
-                                    "Textures": [
-                                        "Resources/Icons/Decal.png"
-                                    ],
-                                    "UVScrollSpeed": [
-                                        0.0,
-                                        0.0
-                                    ]
+                                    }
                                 }
-                            },
-                            "Name": "UBillboardComponent",
-                            "Parent": "UDecalComponent",
+                            }
+                        },
+                        {
+                            "Class": "UScriptComponent",
+                            "Name": "ScriptComponent",
+                            "Parent": "",
                             "Properties": {
+                                "ScriptPath": "Assets/Scripts/Samples/FootprintPlayer.lua"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Class": "ABoxActor",
+                    "Name": "Pillar_0",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent",
+                    "Components": [
+                        {
+                            "Class": "UBoxComponent",
+                            "Name": "CollisionComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BoxExtent": {
+                                    "X": 0.6,
+                                    "Y": 0.6,
+                                    "Z": 2.0
+                                },
+                                "bBlockComponent": true,
+                                "bDrawOnlyIfSelected": true,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": -7.0,
+                                        "Z": 2.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "Name": "Mesh",
+                            "Parent": "CollisionComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Base": "DefaultMaterial",
+                                    "Instance": {
+                                        "BlendState": "Opaque",
+                                        "DiffuseOrFactor": {
+                                            "W": 1.0,
+                                            "X": 0.32,
+                                            "Y": 0.34,
+                                            "Z": 0.38
+                                        },
+                                        "EmissiveColor": {
+                                            "X": 0.0,
+                                            "Y": 0.0,
+                                            "Z": 0.0
+                                        },
+                                        "EmissiveFactor": 1.0,
+                                        "Properties": {},
+                                        "SamplerState": "LinearWrap",
+                                        "ShadingModel": "BlinnPhong",
+                                        "Shininess": 32.0,
+                                        "SpecularColor": {
+                                            "X": 1.0,
+                                            "Y": 1.0,
+                                            "Z": 1.0
+                                        },
+                                        "SpecularFactor": 0.1,
+                                        "Textures": [
+                                            "WhiteTexture",
+                                            "FlatNormalTexture"
+                                        ],
+                                        "UVScrollSpeed": [
+                                            0.0,
+                                            0.0
+                                        ]
+                                    }
+                                }
+                            ],
+                            "Properties": {
+                                "StaticMesh": "Cube",
                                 "Transform": {
                                     "Location": {
                                         "X": 0.0,
@@ -366,9 +310,9 @@
                                         "Yaw": 0.0
                                     },
                                     "Scale": {
-                                        "X": 1.0,
-                                        "Y": 1.0,
-                                        "Z": 1.0
+                                        "X": 1.2,
+                                        "Y": 1.2,
+                                        "Z": 4.0
                                     }
                                 },
                                 "bBlockComponent": false,
@@ -379,10 +323,547 @@
                                 "bVisible": true
                             }
                         }
-                    ],
-                    "Name": "ADecalActor_1",
+                    ]
+                },
+                {
+                    "Class": "ABoxActor",
+                    "Name": "Pillar_1",
                     "Properties": {},
-                    "RootComponent": "UDecalComponent"
+                    "RootComponent": "CollisionComponent",
+                    "Components": [
+                        {
+                            "Class": "UBoxComponent",
+                            "Name": "CollisionComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BoxExtent": {
+                                    "X": 0.6,
+                                    "Y": 0.6,
+                                    "Z": 2.0
+                                },
+                                "bBlockComponent": true,
+                                "bDrawOnlyIfSelected": true,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 7.0,
+                                        "Z": 2.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "Name": "Mesh",
+                            "Parent": "CollisionComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Base": "DefaultMaterial",
+                                    "Instance": {
+                                        "BlendState": "Opaque",
+                                        "DiffuseOrFactor": {
+                                            "W": 1.0,
+                                            "X": 0.32,
+                                            "Y": 0.34,
+                                            "Z": 0.38
+                                        },
+                                        "EmissiveColor": {
+                                            "X": 0.0,
+                                            "Y": 0.0,
+                                            "Z": 0.0
+                                        },
+                                        "EmissiveFactor": 1.0,
+                                        "Properties": {},
+                                        "SamplerState": "LinearWrap",
+                                        "ShadingModel": "BlinnPhong",
+                                        "Shininess": 32.0,
+                                        "SpecularColor": {
+                                            "X": 1.0,
+                                            "Y": 1.0,
+                                            "Z": 1.0
+                                        },
+                                        "SpecularFactor": 0.1,
+                                        "Textures": [
+                                            "WhiteTexture",
+                                            "FlatNormalTexture"
+                                        ],
+                                        "UVScrollSpeed": [
+                                            0.0,
+                                            0.0
+                                        ]
+                                    }
+                                }
+                            ],
+                            "Properties": {
+                                "StaticMesh": "Cube",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.2,
+                                        "Y": 1.2,
+                                        "Z": 4.0
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Class": "ABoxActor",
+                    "Name": "Pillar_2",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent",
+                    "Components": [
+                        {
+                            "Class": "UBoxComponent",
+                            "Name": "CollisionComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BoxExtent": {
+                                    "X": 0.6,
+                                    "Y": 0.6,
+                                    "Z": 2.0
+                                },
+                                "bBlockComponent": true,
+                                "bDrawOnlyIfSelected": true,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 8.0,
+                                        "Y": 0.0,
+                                        "Z": 2.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "Name": "Mesh",
+                            "Parent": "CollisionComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Base": "DefaultMaterial",
+                                    "Instance": {
+                                        "BlendState": "Opaque",
+                                        "DiffuseOrFactor": {
+                                            "W": 1.0,
+                                            "X": 0.32,
+                                            "Y": 0.34,
+                                            "Z": 0.38
+                                        },
+                                        "EmissiveColor": {
+                                            "X": 0.0,
+                                            "Y": 0.0,
+                                            "Z": 0.0
+                                        },
+                                        "EmissiveFactor": 1.0,
+                                        "Properties": {},
+                                        "SamplerState": "LinearWrap",
+                                        "ShadingModel": "BlinnPhong",
+                                        "Shininess": 32.0,
+                                        "SpecularColor": {
+                                            "X": 1.0,
+                                            "Y": 1.0,
+                                            "Z": 1.0
+                                        },
+                                        "SpecularFactor": 0.1,
+                                        "Textures": [
+                                            "WhiteTexture",
+                                            "FlatNormalTexture"
+                                        ],
+                                        "UVScrollSpeed": [
+                                            0.0,
+                                            0.0
+                                        ]
+                                    }
+                                }
+                            ],
+                            "Properties": {
+                                "StaticMesh": "Cube",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.2,
+                                        "Y": 1.2,
+                                        "Z": 4.0
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Class": "ABoxActor",
+                    "Name": "Pillar_3",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent",
+                    "Components": [
+                        {
+                            "Class": "UBoxComponent",
+                            "Name": "CollisionComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BoxExtent": {
+                                    "X": 0.6,
+                                    "Y": 0.6,
+                                    "Z": 2.0
+                                },
+                                "bBlockComponent": true,
+                                "bDrawOnlyIfSelected": true,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 5.0,
+                                        "Y": -5.0,
+                                        "Z": 2.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "Name": "Mesh",
+                            "Parent": "CollisionComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Base": "DefaultMaterial",
+                                    "Instance": {
+                                        "BlendState": "Opaque",
+                                        "DiffuseOrFactor": {
+                                            "W": 1.0,
+                                            "X": 0.32,
+                                            "Y": 0.34,
+                                            "Z": 0.38
+                                        },
+                                        "EmissiveColor": {
+                                            "X": 0.0,
+                                            "Y": 0.0,
+                                            "Z": 0.0
+                                        },
+                                        "EmissiveFactor": 1.0,
+                                        "Properties": {},
+                                        "SamplerState": "LinearWrap",
+                                        "ShadingModel": "BlinnPhong",
+                                        "Shininess": 32.0,
+                                        "SpecularColor": {
+                                            "X": 1.0,
+                                            "Y": 1.0,
+                                            "Z": 1.0
+                                        },
+                                        "SpecularFactor": 0.1,
+                                        "Textures": [
+                                            "WhiteTexture",
+                                            "FlatNormalTexture"
+                                        ],
+                                        "UVScrollSpeed": [
+                                            0.0,
+                                            0.0
+                                        ]
+                                    }
+                                }
+                            ],
+                            "Properties": {
+                                "StaticMesh": "Cube",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.2,
+                                        "Y": 1.2,
+                                        "Z": 4.0
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Class": "ABoxActor",
+                    "Name": "Pillar_4",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent",
+                    "Components": [
+                        {
+                            "Class": "UBoxComponent",
+                            "Name": "CollisionComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BoxExtent": {
+                                    "X": 0.6,
+                                    "Y": 0.6,
+                                    "Z": 2.0
+                                },
+                                "bBlockComponent": true,
+                                "bDrawOnlyIfSelected": true,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 5.0,
+                                        "Y": 5.0,
+                                        "Z": 2.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "Name": "Mesh",
+                            "Parent": "CollisionComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Base": "DefaultMaterial",
+                                    "Instance": {
+                                        "BlendState": "Opaque",
+                                        "DiffuseOrFactor": {
+                                            "W": 1.0,
+                                            "X": 0.32,
+                                            "Y": 0.34,
+                                            "Z": 0.38
+                                        },
+                                        "EmissiveColor": {
+                                            "X": 0.0,
+                                            "Y": 0.0,
+                                            "Z": 0.0
+                                        },
+                                        "EmissiveFactor": 1.0,
+                                        "Properties": {},
+                                        "SamplerState": "LinearWrap",
+                                        "ShadingModel": "BlinnPhong",
+                                        "Shininess": 32.0,
+                                        "SpecularColor": {
+                                            "X": 1.0,
+                                            "Y": 1.0,
+                                            "Z": 1.0
+                                        },
+                                        "SpecularFactor": 0.1,
+                                        "Textures": [
+                                            "WhiteTexture",
+                                            "FlatNormalTexture"
+                                        ],
+                                        "UVScrollSpeed": [
+                                            0.0,
+                                            0.0
+                                        ]
+                                    }
+                                }
+                            ],
+                            "Properties": {
+                                "StaticMesh": "Cube",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.2,
+                                        "Y": 1.2,
+                                        "Z": 4.0
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Class": "ABoxActor",
+                    "Name": "Pillar_5",
+                    "Properties": {},
+                    "RootComponent": "CollisionComponent",
+                    "Components": [
+                        {
+                            "Class": "UBoxComponent",
+                            "Name": "CollisionComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BoxExtent": {
+                                    "X": 0.6,
+                                    "Y": 0.6,
+                                    "Z": 2.0
+                                },
+                                "bBlockComponent": true,
+                                "bDrawOnlyIfSelected": true,
+                                "Transform": {
+                                    "Location": {
+                                        "X": -3.0,
+                                        "Y": 4.0,
+                                        "Z": 2.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "Name": "Mesh",
+                            "Parent": "CollisionComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Base": "DefaultMaterial",
+                                    "Instance": {
+                                        "BlendState": "Opaque",
+                                        "DiffuseOrFactor": {
+                                            "W": 1.0,
+                                            "X": 0.32,
+                                            "Y": 0.34,
+                                            "Z": 0.38
+                                        },
+                                        "EmissiveColor": {
+                                            "X": 0.0,
+                                            "Y": 0.0,
+                                            "Z": 0.0
+                                        },
+                                        "EmissiveFactor": 1.0,
+                                        "Properties": {},
+                                        "SamplerState": "LinearWrap",
+                                        "ShadingModel": "BlinnPhong",
+                                        "Shininess": 32.0,
+                                        "SpecularColor": {
+                                            "X": 1.0,
+                                            "Y": 1.0,
+                                            "Z": 1.0
+                                        },
+                                        "SpecularFactor": 0.1,
+                                        "Textures": [
+                                            "WhiteTexture",
+                                            "FlatNormalTexture"
+                                        ],
+                                        "UVScrollSpeed": [
+                                            0.0,
+                                            0.0
+                                        ]
+                                    }
+                                }
+                            ],
+                            "Properties": {
+                                "StaticMesh": "Cube",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.2,
+                                        "Y": 1.2,
+                                        "Z": 4.0
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        }
+                    ]
                 },
                 {
                     "Class": "AFakeSpotLightActor",
@@ -394,12 +875,12 @@
                             "Properties": {
                                 "Transform": {
                                     "Location": {
-                                        "X": -5.0181989669799805,
-                                        "Y": -2.3007380962371826,
-                                        "Z": 13.203543663024902
+                                        "X": -4.5,
+                                        "Y": -1.5,
+                                        "Z": 6.0
                                     },
                                     "Rotation": {
-                                        "Pitch": 54.3403434753418,
+                                        "Pitch": 90.0,
                                         "Roll": 0.0,
                                         "Yaw": 0.0
                                     },
@@ -519,14 +1000,14 @@
                             "Properties": {
                                 "DecalColor": {
                                     "W": 1.0,
-                                    "X": 1.0,
-                                    "Y": 0.8500000238418579,
-                                    "Z": 0.6000000238418579
+                                    "X": 0.6,
+                                    "Y": 0.36,
+                                    "Z": 0.14
                                 },
                                 "DecalSize": {
-                                    "X": 5.0,
-                                    "Y": 1.0,
-                                    "Z": 1.0
+                                    "X": 3.5,
+                                    "Y": 2.6,
+                                    "Z": 2.6
                                 },
                                 "FadeDuration": 0.0,
                                 "FadeInDuration": 0.0,
@@ -535,7 +1016,7 @@
                                 "SortOrder": 0,
                                 "Transform": {
                                     "Location": {
-                                        "X": 5.0,
+                                        "X": 3.5,
                                         "Y": 0.0,
                                         "Z": 0.0
                                     },
@@ -554,7 +1035,877 @@
                             }
                         }
                     ],
-                    "Name": "AFakeSpotLightActor_0",
+                    "Name": "FakeSpot_0",
+                    "Properties": {},
+                    "RootComponent": "FakeSpotLightRoot"
+                },
+                {
+                    "Class": "AFakeSpotLightActor",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "Name": "FakeSpotLightRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": -0.5,
+                                        "Y": 0.5,
+                                        "Z": 6.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 90.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "Material": {
+                                "Base": "SubUVMaterial",
+                                "Instance": {
+                                    "BlendState": "AlphaBlend",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Icons/Spot.png"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 0.5,
+                                        "Z": 0.5
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UDecalComponent",
+                            "DecalMaterial": {
+                                "Base": "DefaultMaterial",
+                                "Instance": {
+                                    "BlendState": "Additive",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Decal/FakeSpotLight.png",
+                                        "FlatNormalTexture"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UDecalComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "DecalColor": {
+                                    "W": 1.0,
+                                    "X": 0.14,
+                                    "Y": 0.3,
+                                    "Z": 0.62
+                                },
+                                "DecalSize": {
+                                    "X": 3.5,
+                                    "Y": 2.6,
+                                    "Z": 2.6
+                                },
+                                "FadeDuration": 0.0,
+                                "FadeInDuration": 0.0,
+                                "FadeInStartDelay": 0.0,
+                                "FadeStartDelay": 0.0,
+                                "SortOrder": 0,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 3.5,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bDestroyOwnerAfterFade": true
+                            }
+                        }
+                    ],
+                    "Name": "FakeSpot_1",
+                    "Properties": {},
+                    "RootComponent": "FakeSpotLightRoot"
+                },
+                {
+                    "Class": "AFakeSpotLightActor",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "Name": "FakeSpotLightRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 3.0,
+                                        "Y": -2.5,
+                                        "Z": 6.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 90.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "Material": {
+                                "Base": "SubUVMaterial",
+                                "Instance": {
+                                    "BlendState": "AlphaBlend",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Icons/Spot.png"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 0.5,
+                                        "Z": 0.5
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UDecalComponent",
+                            "DecalMaterial": {
+                                "Base": "DefaultMaterial",
+                                "Instance": {
+                                    "BlendState": "Additive",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Decal/FakeSpotLight.png",
+                                        "FlatNormalTexture"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UDecalComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "DecalColor": {
+                                    "W": 1.0,
+                                    "X": 0.6,
+                                    "Y": 0.36,
+                                    "Z": 0.14
+                                },
+                                "DecalSize": {
+                                    "X": 3.5,
+                                    "Y": 2.6,
+                                    "Z": 2.6
+                                },
+                                "FadeDuration": 0.0,
+                                "FadeInDuration": 0.0,
+                                "FadeInStartDelay": 0.0,
+                                "FadeStartDelay": 0.0,
+                                "SortOrder": 0,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 3.5,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bDestroyOwnerAfterFade": true
+                            }
+                        }
+                    ],
+                    "Name": "FakeSpot_2",
+                    "Properties": {},
+                    "RootComponent": "FakeSpotLightRoot"
+                },
+                {
+                    "Class": "AFakeSpotLightActor",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "Name": "FakeSpotLightRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 2.5,
+                                        "Y": 3.0,
+                                        "Z": 6.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 90.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "Material": {
+                                "Base": "SubUVMaterial",
+                                "Instance": {
+                                    "BlendState": "AlphaBlend",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Icons/Spot.png"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 0.5,
+                                        "Z": 0.5
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UDecalComponent",
+                            "DecalMaterial": {
+                                "Base": "DefaultMaterial",
+                                "Instance": {
+                                    "BlendState": "Additive",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Decal/FakeSpotLight.png",
+                                        "FlatNormalTexture"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UDecalComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "DecalColor": {
+                                    "W": 1.0,
+                                    "X": 0.14,
+                                    "Y": 0.3,
+                                    "Z": 0.62
+                                },
+                                "DecalSize": {
+                                    "X": 3.5,
+                                    "Y": 2.6,
+                                    "Z": 2.6
+                                },
+                                "FadeDuration": 0.0,
+                                "FadeInDuration": 0.0,
+                                "FadeInStartDelay": 0.0,
+                                "FadeStartDelay": 0.0,
+                                "SortOrder": 0,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 3.5,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bDestroyOwnerAfterFade": true
+                            }
+                        }
+                    ],
+                    "Name": "FakeSpot_3",
+                    "Properties": {},
+                    "RootComponent": "FakeSpotLightRoot"
+                },
+                {
+                    "Class": "AFakeSpotLightActor",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "Name": "FakeSpotLightRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": -1.5,
+                                        "Y": 5.5,
+                                        "Z": 6.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 90.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "Material": {
+                                "Base": "SubUVMaterial",
+                                "Instance": {
+                                    "BlendState": "AlphaBlend",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Icons/Spot.png"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 0.5,
+                                        "Z": 0.5
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UDecalComponent",
+                            "DecalMaterial": {
+                                "Base": "DefaultMaterial",
+                                "Instance": {
+                                    "BlendState": "Additive",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Decal/FakeSpotLight.png",
+                                        "FlatNormalTexture"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UDecalComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "DecalColor": {
+                                    "W": 1.0,
+                                    "X": 0.6,
+                                    "Y": 0.36,
+                                    "Z": 0.14
+                                },
+                                "DecalSize": {
+                                    "X": 3.5,
+                                    "Y": 2.6,
+                                    "Z": 2.6
+                                },
+                                "FadeDuration": 0.0,
+                                "FadeInDuration": 0.0,
+                                "FadeInStartDelay": 0.0,
+                                "FadeStartDelay": 0.0,
+                                "SortOrder": 0,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 3.5,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bDestroyOwnerAfterFade": true
+                            }
+                        }
+                    ],
+                    "Name": "FakeSpot_4",
+                    "Properties": {},
+                    "RootComponent": "FakeSpotLightRoot"
+                },
+                {
+                    "Class": "AFakeSpotLightActor",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "Name": "FakeSpotLightRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": -3.5,
+                                        "Y": -6.0,
+                                        "Z": 6.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 90.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "Material": {
+                                "Base": "SubUVMaterial",
+                                "Instance": {
+                                    "BlendState": "AlphaBlend",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Icons/Spot.png"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 0.5,
+                                        "Z": 0.5
+                                    }
+                                },
+                                "bBlockComponent": false,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UDecalComponent",
+                            "DecalMaterial": {
+                                "Base": "DefaultMaterial",
+                                "Instance": {
+                                    "BlendState": "Additive",
+                                    "DiffuseOrFactor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "EmissiveColor": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "EmissiveFactor": 1.0,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "BlinnPhong",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "SpecularFactor": 1.0,
+                                    "Textures": [
+                                        "Resources/Decal/FakeSpotLight.png",
+                                        "FlatNormalTexture"
+                                    ],
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UDecalComponent",
+                            "Parent": "FakeSpotLightRoot",
+                            "Properties": {
+                                "DecalColor": {
+                                    "W": 1.0,
+                                    "X": 0.14,
+                                    "Y": 0.3,
+                                    "Z": 0.62
+                                },
+                                "DecalSize": {
+                                    "X": 3.5,
+                                    "Y": 2.6,
+                                    "Z": 2.6
+                                },
+                                "FadeDuration": 0.0,
+                                "FadeInDuration": 0.0,
+                                "FadeInStartDelay": 0.0,
+                                "FadeStartDelay": 0.0,
+                                "SortOrder": 0,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 3.5,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bDestroyOwnerAfterFade": true
+                            }
+                        }
+                    ],
+                    "Name": "FakeSpot_5",
                     "Properties": {},
                     "RootComponent": "FakeSpotLightRoot"
                 }

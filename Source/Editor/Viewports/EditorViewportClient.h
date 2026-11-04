@@ -32,6 +32,11 @@ public:
 	void SetViewportType(ELevelViewportType InType);
 	ELevelViewportType GetViewportType() const { return ViewportType; }
 
+	// 현재 방향과 View 종류를 유지한 채 월드 축 정렬 상자 전체가 화면에 들어오는 곳으로 카메라 이동을 시작한다.
+	void FrameBounds(const FVector& Center, const FVector& HalfExtent);
+	// FrameBounds가 시작한 이동을 진행한다. 프레임마다 한 번 부른다.
+	void TickFrameTransition(float DeltaTime);
+
 	// 저장 카메라와 View 종류를 보존하고 실제 View에 적용할 카메라만 교체한다.
 	void SetCameraOverride(const FVector& Location, const FVector& Forward, const FCameraProjection& Projection, const FQuat* Rotation = nullptr);
 	void ClearCameraOverride() { bHasCameraOverride = false; }
@@ -103,6 +108,12 @@ private:
 	// Override 설정·해제는 저장 Camera와 ViewportType을 변경하지 않는다.
 	FViewCamera CameraOverride{};
 	bool bHasCameraOverride = false;
+
+	// 위치와 직교 폭만 보간한다. 카메라를 외부에서 바꾸거나 사용자가 조작하면 멈춘다.
+	FViewCamera FrameTransitionStart{};
+	FViewCamera FrameTransitionTarget{};
+	float FrameTransitionElapsed = 0.0f;
+	bool bFrameTransitionActive = false;
 
 	// 모든 Client가 같은 표시 기본값으로 시작한다.
 	FEngineShowFlags ShowFlags{ EShowFlagScope::View };

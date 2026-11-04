@@ -25,6 +25,9 @@ constexpr float PerspectiveWheelSpeed = 0.1f;
 constexpr float MinimumOrthographicWidth = 0.01f;
 // 양방향 깊이 보정 뒤에도 절두체 평면 법선이 epsilon보다 충분히 크게 유지되게 한다.
 constexpr float MaximumOrthographicSpan = 80000.0f;
+// 프레이밍한 물체가 화면 가장자리에 닿지 않게 두는 여백 배율이다.
+constexpr float FrameBoundsPadding = 1.1f;
+constexpr float FrameTransitionDuration = 0.3f;
 
 FVector Add(const FVector A, const FVector B) { return { A.X + B.X, A.Y + B.Y, A.Z + B.Z }; }
 FVector Subtract(const FVector A, const FVector B) { return { A.X - B.X, A.Y - B.Y, A.Z - B.Z }; }
@@ -280,6 +283,7 @@ void FEditorViewportClient::SetViewRect(const FRect& Rect)
 // 외부 설정 적용 시 Roll을 제거하고 일반 View 종류로 갱신한다.
 void FEditorViewportClient::SetCamera(const FViewCamera& InCamera)
 {
+	bFrameTransitionActive = false;
 	Camera = InCamera;
 	ConstrainOrthographicWidth(Camera.Projection);
 
@@ -312,6 +316,7 @@ void FEditorViewportClient::ApplyCameraProperties(const FViewCamera& InCamera, b
 // 축 정렬 View는 고정 Transform을, 일반 View는 현재 위치를 유지해 적용한다.
 void FEditorViewportClient::SetViewportType(ELevelViewportType InType)
 {
+	bFrameTransitionActive = false;
 	ConstrainOrthographicWidth(Camera.Projection);
 	ViewportType = InType;
 	Camera.Projection.Mode = InType == ELevelViewportType::Perspective
@@ -346,6 +351,105 @@ void FEditorViewportClient::SetViewportType(ELevelViewportType InType)
 	case ELevelViewportType::OrthographicView:
 		// 투영 방식만 바꾸는 종류는 현재 Transform을 유지한다.
 		break;
+	}
+}
+
+// 상자의 꼭짓점 8개를 카메라 축에 투영해 상하좌우가 모두 화면 안에 드는 최소 거리(직교는 폭)를 구한다.
+void FEditorViewportClient::FrameBounds(const FVector& Center, const FVector& HalfExtent)
+{
+	if (!HasValidViewRect())
+	{
+		return;
+	}
+
+	FViewCamera NewCamera = Camera;
+	const FVector Forward = Rotate(Camera.Transform.Rotation, { 1.0f, 0.0f, 0.0f });
+	const FVector Right = Rotate(Camera.Transform.Rotation, { 0.0f, 1.0f, 0.0f });
+	const FVector Up = Rotate(Camera.Transform.Rotation, { 0.0f, 0.0f, 1.0f });
+	const float AspectRatio = ViewRect.Width / ViewRect.Height;
+	const bool bOrthographic = Camera.Projection.Mode == EProjectionMode::Orthographic;
+
+	// 원근 FOV는 세로 기준이므로 가로 범위는 종횡비를 곱해 얻는다.
+	const float TanHalfVertical = bOrthographic ? 1.0f : std::tan(Camera.Projection.FovDegrees * Pi / 360.0f);
+	const float TanHalfHorizontal = TanHalfVertical * AspectRatio;
+
+	float MaxRight = 0.0f;
+	float MaxUp = 0.0f;
+	float MaxDepth = 0.0f;
+	float Distance = 0.0f;
+	for (int32 CornerIndex = 0; CornerIndex < 8; ++CornerIndex)
+	{
+		const FVector Corner{
+			(CornerIndex & 1) ? HalfExtent.X : -HalfExtent.X,
+			(CornerIndex & 2) ? HalfExtent.Y : -HalfExtent.Y,
+			(CornerIndex & 4) ? HalfExtent.Z : -HalfExtent.Z
+		};
+		const float CornerRight = std::fabs(Dot(Corner, Right)) * FrameBoundsPadding;
+		const float CornerUp = std::fabs(Dot(Corner, Up)) * FrameBoundsPadding;
+		const float CornerDepth = Dot(Corner, Forward);
+
+		MaxRight = std::max(MaxRight, CornerRight);
+		MaxUp = std::max(MaxUp, CornerUp);
+		MaxDepth = std::max(MaxDepth, std::fabs(CornerDepth));
+
+		// 카메라 깊이는 Distance + CornerDepth이고, 그 깊이에서 화면 절반 폭이 꼭짓점을 덮어야 한다.
+		if (!bOrthographic)
+		{
+			Distance = std::max(Distance, std::max(CornerRight / TanHalfHorizontal, CornerUp / TanHalfVertical) - CornerDepth);
+		}
+	}
+
+	if (bOrthographic)
+	{
+		// BuildRenderCamera가 논리 위치 앞뒤로 깊이를 확보하므로 위치는 상자 중심이면 충분하다.
+		NewCamera.Transform.Location = Center;
+		NewCamera.Projection.OrthoWidth = std::max(MaxRight * 2.0f, MaxUp * 2.0f * AspectRatio);
+	}
+	else
+	{
+		// 가장 가까운 면이 Near에 잘리지 않고 가장 먼 면이 Far에 잘리지 않게 한다.
+		Distance = std::max(Distance, MaxDepth + Camera.Projection.NearClip);
+		NewCamera.Transform.Location = Subtract(Center, Scale(Forward, Distance));
+		NewCamera.Projection.FarClip = std::max(Camera.Projection.FarClip, (Distance + MaxDepth) * FrameBoundsPadding);
+	}
+
+	ConstrainOrthographicWidth(NewCamera.Projection);
+
+	// 이동 도중에도 물체가 잘리지 않게 FarClip은 바로 넓힌다.
+	Camera.Projection.FarClip = NewCamera.Projection.FarClip;
+	FrameTransitionStart = Camera;
+	FrameTransitionTarget = NewCamera;
+	FrameTransitionElapsed = 0.0f;
+	bFrameTransitionActive = true;
+}
+
+void FEditorViewportClient::TickFrameTransition(const float DeltaTime)
+{
+	if (!bFrameTransitionActive)
+	{
+		return;
+	}
+
+	FrameTransitionElapsed += DeltaTime;
+	const float Alpha = std::min(FrameTransitionElapsed / FrameTransitionDuration, 1.0f);
+	const float Smooth = Alpha * Alpha * (3.0f - 2.0f * Alpha);
+
+	const FVector StartLocation = FrameTransitionStart.Transform.Location;
+	const FVector TargetLocation = FrameTransitionTarget.Transform.Location;
+	Camera.Transform.Location = Add(StartLocation, Scale(Subtract(TargetLocation, StartLocation), Smooth));
+	if (Camera.Projection.Mode == EProjectionMode::Orthographic)
+	{
+		// 폭은 비율로 보간해야 배율이 크게 달라도 줌 속도가 일정해 보인다.
+		const float StartWidth = FrameTransitionStart.Projection.OrthoWidth;
+		const float TargetWidth = FrameTransitionTarget.Projection.OrthoWidth;
+		Camera.Projection.OrthoWidth = StartWidth * std::pow(TargetWidth / StartWidth, Smooth);
+	}
+
+	if (Alpha >= 1.0f)
+	{
+		Camera.Transform.Location = TargetLocation;
+		Camera.Projection.OrthoWidth = FrameTransitionTarget.Projection.OrthoWidth;
+		bFrameTransitionActive = false;
 	}
 }
 
@@ -402,6 +506,12 @@ EGridPlane FEditorViewportClient::GetGridPlane() const
 void FEditorViewportClient::UpdateCamera(float DeltaTime, const FCameraMoveInput& RawInput,
 	float MoveSpeed, float MouseSensitivity, bool bCameraCaptured)
 {
+	// 사용자가 카메라를 잡거나 휠을 굴리면 프레이밍 이동을 그 자리에서 멈춘다.
+	if (bCameraCaptured || RawInput.ZoomDelta != 0.0f)
+	{
+		bFrameTransitionActive = false;
+	}
+
 	// 게임 카메라 Override 중에는 저장된 편집 카메라를 입력으로 움직이지 않는다.
 	if (bHasCameraOverride)
 	{

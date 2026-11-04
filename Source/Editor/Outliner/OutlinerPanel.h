@@ -13,6 +13,7 @@ class USceneComponent;
 
 using SelectionCallback = std::function<void(USceneComponent*)>;
 using DeleteActorCallback = std::function<void(AActor*)>;
+using ActorDoubleClickCallback = std::function<void(AActor*)>;
 
 class FOutlinerPanel : public IEditorPanel
 {
@@ -22,6 +23,7 @@ public:
 
 	void SetSelectionCallback(SelectionCallback InCallback) { Callback = InCallback; }
 	void SetDeleteActorCallback(DeleteActorCallback InCallback) { DeleteCallback = InCallback; }
+	void SetActorDoubleClickCallback(ActorDoubleClickCallback InCallback) { DoubleClickCallback = InCallback; }
 
 public:
 	bool Init() override;
@@ -55,6 +57,7 @@ private:
 
 	SelectionCallback Callback;
 	DeleteActorCallback DeleteCallback;
+	ActorDoubleClickCallback DoubleClickCallback;
 	AActor* PendingDeleteActor = nullptr;
 
 	TArray<FOutlinerRow> Rows;
