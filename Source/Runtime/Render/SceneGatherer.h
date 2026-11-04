@@ -46,14 +46,15 @@ public:
 	// BeginRenderViews 이후 Scene의 View들이 공유하는 지역광 작업을 한 번 추가한다.
 	void GatherLocalProjectedShadows(FScene& Scene, TArray<FProjectedShadowInfo>& OutShadows,
 		const TArray<FFrustumPlanes>& ActiveViewFrustums,
-		const TArray<FLODViewContext>& ActiveViews, float MinScreenRadiusSquared);
+		const TArray<FLODViewContext>& ActiveViews, float MinScreenRadiusSquared,
+		bool bDrawSkeletalMesh = true);
 
 	// 지정한 View·Cascade의 투영과 원래 논리 분할 개수를 보관하고 Caster를 수집한다.
 	void GatherDirectionalShadow(FScene& Scene, TArray<FProjectedShadowInfo>& OutShadows,
 		const TArray<FVector>& ReceiverCorners, const FLODViewContext& View,
 		float ReceiverNearDistance, float ReceiverFarDistance,
 		float MinScreenRadiusSquared, uint32 ProjectionIndex, uint32 ViewId,
-		uint32 LogicalCascadeCount = 1);
+		uint32 LogicalCascadeCount = 1, bool bDrawSkeletalMesh = true);
 
 	// 마지막 GatherRenderPackets의 통계.
 	const FRenderStats& GetRenderStats() const { return RenderStats; }
@@ -65,10 +66,11 @@ private:
 		const void* ViewContext, FRenderQueue* IconQueue = nullptr);
 
 	// BeginRenderViews와 SetupProjection 이후, 해당 작업에 한 번 호출한다.
-	// Light Frustum과 CastShadow 조건으로 정적 메시 Caster를 수집한다.
+	// Light Frustum과 CastShadow 조건으로 정적·스켈레탈 메시 Caster를 수집한다.
+	// bDrawSkeletalMesh가 false면 스켈레탈 메시는 그림자도 만들지 않는다.
 	void GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& ShadowInfo, const FLODViewContext* Views,
 		int32 ViewCount, float MinScreenRadiusSquared, const FLightRenderParameters* LocalLight = nullptr,
-		float CasterSphereRadius = 0.0f);
+		float CasterSphereRadius = 0.0f, bool bDrawSkeletalMesh = true);
 
 	// 활성 Lit View 중 하나에서 Receiver 후보가 보이면 유지한다.
 	// LocalLight와 ReceiverFrustum은 지정한 경우에만 영향 구와 투영 범위를 제한한다.
