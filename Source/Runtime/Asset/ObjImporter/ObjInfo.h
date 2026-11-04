@@ -51,6 +51,9 @@ struct FObjMaterialInfo
 	FString MapKd;   // 저장소 루트 기준
 	FString MapBump; // 저장소 루트 기준
 	float D = 1.0f;
+	// 파일에 없으면 UMaterial 기본값과 같은 값을 유지한다.
+	FVector Ks = FVector(1.0f, 1.0f, 1.0f);
+	float Ns = 32.0f;
 };
 
 struct FObjInfo

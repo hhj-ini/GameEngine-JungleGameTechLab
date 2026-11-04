@@ -163,6 +163,22 @@ bool ParseMaterial(const FString& Path, TArray<FObjMaterialInfo>& Out)
 				return false;
 			}
 		}
+		else if (Keyword == "Ks")
+		{
+			if (!(Stream >> MtlInfo.Ks.X >> MtlInfo.Ks.Y >> MtlInfo.Ks.Z))
+			{
+				HTR_LOG(Warning, "[MTL] {}:{}: invalid Ks '{}'", Path, LineNumber, Line);
+				return false;
+			}
+		}
+		else if (Keyword == "Ns")
+		{
+			if (!(Stream >> MtlInfo.Ns))
+			{
+				HTR_LOG(Warning, "[MTL] {}:{}: invalid Ns '{}'", Path, LineNumber, Line);
+				return false;
+			}
+		}
 		else if (Keyword == "map_Kd")
 		{
 			FString MapKd;
@@ -398,6 +414,8 @@ bool FObjImporter::Cook(const FObjInfo& Raw, FStaticMeshData& Out)
 		CookedMtl.Name = RawMtl.Name;
 		// Kd를 선형 diffuse 계수로 해석한다 (Blender 출력과 같은 규약).
 		CookedMtl.BaseColor.Set(RawMtl.Kd, RawMtl.D);
+		CookedMtl.SpecularColor = RawMtl.Ks;
+		CookedMtl.Shininess = std::max(RawMtl.Ns, 1.0f); // 셰이더의 pow 지수 하한과 같다
 		CookedMtl.DiffuseTexturePath = RawMtl.MapKd;
 		CookedMtl.NormalTexturePath = RawMtl.MapBump;
 		Cooked.MaterialSlots.Add(std::move(CookedMtl));

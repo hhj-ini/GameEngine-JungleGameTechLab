@@ -16,6 +16,8 @@ struct FStaticMaterialSlot
 {
 	FString Name;
 	FVector4 BaseColor = FVector4(1, 1, 1, 1); // 선형 diffuse 계수와 불투명도
+	FVector SpecularColor = FVector(1, 1, 1); // 선형 반사광 색상
+	float Shininess = 32.0f; // Blinn-Phong 광택 지수
 	FString DiffuseTexturePath;
 	FString NormalTexturePath{};
 };

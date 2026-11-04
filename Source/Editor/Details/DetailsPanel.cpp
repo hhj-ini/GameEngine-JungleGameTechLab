@@ -834,7 +834,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 		{
 			if (ImGui::BeginTable("MaterialProperties", 2))
 			{
-				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Diffuse Or Factor").x);
+				ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("World Tile Space").x);
 				ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 
 				ImGui::TableNextRow();
@@ -860,10 +860,10 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 
 				ImGui::TableNextRow();
 
-				// 3: Diffuse Or Factor
+				// 3: Diffuse (DiffuseOrFactor.rgb)
 				ImGui::TableSetColumnIndex(0);
 				ImGui::AlignTextToFramePadding();
-				ImGui::Text("Diffuse Or Factor");
+				ImGui::Text("Diffuse");
 
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
@@ -889,10 +889,10 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::TableSetColumnIndex(1);
 				ImGui::SetNextItemWidth(-1.0f);
 
-				// 불투명 모드에서는 셰이더가 알파를 1로 고정하므로 값을 바꿔도 변화가 없다.
-				const bool bOpaqueBlend = !Effective || Effective->BlendState == EBlendState::Opaque;
+				// Opaque는 셰이더가 알파를 1로 고정하고, Additive는 알파를 색에 곱하지 않아 값을 바꿔도 변화가 없다.
+				const bool bOpacityUsed = Effective && Effective->BlendState == EBlendState::AlphaBlend;
 				float TempOpacity = Effective ? Effective->DiffuseOrFactor.W : 1.0f;
-				ImGui::BeginDisabled(bOpaqueBlend);
+				ImGui::BeginDisabled(!bOpacityUsed);
 				if (ImGui::SliderFloat("##Opacity", &TempOpacity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
 				{
 					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
@@ -903,12 +903,25 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 					}
 				}
 				ImGui::EndDisabled();
-				if (bOpaqueBlend && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				if (!bOpacityUsed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
 				{
-					ImGui::SetTooltip("Set Blend Mode to Alpha Blend to use Opacity.");
+					ImGui::SetTooltip("Opacity applies only when Blend Mode is Alpha Blend.");
 				}
 
 				ImGui::TableNextRow();
+
+				// Specular는 Blinn-Phong만 계산한다. 다른 모델에서는 값을 바꿔도 변화가 없다.
+				const bool bSpecularUsed = !Effective || Effective->ShadingModel == ELightingModel::BlinnPhong;
+				const char* SpecularHint = !bSpecularUsed ? "Specular applies only to the Blinn-Phong shading model."
+					: (Effective && Effective->SpecularFactor <= 0.0f) ? "Specular Factor is 0, so no highlight is visible."
+					: nullptr;
+				const auto DrawSpecularHint = [SpecularHint]()
+				{
+					if (SpecularHint && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+					{
+						ImGui::SetTooltip("%s", SpecularHint);
+					}
+				};
 
 				ImGui::TableSetColumnIndex(0);
 				ImGui::AlignTextToFramePadding();
@@ -918,7 +931,12 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 				ImGui::SetNextItemWidth(-1.0f);
 
 				float TempShininess = Effective ? Effective->Shininess : 32.0f;
-				if (ImGui::DragFloat("##Shininess", &TempShininess, 0.5f, 1.0f, 256.0f))
+				ImGui::BeginDisabled(!bSpecularUsed);
+				// MTL Ns와 FBX 변환값은 256을 넘을 수 있으므로 위쪽은 제한하지 않는다.
+				const bool bShininessChanged = ImGui::DragFloat("##Shininess", &TempShininess, 0.5f, 1.0f, FLT_MAX);
+				ImGui::EndDisabled();
+				DrawSpecularHint();
+				if (bShininessChanged)
 				{
 					Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 					if (Override)
@@ -940,6 +958,7 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 						Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 						if (Override) { Override->*Member = Value; Effective = Override; }
 					}
+					if (Member == &UMaterial::SpecularColor) { DrawSpecularHint(); }
 					ImGui::TableNextRow();
 				};
 				auto DrawMaterialFactor = [&](const char* Label, const char* ID, float UMaterial::* Member)
@@ -952,10 +971,13 @@ void DrawMaterialSlots(UMeshComponent* MeshComponent)
 						Override = EnsureMaterialOverride(MeshComponent, Slot, Effective, Override);
 						if (Override) { Override->*Member = std::max(0.f, Value); Effective = Override; }
 					}
+					if (Member == &UMaterial::SpecularFactor) { DrawSpecularHint(); }
 					ImGui::TableNextRow();
 				};
+				ImGui::BeginDisabled(!bSpecularUsed);
 				DrawMaterialColor("Specular Color", "##SpecularColor", &UMaterial::SpecularColor, FVector(1, 1, 1));
 				DrawMaterialFactor("Specular Factor", "##SpecularFactor", &UMaterial::SpecularFactor);
+				ImGui::EndDisabled();
 				DrawMaterialColor("Emissive Color", "##EmissiveColor", &UMaterial::EmissiveColor, FVector(0, 0, 0));
 				DrawMaterialFactor("Emissive Factor", "##EmissiveFactor", &UMaterial::EmissiveFactor);
 
