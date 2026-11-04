@@ -7,6 +7,7 @@
 #include "Asset/AssetManager.h"
 #include "Components/ActorComponent.h"
 #include "Render/Mesh.h"
+#include "Render/SkeletalMesh.h"
 #include "UObject/UObjectGlobals.h"
 #include "Serialization/TypeSerializer.h"
 #include "Serialization/MathSerialization.h"
@@ -148,7 +149,11 @@ void UMaterial::ReleaseUnusedInstances()
 	TSet<UMaterial*> Referenced;
 	for (UObject* Object : GUObjectArray)
 	{
-		if (const UActorComponent* Component = Cast<UActorComponent>(Object))
+		if (UMaterial* Material = Cast<UMaterial>(Object); Material && !Material->GetPath().empty())
+		{
+			Referenced.Add(Material);
+		}
+		else if (const UActorComponent* Component = Cast<UActorComponent>(Object))
 		{
 			Component->AddReferencedMaterials(Referenced);
 		}
@@ -158,6 +163,10 @@ void UMaterial::ReleaseUnusedInstances()
 			{
 				Referenced.Add(Material);
 			}
+		}
+		else if (const USkeletalMesh* Mesh = Cast<USkeletalMesh>(Object))
+		{
+			for (UMaterial* Material : Mesh->Materials) Referenced.Add(Material);
 		}
 	}
 
@@ -284,10 +293,6 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	{
 		In["DiffuseOrFactor"].get_to(Instance->DiffuseOrFactor);
 	}
-	else if (In.contains("BaseColor"))
-	{
-		In["BaseColor"].get_to(Instance->DiffuseOrFactor);
-	}
 	if (In.contains("SpecularColor")) In["SpecularColor"].get_to(Instance->SpecularColor);
 	if (In.contains("SpecularFactor")) In["SpecularFactor"].get_to(Instance->SpecularFactor);
 	if (In.contains("EmissiveColor")) In["EmissiveColor"].get_to(Instance->EmissiveColor);
@@ -322,17 +327,8 @@ UMaterial* UMaterial::LoadMaterial(const json& In)
 	}
 	if (In.contains("WorldUVTileSize"))
 	{
-		// 예전 파일은 숫자 하나(정사각형)로 저장되어 있다.
 		const auto& Tile = In["WorldUVTileSize"];
-		if (Tile.is_number())
-		{
-			const float Size = Tile.get<float>();
-			Instance->WorldUVTileSize = FVector2(Size, Size);
-		}
-		else
-		{
-			Instance->WorldUVTileSize = FVector2(Tile[0].get<float>(), Tile[1].get<float>());
-		}
+		Instance->WorldUVTileSize = FVector2(Tile[0].get<float>(), Tile[1].get<float>());
 	}
 	if (In.contains("WorldUVLocalSpace"))
 	{
@@ -415,22 +411,10 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 
 	FArchive& Ar = Record.GetUnderlyingArchive();
 
-	// 바이너리는 같은 위치의 FVector4를 유지하고, JSON은 기존 필드명도 읽는다.
-	if (Ar.IsLoading() && Record.HasDocumentTree())
-	{
-		if (auto ColorSlot = Record.TryEnterField("DiffuseOrFactor", false))
-			ColorSlot.GetValue() << DiffuseOrFactor;
-		else
-			Record << SA_VALUE("BaseColor", DiffuseOrFactor);
-	}
-	else
-	{
-		Record << SA_VALUE("DiffuseOrFactor", DiffuseOrFactor);
-	}
+	Record << SA_VALUE("DiffuseOrFactor", DiffuseOrFactor);
 	Record << SA_VALUE("Shininess", Shininess)
 		   << SA_VALUE("UVScrollSpeed", UVScrollSpeed);
 
-	// 필드가 없는 기존 씬은 생성자/부모에서 받은 기본 모델을 유지한다.
 	if (TOptional<FStructuredArchive::FSlot> ModelSlot = Record.TryEnterField("ShadingModel", Ar.IsSaving()))
 	{
 		FString Model = ShadingModelToString(ShadingModel);
@@ -441,7 +425,7 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 		}
 	}
 
-	// 기본값(1, 1)이면 저장하지 않아, 이 값이 없던 예전 씬도 그대로 읽힌다.
+	// 기본값 (1, 1)은 생략한다.
 	const bool bCustomTiling = UVTiling.X != 1.0f || UVTiling.Y != 1.0f;
 	if (TOptional<FStructuredArchive::FSlot> TilingSlot = Record.TryEnterField("UVTiling", Ar.IsSaving() && bCustomTiling))
 	{
@@ -451,14 +435,6 @@ void UMaterial::Serialize(FStructuredArchive::FRecord Record)
 	if (TOptional<FStructuredArchive::FSlot> TileSlot = Record.TryEnterField("WorldUVTile", Ar.IsSaving() && WorldUVTileSize.X > 0.0f))
 	{
 		TileSlot.GetValue() << WorldUVTileSize;
-	}
-	// 예전 씬은 "WorldUVTileSize"에 숫자 하나로 저장했다. 저장할 때는 쓰지 않고, 불러올 때 있으면 정사각형으로 읽는다.
-	// 저장·불러오기가 같은 순서로 TryEnterField를 불러야 바이너리 포맷에서도 맞는다.
-	if (TOptional<FStructuredArchive::FSlot> LegacyTileSlot = Record.TryEnterField("WorldUVTileSize", false))
-	{
-		float LegacySize = 0.0f;
-		LegacyTileSlot.GetValue() << LegacySize;
-		WorldUVTileSize = FVector2(LegacySize, LegacySize);
 	}
 	// 기본값(월드 축)이면 저장하지 않는다.
 	if (TOptional<FStructuredArchive::FSlot> SpaceSlot = Record.TryEnterField("WorldUVLocalSpace", Ar.IsSaving() && bWorldUVLocalSpace))

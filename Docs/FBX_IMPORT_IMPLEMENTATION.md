@@ -1,7 +1,7 @@
 # FBX 임포터 구현과 사용
 
 입력 해석과 프로퍼티 매핑은 [FBX_IMPORT_POLICY.md](FBX_IMPORT_POLICY.md)를 따른다.
-이 문서는 빌드·사용 방법과 코드의 처리 흐름을 설명한다.
+이 문서는 FBX 임포트의 빌드·사용 방법과 Parse/Cook·바이너리 저장·애셋 로딩 경로를 설명한다.
 
 ## 빌드
 
@@ -75,28 +75,20 @@ SDK 연결 대상은 Debug/Release의 원본 임포트 기능이다. Executable�
 | `FbxPath.*` | UTF-8 경로, 원본 식별자, 출력 경계와 파일명 처리 |
 | `Source/Runtime/Animation/ReferenceSkeleton.*`, `Skeleton.h` | 부모 우선 본 계층·로컬 기준 자세와 공유 Skeleton |
 | `Source/Runtime/Render/SkeletalMesh.*` | 메시·LOD·본 영향·Skeleton 연결과 inverse bind |
-| `Source/Runtime/Components/SkeletalMeshComponent.*` | 컴포넌트 포즈, CPU 스키닝과 렌더 메시 갱신 |
 | `Source/Editor/EditorUI/EditorUI.*` | 임포트 창과 원본·출력 폴더 탐색기 |
-| `Source/Editor/Details/DetailsPanel.cpp` | 컴포넌트의 메시·머티리얼 선택과 편집 |
 
 Cook은 UV 선택·변환과 원본 탄젠트 변환을 수행하고, 누락·비정상 탄젠트를 계산한다.
 바이너리는 완성된 정점 데이터를 저장한다.
 스태틱 메시 리소스 생성은 섹션 내 삼각형 정렬 → 버퍼/BVH → 렌더 상태 구성 순서다.
 스켈레탈 메시의 각 LOD도 삼각형 정렬 후 BuildTriangleBVH로 기준 기하의 BVH를 만든다.
-기하 수정 시 해당 BVH를 재생성한다.
 
-## 스켈레탈 데이터와 런타임 연결
+## 스켈레탈 메시 로딩
 
 - `USkeletalMesh::MeshData`, `SkinWeights`는 LOD0이며 `AdditionalLODs`가 이후 단계를 담는다.
-- `GetMeshData(LOD)`, `GetSkinWeights(LOD)`로 같은 LOD의 기하와 본 영향을 조회한다.
-- 정점 i의 본 인덱스·가중치는 `InfluenceBones[i]` / `InfluenceWeights[i]`다.
-- 본 인덱스는 메시 RefSkeleton 기준 uint16 네 개, 가중치는 float 네 개다.
-- `RefBonePose`는 부모 상대 로컬 FTransform이다.
-- `GetModelSpaceMatrices`는 로컬 × 부모 누적 순서로 모델 기준 행렬을 계산한다.
-- `RefBasesInvMatrix`는 모델 기준 Reference Pose의 역행렬이며 로딩 시 계산한다.
-- `USkeletalMeshComponent`는 본 자세 변경 시 누적 행렬과 스키닝 행렬을 계산하고 LOD0 정점을 CPU로 스키닝해 동적 버퍼에 반영한다.
+- 로더는 LOD별 정점과 `InfluenceBones`·`InfluenceWeights`를 같은 순서로 복사한다.
+- 메시의 `RefSkeleton`과 참조한 `USkeleton`을 연결한다.
+- `RefBasesInvMatrix`는 메시의 Reference Pose로부터 로딩 시 계산한다.
 
-행 벡터 기준 스키닝 행렬은 `inverseBind × currentComponentTransform`이다.
 기하·LOD·좌표 변환의 상세 규칙은 [FBX_IMPORT_POLICY.md](FBX_IMPORT_POLICY.md)를 따른다.
 
 ## 머티리얼과 텍스처 연결
@@ -113,16 +105,6 @@ Cook은 UV 선택·변환과 원본 탄젠트 변환을 수행하고, 누락·�
 머티리얼 로딩은 CreateInstance(DefaultMaterial)로 셰이더·텍스처 슬롯·파라미터 버퍼를 준비한 뒤
 FFbxMaterialData의 프로퍼티를 복사한다. Diffuse와 NormalMap은 텍스처 슬롯 0과 1을 사용한다.
 UVTiling은 (1, 1), UVScrollSpeed와 WorldUVTileSize는 (0, 0)으로 설정한다.
-
-Renderer의 FStaticMeshMaterialParams는 96바이트이며 UberLit.hlsl의 MaterialParams와 같은 배치를 사용한다.
-데칼은 FDecalConstants와 DecalShader.hlsl을 통해 같은 머티리얼 프로퍼티를 전달한다.
-색 공간과 셰이더 평가 규칙은 [MATERIAL_COLOR_SPACE.md](MATERIAL_COLOR_SPACE.md)에 정리한다.
-
-### 컴포넌트 편집과 씬 저장
-
-DetailsPanel의 EnsureMaterialOverride/CreateInstance는 컴포넌트 전용 복제본을 OverrideMaterials에 둔다.
-등록된 Material 참조는 씬에 애셋 경로로 저장하고, 편집용 인스턴스는 원본 경로·프로퍼티·텍스처 참조를 저장한다.
-UMaterial::SaveMaterial/LoadMaterial과 Serialize가 복제본의 값을 저장·복원한다.
 
 ## 교체와 오류
 
@@ -172,7 +154,7 @@ Cook
 
 - Bake/Combine, 계층·본 영향과 LOD 구성.
 - UV 세트 선택·충돌·변환, Wrap 선택·충돌·축별 혼합, 원본 탄젠트 보존·반전·대체 계산.
-- Diffuse 색상·계수, Shininess 변환, Specular·Emissive 상수 매핑과 씬 저장·바이너리 복원.
+- Diffuse 색상·계수, Shininess 변환, Specular·Emissive 상수 매핑과 바이너리 복원.
 - Bump 경고와 NormalMap 선택.
 - 상수·맵 투명도 판정, 알파·RGB 마스크 베이크, 공유 Diffuse 보존, 불투명도 전용 머티리얼, 크기 보간, GPU 알파 업로드와 블렌드 모드의 바이너리 복원.
 - 외부 FBX, 한글 경로·상대 참조·내장 텍스처, 출력 폴더와 경로 경계.
