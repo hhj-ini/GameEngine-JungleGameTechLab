@@ -11,6 +11,9 @@ inline constexpr const char* Texture = "ASSET_TEXTURE";
 // 페이로드 내용: UFont* 한 개
 inline constexpr const char* Font = "ASSET_FONT";
 
+// 페이로드 내용: 널로 끝나는 UTF-8 파일 경로
+inline constexpr const char* ScriptFile = "ASSET_SCRIPT_FILE";
+
 inline constexpr const char* Component = "COMPONENT";
 
 inline constexpr const char* Actor = "ACTOR";

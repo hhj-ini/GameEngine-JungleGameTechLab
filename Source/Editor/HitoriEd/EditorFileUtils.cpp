@@ -158,6 +158,34 @@ FString FEditorFileUtils::OpenSaveSceneDialog()
 	return FString();
 }
 
+FString FEditorFileUtils::OpenScriptDialog(const FString& InitialFolder)
+{
+	char FilePath[MAX_PATH] = {};
+
+	OPENFILENAMEA ofn = {};
+	ofn.lStructSize = sizeof(OPENFILENAMEA);
+	ofn.hwndOwner = nullptr;
+
+	ofn.lpstrFile = FilePath;
+	ofn.nMaxFile = MAX_PATH;
+
+	ofn.lpstrFilter = "Lua Scripts (*.lua)\0*.lua\0";
+	ofn.lpstrDefExt = "lua";
+	ofn.lpstrInitialDir = InitialFolder.c_str();
+
+	ofn.Flags =
+		OFN_FILEMUSTEXIST |
+		OFN_PATHMUSTEXIST |
+		OFN_NOCHANGEDIR;
+
+	if (GetOpenFileNameA(&ofn))
+	{
+		return FString(FilePath);
+	}
+
+	return FString();
+}
+
 FString FEditorFileUtils::OpenLoadSceneDialog()
 {
 	char FilePath[MAX_PATH] = {};

@@ -1,5 +1,6 @@
 #include "EnginePCH.h"
 #include "Editor/EditorUI/EditorUI.h"
+#include "Editor/EditorUI/EditorUIScale.h"
 #include "Asset/FbxImporter/FbxAssetLoader.h"
 #include "Asset/FbxImporter/FbxImporter.h"
 #include "Asset/FbxImporter/FbxPath.h"
@@ -335,12 +336,12 @@ void FEditorUI::DrawFbxImportDialog()
 		ImGui::OpenPopup("Import FBX");
 	}
 	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(.5f, .5f));
-	ImGui::SetNextWindowSize(ImVec2(600, 0), ImGuiCond_Appearing);
+	ImGui::SetNextWindowSize(ImVec2(EditorUIScale::Px(600.0f), 0), ImGuiCond_Appearing);
 	if (ImGui::BeginPopupModal("Import FBX", &bFbxImportDialogOpen, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
 	{
 		ImGui::TextUnformatted("Source FBX");
-		const float BrowseWidth = ImGui::CalcTextSize("Browse...").x + ImGui::GetStyle().FramePadding.x * 2;
-		ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - BrowseWidth - ImGui::GetStyle().ItemSpacing.x);
+		const float PathWidth = ImGui::GetContentRegionAvail().x - EditorUIScale::ButtonWidth("Browse...") - ImGui::GetStyle().ItemSpacing.x;
+		ImGui::SetNextItemWidth(PathWidth);
 		if (ImGui::InputText("##FbxSource", FbxSourcePath, sizeof(FbxSourcePath)))
 		{
 			UpdateFbxOutputDirectory();
@@ -349,7 +350,7 @@ void FEditorUI::DrawFbxImportDialog()
 		ImGui::SameLine();
 		if (ImGui::Button("Browse...")) BrowseFbxSource();
 		ImGui::TextUnformatted("Output folder");
-		ImGui::SetNextItemWidth(430.0f);
+		ImGui::SetNextItemWidth(PathWidth);
 		if (ImGui::InputText("##FbxOutput", FbxOutputDirectory, sizeof(FbxOutputDirectory)))
 		{
 			bFbxOutputDirectoryEdited = FbxOutputDirectory[0] != '\0';
@@ -382,7 +383,7 @@ void FEditorUI::DrawFbxImportDialog()
 
 		ImGui::Separator();
 		ImGui::BeginDisabled(!FFbxImporter::IsAvailable() || FbxSourcePath[0] == '\0' || FbxOutputDirectory[0] == '\0');
-		if (ImGui::Button("Import", ImVec2(100, 0)))
+		if (ImGui::Button("Import", ImVec2(EditorUIScale::Px(100.0f), 0)))
 		{
 			FbxResult = FFbxAssetLoader::Import(FbxSourcePath, FbxOptions, FbxOutputDirectory);
 			if (FbxResult.bSuccess)
@@ -396,7 +397,7 @@ void FEditorUI::DrawFbxImportDialog()
 		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		if (ImGui::Button("Cancel", ImVec2(100, 0)))
+		if (ImGui::Button("Cancel", ImVec2(EditorUIScale::Px(100.0f), 0)))
 		{
 			bFbxImportDialogOpen = false;
 			ImGui::CloseCurrentPopup();

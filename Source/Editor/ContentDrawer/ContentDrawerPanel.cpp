@@ -191,6 +191,15 @@ void FContentDrawerPanel::OnRender()
 
 					ImGui::EndDragDropSource();
 				}
+				// 스크립트는 에셋 객체가 없으므로 파일 경로를 그대로 싣는다.
+				if (!bIsDirectory && Path.extension() == ".lua" && ImGui::BeginDragDropSource())
+				{
+					ImGui::SetDragDropPayload(EditorDragDrop::ScriptFile, PathString.c_str(), PathString.size() + 1);
+
+					ImGui::TextUnformatted(FilenameString.c_str());
+
+					ImGui::EndDragDropSource();
+				}
 				// 더블 클릭 이벤트 처리
 				if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
 				{

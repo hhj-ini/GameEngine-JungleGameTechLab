@@ -4,6 +4,7 @@
 #include "imgui_internal.h"
 #include "Editor/EditorUI/EditorUIScale.h"
 #include "Editor/HitoriEd/EditorDragDrop.h"
+#include "Editor/HitoriEd/EditorFileUtils.h"
 #include "Editor/HitoriEd/EditorResourcePaths.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -503,10 +504,36 @@ void DrawSkeletalMeshSlot(UObject* Owner, USkeletalMesh** SkeletalMeshPtr)
 	}
 }
 
+// 탐색기나 드래그로 고른 파일을 적용한다. 스크립트는 Assets/Scripts 기준으로 저장되므로 밖의 파일은 받지 않는다.
+bool AssignScriptFile(UScriptComponent& ScriptComponent, const std::filesystem::path& SelectedFile)
+{
+	const std::filesystem::path ScriptRoot = "Assets/Scripts";
+
+	std::error_code ErrorCode;
+	const std::filesystem::path AbsoluteRoot = std::filesystem::weakly_canonical(ScriptRoot, ErrorCode);
+	const std::filesystem::path AbsoluteFile = std::filesystem::weakly_canonical(SelectedFile, ErrorCode);
+	const std::filesystem::path RelativePath = AbsoluteFile.lexically_relative(AbsoluteRoot);
+
+	if (ErrorCode || RelativePath.empty() || *RelativePath.begin() == "..")
+	{
+		HTR_LOG(Warning, "[Lua] Script must be inside {}: {}", ScriptRoot.generic_string(), SelectedFile.generic_string());
+		return false;
+	}
+
+	return ScriptComponent.SetScriptPath((ScriptRoot / RelativePath).generic_string());
+}
+
 void DrawScriptComponentActions(UScriptComponent& ScriptComponent)
 {
 	static UScriptComponent* EditingComponent = nullptr;
 	static char FileNameBuffer[256] = {};
+
+	// 확장자가 자동으로 붙거나 파일을 새로 고를 수 있으므로 적용된 파일명으로 다시 맞춘다.
+	const auto SyncFileName = [&ScriptComponent]()
+	{
+		const FString AppliedFileName = std::filesystem::path(ScriptComponent.GetScriptPath()).filename().string();
+		strncpy_s(FileNameBuffer, sizeof(FileNameBuffer), AppliedFileName.c_str(), _TRUNCATE);
+	};
 
 	// 다른 ScriptComponent를 선택했을 때만 버퍼 초기화
 	if (EditingComponent != &ScriptComponent)
@@ -534,7 +561,8 @@ void DrawScriptComponentActions(UScriptComponent& ScriptComponent)
 	}
 
 	// Enter를 눌렀을 때만 true
-	ImGui::SetNextItemWidth(-(EditorUIScale::ButtonWidth("Apply") + ImGui::GetStyle().ItemSpacing.x));
+	const float ButtonsWidth = EditorUIScale::ButtonWidth("Apply") + EditorUIScale::ButtonWidth("Browse...") + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+	ImGui::SetNextItemWidth(-ButtonsWidth);
 
 	const bool bEnterPressed = ImGui::InputText(
 		"##ScriptFileName",
@@ -542,25 +570,44 @@ void DrawScriptComponentActions(UScriptComponent& ScriptComponent)
 		sizeof(FileNameBuffer),
 		ImGuiInputTextFlags_EnterReturnsTrue);
 
+	// Content Drawer에서 끌어 온 .lua 파일을 받는다.
+	if (ImGui::BeginDragDropTarget())
+	{
+		if (const ImGuiPayload* Payload = ImGui::AcceptDragDropPayload(EditorDragDrop::ScriptFile))
+		{
+			const std::string Utf8Path = static_cast<const char*>(Payload->Data);
+			if (AssignScriptFile(ScriptComponent, std::u8string(Utf8Path.begin(), Utf8Path.end())))
+			{
+				SyncFileName();
+			}
+		}
+		ImGui::EndDragDropTarget();
+	}
+	if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
+	{
+		ImGui::SetTooltip("Type a file name, or drag a .lua file from the Content Drawer.");
+	}
+
 	ImGui::SameLine();
 
 	const bool bApplyClicked = ImGui::Button("Apply");
+
+	ImGui::SameLine();
+
+	if (ImGui::Button("Browse..."))
+	{
+		const FString SelectedFile = FEditorFileUtils::OpenScriptDialog(std::filesystem::absolute("Assets/Scripts").string());
+		if (!SelectedFile.empty() && AssignScriptFile(ScriptComponent, SelectedFile))
+		{
+			SyncFileName();
+		}
+	}
 
 	if (bEnterPressed || bApplyClicked)
 	{
 		if (ScriptComponent.SetScriptPath(FileNameBuffer))
 		{
-			// 확장자가 자동으로 붙었을 수 있으므로 적용된 파일명으로 다시 맞춘다.
-			const FString AppliedFileName = std::filesystem::path(
-				ScriptComponent.GetScriptPath())
-												.filename()
-												.string();
-
-			strncpy_s(
-				FileNameBuffer,
-				sizeof(FileNameBuffer),
-				AppliedFileName.c_str(),
-				_TRUNCATE);
+			SyncFileName();
 		}
 	}
 
