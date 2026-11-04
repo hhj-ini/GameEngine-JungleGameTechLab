@@ -102,7 +102,7 @@ void FSceneRenderer::GatherDirectionalShadows(UWorld& World, const FSceneView& V
 		if (View.AppendFrustumCorners(View.FrustumContext, Splits[0], Splits[1], ReceiverCorners))
 		{
 			Gatherer.GatherDirectionalShadow(World.GetScene(), OutShadows, ReceiverCorners, View.LODView,
-				Splits[0], Splits[1], MinScreenRadiusSquared, 0, View.ViewId);
+				Splits[0], Splits[1], MinScreenRadiusSquared, 0, View.ViewId, 1, View.bDrawSkeletalMesh);
 		}
 		return;
 	}
@@ -126,7 +126,7 @@ void FSceneRenderer::GatherDirectionalShadows(UWorld& World, const FSceneView& V
 
 		Gatherer.GatherDirectionalShadow(World.GetScene(), OutShadows, ReceiverCorners, View.LODView,
 			RenderNear, Splits[CascadeIndex + 1], MinScreenRadiusSquared,
-			static_cast<uint32>(CascadeIndex), View.ViewId, LogicalCascadeCount);
+			static_cast<uint32>(CascadeIndex), View.ViewId, LogicalCascadeCount, View.bDrawSkeletalMesh);
 	}
 }
 
@@ -164,12 +164,15 @@ void FSceneRenderer::RenderShadowDepths(const TArray<FSceneShadowViews>& ShadowV
 			TArray<FFrustumPlanes> Frustums;
 			LODViews.Reserve(Views.Num());
 			Frustums.Reserve(Views.Num());
+			// 지역광 그림자는 View들이 공유하므로, 한 View라도 스켈레탈 메시를 그리면 Caster로 넣는다.
+			bool bAnyDrawSkeletalMesh = false;
 			for (const FSceneView* View : Views)
 			{
 				LODViews.Add(View->LODView);
 				Frustums.Add(ExtractFrustumPlanes(View->LODView.ViewProjection));
+				bAnyDrawSkeletalMesh |= View->bDrawSkeletalMesh;
 			}
-			Gatherer.GatherLocalProjectedShadows(Group.World->GetScene(), Shadows, Frustums, LODViews, MinScreenRadiusSquared);
+			Gatherer.GatherLocalProjectedShadows(Group.World->GetScene(), Shadows, Frustums, LODViews, MinScreenRadiusSquared, bAnyDrawSkeletalMesh);
 		}
 
 		for (const FSceneView* View : Views)

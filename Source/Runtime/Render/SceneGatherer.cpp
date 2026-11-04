@@ -372,7 +372,7 @@ void FSceneGatherer::GatherRenderPackets(FScene& Scene, FRenderQueue& RenderQueu
 // 지역광 그림자는 같은 World의 여러 View가 공유한다.
 void FSceneGatherer::GatherLocalProjectedShadows(FScene& Scene, TArray<FProjectedShadowInfo>& OutShadows,
 	const TArray<FFrustumPlanes>& ActiveViewFrustums,
-	const TArray<FLODViewContext>& ActiveViews, float MinScreenRadiusSquared)
+	const TArray<FLODViewContext>& ActiveViews, float MinScreenRadiusSquared, bool bDrawSkeletalMesh)
 {
 	for (const FLocalLightSceneProxy* LightProxy : Scene.LocalLightProxies)
 	{
@@ -455,7 +455,7 @@ void FSceneGatherer::GatherLocalProjectedShadows(FScene& Scene, TArray<FProjecte
 			if (ShadowInfo.HasReceivers())
 			{
 				GatherShadowCasters(Scene, ShadowInfo, ActiveViews.GetData(), ActiveViews.Num(),
-					MinScreenRadiusSquared, &LightParameters, CasterSphereRadius);
+					MinScreenRadiusSquared, &LightParameters, CasterSphereRadius, bDrawSkeletalMesh);
 			}
 			// 생략한 면도 논리 슬롯을 남겨 ShadowIndex + FaceIndex 연결을 유지한다.
 			++ProjectionIndex;
@@ -468,7 +468,7 @@ void FSceneGatherer::GatherDirectionalShadow(FScene& Scene, TArray<FProjectedSha
 	const TArray<FVector>& ReceiverCorners, const FLODViewContext& View,
 	float ReceiverNearDistance, float ReceiverFarDistance,
 	float MinScreenRadiusSquared, uint32 ProjectionIndex, uint32 ViewId,
-	uint32 LogicalCascadeCount)
+	uint32 LogicalCascadeCount, bool bDrawSkeletalMesh)
 {
 	// 화면 조명과 동일한 Directional 하나를 사용한다.
 	const FDirectionalLightSceneProxy* Directional = Scene.GetPrimaryDirectionalLight();
@@ -501,7 +501,7 @@ void FSceneGatherer::GatherDirectionalShadow(FScene& Scene, TArray<FProjectedSha
 	// Receiver가 있어야 Caster를 수집하되, 생략된 Cascade의 번호도 그대로 보존한다.
 	if (ShadowInfo.HasReceivers())
 	{
-		GatherShadowCasters(Scene, ShadowInfo, &View, 1, MinScreenRadiusSquared);
+		GatherShadowCasters(Scene, ShadowInfo, &View, 1, MinScreenRadiusSquared, nullptr, 0.0f, bDrawSkeletalMesh);
 	}
 	OutShadows.Add(std::move(ShadowInfo));
 }
@@ -575,7 +575,7 @@ float FSceneGatherer::GetLocalShadowCasterRadius(const ULightComponent& Light, c
 // Light Frustum으로 후보를 찾고 기존 정적 메시 제출 경로를 재사용한다.
 // 투영·타깃 상태는 유지하며 Caster 큐에 패킷만 추가한다.
 void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& ShadowInfo, const FLODViewContext* Views, int32 ViewCount,
-	float MinScreenRadiusSquared, const FLightRenderParameters* LocalLight, float CasterSphereRadius)
+	float MinScreenRadiusSquared, const FLightRenderParameters* LocalLight, float CasterSphereRadius, bool bDrawSkeletalMesh)
 {
 	// 한 Gather 안에서 여러 물체의 제출에 같은 임시 큐를 재사용한다.
 	FRenderQueue MeshPackets;
@@ -585,7 +585,7 @@ void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& Sh
 	// QueryCull에서 처리할 함수
 	const auto Visit = [&ShadowInfo, &MeshPackets, Views, ViewCount,
 						   MinScreenRadiusSquared, &SmallCasterSkips, LocalLight,
-						   CasterSphereRadius, &SphereCasterSkips](FPrimitiveSceneProxy* Proxy)
+						   CasterSphereRadius, &SphereCasterSkips, bDrawSkeletalMesh](FPrimitiveSceneProxy* Proxy)
 	{
 		// 그림자 생성 여부만 확인한다. ReceiveShadow는 Caster 선별과 무관하다.
 		if (!Proxy->IsVisible() || !Proxy->IsShadowCaster())
@@ -600,7 +600,13 @@ void FSceneGatherer::GatherShadowCasters(FScene& Scene, FProjectedShadowInfo& Sh
 		{
 			return;
 		}
-		
+
+		// 메인 패스처럼 Skeletal Mesh 쇼플래그가 꺼지면 그림자도 만들지 않는다.
+		if (SkinnedMeshComponent && !bDrawSkeletalMesh)
+		{
+			return;
+		}
+
 
 		// BVH가 Frustum 내부 가지를 일괄 방문해도 이 검사는 수행한다.
 		if (LocalLight && CasterSphereRadius > 0.0f && !IsAABBInSphere(Proxy->GetBounds(), LocalLight->Position, CasterSphereRadius))
