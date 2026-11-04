@@ -125,7 +125,8 @@ void FViewportsPanel::UpdateInput(const float DeltaTime, const float MoveSpeed, 
 	}
 	const int32 PointerViewIndex = Layout.FindViewAt(GetLocalMousePosition());
 	// 우클릭 시작 위치를 Capture하고, Capture 밖에서는 좌클릭으로만 선택을 바꾼다.
-	if (CapturedViewIndex == InvalidViewIndex && IsViewActive(PointerViewIndex))
+	// 다른 창이 View 위를 덮고 있으면 그 창의 입력이므로 Capture하지 않는다.
+	if (CapturedViewIndex == InvalidViewIndex && IsHovered() && IsViewActive(PointerViewIndex))
 	{
 		if (FInputSystem::IsMousePressed(EMouseButton::Right))
 		{
