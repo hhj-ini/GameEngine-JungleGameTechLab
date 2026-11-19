@@ -41,6 +41,18 @@ try {
     Get-ChildItem -LiteralPath $projectDirectory `
         -Filter '*.vcxproj*' -File | ForEach-Object {
         $content = [IO.File]::ReadAllText($_.FullName)
+        if ($_.Extension -eq '.filters') {
+            # Filter names are plain labels, not paths: macros are not expanded there.
+            # Premake writes them from the drive root, so strip the drive instead of
+            # rewriting it to $(ProjectDir), and drop the filter for the root itself.
+            $drive = [regex]::Escape($temporaryDrive)
+            $content = [regex]::Replace($content,
+                "\s*<Filter Include=""$drive\\?"">\s*<UniqueIdentifier>[^<]*</UniqueIdentifier>\s*</Filter>", '')
+            $content = [regex]::Replace($content,
+                "(<Filter Include=""|<Filter>)$drive[\\/]", '$1')
+            $content = [regex]::Replace($content,
+                "\s*<Filter>$drive\\?</Filter>", '')
+        }
         $content = $content.Replace(
             "$temporaryDrive\", '$(ProjectDir)..\..\')
         $content = $content.Replace(
