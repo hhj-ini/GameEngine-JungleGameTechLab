@@ -181,6 +181,25 @@ void FSkeletalMeshEditor::LoadPhysicsAsset()
 	PhysicsAsset = UAssetManager::LoadPhysicsAsset(Path);
 }
 
+void FSkeletalMeshEditor::OpenPhysicsAssetEditor()
+{
+	if (!Mesh)
+		return;
+
+	const FString Path = MakePhysicsAssetPath(*Mesh);
+	if (!std::filesystem::exists(Path))
+	{
+		GeneratePhysicsAsset();
+		if (!std::filesystem::exists(Path))
+			return;   // 생성·저장 실패는 GeneratePhysicsAsset이 로그를 남긴다
+
+		// 에셋 매니저 캐시의 객체로 바꿔 두어야 Physics Asset 에디터와 같은 객체를 편집한다
+		LoadPhysicsAsset();
+	}
+
+	EditorManager.OpenEditor(Path);
+}
+
 void FSkeletalMeshEditor::DrawPhysicsBodies(FLineBatcher& LineBatcher) const
 {
 	if (!bShowPhysicsBodies || !PhysicsAsset || !Mesh || !MeshComponent)

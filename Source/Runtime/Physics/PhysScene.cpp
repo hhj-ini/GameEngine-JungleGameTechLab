@@ -179,6 +179,19 @@ FPhysScene::~FPhysScene()
 	FPhysicsCore::Get().OnSceneDestroyed();
 }
 
+void FPhysScene::SetGravity(const FVector& Gravity)
+{
+	if (!Scene)
+		return;
+	SCOPED_SCENE_WRITE_LOCK(Scene);
+	Scene->setGravity(K2PVector(Gravity));
+}
+
+FVector FPhysScene::GetGravity() const
+{
+	return Scene ? P2KVector(Scene->getGravity()) : FVector(0.0f, 0.0f, 0.0f);
+}
+
 void FPhysScene::Tick(float DeltaTime)
 {
 	if (!Scene || DeltaTime <= 0.0f)

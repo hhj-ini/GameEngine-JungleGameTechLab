@@ -42,6 +42,20 @@ namespace
 		const physx::PxQuat Q(physx::PxMat33(K2PVector(X), K2PVector(Y), K2PVector(Z)));
 		return FTransform(P2KQuat(Q.getNormalized()), FVector(M[3][0], M[3][1], M[3][2]), Scale);
 	}
+
+	// 바디 하나가 시뮬레이트할지. Default는 컴포넌트 설정을 따르고, Kinematic·Simulated는 그 값으로 고정한다
+	bool ShouldBodySimulate(const UBodySetup* Setup, bool bComponentSimulate)
+	{
+		if (!Setup)
+			return bComponentSimulate;
+
+		switch (Setup->PhysicsType)
+		{
+		case EPhysicsType::Kinematic: return false;
+		case EPhysicsType::Simulated: return true;
+		default:                      return bComponentSimulate;
+		}
+	}
 }
 
 void USkeletalMeshComponent::SetAnimInstance(UAnimInstance* InInstance)
@@ -134,6 +148,20 @@ void USkeletalMeshComponent::TickComponent(float DeltaTime)
 		}
         bUpdatingAnimation = false;
 	}
+
+	// 랙돌이 꺼져 있어도 PhysicsType이 Simulated인 바디는 시뮬레이트한다. 그 본만 물리 결과로 덮는다
+	if (!bRagdoll)
+	{
+		for (const FBodyInstance* Body : Bodies)
+		{
+			if (Body && Body->IsSimulatingPhysics())
+			{
+				ApplyPhysicsToBonePose();
+				break;
+			}
+		}
+	}
+
 	Super::TickComponent(DeltaTime);
 	if (!bRagdoll)
 	{
@@ -296,11 +324,15 @@ void USkeletalMeshComponent::SetSimulatePhysics(bool bSimulate)
 {
 	BodyInstance.bSimulatePhysics = bSimulate;
 
+	const UPhysicsAsset* PhysAsset = GetPhysicsAsset();
 	for (FBodyInstance* Body : Bodies)
 	{
 		if (Body)
 		{
-			Body->SetSimulatePhysics(bSimulate);
+			const int32 BodyIndex = Body->InstanceBodyIndex;
+			const UBodySetup* Setup = (PhysAsset && BodyIndex >= 0 && BodyIndex < PhysAsset->BodySetup.Num())
+				? PhysAsset->BodySetup[BodyIndex] : nullptr;
+			Body->SetSimulatePhysics(ShouldBodySimulate(Setup, bSimulate));
 		}
 	}
 
@@ -711,7 +743,13 @@ void USkeletalMeshComponent::InstantiatePhysicsAssetBodies_Internal()
 		}
 
 		FBodyInstance* Body = new FBodyInstance();
-		Body->CopyBodyInstancePropertiesFrom(BodyInstance);   // 컴포넌트의 BodyInstance = 템플릿
+		// 바디마다 PhysicsAsset에 저장된 설정(질량·댐핑·충돌·머티리얼)을 쓴다
+		Body->CopyBodyInstancePropertiesFrom(Setup->DefaultInstance);
+		Body->Mobility = EBodyMobility::Movable;   // 랙돌 바디는 항상 움직일 수 있어야 한다
+		Body->bSimulatePhysics = ShouldBodySimulate(Setup, BodyInstance.bSimulatePhysics);
+		// 컴포넌트에 물리 머티리얼을 지정했으면 모든 바디에 그것을 쓴다
+		if (BodyInstance.PhysMaterialOverride)
+			Body->PhysMaterialOverride = BodyInstance.PhysMaterialOverride;
 		Body->InstanceBoneIndex = BoneIndex;
 		Body->InstanceBodyIndex = i;
 		Body->OwnerId = GetUUID();
