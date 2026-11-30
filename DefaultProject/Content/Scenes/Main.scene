@@ -59,9 +59,9 @@
                                         "Z": 6856.81201171875
                                     },
                                     "Rotation": {
-                                        "Pitch": 20.00007438659668,
-                                        "Roll": 9.256232260668185e-07,
-                                        "Yaw": 2.40484780533734e-07
+                                        "Pitch": 25.00007438659668,
+                                        "Roll": 9.597198413757724e-07,
+                                        "Yaw": 3.294981638646277e-07
                                     },
                                     "Scale": {
                                         "X": 1.0,
@@ -250,11 +250,655 @@
                         "CellSize": 100.0,
                         "HeightScale": 2560.0,
                         "HeightmapPath": "Terrain/Erangel_1025_L16.png",
-                        "LandscapeMaterial": {},
+                        "LandscapeMaterial": {
+                            "Asset": "Terrain/M_Terrain.mat"
+                        },
                         "ScriptPath": "",
+                        "SplatMap": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/T_Splat_Erangel.png",
                         "bActorEnableCollision": true
                     },
                     "RootComponentName": "DefaultSceneRoot"
+                },
+                {
+                    "Class": "AMonsterTruckPawn",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "DefaultSubobjectName": "DefaultSceneRoot",
+                            "Name": "DefaultSceneRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bHiddenInGame": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UMonsterTruckDriveComponent",
+                            "DefaultSubobjectName": "TruckDrive",
+                            "Name": "TruckDrive",
+                            "Parent": "",
+                            "Properties": {
+                                "bAutoActivate": true,
+                                "bHiddenInGame": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UBoxComponent",
+                            "DefaultSubobjectName": "Chassis",
+                            "Name": "Chassis",
+                            "Parent": "",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "QueryAndPhysics",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 3280.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "Vehicle",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": true,
+                                    "bUseCCD": true
+                                },
+                                "BoxExtent": {
+                                    "X": 2.119999885559082,
+                                    "Y": 0.5299999713897705,
+                                    "Z": 0.20000000298023224
+                                },
+                                "ShapeColor": 4286105710,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 64594.89453125,
+                                        "Y": 53289.734375,
+                                        "Z": 10207.7890625
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": false,
+                                "bDrawOnlyIfSelected": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": false,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "USceneComponent",
+                            "DefaultSubobjectName": "TruckPresentation",
+                            "Name": "TruckPresentation",
+                            "Parent": "Chassis",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": -2492.265625,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bHiddenInGame": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "CabAndFrame",
+                            "Name": "CabAndFrame",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/Cab.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "WheelFL",
+                            "Name": "WheelFL",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/WheelLeft.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 1.7979999780654907,
+                                        "Y": -1.4110000133514404,
+                                        "Z": -0.7540000081062317
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "WheelFR",
+                            "Name": "WheelFR",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/WheelRight.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 1.7979999780654907,
+                                        "Y": 1.4140000343322754,
+                                        "Z": -0.7540000081062317
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "WheelRL",
+                            "Name": "WheelRL",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/WheelLeft.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": -1.5110000371932983,
+                                        "Y": -1.4110000133514404,
+                                        "Z": -0.7540000081062317
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "WheelRR",
+                            "Name": "WheelRR",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/WheelRight.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": -1.5110000371932983,
+                                        "Y": 1.4140000343322754,
+                                        "Z": -0.7540000081062317
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "FrontAxle",
+                            "Name": "FrontAxle",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/AxleFront.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 1.7979999780654907,
+                                        "Y": 0.0,
+                                        "Z": -0.7540000081062317
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "RearAxle",
+                            "Name": "RearAxle",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/AxleRear.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": -1.5110000371932983,
+                                        "Y": 0.0,
+                                        "Z": -0.7540000081062317
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "DumpBed",
+                            "Name": "DumpBed",
+                            "OverrideMaterials": [],
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "FBX/Truck/DumpBed.obj",
+                                "Transform": {
+                                    "Location": {
+                                        "X": -1.100000023841858,
+                                        "Y": 0.0,
+                                        "Z": 0.30000001192092896
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "USpringArmComponent",
+                            "DefaultSubobjectName": "CameraArm",
+                            "Name": "CameraArm",
+                            "Parent": "TruckPresentation",
+                            "Properties": {
+                                "CameraLagMaxDistance": 1.75,
+                                "CameraLagSpeed": 7.0,
+                                "CameraRotationLagSpeed": 4.0,
+                                "ProbeSize": 0.11999999731779099,
+                                "SocketOffset": {
+                                    "X": 0.0,
+                                    "Y": 0.0,
+                                    "Z": 0.0
+                                },
+                                "TargetArmLength": 8.800000190734863,
+                                "TargetOffset": {
+                                    "X": 0.0,
+                                    "Y": 0.0,
+                                    "Z": 0.0
+                                },
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 1.1699999570846558
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 17.000001907348633,
+                                        "Roll": 1.1159802681959263e-07,
+                                        "Yaw": -12.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bDoCollisionTest": true,
+                                "bDrawDebug": false,
+                                "bDrawOnlyIfSelected": false,
+                                "bEnableCameraLag": true,
+                                "bEnableCameraRotationLag": true,
+                                "bHiddenInGame": false,
+                                "bInheritPitch": false,
+                                "bInheritRoll": false,
+                                "bInheritYaw": true,
+                                "bUsePawnControlRotation": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UCameraComponent",
+                            "DefaultSubobjectName": "Camera",
+                            "Name": "Camera",
+                            "Parent": "CameraArm",
+                            "Properties": {
+                                "FieldOfView": 66.0,
+                                "FocalLength": 35.0,
+                                "PostProcessBlendWeight": 1.0,
+                                "PostProcessSettings": {
+                                    "AutoExposureBias": 0.5,
+                                    "AutoExposureMaxEV100": 18.0,
+                                    "AutoExposureMinEV100": 13.0,
+                                    "AutoExposureSpeedDown": 1.0,
+                                    "AutoExposureSpeedUp": 3.0,
+                                    "CameraISO": 100.0,
+                                    "CameraShutterSpeed": 60.0,
+                                    "DepthOfFieldBladeCount": 5,
+                                    "DepthOfFieldFocalDistance": 10.0,
+                                    "DepthOfFieldFocusRange": 5.0,
+                                    "DepthOfFieldFstop": 2.799999952316284,
+                                    "DepthOfFieldSensorWidth": 36.0,
+                                    "LensBarrelRadius": 1.2000000476837158,
+                                    "LensFlareBokehSize": 16.0,
+                                    "LensFlareChromaticDistortion": 0.004000000189989805,
+                                    "LensFlareDirtIntensity": 1.0,
+                                    "LensFlareGhostCount": 6,
+                                    "LensFlareGhostDispersal": 0.25,
+                                    "LensFlareHaloIntensity": 1.0,
+                                    "LensFlareHaloWidth": 0.05000000074505806,
+                                    "LensFlareIntensity": 0.15000000596046448,
+                                    "LensFlareThreshold": 2.0,
+                                    "LensMaxAperture": 1.399999976158142,
+                                    "LensVignetteAmount": 0.0,
+                                    "VignetteIntensity": 0.0,
+                                    "bApplyPhysicalCameraExposure": false,
+                                    "bAutoExposure": false,
+                                    "bOverride_AutoExposureBias": false,
+                                    "bOverride_AutoExposureMaxEV100": false,
+                                    "bOverride_AutoExposureMinEV100": false,
+                                    "bOverride_AutoExposureSpeedDown": false,
+                                    "bOverride_AutoExposureSpeedUp": false,
+                                    "bOverride_CameraISO": false,
+                                    "bOverride_CameraShutterSpeed": false,
+                                    "bOverride_DepthOfFieldBladeCount": false,
+                                    "bOverride_DepthOfFieldFocalDistance": false,
+                                    "bOverride_DepthOfFieldFocusRange": false,
+                                    "bOverride_DepthOfFieldFstop": false,
+                                    "bOverride_DepthOfFieldSensorWidth": false,
+                                    "bOverride_LensBarrelRadius": false,
+                                    "bOverride_LensFlareBokehSize": false,
+                                    "bOverride_LensFlareChromaticDistortion": false,
+                                    "bOverride_LensFlareDirtIntensity": false,
+                                    "bOverride_LensFlareGhostCount": false,
+                                    "bOverride_LensFlareGhostDispersal": false,
+                                    "bOverride_LensFlareHaloIntensity": false,
+                                    "bOverride_LensFlareHaloWidth": false,
+                                    "bOverride_LensFlareIntensity": false,
+                                    "bOverride_LensFlareThreshold": false,
+                                    "bOverride_LensMaxAperture": false,
+                                    "bOverride_LensVignetteAmount": false,
+                                    "bOverride_VignetteIntensity": false,
+                                    "bOverride_bApplyPhysicalCameraExposure": false,
+                                    "bOverride_bAutoExposure": true
+                                },
+                                "Transform": {
+                                    "Location": {
+                                        "X": -8.79296875,
+                                        "Y": 0.0,
+                                        "Z": -0.001953125
+                                    },
+                                    "Rotation": {
+                                        "Pitch": -3.4551160297269234e-06,
+                                        "Roll": -1.0672172834347293e-07,
+                                        "Yaw": -2.6680428533154554e-08
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bExternalInputManaged": true,
+                                "bHiddenInGame": false,
+                                "bUseFocalLength": false,
+                                "bUsePawnControlRotation": false,
+                                "bVisible": true
+                            }
+                        }
+                    ],
+                    "Name": "AMonsterTruckPawn_0",
+                    "ParentActor": "",
+                    "ParentComponent": "",
+                    "Properties": {
+                        "ScriptPath": "",
+                        "bActorEnableCollision": true
+                    },
+                    "RootComponentName": "Chassis"
                 }
             ],
             "Properties": {}
