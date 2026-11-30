@@ -23,14 +23,27 @@ void FLevelLifecycle::UnregisterHandler(ILevelResourceHandler* Handler)
 
 void FLevelLifecycle::BroadcastLevelLoad(UWorld* World)
 {
-	for (ILevelResourceHandler* Handler : GetHandlers())
-		Handler->OnLevelLoad(World);
+	// 콜백 안에서 등록, 해제가 일어나도 순회가 깨지지 않도록 복사본을 만듦
+	const TArray<ILevelResourceHandler*> Snapshot = GetHandlers();
+
+	for (ILevelResourceHandler* Handler : Snapshot)
+	{
+		if (GetHandlers().Contains(Handler))
+		{
+			Handler->OnLevelLoad(World);
+		}
+	}
 }
 
 void FLevelLifecycle::BroadcastLevelUnload(UWorld* World)
 {
 	// 만든 순서의 반대로 해제한다.
-	TArray<ILevelResourceHandler*>& Handlers = GetHandlers();
-	for (int32 i = Handlers.Num() - 1; i >= 0; --i)
-		Handlers[i]->OnLevelUnload(World);
+	const TArray<ILevelResourceHandler*> Snapshot = GetHandlers();
+	for (int32 i = Snapshot.Num() - 1; i >= 0; --i)
+	{
+		if (GetHandlers().Contains(Snapshot[i]))
+		{
+			Snapshot[i]->OnLevelUnload(World);
+		}
+	}
 }
