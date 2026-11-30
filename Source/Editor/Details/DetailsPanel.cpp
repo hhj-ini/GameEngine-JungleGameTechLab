@@ -2160,12 +2160,15 @@ namespace
 				{
 					if (Effective && Effective->bUseTerrainSplat)
 					{
-						// Terrain Splat 머티리얼: 0번 = SplatMap, 2~5번 = 레이어 albedo (1번 노멀맵은 숨김)
-						DrawMaterialTextureSlot(MeshComponent, Slot, 0, "Splat Map", Effective, Override);
-						DrawMaterialTextureSlot(MeshComponent, Slot, 2, "Layer R (Grass)", Effective, Override);
-						DrawMaterialTextureSlot(MeshComponent, Slot, 3, "Layer G (Dirt)", Effective, Override);
-						DrawMaterialTextureSlot(MeshComponent, Slot, 4, "Layer B (Rock)", Effective, Override);
-						DrawMaterialTextureSlot(MeshComponent, Slot, 5, "Layer A (Sand)", Effective, Override);
+						// Terrain Splat 머티리얼: SplatMap은 ALandscapeActor::SplatMap(t18)에서 받는다. 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal
+						DrawMaterialTextureSlot(MeshComponent, Slot, 0, "Layer R", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 1, "Layer G", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 2, "Layer B", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 3, "Layer A", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 4, "Normal R", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 5, "Normal G", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 6, "Normal B", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 7, "Normal A", Effective, Override);
 					}
 					else
 					{
@@ -3909,12 +3912,15 @@ namespace
 					UMaterial* FirstSlotMat = MeshComps[0]->GetMaterial(Slot);
 					if (FirstSlotMat && FirstSlotMat->bUseTerrainSplat)
 					{
-						// Terrain Splat 머티리얼: 0번 = SplatMap, 2~5번 = 레이어 albedo (1번 노멀맵은 숨김)
-						DrawTexRow(0, "Splat Map");
-						DrawTexRow(2, "Layer R (Grass)");
-						DrawTexRow(3, "Layer G (Dirt)");
-						DrawTexRow(4, "Layer B (Rock)");
-						DrawTexRow(5, "Layer A (Sand)");
+						// Terrain Splat 머티리얼: SplatMap은 ALandscapeActor::SplatMap(t18)에서 받는다. 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal
+						DrawTexRow(0, "Layer R");
+						DrawTexRow(1, "Layer G");
+						DrawTexRow(2, "Layer B");
+						DrawTexRow(3, "Layer A");
+						DrawTexRow(4, "Normal R");
+						DrawTexRow(5, "Normal G");
+						DrawTexRow(6, "Normal B");
+						DrawTexRow(7, "Normal A");
 					}
 					else
 					{

@@ -232,7 +232,7 @@ void FMaterialDetailsPanel::DrawContent()
 				bModified = true;
 			}
 
-			// Terrain Splat (켜면 Parameters의 텍스처 칸이 SplatMap + 레이어 4장으로 바뀐다)
+			// Terrain Splat (켜면 Parameters의 텍스처 칸이 레이어 4장으로 바뀐다)
 			DrawPropRowLabel("Terrain Splat");
 			if (ImGui::Checkbox("##TerrainSplat", &Material->bUseTerrainSplat))
 			{
@@ -303,12 +303,15 @@ void FMaterialDetailsPanel::DrawContent()
 
 			if (Material->bUseTerrainSplat)
 			{
-				// Terrain Splat 모드: 0번 = SplatMap, 2~5번 = 레이어 albedo. 1번(노멀맵)은 Splat UV로 늘어나 붙으므로 숨긴다.
-				bModified |= DrawMaterialTextureRow("Splat Map", "TerrainSplatTex", Material, 0);
-				bModified |= DrawMaterialTextureRow("Layer R (Grass)", "TerrainLayerR", Material, 2);
-				bModified |= DrawMaterialTextureRow("Layer G (Dirt)", "TerrainLayerG", Material, 3);
-				bModified |= DrawMaterialTextureRow("Layer B (Rock)", "TerrainLayerB", Material, 4);
-				bModified |= DrawMaterialTextureRow("Layer A (Sand)", "TerrainLayerA", Material, 5);
+				// Terrain Splat 모드: SplatMap은 ALandscapeActor::SplatMap(t18)에서 받으므로 머티리얼에 두지 않는다. 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal.
+				bModified |= DrawMaterialTextureRow("Layer R", "TerrainLayerR", Material, 0);
+				bModified |= DrawMaterialTextureRow("Layer G", "TerrainLayerG", Material, 1);
+				bModified |= DrawMaterialTextureRow("Layer B", "TerrainLayerB", Material, 2);
+				bModified |= DrawMaterialTextureRow("Layer A", "TerrainLayerA", Material, 3);
+				bModified |= DrawMaterialTextureRow("Normal R", "TerrainNormalR", Material, 4);
+				bModified |= DrawMaterialTextureRow("Normal G", "TerrainNormalG", Material, 5);
+				bModified |= DrawMaterialTextureRow("Normal B", "TerrainNormalB", Material, 6);
+				bModified |= DrawMaterialTextureRow("Normal A", "TerrainNormalA", Material, 7);
 			}
 			else
 			{
