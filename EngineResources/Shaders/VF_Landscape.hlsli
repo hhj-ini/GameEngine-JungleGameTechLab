@@ -13,6 +13,9 @@ cbuffer LandscapeParams : register(b4)
 
 // R16_UNORM, 67x67 (정점 65x65 + 테두리 1칸). Load 결과가 0~1 실수다
 Texture2D<float> LandscapeHeightmap : register(t17);
+Texture2D<float4> LandscapeSplatmap : register(t18);
+
+SamplerState LandscapeSplatSampler : register(s1);
 
 struct FVertexFactoryInput
 {

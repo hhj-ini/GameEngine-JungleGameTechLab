@@ -465,6 +465,12 @@ FUberOutput Uber_PS(VS_OUT Input, bool bIsFrontFace : SV_IsFrontFace)
         return Output;
     }
     float4 SurfaceColor;
+#if VF_LANDSCAPE
+     float4 w = LandscapeSplatmap.Sample(LandscapeSplatSampler, Input.UV);  // SplatMap의 RGBA 값 Sampling 진행  
+     Output.LitColor       = float4(w.rgb, 1); 
+     Output.NormalRoughness = float4(ShadingNormal, 0.8);   
+     return Output;
+#endif
     if (SurfaceParams.z > 0.5f)
     {
         float4 TextureColor = ColorTexture.Sample(ColorSampler, Input.UV);

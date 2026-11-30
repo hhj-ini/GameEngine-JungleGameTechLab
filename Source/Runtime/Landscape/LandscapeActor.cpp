@@ -279,4 +279,11 @@ void ALandscapeActor::PostEditChangeProperty(const FProperty& Property)
 			if (Component)	Component->MarkRenderStateDirty();			// LandScapeMaterial 변경시 Dirty Flag 켜기
 		}
 	}
+	else if (Property.Name == "SplatMap")
+	{
+		for (ULandscapeComponent* Component : LandscapeComponents)
+		{
+			if (Component)	Component->MarkRenderStateDirty();			// SplatMap 변경시 Dirty Flag 켜기
+		}
+	}
 }

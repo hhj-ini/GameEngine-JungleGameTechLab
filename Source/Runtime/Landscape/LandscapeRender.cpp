@@ -31,6 +31,9 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	if (!LandscapeActor || Component->SectionBaseX < 0 || Component->SectionBaseY < 0)
 		return;   // AddComponent 직후, 아직 배치 전
 
+	FTexture2D* SplatResource = LandscapeActor->SplatMap ? LandscapeActor->SplatMap->GetResource() : nullptr;	// Splat 맵 Factory에 세팅
+	VertexFactory.SetSplatMap(SplatResource);
+
 	// 같은 조각을 이미 만들었으면 다시 만들지 않는다
 	if (HeightTexture && SharedBuffers == LandscapeActor->GetSharedBuffers()
 		&& BuiltBaseX == Component->SectionBaseX && BuiltBaseY == Component->SectionBaseY)

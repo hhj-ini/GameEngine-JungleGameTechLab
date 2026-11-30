@@ -13,6 +13,8 @@ struct FLandscapeComponentParams
 static_assert(sizeof(FLandscapeComponentParams) == 16, "FLandscapeComponentParams must match LandscapeParams (b4)");
 
 inline constexpr uint32 LandscapeParamsSlot = 4;
+inline constexpr uint32 LandscapeSplatMapSlot = 18;
+inline constexpr uint32 LandscapeSplatSamplerSlot = 1;
 
 // 공유 격자(정점·인덱스) + 컴포넌트 하이트맵 텍스처. UE FLandscapeVertexFactory 대응.
 // 컴포넌트마다 하나씩 가진다 (버퍼는 같고 텍스처만 다르다).
@@ -24,7 +26,9 @@ public:
 	EVertexFactoryType GetType() const override { return EVertexFactoryType::Landscape; }
 	void Bind() const override;
 
+	void SetSplatMap(FTexture2D* InSplatmapTexture) { SplatmapTexture = InSplatmapTexture; }
 private:
 	FTexture2D* HeightmapTexture = nullptr;
+	FTexture2D* SplatmapTexture = nullptr;
 	TUniquePtr<FConstantBuffer> ParamsBuffer;
 };

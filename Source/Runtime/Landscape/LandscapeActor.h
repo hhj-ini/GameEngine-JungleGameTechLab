@@ -46,6 +46,8 @@ public:
 	float HeightScale = 2560.0f;
 	UPROPERTY(EditAnywhere)
 	UMaterial* LandscapeMaterial = nullptr;
+	UPROPERTY(EditAnywhere)
+	UTexture2D* SplatMap  = nullptr;
 
 private:
 	// CellSize·HeightScale만 바뀌었을 때: 컴포넌트 트랜스폼만 다시 계산한다
