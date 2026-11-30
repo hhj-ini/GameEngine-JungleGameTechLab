@@ -34,6 +34,10 @@ public:
 	bool IsEditorIcon() const { return bEditorIcon; }
 	void SetEditorIcon(bool IsEditorIcon) { bEditorIcon = IsEditorIcon; }
 
+	virtual bool IsNavigationRelevant() const override;
+
+	virtual bool DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const override;
+
 private:
 	UPROPERTY(EditAnywhere)
 	UStaticMesh* StaticMesh = nullptr;
