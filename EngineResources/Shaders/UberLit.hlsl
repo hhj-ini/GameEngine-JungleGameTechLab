@@ -52,6 +52,7 @@ cbuffer MaterialParams : register(b2)
     float4 SurfaceParams; // x: 노멀맵 Y 반전, y: Masked 알파 클립 임계값 (< 0이면 비활성), z: 컬러 텍스처 사용, w: 노멀맵 인코딩
     float4 UVTransform; // xy: 이동량, zw: 배율
     float4 SpecularColorShininess; // rgb: 정반사 색상, w: 광택 지수
+    float4 TerrainParams; // x: 지형 레이어 타일 배율 (1 m당 반복 횟수), yzw: 예비
 };
 
 Texture2D ColorTexture : register(t0);
@@ -125,7 +126,8 @@ float4 LandscapeWeights(float2 SplatUV)
 
 float2 LandscapeTileUV(float3 WorldPos) //  WorldPos 기준으로 Tile에서의 UV 위치 계산
 {
-    return WorldPos.xy / 100.0f;
+    // cm → m 로 바꾼 뒤 머티리얼의 Terrain Tile Scale(1 m당 반복 횟수)을 곱한다. 1.0 = 1 m마다 한 장
+    return WorldPos.xy * 0.01f * TerrainParams.x;
 }
 
 float3 DecodeLayerNormal(Texture2D Tex, float2 TileUV)

@@ -243,10 +243,14 @@ void FMaterialDetailsPanel::DrawContent()
 			{
 				DrawPropRowLabel("Terrain Tile Scale");
 				ImGui::SetNextItemWidth(-1.0f);
-				if (ImGui::DragFloat("##TerrainTileScale", &Material->TerrainTileScale, 0.01f, 0.001f, 100.0f, "%.3f"))
+				// 1 m당 반복 횟수: 1.0 = 1 m마다 한 장, 0.25 = 4 m마다 한 장
+				if (ImGui::DragFloat("##TerrainTileScale", &Material->TerrainTileScale, 0.01f, 0.001f, 100.0f, "%.3f /m",
+					ImGuiSliderFlags_AlwaysClamp))
 				{
 					bModified = true;
 				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Layer texture repeats per meter (1.0 = one tile per 1 m)");
 			}
 
 			// Opacity Mask Clip Value (Masked일 때만 활성화)
