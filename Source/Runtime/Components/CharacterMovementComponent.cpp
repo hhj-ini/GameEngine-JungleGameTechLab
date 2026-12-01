@@ -78,11 +78,12 @@ void UCharacterMovementComponent::PhysWalking(float DeltaTime)
 
 	const FVector Delta = Velocity * DeltaTime;
 	if (Delta.SizeSquared() > SMALL_NUMBER)
-		SafeMoveWithSlide(Delta, UpdatedComponent->GetWorldRotation(), true);
+		SafeMoveWithSlide(ComputeGroundMovementDelta(Delta), UpdatedComponent->GetWorldRotation(), true);
 }
 
 void UCharacterMovementComponent::PhysFalling(float DeltaTime)
 {
+	const float TargetGap = 0.5f * (MinFloorDist + MaxFloorDist);
 	// 수평: 입력은 AirControl 비율만 쓰고, 마찰·제동은 없다 (UE FallingLateralFriction/BrakingDecelerationFalling = 0)
 	const float VerticalSpeed = Velocity.Z;
 	Velocity.Z = 0.0f;
@@ -112,13 +113,19 @@ void UCharacterMovementComponent::PhysFalling(float DeltaTime)
 	// 내려가는 중: 이번 프레임에 발이 바닥을 지나치면 바닥 위에 세우고 착지
 	FHitResult Floor;
 	const float FallDistance = -DeltaZ;
-	if (FindFloor(FallDistance + KINDA_SMALL_NUMBER, Floor))
+	if (FindFloor(FallDistance + MaxFloorDist, Floor))
 	{
 		const float Gap = Floor.Distance - GetCapsuleHalfHeight();   // 발과 바닥 사이 (음수면 이미 묻힘)
-		if (Gap <= FallDistance)
+		if (Gap <= FallDistance + TargetGap)
 		{
-			MoveUpdatedComponent(FVector(0.0f, 0.0f, -Gap), Rotation, false, nullptr);
-			ProcessLanded(Floor);
+			if (IsWalkable(Floor))
+			{
+				MoveUpdatedComponent(FVector(0.0f, 0.0f, -(Gap - TargetGap)), Rotation, false, nullptr);
+				CurrentFloor = Floor;
+				ProcessLanded(Floor);
+				return;
+			}
+			SafeMoveWithSlide(FVector(0.0f, 0.0f, DeltaZ), Rotation);
 			return;
 		}
 	}
@@ -130,24 +137,27 @@ void UCharacterMovementComponent::MaintainFloor()
 {
 	if (!CanUseFloor()) return;
 
+	const float TargetGap = 0.5f * (MinFloorDist + MaxFloorDist);
 	FHitResult Floor;
-	if (FindFloor(MaxStepHeight * CmToWorld, Floor))
+	if (FindFloor(MaxStepHeight * CmToWorld + MaxFloorDist, Floor) && IsWalkable(Floor))
 	{
+		CurrentFloor = Floor;
 		// 경사·계단을 따라 발을 바닥에 붙인다. 묻혀 있으면 위로 올린다
 		const float Gap = Floor.Distance - GetCapsuleHalfHeight();
 		// 내려갈 때는 스윕한다. 구가 못 본 계단 모서리에 캡슐 반구가 걸려 있으면 거기서 멈춘다
 		// (순간이동하면 모서리에 박혀 다음 이동이 모두 막힌다)
-		if (Gap > KINDA_SMALL_NUMBER)
+		if (Gap > MaxFloorDist)
 		{
 			FHitResult DownHit(1.0f);
-			MoveUpdatedComponent(FVector(0.0f, 0.0f, -Gap), UpdatedComponent->GetWorldRotation(), true, &DownHit);
+			MoveUpdatedComponent(FVector(0.0f, 0.0f, -(Gap - TargetGap)), UpdatedComponent->GetWorldRotation(), true, &DownHit);
 		}
-		else if (Gap < -KINDA_SMALL_NUMBER)
+		else if (Gap < MinFloorDist)
 		{
-			MoveUpdatedComponent(FVector(0.0f, 0.0f, -Gap), UpdatedComponent->GetWorldRotation(), false, nullptr);
+			MoveUpdatedComponent(FVector(0.0f, 0.0f, TargetGap - Gap), UpdatedComponent->GetWorldRotation(), false, nullptr);
 		}
 		return;
 	}
+	CurrentFloor = FHitResult();
 
 	// 발밑에 바닥이 없다 (절벽 끝): 떨어진다
 	if (GravityScale > 0.0f)
@@ -264,7 +274,7 @@ bool UCharacterMovementComponent::ApplyRootMotion(float DeltaTime)
 	const FRotator NewRotation = NewQuat.ToFRotator();
 
 	if (Move.SizeSquared() > SMALL_NUMBER)
-		SafeMoveWithSlide(Move, NewRotation, true);   // Sweep: 벽에 막히고, 낮은 턱은 오른다
+		SafeMoveWithSlide(ComputeGroundMovementDelta(Move), NewRotation, true);   // Sweep: 벽에 막히고, 낮은 턱은 오른다
 	else
 		MoveUpdatedComponent(FVector::ZeroVector, NewRotation, false, nullptr);
 
@@ -357,7 +367,12 @@ void UCharacterMovementComponent::SafeMoveWithSlide(const FVector& Delta, const 
 	HandleImpact(Hit, 0.0f, Delta);
 
 	// 벽으로 들어가는 속도 성분을 없애고 남은 이동을 표면을 따라 한 번 더 시도한다
-	const FVector Normal = Hit.ImpactNormal;
+	FVector Normal = Hit.ImpactNormal;
+	if (Normal.Z > 0.0f && !IsWalkable(Hit))
+	{
+		Normal.Z = 0.0f;
+		Normal = Normal.GetSafeNormal();   
+	}
 	const float VDotN = Velocity.Dot(Normal);
 	if (VDotN < 0.0f) Velocity = Velocity - Normal * VDotN;
 
@@ -368,9 +383,6 @@ void UCharacterMovementComponent::SafeMoveWithSlide(const FVector& Delta, const 
 
 bool UCharacterMovementComponent::StepUp(const FVector& Delta, const FHitResult& Hit, const FRotator& NewRotation)
 {
-	// 경사 한계 44.76도 (UE WalkableFloorAngle 기본값)의 cos
-	constexpr float WalkableFloorZ = 0.71f;
-
 	const float MaxStep = MaxStepHeight * CmToWorld;
 	const FVector Forward(Delta.X, Delta.Y, 0.0f);
 	if (MaxStep <= 0.0f || Forward.SizeSquared() <= SMALL_NUMBER || !Hit.bBlockingHit)
@@ -414,7 +426,7 @@ bool UCharacterMovementComponent::StepUp(const FVector& Delta, const FHitResult&
 			return Revert();
 		// 캡슐 반구가 턱 모서리에 내려앉으면 법선이 비스듬하다. 처음 막힌 턱 높이에 닿은 거면 받아들이고,
 		// 그보다 높은 곳의 가파른 면(경사 벽)에 닿았을 때만 거부한다
-		if (DownHit.ImpactNormal.Z < WalkableFloorZ && DownHit.ImpactPoint.Z > Hit.ImpactPoint.Z + KINDA_SMALL_NUMBER * 10.0f)
+		if (!IsWalkable(DownHit) && DownHit.ImpactPoint.Z > Hit.ImpactPoint.Z + KINDA_SMALL_NUMBER * 10.0f)
 			return Revert();
 		const float NewFootZ = UpdatedComponent->GetWorldLocation().Z - GetCapsuleHalfHeight();
 		if (NewFootZ - StartFootZ > MaxStep)
@@ -440,4 +452,19 @@ void UCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float Time
 		return;
 
 	Body.AddImpulseAtLocation(PushDir * (PushSpeed * PushForceFactor), Hit.ImpactPoint);
+}
+
+bool UCharacterMovementComponent::IsWalkable(const FHitResult& Hit) const
+{
+	if (!Hit.bBlockingHit || Hit.ImpactNormal.Z <= KINDA_SMALL_NUMBER) return false;
+	const float Angle = std::clamp(WalkableFloorAngle, 0.0f, 90.0f);   
+	return Hit.ImpactNormal.Z >= std::cos(FMath::DegreesToRadians(Angle));
+}
+
+FVector UCharacterMovementComponent::ComputeGroundMovementDelta(const FVector& Delta) const
+{
+	if (!IsMovingOnGround() || !IsWalkable(CurrentFloor))
+		return Delta;
+	const FVector& N = CurrentFloor.ImpactNormal;
+	return FVector(Delta.X, Delta.Y, -(N.X * Delta.X + N.Y * Delta.Y) / N.Z);
 }
