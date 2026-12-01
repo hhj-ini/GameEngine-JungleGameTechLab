@@ -74,34 +74,15 @@ bool PickTerrain(UWorld* World, const FRay& Ray, FTerrainHit& OutHit)
 
 bool PickTerrainUnderCursor(UWorld* World, FTerrainHit& OutHit)
 {
-    if (!GEngine || !World)
-    {
-        return false;
-    }
+    if (!GEngine || !World) return false;
 
     FWorldContext* Context = GEngine->GetWorldContextFromWorld(World);
-    if (!Context || !Context->GameViewport)
-    {
-        return false;
-    }
+    if (!Context || !Context->GameViewport) return false;
 
-    FGameViewportClient* Viewport = Context->GameViewport.get();
-
-    POINT Mouse{};
-    if (!::GetCursorPos(&Mouse))
-    {
-        return false;
-    }
-
-    const FRect& Rect = Viewport->GetRect();
-    const float LocalX = static_cast<float>(Mouse.x) - Rect.X;
-    const float LocalY = static_cast<float>(Mouse.y) - Rect.Y;
-
+    // GetCursorPos(화면 좌표)와 Rect(ImGui 좌표)를 섞으면 창 위치만큼 어긋난다.
+    // 뷰포트가 받은 렌더 픽셀 좌표를 그대로 쓴다
     FRay Ray;
-    if (!Viewport->ScreenToWorldRay(LocalX, LocalY, &Ray))
-    {
-        return false;
-    }
+    if (!Context->GameViewport->GetMouseWorldRay(&Ray)) return false;
 
     return PickTerrain(World, Ray, OutHit);
 }

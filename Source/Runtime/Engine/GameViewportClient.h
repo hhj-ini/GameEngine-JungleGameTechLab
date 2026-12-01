@@ -107,6 +107,8 @@ public:
 	bool ScreenToWorldRay(
 		float X, float Y, FRay* OutRay);
 
+	bool GetMouseWorldRay(FRay* OutRay) const;
+
 protected:
 	virtual bool HandleUIKey(int32 Key, bool bDown);
 	virtual bool HandleUIAxis(EGameInputAxis AxisKey, float Delta);
