@@ -118,14 +118,9 @@ void UCharacterMovementComponent::PhysFalling(float DeltaTime)
 		const float Gap = Floor.Distance - GetCapsuleHalfHeight();   // 발과 바닥 사이 (음수면 이미 묻힘)
 		if (Gap <= FallDistance + TargetGap)
 		{
-			if (IsWalkable(Floor))
-			{
-				MoveUpdatedComponent(FVector(0.0f, 0.0f, -(Gap - TargetGap)), Rotation, false, nullptr);
-				CurrentFloor = Floor;
-				ProcessLanded(Floor);
-				return;
-			}
-			SafeMoveWithSlide(FVector(0.0f, 0.0f, DeltaZ), Rotation);
+			MoveUpdatedComponent(FVector(0.0f, 0.0f, -(Gap - TargetGap)), Rotation, false, nullptr);
+			CurrentFloor = Floor;
+			ProcessLanded(Floor);
 			return;
 		}
 	}
@@ -139,7 +134,7 @@ void UCharacterMovementComponent::MaintainFloor()
 
 	const float TargetGap = 0.5f * (MinFloorDist + MaxFloorDist);
 	FHitResult Floor;
-	if (FindFloor(MaxStepHeight * CmToWorld + MaxFloorDist, Floor) && IsWalkable(Floor))
+	if (FindFloor(MaxStepHeight * CmToWorld + MaxFloorDist, Floor))
 	{
 		CurrentFloor = Floor;
 		// 경사·계단을 따라 발을 바닥에 붙인다. 묻혀 있으면 위로 올린다
