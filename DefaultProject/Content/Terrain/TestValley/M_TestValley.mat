@@ -14,21 +14,21 @@
     "ShadingModel": "DefaultLit",
     "Shininess": 8.0,
     "SpecularColor": {
-        "X": 0.04,
-        "Y": 0.04,
-        "Z": 0.04
+        "X": 0.03999999910593033,
+        "Y": 0.03999999910593033,
+        "Z": 0.03999999910593033
     },
     "TerrainSplat": true,
-    "TerrainTileScale": 1.0,
+    "TerrainTileScale": 0.5,
     "Textures": [
-        "Textures/Terrain/T_Terrain_Grass_D.png",
-        "Textures/Terrain/T_Terrain_Dirt_D.png",
-        "Textures/Terrain/T_Terrain_Rock_D.png",
-        "Textures/Terrain/T_Terrain_Sand_D.png",
-        "Textures/Terrain/T_Terrain_Grass_N.png",
-        "Textures/Terrain/T_Terrain_Dirt_N.png",
-        "Textures/Terrain/T_Terrain_Rock_N.png",
-        "Textures/Terrain/T_Terrain_Sand_N.png"
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Grass_D.png",
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Dirt_D.png",
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Rock_D.png",
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Sand_D.png",
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Grass_N.png",
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Dirt_N.png",
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Rock_N.png",
+        "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Textures/Terrain/T_Terrain_Sand_N.png"
     ],
     "TwoSided": false,
     "UVScrollSpeed": [
