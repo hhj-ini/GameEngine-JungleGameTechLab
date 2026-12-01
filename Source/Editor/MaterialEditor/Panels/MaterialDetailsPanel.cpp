@@ -232,6 +232,27 @@ void FMaterialDetailsPanel::DrawContent()
 				bModified = true;
 			}
 
+			// Terrain Splat (켜면 Parameters의 텍스처 칸이 레이어 4장으로 바뀐다)
+			DrawPropRowLabel("Terrain Splat");
+			if (ImGui::Checkbox("##TerrainSplat", &Material->bUseTerrainSplat))
+			{
+				bModified = true;
+			}
+
+			if (Material->bUseTerrainSplat)
+			{
+				DrawPropRowLabel("Terrain Tile Scale");
+				ImGui::SetNextItemWidth(-1.0f);
+				// 1 m당 반복 횟수: 1.0 = 1 m마다 한 장, 0.25 = 4 m마다 한 장
+				if (ImGui::DragFloat("##TerrainTileScale", &Material->TerrainTileScale, 0.01f, 0.001f, 100.0f, "%.3f /m",
+					ImGuiSliderFlags_AlwaysClamp))
+				{
+					bModified = true;
+				}
+				if (ImGui::IsItemHovered())
+					ImGui::SetTooltip("Layer texture repeats per meter (1.0 = one tile per 1 m)");
+			}
+
 			// Opacity Mask Clip Value (Masked일 때만 활성화)
 			DrawPropRowLabel("Opacity Mask Clip Value");
 			ImGui::BeginDisabled(!Material->IsMasked());
@@ -284,11 +305,26 @@ void FMaterialDetailsPanel::DrawContent()
 				bModified = true;
 			}
 
-			// Base Color Texture (Albedo)
-			bModified |= DrawMaterialTextureRow("Base Color Texture", "BaseColorTex", Material, 0);
+			if (Material->bUseTerrainSplat)
+			{
+				// Terrain Splat 모드: SplatMap은 ALandscapeActor::SplatMap(t18)에서 받으므로 머티리얼에 두지 않는다. 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal.
+				bModified |= DrawMaterialTextureRow("Layer R", "TerrainLayerR", Material, 0);
+				bModified |= DrawMaterialTextureRow("Layer G", "TerrainLayerG", Material, 1);
+				bModified |= DrawMaterialTextureRow("Layer B", "TerrainLayerB", Material, 2);
+				bModified |= DrawMaterialTextureRow("Layer A", "TerrainLayerA", Material, 3);
+				bModified |= DrawMaterialTextureRow("Normal R", "TerrainNormalR", Material, 4);
+				bModified |= DrawMaterialTextureRow("Normal G", "TerrainNormalG", Material, 5);
+				bModified |= DrawMaterialTextureRow("Normal B", "TerrainNormalB", Material, 6);
+				bModified |= DrawMaterialTextureRow("Normal A", "TerrainNormalA", Material, 7);
+			}
+			else
+			{
+				// Base Color Texture (Albedo)
+				bModified |= DrawMaterialTextureRow("Base Color Texture", "BaseColorTex", Material, 0);
 
-			// Normal Map
-			bModified |= DrawMaterialTextureRow("Normal Map", "NormalTex", Material, 1);
+				// Normal Map
+				bModified |= DrawMaterialTextureRow("Normal Map", "NormalTex", Material, 1);
+			}
 
 			// Flip Normal Y
 			DrawPropRowLabel("Flip Normal Y");

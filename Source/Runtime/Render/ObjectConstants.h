@@ -41,9 +41,11 @@ struct FForwardMaterialConstants
 	FVector4 SurfaceParams;
 	FVector4 UVTransform;
 	FVector4 SpecularColorShininess;
+	FVector4 TerrainParams; // x: 지형 레이어 타일 배율 (1 m당 반복 횟수), yzw: 예비
 };
 
 static_assert(sizeof(FForwardObjectConstants) == 272);
-static_assert(sizeof(FForwardMaterialConstants) == 80);
+static_assert(sizeof(FForwardMaterialConstants) == 96);
+static_assert(offsetof(FForwardMaterialConstants, TerrainParams) == 80);
 static_assert(offsetof(FForwardMaterialConstants, SpecularColorShininess) == 64);
 

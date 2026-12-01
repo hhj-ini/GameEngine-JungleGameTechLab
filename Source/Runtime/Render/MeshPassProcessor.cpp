@@ -86,6 +86,8 @@ namespace
 				GetNormalEncoding(Normal));
 			const FVector2 UV = Material->UVScrollSpeed * EngineTimer::GetTotalTime();
 			Params.UVTransform = FVector4(UV.X, UV.Y, 1.0f, 1.0f);
+			// 지형 Splat 레이어의 타일링 배율. 0 이하면 UV가 한 점으로 모이므로 최소값을 둔다
+			Params.TerrainParams = FVector4(std::max(0.001f, Material->TerrainTileScale), 0.0f, 0.0f, 0.0f);
 			std::memcpy(Batch.MaterialData.data(), &Params, sizeof(Params));
 			Batch.MaterialDataSize = sizeof(Params);
 		}
