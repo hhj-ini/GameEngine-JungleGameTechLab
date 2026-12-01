@@ -10,12 +10,15 @@
 
 #include "LevelResourceStats.h"
 
+#include "LevelResourceHandlers.h"
+
 UEngine* GEngine = nullptr;
 
 bool UEngine::Init()
 {
 	// 모든 엔진 모드가 공통으로 쓰는 것만 여기서 준비한다. 월드와 뷰포트는 서브클래스의 Init이 만든다.
 	InitializeAudioDevice();          // 실패해도 엔진은 계속
+	LevelResourceHandlers::RegisterDefaults();
 	return true;
 }
 
