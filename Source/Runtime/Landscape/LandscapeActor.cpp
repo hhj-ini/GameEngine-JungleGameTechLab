@@ -2,6 +2,7 @@
 #include "Landscape/LandscapeActor.h"
 #include "Landscape/LandscapeComponent.h"
 #include "Landscape/LandscapeSharedBuffers.h"
+#include "Landscape/LandscapeHeightmapAtlas.h"
 #include "Asset/AssetManager.h"
 #include "Asset/LandscapeHeightmap.h"
 #include "UObject/Property.h"
@@ -109,6 +110,13 @@ void ALandscapeActor::BuildLandscape()
 	// 5. 공유 격자. 높이가 바뀌었을 수 있으므로 매번 새로 만든다.
 	//    프록시는 SharedBuffers 포인터가 바뀐 걸 보고 자기 높이 텍스처를 다시 굽는다
 	SharedBuffers = std::make_shared<FLandscapeSharedBuffers>(Q);
+	// 하이트맵 아틀라스: 조각 수(NumX, NumY)는 위에서 하이트맵으로 계산한 값을 그대로 넘긴다
+	HeightmapAtlas = std::make_shared<FLandscapeHeightmapAtlas>(NumX, NumY);
+	if (!HeightmapAtlas->IsValid())
+	{
+		ReleaseLandscape();
+		return;
+	}
 
 	// 6. 조각마다 시작점과 높이 범위
 	for (int32 CY = 0; CY < NumY; ++CY)
@@ -189,6 +197,7 @@ void ALandscapeActor::ReleaseLandscape()
 
 	LandscapeComponents.Reset();
 	SharedBuffers.reset();   // 프록시가 아직 쥐고 있으면 마지막 프록시가 사라질 때 풀린다
+	HeightmapAtlas.reset();
 	TerrainData = FTerrainData();
 	bLandscapeBuilt = false;
 }

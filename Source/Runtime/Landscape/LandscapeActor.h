@@ -6,6 +6,7 @@
 
 class ULandscapeComponent;
 class FLandscapeSharedBuffers;
+class FLandscapeHeightmapAtlas;
 
 // 씬에 놓는 지형 전체. UE ALandscape 대응.
 // HeightmapPath의 PNG를 읽어 63x63칸 ULandscapeComponent들로 나눠 깐다 (UE 규격, 1009 = 16x63+1).
@@ -20,6 +21,7 @@ public:
 	// B/C/D용 높이 데이터. Origin은 액터 위치를 따라간다
 	const FTerrainData& GetTerrainData() const;
 	const TSharedPtr<FLandscapeSharedBuffers>& GetSharedBuffers() const { return SharedBuffers; }
+	const TSharedPtr<FLandscapeHeightmapAtlas>& GetHeightmapAtlas() const { return HeightmapAtlas; }
 	const TArray<ULandscapeComponent*>& GetLandscapeComponents() const { return LandscapeComponents; }
 
 	// 하이트맵을 읽고 컴포넌트를 깐다.
@@ -50,6 +52,7 @@ private:
 
 	mutable FTerrainData TerrainData;                  // 이 액터의 지형 (에셋 데이터 복사본)
 	TSharedPtr<FLandscapeSharedBuffers> SharedBuffers;
+	TSharedPtr<FLandscapeHeightmapAtlas> HeightmapAtlas;   // 조각 하이트맵 아틀라스 (512x512에 8x8조각)
 	TArray<ULandscapeComponent*> LandscapeComponents;
 	mutable bool bWarnedTransform = false;             // 회전·스케일 경고를 한 번만 내려고 둔다
 	bool bLandscapeBuilt = false;                      // 저장하지 않는다. 복제본은 false로 시작해 다시 만든다

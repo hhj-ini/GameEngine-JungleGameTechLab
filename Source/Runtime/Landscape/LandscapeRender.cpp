@@ -3,9 +3,11 @@
 #include "Landscape/LandscapeActor.h"
 #include "Landscape/LandscapeComponent.h"
 #include "Landscape/LandscapeSharedBuffers.h"
+#include "Landscape/LandscapeHeightmapAtlas.h"
 #include "Landscape/LandscapeStats.h"
 #include "Render/Texture2D.h"
 #include "Render/RenderCommand.h"
+#include "Render/Buffer.h"
 #include "Render/RenderDevice.h"
 #include "Render/Material.h"
 #include "Asset/AssetManager.h"
@@ -42,20 +44,41 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	// 같은 조각을 이미 만들었으면 다시 만들지 않는다
 	// 법선이 월드 비율로 구워져 있으므로 CellSize·HeightScale이 바뀌어도 다시 굽는다
 	const FTerrainData& Data = LandscapeActor->GetTerrainData();
-	if (HeightTexture && SharedBuffers == LandscapeActor->GetSharedBuffers()
+	if (VertexFactory.IsValid() && SharedBuffers == LandscapeActor->GetSharedBuffers()
+		&& HeightmapAtlas == LandscapeActor->GetHeightmapAtlas()
 		&& BuiltBaseX == Component->SectionBaseX && BuiltBaseY == Component->SectionBaseY
 		&& BuiltCellSize == Data.CellSize && BuiltHeightScale == Data.HeightScale)
 		return;
 
 	SharedBuffers = LandscapeActor->GetSharedBuffers();
-	if (!SharedBuffers || !SharedBuffers->IsValid())
+	HeightmapAtlas = LandscapeActor->GetHeightmapAtlas();
+	VertexFactory.Init(nullptr, nullptr, nullptr, nullptr);   // 굽기에 실패하면 그리지 않도록 먼저 비운다
+	if (!SharedBuffers || !SharedBuffers->IsValid() || !HeightmapAtlas || !HeightmapAtlas->IsValid())
 		return;
 
-	BuildHeightmapTexture(*Component, Data);
-	if (!HeightTexture)
+	// SectionBase는 정점 번호, 조각 번호 = SectionBase / 63.  (441, 252) → (7, 4) → 0번 장 (448, 256) 칸
+	const int32 CX = Component->SectionBaseX / LandscapeComponentQuads;
+	const int32 CY = Component->SectionBaseY / LandscapeComponentQuads;
+	const FLandscapeHeightmapSlot Slot = HeightmapAtlas->GetSlot(CX, CY);
+	if (!Slot.Texture)
 		return;
 
-	VertexFactory.Init(SharedBuffers->GetVertexBuffer(), SharedBuffers->GetIndexBuffer(), HeightTexture.get());
+	if (!BakeHeightmap(*Component, Data, CX, CY))
+		return;
+
+	// 4단계: UE HeightmapScaleBias와 같은 값 (LandscapeEdit.cpp: 1/SizeU, 1/SizeV, OffsetX/SizeU, OffsetY/SizeV)
+	// (7, 4) → (1/512, 1/512, 448/512, 256/512) = (0.00195, 0.00195, 0.875, 0.5)
+	if (!ComponentConstants)
+		ComponentConstants = RenderCommand::CreateConstantBuffer(sizeof(FLandscapeComponentConstants));
+	if (!ComponentConstants)
+		return;
+	const float AtlasSize = static_cast<float>(LandscapeMaxHeightmapTextureSize);
+	FLandscapeComponentConstants Constants;
+	Constants.HeightmapScaleBias = FVector4(1.0f / AtlasSize, 1.0f / AtlasSize,
+		static_cast<float>(Slot.OffsetX) / AtlasSize, static_cast<float>(Slot.OffsetY) / AtlasSize);
+	RenderCommand::UpdateBufferData(ComponentConstants.get(), &Constants);
+
+	VertexFactory.Init(SharedBuffers->GetVertexBuffer(), SharedBuffers->GetIndexBuffer(), Slot.Texture, ComponentConstants.get());
 	BuiltBaseX = Component->SectionBaseX;
 	BuiltBaseY = Component->SectionBaseY;
 	BuiltCellSize = Data.CellSize;
@@ -94,12 +117,13 @@ namespace
 	}
 }
 
-void FLandscapeComponentSceneProxy::BuildHeightmapTexture(const ULandscapeComponent& Component, const FTerrainData& Data)
+bool FLandscapeComponentSceneProxy::BakeHeightmap(const ULandscapeComponent& Component, const FTerrainData& Data, int32 CX, int32 CY)
 {
 	// CellSize 드래그 중 다시 굽기가 얼마나 드는지 stat landscape에서 본다
 	SCOPE_CYCLE_COUNTER(LandscapeCycleStats::STAT_LandscapeBakeHeightmap);
 
 	// 정점 64x64 = 텍셀 64x64. 테두리가 없다: 법선을 CPU에서 옆 조각까지 보고 구워 넣기 때문이다.
+	// 아틀라스 안에서 조각 칸끼리 맞닿아 있지만, 셰이더가 필터 없이 Load로 자기 칸만 읽으므로 섞이지 않는다.
 	// UE와 같은 BGRA8 배치 (셰이더에서 .r .g .b .a로 읽는 이름 기준)
 	//   R = 높이 상위 8bit
 	//   G = 높이 하위 8bit      → 셰이더가 R*256 + G로 16bit 높이를 되살린다
@@ -158,35 +182,18 @@ void FLandscapeComponentSceneProxy::BuildHeightmapTexture(const ULandscapeCompon
 		}
 	}
 
-	// 초기 데이터를 주면 FTexture2D가 서브리소스 1개(밉 0)만 넘기는데,
-	// D3D11은 MipLevels만큼 배열을 읽으므로 잘못된 메모리를 읽는다.
-	// 그래서 빈 텍스처를 만든 뒤 밉마다 UpdateSubresource로 채운다 (Immutable은 초기 데이터가 꼭 필요해 Default로 둔다)
-	FTextureDesc Desc;
-	Desc.Width = Size0;
-	Desc.Height = Size0;
-	Desc.MipLevels = NumMips;
-	Desc.Format = ETextureFormat::B8G8R8A8_UNorm;       // UE PF_B8G8R8A8과 같다
-	Desc.BindFlags = ETextureBindFlags::ShaderResource;
-	Desc.Usage = ETextureUsage::Default;
-	HeightTexture = RenderCommand::CreateTexture2D(Desc, nullptr);
-	if (!HeightTexture || !HeightTexture->GetRawPtr())
+	// 3단계: 아틀라스의 자기 칸에 밉마다 쓴다 (장 텍스처는 2단계에서 비워서 Default로 만들어 두었다)
+	if (!HeightmapAtlas->UploadComponent(CX, CY, Mips))
 	{
-		HeightTexture.reset();
-		return;
+		KRS_LOG(Warning, "Landscape: atlas upload failed for component ({},{})", CX, CY);
+		return false;
 	}
-
-	ID3D11DeviceContext* Context = FRenderDevice::Get()->GetContext();
-	for (int32 Mip = 0; Mip < NumMips; ++Mip)
-	{
-		const uint32 RowPitch = static_cast<uint32>((Size0 >> Mip) * 4);
-		Context->UpdateSubresource(HeightTexture->GetRawPtr(), static_cast<UINT>(Mip), nullptr,
-			Mips[Mip].GetData(), RowPitch, 0);
-	}
+	return true;
 }
 
 void FLandscapeComponentSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View)
 {
-	if (!VertexFactory.IsValid() || !HeightTexture || !Material || !SharedBuffers)
+	if (!VertexFactory.IsValid() || !Material || !SharedBuffers)
 		return;
 
 	// 조각 하나 = 드로우 1개. 5단계는 LOD0 전체(63x63칸 = 7,938 삼각형)를 그린다. LOD는 7단계
