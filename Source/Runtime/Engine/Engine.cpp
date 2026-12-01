@@ -174,6 +174,10 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 	DestroyWorld(Context.World());
 
 	LevelResourceStats::Dump(nullptr, "3.OldDestroyed");
+	if (LevelResourceStats::CheckOrphanComponents("AfterDestroyWorld") > 0)
+	{
+		__debugbreak();   // 디버거가 여기서 멈춤. Output의 [Orphan:...] 로그로 클래스 확인
+	}
 
 	Context.SetCurrentWorld(NewWorld);
 	if (Context.GameViewport)

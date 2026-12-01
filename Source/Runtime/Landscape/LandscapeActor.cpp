@@ -81,7 +81,12 @@ void ALandscapeActor::BuildLandscape()
 			ULandscapeComponent* Component = Cast<ULandscapeComponent>(
 				AddComponent(ULandscapeComponent::StaticClass(), FName("None")));
 			if (Component)
+			{
+				Component->SetFlags(EObjectFlags::RF_Transient);
+
 				LandscapeComponents.Add(Component);
+			}
+
 		}
 		if (LandscapeComponents.Num() != NumX * NumY)
 		{
@@ -185,6 +190,11 @@ void ALandscapeActor::UpdateCollision()
 	// AddComponent가 바로 등록하고, 등록 시 OnCreatePhysicsState가 하이트필드를 만든다
 	CollisionComponent = Cast<ULandscapeCollisionComponent>(
 		AddComponent(ULandscapeCollisionComponent::StaticClass(), FName("None")));
+
+	if (CollisionComponent)
+	{
+		CollisionComponent->SetFlags(EObjectFlags::RF_Transient);
+	}
 }
 
 void ALandscapeActor::ReleaseLandscape()

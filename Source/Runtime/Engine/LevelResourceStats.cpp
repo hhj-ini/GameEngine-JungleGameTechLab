@@ -13,6 +13,9 @@
 #include "NavigationSystem/RecastNavMesh.h"
 #include "NavigationSystem/PImplRecastNavMesh.h"
 #include "NavigationSystem/RecastIncludes.h"
+#include "Components/ActorComponent.h"
+
+#include <unordered_set>
 
 namespace
 {
@@ -95,4 +98,32 @@ void LevelResourceStats::Dump(UWorld* World, const char* Tag)
 	KRS_LOG(Info, "[LevelStats:{}] World={} Landscape={} (withBuffers={}) PxActors={} NavSys={} NavData={} Tiles={} Polys={}",
 		Tag, static_cast<void*>(World), LandscapeActors, LandscapeWithBuffers, PxActors,
 		Nav.bHasNavSys ? "yes" : "no", Nav.NavDataCount, Nav.TileCount, Nav.PolyCount);
+}
+
+int32 LevelResourceStats::CheckOrphanComponents(const char* Tag)
+{
+	// 살아 있는 객체 주소 집합. 지워진 Owner를 역참조하면 그 자리에서 터지므로 주소 비교만 한다
+	std::unordered_set<const UObject*> Alive;
+	Alive.reserve(GUObjectArray.Num());
+	for (UObject* Obj : GUObjectArray)
+		Alive.insert(Obj);
+
+	int32 Orphans = 0;
+	for (UObject* Obj : GUObjectArray)
+	{
+		UActorComponent* Comp = Cast<UActorComponent>(Obj);
+		if (!Comp) continue;
+
+		AActor* Owner = Comp->GetOwner();
+		if (Owner && !Alive.contains(Owner))
+		{
+			++Orphans;
+			KRS_LOG(Error, "[Orphan:{}] {} ({}) Owner={} (deleted) Outer={}",
+				Tag, Comp->GetName(), Comp->GetClass()->GetName(),
+				static_cast<void*>(Owner), static_cast<void*>(Comp->GetOuter()));
+		}
+	}
+	if (Orphans == 0)
+		KRS_LOG(Info, "[Orphan:{}] none", Tag);
+	return Orphans;
 }
