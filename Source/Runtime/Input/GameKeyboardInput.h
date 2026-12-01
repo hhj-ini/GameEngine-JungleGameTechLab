@@ -13,7 +13,8 @@ void DispatchGameKeyboardInput(TReceiver&& Receive)
 		EKeyCode::C, EKeyCode::R,
 		// 사진 모드: 조리개(↑↓), 셔터(←→), 줌(Z/X), AF 토글(F), AE 토글(G), 하프 프레임(H)
 		EKeyCode::Up, EKeyCode::Down, EKeyCode::Left, EKeyCode::Right,
-		EKeyCode::Z, EKeyCode::X, EKeyCode::F, EKeyCode::G, EKeyCode::H
+		EKeyCode::Z, EKeyCode::X, EKeyCode::F, EKeyCode::G, EKeyCode::H,
+		EKeyCode::Tab,	// 클릭이동
 	};
 	for (EKeyCode Key : Keys)
 	{

@@ -126,9 +126,16 @@ void AMyPlayerController::InputKey(int32 Key, bool bDown)
 	if (!bJustPressed) return;
 	if (HandlePhotoKey(Key)) return;
 
-	// 좌클릭 + 컨트롤 - 터레인 피킹
-	// 같은 좌클릭을 사용하기 때문에 터레인 먼저 검사.
-	if (Key == static_cast<int32>(EKeyCode::LButton) && IsKeyDown(static_cast<int32>(EKeyCode::Control)))
+	// Tab: 커서 모드 토글
+	if (Key == static_cast<int32>(EKeyCode::Tab))
+	{
+		bShowMouseCursor = !bShowMouseCursor;
+		KRS_LOG(Info, "[Cursor] {}", bShowMouseCursor ? "On (click to move)" : "Off (mouse look)");
+		return;
+	}
+
+	// 커서 모드 좌클릭: 커서 아래 지형 피킹 (공격으로 넘기지 않는다)
+	if (Key == static_cast<int32>(EKeyCode::LButton) && bShowMouseCursor)
 	{
 		FTerrainHit Hit;
 		bHasTerrainPick = PickTerrainUnderCursor(GetWorld(), Hit);
