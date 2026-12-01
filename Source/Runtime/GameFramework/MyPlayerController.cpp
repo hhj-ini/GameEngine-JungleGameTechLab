@@ -137,21 +137,22 @@ void AMyPlayerController::InputKey(int32 Key, bool bDown)
 	// 커서 모드 좌클릭: 커서 아래 지형 피킹 (공격으로 넘기지 않는다)
 	if (Key == static_cast<int32>(EKeyCode::LButton) && bShowMouseCursor)
 	{
-		FTerrainHit Hit;
-		bHasTerrainPick = PickTerrainUnderCursor(GetWorld(), Hit);
-		if (!bHasTerrainPick)
+		FGroundHit Hit;
+		// 내 캐릭터 캡슐에 레이가 걸리지 않게 뺀다
+		bHasGroundPick = PickGroundUnderCursor(GetWorld(), Hit, GetPawn());
+		if (!bHasGroundPick)
 		{
 			KRS_LOG(Info, "[Pick] Miss");
 			return;
 		}
-		LastTerrainPick = Hit;
-		KRS_LOG(Info, "[Pick] Pos ({:.1f}, {:.1f}) Height {:.1f} Normal ({:.2f}, {:.2f}, {:.2f}) Slope {:.1f}deg {}",
+		LastGroundPick = Hit;
+		KRS_LOG(Info, "[Pick] {} Pos ({:.1f}, {:.1f}) Height {:.1f} Normal ({:.2f}, {:.2f}, {:.2f}) Slope {:.1f}deg {}",
+			Hit.Surface == EGroundSurface::Terrain ? "Terrain" : "Mesh",
 			Hit.Location.X, Hit.Location.Y, Hit.Location.Z,
 			Hit.Normal.X, Hit.Normal.Y, Hit.Normal.Z,
 			Hit.SlopeDegrees, Hit.bWalkable ? "Walkable" : "TooSteep");
 
-		// 터레인 피킹 이벤트 브로드캐스트
-		OnTerrainDestinationPicked.Broadcast(Hit);
+		OnDestinationPicked.Broadcast(Hit);
 		return;
 	}
 
