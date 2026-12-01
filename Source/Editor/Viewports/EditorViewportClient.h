@@ -22,6 +22,8 @@ class FRenderer;
 struct FBoxSphereBounds;
 struct FScenePassCallbacks;
 
+struct FHitResult;
+struct FRay;
 
 // 뷰포트 투영 타입
 enum class ELevelViewportType
@@ -222,4 +224,9 @@ protected:
 	// 터레인 피킹
 	bool bHasTerrainPick = false;
 	FTerrainHit LastTerrainPick;
+
+	// 피킹 후 해당 좌표로 이동
+	// 피킹 결과: 같은 레이로 액터와 지형을 찍어 더 가까운 쪽
+	enum class EViewportPickResult : uint8 { None, Actor, Terrain };
+	EViewportPickResult PickActorOrTerrain(const FRay& Ray, FHitResult& OutActorHit, FTerrainHit& OutTerrainHit) const;
 };

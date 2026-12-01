@@ -116,48 +116,35 @@ void FEditorViewportClient::UpdateGizmoAndPicking(
   constexpr float ClickSelectThreshold = 3.0f;
   const bool bClickReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
       ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] <= ClickSelectThreshold * ClickSelectThreshold;
-  if (bClickReleased && !InGizmo->IsUsing() && InGizmo->GetHoveredAxis() < 0) 
+  if (bClickReleased && !InGizmo->IsUsing() && InGizmo->GetHoveredAxis() < 0)
   {
       const bool bCtrlToggle = ImGui::GetIO().KeyCtrl;
-      UWorld* PickingWorld = GetWorld();
 
-      // 1. 기존 액터 피킹
-      FHitResult Hit;
-      const bool bActorHit = PickingWorld && PickingWorld->LineTraceSingle(Ray, Hit);
-      float ActorDist = FLT_MAX;
-      if (bActorHit && Hit.HitComponent) 
-      {
-          const FVector D = Hit.ImpactPoint - Ray.Origin;   // FHitResult 필드 이름 확인 필요
-          ActorDist = D.Length();
-      }
-
-      // 2. 같은 레이로 지형 피킹
+      FHitResult ActorHit;
       FTerrainHit TerrainHit;
-      const bool bTerrainHit = PickTerrain(PickingWorld, Ray, TerrainHit);
-      const float TerrainDist = bTerrainHit ? (TerrainHit.Location - Ray.Origin).Length() : FLT_MAX;
-
-      // 3. 더 가까운 쪽을 선택한다
-      if (bTerrainHit && TerrainDist <= ActorDist) 
+      switch (PickActorOrTerrain(Ray, ActorHit, TerrainHit))
       {
+      case EViewportPickResult::Terrain:
           bHasTerrainPick = true;
           LastTerrainPick = TerrainHit;
           KRS_LOG(Info, "[EditorPick] Pos ({:.1f}, {:.1f}) Height {:.1f} Normal ({:.2f}, {:.2f}, {:.2f}) Slope {:.1f}deg",
               TerrainHit.Location.X, TerrainHit.Location.Y, TerrainHit.Location.Z,
               TerrainHit.Normal.X, TerrainHit.Normal.Y, TerrainHit.Normal.Z, TerrainHit.SlopeDegrees);
-          if (OnSelectActor)
-          {
-              OnSelectActor(TerrainHit.Landscape, bCtrlToggle);
-          }
-      }
-      else if (bActorHit && Hit.HitComponent && Hit.HitComponent->GetOwner()) 
-      {
+          if (OnSelectActor) OnSelectActor(TerrainHit.Landscape, bCtrlToggle);
+          break;
+
+      case EViewportPickResult::Actor:
           bHasTerrainPick = false;   // 다른 걸 찍었으면 지형 마커는 지운다
-          if (OnSelectActor) OnSelectActor(Hit.HitComponent->GetOwner(), bCtrlToggle);
-      }
-      else if (!bCtrlToggle) 
-      {
-          bHasTerrainPick = false;
-          if (OnSelectActor) OnSelectActor(nullptr, false);
+          if (OnSelectActor) OnSelectActor(ActorHit.HitComponent->GetOwner(), bCtrlToggle);
+          break;
+
+      case EViewportPickResult::None:
+          if (!bCtrlToggle)
+          {
+              bHasTerrainPick = false;
+              if (OnSelectActor) OnSelectActor(nullptr, false);
+          }
+          break;
       }
   }
 }
@@ -321,6 +308,26 @@ void FEditorViewportClient::Resize(const uint32 InWidth,
     // 화면 크기 변경 시 직교 배율 유지
     OrthoWidth *= static_cast<float>(Width) / static_cast<float>(OldWidth);
   }
+}
+
+FEditorViewportClient::EViewportPickResult FEditorViewportClient::PickActorOrTerrain(const FRay& Ray, FHitResult& OutActorHit, FTerrainHit& OutTerrainHit) const
+{
+    UWorld* PickingWorld = GetWorld();
+    if (!PickingWorld) return EViewportPickResult::None;
+
+    // 1. 액터
+    const bool bActorHit = PickingWorld->LineTraceSingle(Ray, OutActorHit)
+        && OutActorHit.HitComponent && OutActorHit.HitComponent->GetOwner();
+    const float ActorDist = bActorHit ? (OutActorHit.ImpactPoint - Ray.Origin).Length() : FLT_MAX;
+
+    // 2. 지형
+    const bool bTerrainHit = PickTerrain(PickingWorld, Ray, OutTerrainHit);
+    const float TerrainDist = bTerrainHit ? (OutTerrainHit.Location - Ray.Origin).Length() : FLT_MAX;
+
+    // 3. 더 가까운 쪽 (같으면 지형)
+    if (bTerrainHit && TerrainDist <= ActorDist) return EViewportPickResult::Terrain;
+    if (bActorHit) return EViewportPickResult::Actor;
+    return EViewportPickResult::None;
 }
 
 // 뷰포트 시점 설정
