@@ -27,13 +27,17 @@ void APlayerController::ProcessPlayerInput(float DeltaTime)
 	const float Right = static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::D)]) -
 		static_cast<float>(bKeyDown[static_cast<int32>(EKeyCode::A)]);
 	
-	PossessedPawn->AddControllerYawInput(MouseAxisX * LookSensitivity);
-	PossessedPawn->AddControllerPitchInput(MouseAxisY * LookSensitivity);
+	// 커서 모드에서는 마우스 이동이 곧 커서 이동이므로 시점을 돌리지 않는다
+	const float LookX = bShowMouseCursor ? 0.0f : MouseAxisX * LookSensitivity;
+	const float LookY = bShowMouseCursor ? 0.0f : MouseAxisY * LookSensitivity;
+
+	PossessedPawn->AddControllerYawInput(LookX);
+	PossessedPawn->AddControllerPitchInput(LookY);
 
 	// ControlRotation 업데이트
-	ControlRotation.Yaw += MouseAxisX * LookSensitivity;
+	ControlRotation.Yaw += LookX;
 	ControlRotation.Pitch = FMath::Clamp(
-		ControlRotation.Pitch + MouseAxisY * LookSensitivity,
+		ControlRotation.Pitch + LookY,
 		-89.9f, 89.9f);
 
 	MouseAxisX = MouseAxisY = 0.0f;
