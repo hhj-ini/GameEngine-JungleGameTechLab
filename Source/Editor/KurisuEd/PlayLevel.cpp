@@ -180,7 +180,7 @@ void UEditorEngine::TickPIEInput(float DeltaTime)
 		ViewportsPanel->IsHovered() &&
 		!ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
 	if (!bFocused) { GameViewport.LostFocus(); return; }
-	if (bIsSimulatingInEditor || (!bGameMouseCaptured && !bPIECursorMode))
+	if (!bGameMouseCaptured && !IsPIEInWindow() && bClickPressed && !bMouseOverPIE)
 	{
 		GameViewport.LostFocus();
 		return;
@@ -197,7 +197,7 @@ void UEditorEngine::TickPIEInput(float DeltaTime)
 	}
 	// SIE에서는 게임에 입력을 넘기지 않는다. 카메라 이동과 선택은 에디터 뷰포트가 처리한다.
 	// 캡처 전(Shift+F1로 풀었거나 아직 클릭 전)에도 F8/Esc만 받고 게임 입력은 막는다 (UE와 동일)
-	if (bIsSimulatingInEditor || !bGameMouseCaptured)
+	if (bIsSimulatingInEditor || (!bGameMouseCaptured && !bPIECursorMode))
 	{
 		GameViewport.LostFocus();
 		return;
