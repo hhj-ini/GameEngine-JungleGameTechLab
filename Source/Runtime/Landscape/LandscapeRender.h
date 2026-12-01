@@ -21,6 +21,8 @@ public:
 	bool HasDynamicMeshElements() const override { return true; }
 	void GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View) override;
 
+	const FLandscapeVertexFactory& GetVertexFactory() const { return VertexFactory; }
+	bool HasHeightTexture() const { return HeightTexture != nullptr; }
 private:
 	void BuildHeightTexture(const ULandscapeComponent& Component, const FTerrainData& Data);
 

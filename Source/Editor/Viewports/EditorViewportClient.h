@@ -10,6 +10,7 @@
 #include "Render/SceneRenderData.h"
 #include "Render/SceneRenderOptions.h"
 #include "Render/Texture2D.h"
+#include "Landscape/LandscapePicking.h"
 
 #include <functional>
 
@@ -21,6 +22,8 @@ class FRenderer;
 struct FBoxSphereBounds;
 struct FScenePassCallbacks;
 
+struct FHitResult;
+struct FRay;
 
 // 뷰포트 투영 타입
 enum class ELevelViewportType
@@ -123,6 +126,8 @@ public:
 	// 카메라 전방 벡터
 	FVector GetViewForward() const;
 	void FocusOnBounds(const FBoxSphereBounds& Bounds, bool bSmooth = false);
+	// 지형 위 한 점이 화면 중앙에 오도록 카메라를 부드럽게 옮긴다. 보는 방향은 유지한다
+	void FocusOnTerrainPoint(const FTerrainHit& Hit);
 
 	// 씬 뷰 생성
 	FSceneView CalcSceneView(const FRect& InViewRect) const;
@@ -173,6 +178,13 @@ public:
 	// 타깃 크기 변경
 	void Resize(uint32 InWidth, uint32 InHeight);
 
+	// 터레인 피킹
+	// 좌클릭으로 피킹한 지형
+	// Landscape 포인터는 액터가 지워지면 댕글링이 되므로 표시할 때 역참조하지 않는다.
+	bool HasTerrainPick() const { return bHasTerrainPick; }
+	const FTerrainHit& GetLastTerrainPick() const { return LastTerrainPick; }
+	void ClearTerrainPick() { bHasTerrainPick = false; }
+
 protected:
 	// 프리뷰 장면은 클라이언트보다 오래 살아 있어야 합니다.
 	FPreviewScene* PreviewScene = nullptr;
@@ -210,4 +222,13 @@ protected:
 	float MaxRange = 50.0f;
 	// 뷰포트마다 따로 둔다. bOverride_가 켜진 값만 기본값 위에 얹힌다
 	FPostProcessSettings ViewPostProcessSettings;
+
+	// 터레인 피킹
+	bool bHasTerrainPick = false;
+	FTerrainHit LastTerrainPick;
+
+	// 피킹 후 해당 좌표로 이동
+	// 피킹 결과: 같은 레이로 액터와 지형을 찍어 더 가까운 쪽
+	enum class EViewportPickResult : uint8 { None, Actor, Terrain };
+	EViewportPickResult PickActorOrTerrain(const FRay& Ray, FHitResult& OutActorHit, FTerrainHit& OutTerrainHit) const;
 };

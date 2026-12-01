@@ -5,6 +5,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Camera/CameraModifier_Photo.h"
 #include "UI/ViewfinderWidget.h"
+#include "Render/LineBatcher.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -123,6 +125,36 @@ void AMyPlayerController::InputKey(int32 Key, bool bDown)
 
 	if (!bJustPressed) return;
 	if (HandlePhotoKey(Key)) return;
+
+	// Tab: 커서 모드 토글
+	if (Key == static_cast<int32>(EKeyCode::Tab))
+	{
+		bShowMouseCursor = !bShowMouseCursor;
+		KRS_LOG(Info, "[Cursor] {}", bShowMouseCursor ? "On (click to move)" : "Off (mouse look)");
+		return;
+	}
+
+	// 커서 모드 좌클릭: 커서 아래 지형 피킹 (공격으로 넘기지 않는다)
+	if (Key == static_cast<int32>(EKeyCode::LButton) && bShowMouseCursor)
+	{
+		FGroundHit Hit;
+		// 내 캐릭터 캡슐에 레이가 걸리지 않게 뺀다
+		bHasGroundPick = PickGroundUnderCursor(GetWorld(), Hit, GetPawn());
+		if (!bHasGroundPick)
+		{
+			KRS_LOG(Info, "[Pick] Miss");
+			return;
+		}
+		LastGroundPick = Hit;
+		KRS_LOG(Info, "[Pick] {} Pos ({:.1f}, {:.1f}) Height {:.1f} Normal ({:.2f}, {:.2f}, {:.2f}) Slope {:.1f}deg {}",
+			Hit.Surface == EGroundSurface::Terrain ? "Terrain" : "Mesh",
+			Hit.Location.X, Hit.Location.Y, Hit.Location.Z,
+			Hit.Normal.X, Hit.Normal.Y, Hit.Normal.Z,
+			Hit.SlopeDegrees, Hit.bWalkable ? "Walkable" : "TooSteep");
+
+		OnDestinationPicked.Broadcast(Hit);
+		return;
+	}
 
 	if (Key == static_cast<int32>(EKeyCode::LButton))
 	{
