@@ -6,7 +6,7 @@
 //   R = 높이 상위 8bit, G = 높이 하위 8bit, B = 월드 법선 X * 0.5 + 0.5, A = 월드 법선 Y * 0.5 + 0.5
 Texture2D<float4> LandscapeHeightmap : register(t17);
 
-StructuredBuffer<float> LandscapeLODValues : register(t18); //모든 조각의 LOD (C++ FLandscapeRenderSystem).
+StructuredBuffer<float> LandscapeLODValues : register(t19); //모든 조각의 LOD (C++ FLandscapeRenderSystem).
 
 // 조각마다 다른 값 (C++ FLandscapeComponentConstants)
 cbuffer LandscapeComponent : register(b5)
@@ -23,6 +23,16 @@ int2 LandscapeAtlasOffset()
     const float2 AtlasSize = 1.0f / HeightmapScaleBias.xy;      // (512, 512)
     return int2(round(HeightmapScaleBias.zw * AtlasSize));     // (0.875, 0.5) x 512 = (448, 256)
 }
+
+// Splat을 위한 Component의 데이터, 해당 픽셀의 전체 텍스쳐 기준 UV를 계산할때 사용됨
+cbuffer LandscapeParams : register(b4)
+{
+    float2 LandscapeSectionBase;
+    float2 LandscapeInvTerrainQuads;
+};
+
+Texture2D<float4> LandscapeSplatmap : register(t18);
+SamplerState LandscapeSplatSampler : register(s1);
 
 struct FVertexFactoryInput
 {
@@ -108,7 +118,8 @@ FVFIntermediates VF_GetIntermediates(FVertexFactoryInput Input, float4x4 World, 
     const float DzDx = -S.WorldNormal.x / max(S.WorldNormal.z, 1e-4f);
     const float4 LocalTangent = float4(float3(1.0f, 0.0f, DzDx) / Scale, 1.0f);
 
-    const float2 UV = LocalXY / LANDSCAPE_COMPONENT_QUADS;
+    // Splat용 맵 전체 기준 UV (LOD로 펴진 위치를 쓴다)
+    const float2 UV = (LandscapeSectionBase + LocalXY) * LandscapeInvTerrainQuads;
 
     return VF_LocalToWorld(float3(LocalXY, S.Height), LocalNormal, LocalTangent, UV,
         float4(1.0f, 1.0f, 1.0f, 1.0f), World, NormalMatrix);

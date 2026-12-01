@@ -2158,8 +2158,23 @@ namespace
 				ImGui::Indent();
 				if (BeginPropertyGridTable("MaterialProperties"))
 				{
-					DrawMaterialTextureSlot(MeshComponent, Slot, 0, "Texture", Effective, Override);
-					DrawMaterialTextureSlot(MeshComponent, Slot, 1, "Normal Map", Effective, Override);
+					if (Effective && Effective->bUseTerrainSplat)
+					{
+						// Terrain Splat 머티리얼: SplatMap은 ALandscapeActor::SplatMap(t18)에서 받는다. 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal
+						DrawMaterialTextureSlot(MeshComponent, Slot, 0, "Layer R", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 1, "Layer G", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 2, "Layer B", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 3, "Layer A", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 4, "Normal R", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 5, "Normal G", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 6, "Normal B", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 7, "Normal A", Effective, Override);
+					}
+					else
+					{
+						DrawMaterialTextureSlot(MeshComponent, Slot, 0, "Texture", Effective, Override);
+						DrawMaterialTextureSlot(MeshComponent, Slot, 1, "Normal Map", Effective, Override);
+					}
 
 					ImGui::TableNextRow();
 
@@ -3894,8 +3909,24 @@ namespace
 							});
 						ImGui::PopID();
 					};
-					DrawTexRow(0, "Texture");
-					DrawTexRow(1, "Normal Map");
+					UMaterial* FirstSlotMat = MeshComps[0]->GetMaterial(Slot);
+					if (FirstSlotMat && FirstSlotMat->bUseTerrainSplat)
+					{
+						// Terrain Splat 머티리얼: SplatMap은 ALandscapeActor::SplatMap(t18)에서 받는다. 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal
+						DrawTexRow(0, "Layer R");
+						DrawTexRow(1, "Layer G");
+						DrawTexRow(2, "Layer B");
+						DrawTexRow(3, "Layer A");
+						DrawTexRow(4, "Normal R");
+						DrawTexRow(5, "Normal G");
+						DrawTexRow(6, "Normal B");
+						DrawTexRow(7, "Normal A");
+					}
+					else
+					{
+						DrawTexRow(0, "Texture");
+						DrawTexRow(1, "Normal Map");
+					}
 
 					UMaterial* FirstEff = MeshComps[0]->GetMaterial(Slot);
 					const FVector4 FirstColor = FirstEff ? FirstEff->BaseColor : FVector4(1, 1, 1, 1);

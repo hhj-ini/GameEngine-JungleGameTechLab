@@ -34,13 +34,15 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	// 그림자 패스는 RenderState가 있는 프록시만 본다. 섹션은 비워 두고 GetDynamicMeshElements로 그린다
 	RenderState = std::make_shared<FMeshRenderState>();
 
-	if (!Material)
-		Material = UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
-
 	const ULandscapeComponent* Component = static_cast<const ULandscapeComponent*>(GetComponent());
+	Material = Component->GetLandscapeMaterial();	// Component 기준으로 Material 세팅
+
 	const ALandscapeActor* LandscapeActor = Component->GetLandscapeActor();
 	if (!LandscapeActor || Component->SectionBaseX < 0 || Component->SectionBaseY < 0)
 		return;   // AddComponent 직후, 아직 배치 전
+
+	FTexture2D* SplatResource = LandscapeActor->SplatMap ? LandscapeActor->SplatMap->GetResource() : nullptr;	// Splat 맵 Factory에 세팅
+	VertexFactory.SetSplatMap(SplatResource);
 
 	// 같은 조각을 이미 만들었으면 다시 만들지 않는다
 	// 법선이 월드 비율로 구워져 있으므로 CellSize·HeightScale이 바뀌어도 다시 굽는다
@@ -87,8 +89,12 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	Constants.NumComponentsY = RenderSystem->GetNumComponentsY();
 	RenderCommand::UpdateBufferData(ComponentConstants.get(), &Constants);
 
+	FLandscapeComponentParams Params;	// Splat용 Parameter 세팅
+	Params.SectionBase = FVector2(Component->SectionBaseX, Component->SectionBaseY);
+	Params.InvTerrainQuads = FVector2(1.0f / (Data.SizeX - 1), 1.0f / (Data.SizeY - 1));
+
 	VertexFactory.Init(SharedBuffers->GetVertexBuffer(), SharedBuffers->GetIndexBuffer(), Slot.Texture, ComponentConstants.get(),
-		RenderSystem->GetLODBuffer());
+		RenderSystem->GetLODBuffer(), Params);
 	BuiltBaseX = Component->SectionBaseX;
 	BuiltBaseY = Component->SectionBaseY;
 	BuiltCellSize = Data.CellSize;

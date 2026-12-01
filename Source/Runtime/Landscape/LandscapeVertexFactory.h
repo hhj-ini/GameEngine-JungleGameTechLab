@@ -2,6 +2,7 @@
 
 #include "Render/VertexFactory.h"
 #include "Math/Vector4.h"
+#include "Render/Buffer.h"
 
 class FTexture2D;
 class FConstantBuffer;
@@ -9,11 +10,15 @@ class FStructuredBuffer;
 
 // 조각마다 다른 상수 (VF_Landscape.hlsli의 LandscapeComponent, b5). 다른 셰이더는 b0~b3만 쓴다
 inline constexpr uint32 LandscapeComponentConstantsSlot = 5;
-// 모든 조각의 LOD 표 (FLandscapeRenderSystem::LODBuffer, VF_Landscape.hlsli의 t18)
-inline constexpr uint32 LandscapeLODValuesSlot = 18;
+// 모든 조각의 LOD 표 (FLandscapeRenderSystem::LODBuffer, VF_Landscape.hlsli의 t19). t18은 SplatMap
+inline constexpr uint32 LandscapeLODValuesSlot = 19;
 
-// UE ULandscapeComponent::HeightmapScaleBias와 같은 값 (LandscapeEdit.cpp에서 아틀라스 칸을 정할 때 만든다).
-// 7단계에서 조각 좌표 등을 여기에 더한다
+// Splat용 (VF_Landscape.hlsli의 LandscapeParams, b4)
+inline constexpr uint32 LandscapeParamsSlot = 4;
+inline constexpr uint32 LandscapeSplatMapSlot = 18;
+inline constexpr uint32 LandscapeSplatSamplerSlot = 1;
+
+// UE ULandscapeComponent::HeightmapScaleBias와 같은 값 + 7단계 LOD용 조각 좌표
 struct FLandscapeComponentConstants
 {
 	// (1/장 폭, 1/장 높이, 오프셋X/폭, 오프셋Y/높이). 셰이더가 이것으로 아틀라스 안 자기 칸을 찾는다
@@ -28,25 +33,28 @@ struct FLandscapeComponentConstants
 };
 static_assert(sizeof(FLandscapeComponentConstants) % 16 == 0);
 
-// 공유 격자(정점·인덱스) + 하이트맵 아틀라스(BGRA8, 밉 6단계) + 조각 상수. UE FLandscapeVertexFactory 대응.
+struct FLandscapeComponentParams
+{
+	FVector2 SectionBase;		//	LandScape 전체 기준일때의 현재 위치, 조각 단위로 위치를 계산하므로 Splat을 위해 누적한 값이 필요함 ex) 1024*1024 일때 (192,320)
+	FVector2 InvTerrainQuads;	//  SectionBase와 곱해 전체 기준 UV를 구할때 사용, 전체 텍스쳐 크기의 역수
+};
+static_assert(sizeof(FLandscapeComponentParams) == 16, "FLandscapeComponentParams must match LandscapeParams (b4)");
+
+// 공유 격자(정점·인덱스) + 하이트맵 아틀라스(BGRA8, 밉 6단계) + 조각 상수 + SplatMap. UE FLandscapeVertexFactory 대응.
 // 컴포넌트마다 하나씩 가진다 (버퍼는 모두 같고, 아틀라스는 64조각이 같이 쓰고, 상수만 조각마다 다르다).
 class FLandscapeVertexFactory : public FVertexFactory
 {
 public:
 	void Init(FVertexBuffer* VB, FIndexBuffer* IB, FTexture2D* InHeightmap, FConstantBuffer* InComponentConstants,
-		FStructuredBuffer* InLODValues)
-	{
-		VertexBuffer = VB;
-		IndexBuffer = IB;
-		HeightmapTexture = InHeightmap;
-		ComponentConstants = InComponentConstants;
-		LODValues = InLODValues;
-	}
+		FStructuredBuffer* InLODValues, const FLandscapeComponentParams& Params = {});
 	EVertexFactoryType GetType() const override { return EVertexFactoryType::Landscape; }
 	void Bind() const override;
 
+	void SetSplatMap(FTexture2D* InSplatmapTexture) { SplatmapTexture = InSplatmapTexture; }
 private:
 	FTexture2D* HeightmapTexture = nullptr;        // 이 조각이 들어 있는 아틀라스 장 (소유는 액터의 FLandscapeHeightmapAtlas)
-	FConstantBuffer* ComponentConstants = nullptr; // 아틀라스 안 위치 (ScaleBias). 소유는 프록시
-	FStructuredBuffer* LODValues = nullptr;        // 모든 조각의 LOD 표. 소유는 액터의 FLandscapeRenderSystem
+	FTexture2D* SplatmapTexture = nullptr;
+	FConstantBuffer* ComponentConstants = nullptr; // 아틀라스 안 위치 (ScaleBias) + LOD용 좌표 (b5). 소유는 프록시
+	FStructuredBuffer* LODValues = nullptr;        // 모든 조각의 LOD 표 (t19). 소유는 액터의 FLandscapeRenderSystem
+	TUniquePtr<FConstantBuffer> ParamsBuffer;      // Splat용 (b4)
 };
