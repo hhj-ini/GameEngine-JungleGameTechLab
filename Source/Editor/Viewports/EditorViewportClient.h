@@ -126,6 +126,8 @@ public:
 	// 카메라 전방 벡터
 	FVector GetViewForward() const;
 	void FocusOnBounds(const FBoxSphereBounds& Bounds, bool bSmooth = false);
+	// 지형 위 한 점이 화면 중앙에 오도록 카메라를 부드럽게 옮긴다. 보는 방향은 유지한다
+	void FocusOnTerrainPoint(const FTerrainHit& Hit);
 
 	// 씬 뷰 생성
 	FSceneView CalcSceneView(const FRect& InViewRect) const;
