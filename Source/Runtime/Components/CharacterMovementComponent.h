@@ -65,6 +65,16 @@ public:
 	UPROPERTY(EditAnywhere, meta=(ClampMin=0, Delta=1))
 	float PushForceFactor = 60.0f;   // kg. 이 질량의 물체가 밀고 들어오는 만큼의 충격량을 준다
 
+	UPROPERTY(EditAnywhere) 
+	float WalkableFloorAngle = 44.76f;	// 걸을 수 있는 경사에 대한 Angle 조건
+
+	FHitResult CurrentFloor;                            // 마지막으로 찾은 바닥 
+	static constexpr float MinFloorDist = 0.019f;       // 바닥과 이 거리보다 가까우면 들어 올린다 (UE 1.9 cm)
+	static constexpr float MaxFloorDist = 0.024f;       // 이보다 멀면 내린다 (UE 2.4 cm)
+	static constexpr float TargetFloorDist = 0.0215f;	// 위치 업데이트 사용할 바닥 Target 위치
+
+	bool IsWalkable(const FHitResult& Hit) const;	// 부딪치는 면과의 각도를 통해 걸을 수 있는지 여부 체크
+
 	FVector GetCurrentAcceleration() const { return Acceleration; }
 
 	ECharacterMovementMode GetMovementMode() const { return MovementMode; }
@@ -116,6 +126,9 @@ protected:
 	void PhysicsRotation(float DeltaTime);
 	// 가속 방향의 회전. 가속이 없으면 현재 회전 유지
 	FRotator ComputeOrientToMovementRotation(const FRotator& CurrentRotation) const;
+
+	// 걷기 이동량을 현재 바닥 면을 따라 기울임, 바닥이 없거나 걸을 수 없으면 그대로 리턴
+	FVector ComputeGroundMovementDelta(const FVector& Delta) const;
 
 	FVector Acceleration;
 	ECharacterMovementMode MovementMode = ECharacterMovementMode::Walking;

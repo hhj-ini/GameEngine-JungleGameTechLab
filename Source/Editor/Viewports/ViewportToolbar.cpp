@@ -19,6 +19,7 @@
 #include "GameFramework/Actor/MonsterTruckPawn.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Actor/KurisuCharacter.h"
+#include "Landscape/LandscapeActor.h"
 #include "NavigationSystem/NavMeshBoundsVolume.h"
 #include "Core/StatOverlay.h"
 #include "Core/Stats/LightweightStats.h"
@@ -516,6 +517,8 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
     Spawn("Decal", ADecalActor::StaticClass());
     Spawn("Height Fog", AExponentialHeightFogActor::StaticClass());
     Spawn("Particle System", AParticleSystemActor::StaticClass());
+    ImGui::SeparatorText("Terrain");
+    Spawn("Landscape", ALandscapeActor::StaticClass());
     ImGui::SeparatorText("Volumes");
     Spawn("Nav Mesh Bounds Volume", ANavMeshBoundsVolume::StaticClass());
     ImGui::EndDisabled();
