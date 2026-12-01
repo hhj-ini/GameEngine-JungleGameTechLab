@@ -38,7 +38,7 @@ namespace
 
 UPrimitiveComponent::UPrimitiveComponent()
 {
-	//SetMaterial(UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial"));
+	//SetMaterial(UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial"));	
 }
 
 UPrimitiveComponent::~UPrimitiveComponent()
@@ -197,6 +197,25 @@ bool UPrimitiveComponent::TraceMesh(const FRay& WorldRay, const FStaticMeshData&
 bool UPrimitiveComponent::TraceMeshLocal(const FRay& LocalRay, const FStaticMeshData& Mesh, float& OutT)
 {
 	return RayIntersectsMesh(LocalRay, Mesh, OutT);
+}
+
+FBox UPrimitiveComponent::GetNavigationBounds() const
+{
+	return IsRegistered() ? CalcBounds() : FBox();
+}
+
+bool UPrimitiveComponent::IsNavigationRelevant() const
+{
+	return IsRegistered() && bCanEverAffectNavigation;
+}
+
+bool UPrimitiveComponent::DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const
+{
+	return false;
+}
+
+void UPrimitiveComponent::GatherGeometrySlice(FNavigableGeometryExport& GeomExport, const FBox& SliceBox) const
+{
 }
 
 bool UPrimitiveComponent::IsOverlappingComponent(const UPrimitiveComponent* Other) const

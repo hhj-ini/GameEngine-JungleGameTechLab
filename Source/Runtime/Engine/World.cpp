@@ -45,7 +45,12 @@
 
 #include "Physics/PhysScene.h"
 
+
 #include "Engine/LevelLifecycle.h"
+
+#include "NavigationSystem/NavigationSystem.h"
+#include "NavigationSystem/NavigationData.h"
+
 
 namespace
 {
@@ -71,7 +76,21 @@ UWorld::UWorld()
 
 UWorld::~UWorld()
 {
+	if (NavigationSystem)
+	{
+		UNavigationSystemV1* NavSys = NavigationSystem;
+		NavigationSystem = nullptr;
+		NavSys->InitializeForWorld(nullptr);
+		delete NavSys;
+	}
+}
 
+void UWorld::ClearNavigationSystem(UNavigationSystemV1* InNavSys)
+{
+	if (NavigationSystem == InNavSys)
+	{
+		NavigationSystem = nullptr;
+	}
 }
 
 bool UWorld::Init()
@@ -98,6 +117,9 @@ bool UWorld::Init()
 	LineBatcher->Init(nullptr, this);
 
 	PhysicsScene = MakeUnique<FPhysScene>(this);
+
+	NavigationSystem = NewObject<UNavigationSystemV1>(this);
+	NavigationSystem->InitializeForWorld(this);
 
 	return true;
 }
@@ -376,6 +398,11 @@ void UWorld::ClearWorld()
 	Scene.RemoveAllLights();
 	Scene.RemoveAllDecals();
 	Scene.RemoveAllPrimitives();
+
+	if (NavigationSystem)
+	{
+		NavigationSystem->CleanUp();
+	}
 	KRS_LOG(Info, "ClearWorld : {} actors remain", PersistentLevel->GetActorNum());
 }
 
@@ -458,6 +485,14 @@ void UWorld::ReleaseWorldReferences(AActor* Actor)
 		// 렌더러는 메인 카메라가 항상 있다고 가정하므로 기본 카메라를 다시 만든다.
 		MainCamera = nullptr;
 		CreateMainCamera();
+	}
+	if (ANavigationData* NavData = Cast<ANavigationData>(Actor))
+	{
+		if (NavigationSystem)
+		{
+			NavigationSystem->UnregisterNavData(NavData);
+		}
+		NavData->UnregisterAndCleanUp();
 	}
 }
 

@@ -20,6 +20,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/Actor/KurisuCharacter.h"
 #include "Landscape/LandscapeActor.h"
+#include "NavigationSystem/NavMeshBoundsVolume.h"
 #include "Core/StatOverlay.h"
 #include "Core/Stats/LightweightStats.h"
 #include <algorithm>
@@ -518,6 +519,8 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
     Spawn("Particle System", AParticleSystemActor::StaticClass());
     ImGui::SeparatorText("Terrain");
     Spawn("Landscape", ALandscapeActor::StaticClass());
+    ImGui::SeparatorText("Volumes");
+    Spawn("Nav Mesh Bounds Volume", ANavMeshBoundsVolume::StaticClass());
     ImGui::EndDisabled();
     if (World) ImGui::TextDisabled("%d actors", World->GetActorNum());
 }

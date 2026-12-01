@@ -25,10 +25,18 @@ public:
 	UPROPERTY()
 	float HeightMax01 = 1.0f;
 
+	ULandscapeComponent();
+
 	ALandscapeActor* GetLandscapeActor() const;
 
 	FPrimitiveSceneProxy* CreateSceneProxy() override;
 	FBox CalcLocalBounds() const override;
 
 	UMaterial* GetLandscapeMaterial() const;
+
+	// INavRelevantInterface
+	virtual bool SupportsGatheringGeometrySlices() const override;
+	virtual bool IsNavigationRelevant() const override;
+	virtual bool DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const override;
+	virtual void GatherGeometrySlice(FNavigableGeometryExport& GeomExport, const FBox& SliceBox) const override;
 };

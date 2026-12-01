@@ -8,6 +8,7 @@
 #include "Collision/HitResult.h"
 #include "Core/Delegate/Delegate.h"
 #include "Physics/BodyInstance.h"
+#include "NavigationSystem/NavRelevantInterface.h"
 #include "PrimitiveComponent.generated.h"
 
 class FPrimitiveSceneProxy;
@@ -33,7 +34,7 @@ enum class EPrimitiveType
 };
 
 UCLASS()
-class UPrimitiveComponent :public USceneComponent
+class UPrimitiveComponent :public USceneComponent, public INavRelevantInterface
 {
 	GENERATED_BODY()
 
@@ -144,6 +145,15 @@ protected:
 
 	bool TraceMesh(const FRay& WorldRay, const FStaticMeshData& Mesh, const FMatrix& WorldMatrix, FHitResult& OutResult);
 	bool TraceMeshLocal(const FRay& LocalRay, const FStaticMeshData& Mesh, float& OutT);
+
+	bool bCanEverAffectNavigation = false;
+
+// INavRelevantInterfaces
+public:
+	virtual FBox GetNavigationBounds() const override;	
+	virtual bool IsNavigationRelevant() const override;
+	virtual bool DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const override;
+	virtual void GatherGeometrySlice(FNavigableGeometryExport& GeomExport, const FBox& SliceBox) const override;
 
 private:
 	friend class FScene;

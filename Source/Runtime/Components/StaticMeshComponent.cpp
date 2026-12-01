@@ -4,12 +4,15 @@
 #include "Render/RenderCommand.h"
 
 #include "Engine/PrimitiveSceneProxy.h"
+#include "GameFramework/Pawn.h"
+#include "NavigationSystem/NavigationSystemHelpers.h"
 
 
 // StaticMesh 컴포넌트를 초기화한다.
 UStaticMeshComponent::UStaticMeshComponent()
 {
 	StaticMesh = UAssetManager::GetAssetByPath<UStaticMesh>("Cube");
+	bCanEverAffectNavigation = true;
 }
 
 // StaticMesh 컴포넌트의 소멸을 처리한다.
@@ -83,6 +86,7 @@ void UStaticMeshComponent::SubmitToRenderQueue(FRenderQueue& RenderQueue, const 
         Packet.IndexCount = Section.IndexCount;
     }
 }
+
 /*
 // Section별 Material·Texture와 인덱스 범위를 보존해 패킷을 제출한다.
 void UStaticMeshComponent::SubmitToRenderQueue(TQueue<FRenderPacket>& RenderQueue)
@@ -110,3 +114,43 @@ void UStaticMeshComponent::SubmitToRenderQueue(TQueue<FRenderPacket>& RenderQueu
 	}
 }
 */
+
+bool UStaticMeshComponent::IsNavigationRelevant() const
+{
+	return Super::IsNavigationRelevant()
+		&& !bEditorIcon
+		&& GetMeshData() != nullptr
+		&& Cast<APawn>(GetOwner()) == nullptr;
+}
+
+bool UStaticMeshComponent::DoCustomNavigableGeometryExport(FNavigableGeometryExport& GeomExport) const
+{
+	const FStaticMeshData* MeshData = GetMeshData();
+	if (MeshData == nullptr || MeshData->Vertices.IsEmpty() || MeshData->Indices.Num() < 3)
+	{
+		return false;
+	}
+
+	TArray<FVector> Positions;
+	Positions.Reserve(MeshData->Vertices.Num());
+	for (const FVertex& Vertex : MeshData->Vertices)
+	{
+		Positions.Add(Vertex.Position);
+	}
+
+	TArray<int32> IntIndices;
+	IntIndices.Reserve(MeshData->Indices.Num());
+	for (uint32 Index : MeshData->Indices)
+	{
+		IntIndices.Add(static_cast<int32>(Index));
+	}
+
+	GeomExport.ExportCustomMesh(
+		Positions.GetData(),
+		static_cast<int32>(Positions.Num()),
+		IntIndices.GetData(),
+		static_cast<int32>(IntIndices.Num()),
+		GetWorldMatrix());
+
+	return true;
+}
