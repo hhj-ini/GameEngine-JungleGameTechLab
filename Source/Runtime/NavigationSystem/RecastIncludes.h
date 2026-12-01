@@ -1,5 +1,4 @@
 #pragma once
-#pragma once
 
 #pragma warning(push)
 
@@ -9,5 +8,8 @@
 #include <DetourNavMeshQuery.h>
 #include <DetourCommon.h>
 #include <DetourStatus.h>
+#include <DebugDraw.h>
+#include <RecastDebugDraw.h>
+#include <DetourDebugDraw.h>
 
 #pragma warning(pop)

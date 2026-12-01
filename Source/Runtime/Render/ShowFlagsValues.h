@@ -34,6 +34,7 @@ SHOWFLAG(CascadeBounds,   false, false, Developer, "Cascade",      "Cascade Boun
 SHOWFLAG(ObjectUUID,      false, false, Developer, "Pivot",        "Object UUID")
 SHOWFLAG(RootBone,        false, false, Developer, "SkeletalMesh", "Root Bone")
 SHOWFLAG(VisualizeDepthOfField, false, false, Developer, "Camera", "Visualize Depth of Field")
+SHOWFLAG(Navigation, false, true, Common, "Bounds", "Navigation")
 
 // ---------- Render: Show 메뉴 대신 Render 메뉴가 바꾼다 ----------
 SHOWFLAG(AntiAliasing,          false, false, Render, nullptr, "Anti-Aliasing (FXAA)")

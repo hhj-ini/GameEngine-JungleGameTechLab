@@ -4,7 +4,26 @@
 #include "RecastNavMesh.generated.h"
 
 class FPImplRecastNavMesh;
+class FRecastDebugRenderer;
 struct FRecastBuildConfig;
+
+UENUM()
+enum class ERecastDebugDrawMode : uint8
+{
+	None,
+	NavMesh,
+	NavMeshBVTree,
+	PolyMesh,
+	PolyMeshDetail,
+	Contours,
+	RawContours,
+	RegionConnections,
+	CompactHeightfieldSolid,
+	CompactHeightfieldDistance,
+	CompactHeightfieldRegions,
+	HeightfieldWalkable,
+	HeightfieldSolid,
+};
 
 UCLASS()
 class ARecastNavMesh : public ANavigationData
@@ -42,8 +61,13 @@ public:
 	UPROPERTY(EditAnywhere)
 	float MaxSimplificationError;
 
+	UPROPERTY(EditAnywhere)
+	ERecastDebugDrawMode DebugDrawMode = ERecastDebugDrawMode::NavMesh;
+
 private:
 	FPImplRecastNavMesh* RecastNavMeshImpl = nullptr;
+	TUniquePtr<FRecastDebugRenderer> DebugRenderer;
+	uint32 BuildGeneration = 0;
 
 public:
 	virtual void ConditionalConstructGenerator() override;
@@ -53,7 +77,11 @@ public:
 
 	virtual void CleanUp() override;
 
+	const FPImplRecastNavMesh* GetRecastNavMeshImpl() const { return RecastNavMeshImpl; }
+	uint32 GetBuildGeneration() const { return BuildGeneration; }
+
 	void GetDebugEdges(TArray<FVector>& OutInteriorVerts, TArray<FVector>& OutExteriorVerts) const;
+	void RenderDebug(const FMatrix& ViewProjection);
 
 private:
 	FRecastBuildConfig MakeBuildConfig() const;

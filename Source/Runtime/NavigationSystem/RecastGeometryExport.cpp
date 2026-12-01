@@ -28,8 +28,10 @@ void FRecastGeometryExport::ExportCustomMesh(const FVector* InVertices, int32 Nu
 	VertexBuffer.Reserve(VertexBuffer.Num() + NumVerts * 3);
 	IndexBuffer.Reserve(IndexBuffer.Num() + NumIndices);
 
-	const bool bFlipCullMode = (LocalToWorld.Determinant() < 0.0f);
-	const int32 IndexOrder[3] = { bFlipCullMode ? 2 : 0, 1, bFlipCullMode ? 0 : 2 };
+	// Kurisu2RecastPoint는 왼손->오른손 반사 변환(det = -1)이므로
+	// 양수 행렬식일 때 와인딩을 뒤집어야 Recast 법선이 +Y(위쪽)를 향한다.
+	const bool bFlipWinding = (LocalToWorld.Determinant() >= 0.0f);
+	const int32 IndexOrder[3] = { bFlipWinding ? 2 : 0, 1, bFlipWinding ? 0 : 2 };
 
 	for (int32 i = 0; i < NumVerts; ++i)
 	{

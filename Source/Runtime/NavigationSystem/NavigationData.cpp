@@ -1,5 +1,9 @@
 #include "EnginePCH.h"
 #include "NavigationData.h"
+#include "NavigationSystem.h"
+#include "Engine/World.h"
+#include "NavigationSystem.h"
+#include "Engine/World.h"
 
 void FNavigationPath::ResetForRepath()
 {
@@ -75,7 +79,13 @@ void ANavigationData::UnregisterAndCleanUp()
 	if(bRegistered)
 	{
 		bRegistered = false;
-		// TODO : UnregisterNavData
+		if (UWorld* World = GetWorld())
+		{
+			if (UNavigationSystemV1* NavSys = World->GetNavigationSystem())
+			{
+				NavSys->UnregisterNavData(this);
+			}
+		}
 	}
 
 	CleanUp();

@@ -91,7 +91,18 @@ struct FDetourNavMeshDeleter
 	void operator()(dtNavMesh* Mesh) const;
 };
 
+struct FRecastHeightfieldDeleter { void operator()(rcHeightfield* Ptr) const; };
+struct FRecastCompactHeightfieldDeleter { void operator()(rcCompactHeightfield* Ptr) const; };
+struct FRecastContourSetDeleter { void operator()(rcContourSet* Ptr) const; };
+struct FRecastPolyMeshDeleter { void operator()(rcPolyMesh* Ptr) const; };
+struct FRecastPolyMeshDetailDeleter { void operator()(rcPolyMeshDetail* Ptr) const; };
+
 using FDetourNavMeshPtr = std::unique_ptr<dtNavMesh, FDetourNavMeshDeleter>;
+using FHeightfieldPtr = std::unique_ptr<rcHeightfield, FRecastHeightfieldDeleter>;
+using FCompactHeightfieldPtr = std::unique_ptr<rcCompactHeightfield, FRecastCompactHeightfieldDeleter>;
+using FContourSetPtr = std::unique_ptr<rcContourSet, FRecastContourSetDeleter>;
+using FPolyMeshPtr = std::unique_ptr<rcPolyMesh, FRecastPolyMeshDeleter>;
+using FPolyMeshDetailPtr = std::unique_ptr<rcPolyMeshDetail, FRecastPolyMeshDetailDeleter>;
 
 class FRecastNavMeshGenerator : public FNavDataGenerator
 {
@@ -106,7 +117,18 @@ public:
 	dtNavMesh* GetNavMesh() const { return BuiltNavMesh.get(); }
 	FDetourNavMeshPtr ReleaseNavMesh() { return std::move(BuiltNavMesh); }
 
+	void SetKeepIntermediateBuildData(bool bKeep) { bKeepIntermediateBuildData = bKeep; }
+	bool ShouldKeepIntermediateBuildData() const { return bKeepIntermediateBuildData; }
+	void ClearDebugBuildData();
+
+	const rcHeightfield* GetDebugHeightfield() const { return DebugSolid.get(); }
+	const rcCompactHeightfield* GetDebugCompactHeightfield() const { return DebugCompactHeightfield.get(); }
+	const rcContourSet* GetDebugContourSet() const { return DebugContourSet.get(); }
+	const rcPolyMesh* GetDebugPolyMesh() const { return DebugPolyMesh.get(); }
+	const rcPolyMeshDetail* GetDebugPolyMeshDetail() const { return DebugPolyMeshDetail.get(); }
+
 	virtual bool RebuildAll() override;
+	virtual void CancelBuild() override;
 
 protected:
 	FRecastBuildConfig Config;
@@ -114,8 +136,15 @@ protected:
 	FBox BuildBounds{ FVector::ZeroVector, FVector::ZeroVector };
 
 	bool bUseBuildBounds = false;
+	bool bKeepIntermediateBuildData = true;
 
 	FNavigationOctree* NavigationOctree = nullptr;
 
 	FDetourNavMeshPtr BuiltNavMesh;
+
+	FHeightfieldPtr DebugSolid;
+	FCompactHeightfieldPtr DebugCompactHeightfield;
+	FContourSetPtr DebugContourSet;
+	FPolyMeshPtr DebugPolyMesh;
+	FPolyMeshDetailPtr DebugPolyMeshDetail;
 };

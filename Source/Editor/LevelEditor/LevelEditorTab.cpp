@@ -83,6 +83,8 @@ void FLevelEditorTab::DrawMenuBar()
 
 	if (ImGui::BeginMenu("Build"))
 	{
+		if (ImGui::MenuItem("Build Navigation")) { OnBuildNavigation.Broadcast(); }
+		ImGui::Separator();
 		const bool bCanPackage = !IsPackaging || !IsPackaging();
 		if (ImGui::MenuItem("Package Game (Release)", nullptr, false, bCanPackage)) { OnPackageGame.Broadcast(); }
 		ImGui::EndMenu();

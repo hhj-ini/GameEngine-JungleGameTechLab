@@ -52,6 +52,7 @@
 
 #include "Components/ShapeComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "NavigationSystem/NavigationSystem.h"
 
 #include "Audio/AudioDevice.h"
 #include "Core/Misc/Paths.h"
@@ -287,6 +288,16 @@ void UEditorEngine::InitLevelEditorTab()
 		[this]() { return GetRedoDescription(); }
 	);
 	LevelEditorTab->OnImportFbx.Add([this](EFbxImportMode Mode) { FEditorFileUtils::ImportFbx(Mode); });
+	LevelEditorTab->OnBuildNavigation.Add([this]()
+	{
+		if (UWorld* TargetWorld = GetActiveWorld())
+		{
+			if (UNavigationSystemV1* NavSys = TargetWorld->GetNavigationSystem())
+			{
+				NavSys->Build();
+			}
+		}
+	});
 	LevelEditorTab->OnPackageGame.Add([this]() { Packager.Start("Release"); });
 	LevelEditorTab->SetIsPackagingQuery([this]() { return Packager.IsRunning(); });
 
@@ -2224,5 +2235,13 @@ void UEditorEngine::DrawPIEDebug(UWorld* World, const FMatrix& ViewProjection)
 		LineBatcher->SetDepthTest(false);
 		LineBatcher->OnRender(ViewProjection);
 		LineBatcher->SetDepthTest(true);
+	}
+
+	if (Settings.ShowFlags.Navigation)
+	{
+		LineBatcher->BeginFrame();
+		DrawNavigationDebug(World, LineBatcher);
+		LineBatcher->OnRender(ViewProjection);
+		RenderNavigationDebug(World, ViewProjection);
 	}
 }

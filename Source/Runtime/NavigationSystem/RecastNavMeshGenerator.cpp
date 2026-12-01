@@ -8,27 +8,67 @@
 #include <algorithm>
 #include <cmath>
 
-namespace
-{
-	struct FRecastHeightfieldDeleter { void operator()(rcHeightfield* Ptr) const { rcFreeHeightField(Ptr); } };
-	struct FRecastCompactHeightfieldDeleter { void operator()(rcCompactHeightfield* Ptr) const { rcFreeCompactHeightfield(Ptr); } };
-	struct FRecastContourSetDeleter { void operator()(rcContourSet* Ptr) const { rcFreeContourSet(Ptr); } };
-	struct FRecastPolyMeshDeleter { void operator()(rcPolyMesh* Ptr) const { rcFreePolyMesh(Ptr); } };
-	struct FRecastPolyMeshDetailDeleter { void operator()(rcPolyMeshDetail* Ptr) const { rcFreePolyMeshDetail(Ptr); } };
-
-	using FHeightfieldPtr = std::unique_ptr<rcHeightfield, FRecastHeightfieldDeleter>;
-	using FCompactHeightfieldPtr = std::unique_ptr<rcCompactHeightfield, FRecastCompactHeightfieldDeleter>;
-	using FContourSetPtr = std::unique_ptr<rcContourSet, FRecastContourSetDeleter>;
-	using FPolyMeshPtr = std::unique_ptr<rcPolyMesh, FRecastPolyMeshDeleter>;
-	using FPolyMeshDetailPtr = std::unique_ptr<rcPolyMeshDetail, FRecastPolyMeshDetailDeleter>;
-}
-
 void FDetourNavMeshDeleter::operator()(dtNavMesh* Mesh) const
 {
 	if (Mesh)
 	{
 		dtFreeNavMesh(Mesh);
 	}
+}
+
+void FRecastHeightfieldDeleter::operator()(rcHeightfield* Ptr) const
+{
+	if (Ptr)
+	{
+		rcFreeHeightField(Ptr);
+	}
+}
+
+void FRecastCompactHeightfieldDeleter::operator()(rcCompactHeightfield* Ptr) const
+{
+	if (Ptr)
+	{
+		rcFreeCompactHeightfield(Ptr);
+	}
+}
+
+void FRecastContourSetDeleter::operator()(rcContourSet* Ptr) const
+{
+	if (Ptr)
+	{
+		rcFreeContourSet(Ptr);
+	}
+}
+
+void FRecastPolyMeshDeleter::operator()(rcPolyMesh* Ptr) const
+{
+	if (Ptr)
+	{
+		rcFreePolyMesh(Ptr);
+	}
+}
+
+void FRecastPolyMeshDetailDeleter::operator()(rcPolyMeshDetail* Ptr) const
+{
+	if (Ptr)
+	{
+		rcFreePolyMeshDetail(Ptr);
+	}
+}
+
+void FRecastNavMeshGenerator::ClearDebugBuildData()
+{
+	DebugPolyMeshDetail.reset();
+	DebugPolyMesh.reset();
+	DebugContourSet.reset();
+	DebugCompactHeightfield.reset();
+	DebugSolid.reset();
+}
+
+void FRecastNavMeshGenerator::CancelBuild()
+{
+	BuiltNavMesh.reset();
+	ClearDebugBuildData();
 }
 
 void FRecastNavMeshGenerator::SetBuildBounds(const FBox& InBounds)
@@ -45,6 +85,8 @@ void FRecastNavMeshGenerator::ClearBuildBounds()
 
 bool FRecastNavMeshGenerator::RebuildAll()
 {
+	ClearDebugBuildData();
+
 	if (!NavigationOctree)
 	{
 		return false;
@@ -162,24 +204,47 @@ bool FRecastNavMeshGenerator::RebuildAll()
 
 	if (!rcBuildCompactHeightfield(&Ctx, Cfg.walkableHeight, Cfg.walkableClimb, *Solid, *Chf))
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugSolid = std::move(Solid);
+		}
 		return false;
 	}
 
-	Solid.reset();
+	if (bKeepIntermediateBuildData)
+	{
+		DebugSolid = std::move(Solid);
+	}
+	else
+	{
+		Solid.reset();
+	}
 
 	if (!rcErodeWalkableArea(&Ctx, Cfg.walkableRadius, *Chf))
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+		}
 		return false;
 	}
 
 	// 6. 거리장 계산 및 Watershed 영역 분할
 	if (!rcBuildDistanceField(&Ctx, *Chf))
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+		}
 		return false;
 	}
 
 	if (!rcBuildRegions(&Ctx, *Chf, 0, Cfg.minRegionArea, Cfg.mergeRegionArea))
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+		}
 		return false;
 	}
 
@@ -187,27 +252,51 @@ bool FRecastNavMeshGenerator::RebuildAll()
 	FContourSetPtr Cset(rcAllocContourSet());
 	if (!Cset)
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+		}
 		return false;
 	}
 
 	if (!rcBuildContours(&Ctx, *Chf, Cfg.maxSimplificationError, Cfg.maxEdgeLen, *Cset))
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+		}
 		return false;
 	}
 
 	FPolyMeshPtr Pmesh(rcAllocPolyMesh());
 	if (!Pmesh)
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+			DebugContourSet = std::move(Cset);
+		}
 		return false;
 	}
 
 	if (!rcBuildPolyMesh(&Ctx, *Cset, Cfg.maxVertsPerPoly, *Pmesh))
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+			DebugContourSet = std::move(Cset);
+		}
 		return false;
 	}
 
 	if (Pmesh->npolys <= 0)
 	{
+		if (bKeepIntermediateBuildData)
+		{
+			DebugCompactHeightfield = std::move(Chf);
+			DebugContourSet = std::move(Cset);
+			DebugPolyMesh = std::move(Pmesh);
+		}
 		return false;
 	}
 
@@ -217,11 +306,23 @@ bool FRecastNavMeshGenerator::RebuildAll()
 		Dmesh.reset(rcAllocPolyMeshDetail());
 		if (!Dmesh)
 		{
+			if (bKeepIntermediateBuildData)
+			{
+				DebugCompactHeightfield = std::move(Chf);
+				DebugContourSet = std::move(Cset);
+				DebugPolyMesh = std::move(Pmesh);
+			}
 			return false;
 		}
 
 		if (!rcBuildPolyMeshDetail(&Ctx, *Pmesh, *Chf, Cfg.detailSampleDist, Cfg.detailSampleMaxError, *Dmesh))
 		{
+			if (bKeepIntermediateBuildData)
+			{
+				DebugCompactHeightfield = std::move(Chf);
+				DebugContourSet = std::move(Cset);
+				DebugPolyMesh = std::move(Pmesh);
+			}
 			return false;
 		}
 	}
@@ -262,6 +363,14 @@ bool FRecastNavMeshGenerator::RebuildAll()
 	Params.cs = Pmesh->cs;
 	Params.ch = Pmesh->ch;
 	Params.buildBvTree = Config.bGenerateBVTree;
+
+	if (bKeepIntermediateBuildData)
+	{
+		DebugCompactHeightfield = std::move(Chf);
+		DebugContourSet = std::move(Cset);
+		DebugPolyMesh = std::move(Pmesh);
+		DebugPolyMeshDetail = std::move(Dmesh);
+	}
 
 	unsigned char* NavData = nullptr;
 	int NavDataSize = 0;

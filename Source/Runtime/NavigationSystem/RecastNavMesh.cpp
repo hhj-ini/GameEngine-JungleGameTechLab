@@ -3,6 +3,7 @@
 #include "NavDataGenerator.h"
 #include "PImplRecastNavMesh.h"
 #include "RecastNavMeshGenerator.h"
+#include "RecastDebugRenderer.h"
 #include <algorithm>
 
 ARecastNavMesh::ARecastNavMesh()
@@ -73,6 +74,8 @@ void ARecastNavMesh::RebuildAll()
 	{
 		RecastNavMeshImpl->SetRecastMesh(nullptr);
 	}
+
+	++BuildGeneration;
 }
 
 FBox ARecastNavMesh::GetBounds() const
@@ -82,6 +85,12 @@ FBox ARecastNavMesh::GetBounds() const
 
 void ARecastNavMesh::CleanUp()
 {
+	if (DebugRenderer)
+	{
+		DebugRenderer->Reset();
+		DebugRenderer.reset();
+	}
+
 	if (NavDataGenerator)
 	{
 		NavDataGenerator->CancelBuild();
@@ -103,6 +112,21 @@ void ARecastNavMesh::GetDebugEdges(TArray<FVector>& OutInteriorVerts, TArray<FVe
 	{
 		RecastNavMeshImpl->GetAllPolyEdges(true, true, OutInteriorVerts, OutExteriorVerts);
 	}
+}
+
+void ARecastNavMesh::RenderDebug(const FMatrix& ViewProjection)
+{
+	if (!bEnableDrawing || DebugDrawMode == ERecastDebugDrawMode::None)
+	{
+		return;
+	}
+
+	if (!DebugRenderer)
+	{
+		DebugRenderer = MakeUnique<FRecastDebugRenderer>();
+	}
+
+	DebugRenderer->Render(*this, ViewProjection);
 }
 
 FRecastBuildConfig ARecastNavMesh::MakeBuildConfig() const
