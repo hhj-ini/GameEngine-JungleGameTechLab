@@ -54,6 +54,8 @@
 #include "Editor/EditorUI/EditorTitleBar.h"
 #include <imgui_internal.h>
 
+#include "GameFramework/PlayerController.h"
+
 // UEditorEngine의 PIE(Play In Editor) 부분. UE도 같은 클래스의 PIE 함수들을 PlayLevel.cpp에 둔다.
 // 세션 시작과 종료, PIE 입력과 마우스 캡처, 별도 PIE 창을 다룬다.
 
@@ -134,6 +136,21 @@ void UEditorEngine::TickPIEInput(float DeltaTime)
 	const HWND InputWindow = IsPIEInWindow() ? PIEWindow->GetHandle() : MainWindow->GetHandle();
 	const bool bInputWindowForeground = ::GetForegroundWindow() == InputWindow;
 
+	// 커서 모드: 게임이 커서를 원하면(APlayerController::bShowMouseCursor) 마우스를 잡지 않는다
+	{
+		UWorld* GameWorld = GameViewport.GetWorld();
+		APlayerController* PC = GameWorld ? GameWorld->GetPlayerController() : nullptr;
+		const bool bWantsCursor = PC && PC->bShowMouseCursor;
+		if (bWantsCursor != bPIECursorMode)
+		{
+			bPIECursorMode = bWantsCursor;
+			if (bPIECursorMode)
+				EndPIEMouseCapture();             // 커서를 보이고 가두기를 푼다
+			else
+				bPendingPIEMouseCapture = true;   // 커서 모드를 끄면 클릭 없이 바로 다시 잡는다
+		}
+	}
+
 	// 마우스 캡처: 캡처 중에는 커서가 PIE 영역 밖으로 못 나가므로 hover 판정 없이 입력을 유지한다.
 	if (bGameMouseCaptured)
 	{
@@ -142,7 +159,7 @@ void UEditorEngine::TickPIEInput(float DeltaTime)
 			EndPIEMouseCapture();
 	}
 	bool bCaptureStartedThisFrame = false;
-	if (!bGameMouseCaptured && !bIsSimulatingInEditor && bInputWindowForeground)
+	if (!bGameMouseCaptured && !bIsSimulatingInEditor && !bPIECursorMode && bInputWindowForeground)
 	{
 		// 별도 PIE 창은 창이 포그라운드면 클릭 위치가 곧 PIE 영역이다
 		const bool bClickOnPIE = bClickPressed && (IsPIEInWindow() ||
@@ -163,7 +180,7 @@ void UEditorEngine::TickPIEInput(float DeltaTime)
 		ViewportsPanel->IsHovered() &&
 		!ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
 	if (!bFocused) { GameViewport.LostFocus(); return; }
-	if (!bGameMouseCaptured && !IsPIEInWindow() && bClickPressed && !bMouseOverPIE)
+	if (bIsSimulatingInEditor || (!bGameMouseCaptured && !bPIECursorMode))
 	{
 		GameViewport.LostFocus();
 		return;
@@ -403,6 +420,7 @@ void UEditorEngine::EndPlayMap()
 	if (!PlayWorld)
 		return;
 	EndPIEMouseCapture();
+	bPIECursorMode = false;
 	bIsPaused = false;
 	bStepRequested = false;
 	bIsSimulatingInEditor = false;
