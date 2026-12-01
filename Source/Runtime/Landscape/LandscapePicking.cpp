@@ -7,6 +7,7 @@
 #include "Engine/Level.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Render/LineBatcher.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -103,4 +104,21 @@ bool PickTerrainUnderCursor(UWorld* World, FTerrainHit& OutHit)
     }
 
     return PickTerrain(World, Ray, OutHit);
+}
+
+void DrawTerrainHitDebug(FLineBatcher* LineBatcher, const FTerrainHit& Hit, float MarkerSize)
+{
+    if (!LineBatcher || MarkerSize <= 0.0f) return;
+
+    const float LineLength = MarkerSize * 6.0f;
+
+    const FVector4 MarkerColor = Hit.bWalkable
+        ? FVector4(0.2f, 1.0f, 0.2, 1.0f)
+        : FVector4(1.0f, 0.2f, 0.2f, 1.0f);
+
+    LineBatcher->AddSphere(Hit.Location, MarkerSize, MarkerColor);
+    LineBatcher->AddLine(Hit.Location, Hit.Location + Hit.Normal * LineLength,
+        FVector4(1.0f, 0.8f, 0.0f, 1.0f));
+    LineBatcher->AddLine(Hit.Location, Hit.Location + FVector(0.0f, 0.0f, LineLength),
+        FVector4(0.6f, 0.6f, 0.6f, 1.0f));
 }

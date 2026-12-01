@@ -29,8 +29,6 @@ private:
 
 private:
 	// 터레인 피킹
-	// 지형 피킹 디버그 표시
-	void DrawTerrainPickDebug() const;
 	bool bHasTerrainPick = false;
 	FTerrainHit LastTerrainPick;
 };

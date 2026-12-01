@@ -4,6 +4,7 @@
 
 class UWorld;
 class ALandscapeActor;
+class FLineBatcher;
 struct FRay;
 
 // 캐릭터가 걸을 수 있는 경사 기준
@@ -22,3 +23,5 @@ struct FTerrainHit
 bool PickTerrain(UWorld* World, const FRay& Ray, FTerrainHit& OutHit);
 
 bool PickTerrainUnderCursor(UWorld* World, FTerrainHit& OutHit);
+
+void DrawTerrainHitDebug(FLineBatcher* LineBatcher, const FTerrainHit& Hit, float MarkerSize);
