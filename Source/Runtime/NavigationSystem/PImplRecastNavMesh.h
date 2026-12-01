@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NavigationTypes.h"
+#include "NavMeshPath.h"
 #include "RecastNavMeshGenerator.h"
 
 class ARecastNavMesh;
@@ -29,4 +30,14 @@ public:
 	dtNavMesh* DetourNavMesh = nullptr;
 
 	mutable dtNavMeshQuery SharedNavQuery;
+
+	bool ProjectPointToNavMesh(const FVector& Point, FNavLocation& OutLocation, const FVector& Extent = FVector::ZeroVector) const;
+
+	ENavigationQueryResult::Type FindPath(const FVector& StartLoc, const FVector& EndLoc, FNavMeshPath& Path, bool bAllowPartialPaths = true) const;
+
+	bool Raycast(const FVector& RayStart, const FVector& RayEnd, FVector& HitLocation) const;
+
+	bool FindMoveAlongSurface(const FNavLocation& StartLocation, const FVector& TargetPosition, FNavLocation& OutLocation) const;
+
+	bool GetRandomReachablePointInRadius(const FVector& Origin, float Radius, FNavLocation& OutLocation) const;
 };

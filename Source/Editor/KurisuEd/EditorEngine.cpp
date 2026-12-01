@@ -298,6 +298,50 @@ void UEditorEngine::InitLevelEditorTab()
 			}
 		}
 	});
+	LevelEditorTab->OnTestRandomNavPath.Add([this]()
+	{
+		UWorld* TargetWorld = GetActiveWorld();
+		UNavigationSystemV1* NavSys = TargetWorld ? TargetWorld->GetNavigationSystem() : nullptr;
+		ANavigationData* NavData = NavSys ? NavSys->GetDefaultNavDataInstance() : nullptr;
+		if (!NavSys || !NavData)
+		{
+			KRS_LOG(Warning, "[Navigation] Build Navigation first before testing a path.");
+			return;
+		}
+
+		const FBox Bounds = NavData->GetBounds();
+		const FVector Center = (Bounds.Min + Bounds.Max) * 0.5f;
+		const FVector HalfExtent = (Bounds.Max - Bounds.Min) * 0.5f;
+		const float Radius = std::max(HalfExtent.X, HalfExtent.Y);
+
+		FNavLocation ProjectedCenter;
+		if (!NavSys->ProjectPointToNavigation(Center, ProjectedCenter, HalfExtent + FVector(1.0f, 1.0f, 5.0f)))
+		{
+			KRS_LOG(Warning, "[Navigation] Failed to project bounds center onto NavMesh.");
+			return;
+		}
+
+		FNavLocation StartLoc, EndLoc;
+		if (!NavSys->GetRandomReachablePointInRadius(ProjectedCenter.Location, Radius, StartLoc) ||
+			!NavSys->GetRandomReachablePointInRadius(ProjectedCenter.Location, Radius, EndLoc))
+		{
+			KRS_LOG(Warning, "[Navigation] Failed to sample random reachable endpoints.");
+			return;
+		}
+
+		const FPathFindingResult Result = NavSys->FindPathToLocationSynchronously(StartLoc.Location, EndLoc.Location);
+		if (Result.IsSuccessful() && Result.Path)
+		{
+			KRS_LOG(Info, "[Navigation] Test path found: {} points, length={:.2f}m, partial={}",
+				Result.Path->GetPathPoints().Num(),
+				Result.Path->GetLength(),
+				Result.IsPartial() ? "true" : "false");
+		}
+		else
+		{
+			KRS_LOG(Warning, "[Navigation] Test path failed.");
+		}
+	});
 	LevelEditorTab->OnPackageGame.Add([this]() { Packager.Start("Release"); });
 	LevelEditorTab->SetIsPackagingQuery([this]() { return Packager.IsRunning(); });
 

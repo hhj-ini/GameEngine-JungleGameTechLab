@@ -83,6 +83,53 @@ FBox ARecastNavMesh::GetBounds() const
 	return RecastNavMeshImpl ? RecastNavMeshImpl->GetNavMeshBounds() : FBox{ FVector::ZeroVector, FVector::ZeroVector };
 }
 
+FPathFindingResult ARecastNavMesh::FindPath(const FNavAgentProperties& AgentProperties, const FPathFindingQuery& Query) const
+{
+	(void)AgentProperties;
+
+	if (!RecastNavMeshImpl)
+	{
+		return FPathFindingResult(ENavigationQueryResult::Error);
+	}
+
+	TSharedPtr<FNavigationPath> NavPath = Query.PathInstanceToFill;
+	if (!NavPath)
+	{
+		NavPath = MakeShared<FNavMeshPath>();
+	}
+
+	FNavMeshPath* NavMeshPath = static_cast<FNavMeshPath*>(NavPath.get());
+	const ENavigationQueryResult::Type Status = RecastNavMeshImpl->FindPath(
+		Query.StartLocation,
+		Query.EndLocation,
+		*NavMeshPath,
+		Query.bAllowPartialPaths);
+
+	FPathFindingResult Result(Status);
+	Result.Path = NavPath;
+	return Result;
+}
+
+bool ARecastNavMesh::ProjectPoint(const FVector& Point, FNavLocation& OutLocation, const FVector& Extent) const
+{
+	return RecastNavMeshImpl ? RecastNavMeshImpl->ProjectPointToNavMesh(Point, OutLocation, Extent) : false;
+}
+
+bool ARecastNavMesh::Raycast(const FVector& RayStart, const FVector& RayEnd, FVector& HitLocation) const
+{
+	return RecastNavMeshImpl ? RecastNavMeshImpl->Raycast(RayStart, RayEnd, HitLocation) : false;
+}
+
+bool ARecastNavMesh::FindMoveAlongSurface(const FNavLocation& StartLocation, const FVector& TargetPosition, FNavLocation& OutLocation) const
+{
+	return RecastNavMeshImpl ? RecastNavMeshImpl->FindMoveAlongSurface(StartLocation, TargetPosition, OutLocation) : false;
+}
+
+bool ARecastNavMesh::GetRandomReachablePointInRadius(const FVector& Origin, float Radius, FNavLocation& OutResult) const
+{
+	return RecastNavMeshImpl ? RecastNavMeshImpl->GetRandomReachablePointInRadius(Origin, Radius, OutResult) : false;
+}
+
 void ARecastNavMesh::CleanUp()
 {
 	if (DebugRenderer)
