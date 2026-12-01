@@ -8,6 +8,8 @@
 
 #include "Serialization/JsonArchive.h"
 
+#include "LevelResourceStats.h"
+
 UEngine* GEngine = nullptr;
 
 bool UEngine::Init()
@@ -148,6 +150,8 @@ void UEngine::TickWorldTravel(FWorldContext& Context)
 
 bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 {
+	LevelResourceStats::Dump(Context.World(), "1.Before");
+
 	// 새 월드를 먼저 읽는다. 파일이 없거나 깨졌으면 지금 월드를 그대로 둔다.
 	UWorld* NewWorld = UWorld::CreateWorld(Context.WorldType, true);
 	if (!NewWorld) return false;
@@ -158,6 +162,8 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 		return false;
 	}
 
+	LevelResourceStats::Dump(NewWorld, "2.NewLoaded(OldAlive)");
+
 	PreLoadMap(Context);
 	if (Context.GameViewport)
 	{
@@ -167,11 +173,15 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 	
 	DestroyWorld(Context.World());
 
+	LevelResourceStats::Dump(nullptr, "3.OldDestroyed");
+
 	Context.SetCurrentWorld(NewWorld);
 	if (Context.GameViewport)
 		Context.GameViewport->SetWorld(NewWorld);
 	NewWorld->BeginPlay();
 	PostLoadMap(Context);
+
+	LevelResourceStats::Dump(NewWorld, "4.AfterBeginPlay");
 
 	KRS_LOG(Info, "Map loaded: {}", MapPath);
 	return true;
