@@ -16,6 +16,10 @@ public:
 	virtual void InputKey(int32 Key, bool bDown) override;
 	virtual void InputAxis(EGameInputAxis Axis, float Delta) override;
 
+	bool HasTerrainPick() const { return bHasTerrainPick; }
+	const FTerrainHit& GetLastTerrainPick() const { return LastTerrainPick; }
+	void ClearTerrainPick() { bHasTerrainPick = false; }
+
 protected:
 	// 사진 모드 중에는 WASD·마우스를 캐릭터가 아니라 자유 카메라로 보낸다
 	virtual void ProcessPlayerInput(float DeltaTime) override;
