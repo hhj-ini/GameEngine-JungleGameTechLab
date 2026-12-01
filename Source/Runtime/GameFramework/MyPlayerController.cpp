@@ -149,6 +149,9 @@ void AMyPlayerController::InputKey(int32 Key, bool bDown)
 			Hit.Location.X, Hit.Location.Y, Hit.Location.Z,
 			Hit.Normal.X, Hit.Normal.Y, Hit.Normal.Z,
 			Hit.SlopeDegrees, Hit.bWalkable ? "Walkable" : "TooSteep");
+
+		// 터레인 피킹 이벤트 브로드캐스트
+		OnTerrainDestinationPicked.Broadcast(Hit);
 		return;
 	}
 

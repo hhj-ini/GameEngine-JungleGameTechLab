@@ -2,9 +2,13 @@
 
 #include "GameFramework/PlayerController.h"
 #include "Landscape/LandscapePicking.h"
+#include "Core/Delegate/Delegate.h"
 #include "MyPlayerController.generated.h"
 
 class UCameraModifier_Photo;
+
+// 지형을 클릭 목적지가 정해지면 이벤트 브로드캐스트
+DECLARE_DELEGATE(FOnTerrainDestinationPicked, const FTerrainHit&);
 
 UCLASS()
 class AMyPlayerController : public APlayerController
@@ -19,6 +23,8 @@ public:
 	bool HasTerrainPick() const { return bHasTerrainPick; }
 	const FTerrainHit& GetLastTerrainPick() const { return LastTerrainPick; }
 	void ClearTerrainPick() { bHasTerrainPick = false; }
+
+	FOnTerrainDestinationPicked OnTerrainDestinationPicked;
 
 protected:
 	// 사진 모드 중에는 WASD·마우스를 캐릭터가 아니라 자유 카메라로 보낸다
