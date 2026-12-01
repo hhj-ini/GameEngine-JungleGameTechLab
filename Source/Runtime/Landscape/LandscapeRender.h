@@ -5,6 +5,7 @@
 
 class ULandscapeComponent;
 class FLandscapeSharedBuffers;
+class FLandscapeRenderSystem;
 class FLandscapeHeightmapAtlas;
 class FConstantBuffer;
 class UMaterial;
@@ -27,6 +28,7 @@ private:
 	// R·G = 높이 16bit, B·A = 구워 둔 월드 법선 X·Y
 	bool BakeHeightmap(const ULandscapeComponent& Component, const FTerrainData& Data, int32 CX, int32 CY);
 
+	TSharedPtr<FLandscapeRenderSystem> RenderSystem;   // 액터보다 오래 살아도 안전하도록 공유 소유
 	TSharedPtr<FLandscapeSharedBuffers> SharedBuffers;   // 액터보다 오래 살아도 안전하도록 공유 소유
 	TSharedPtr<FLandscapeHeightmapAtlas> HeightmapAtlas; // 64조각이 같이 쓰는 하이트맵 장들. 같은 이유로 공유 소유
 	TUniquePtr<FConstantBuffer> ComponentConstants;      // 아틀라스 안 내 칸 (HeightmapScaleBias, b5)

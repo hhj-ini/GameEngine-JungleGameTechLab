@@ -32,12 +32,15 @@ public:
 	bool IsValid() const { return VertexBuffer && IndexBuffer; }
 	FVertexBuffer* GetVertexBuffer() const { return VertexBuffer.get(); }
 	FIndexBuffer* GetIndexBuffer() const { return IndexBuffer.get(); }
-	uint32 GetIndexCount() const { return IndexCount; }
+	uint32 GetLODStartIndex(int32 LOD) const { return LODStartIndex[LOD]; }
+	uint32 GetLODIndexCount(int32 LOD) const { return LODIndexCount[LOD]; }
 	int32 GetComponentQuads() const { return ComponentQuads; }
 
 private:
+	void CreateIndexBuffers();
 	int32 ComponentQuads = 0;
-	uint32 IndexCount = 0;
+	uint32 LODStartIndex[LandscapeNumLODs] = {};
+	uint32 LODIndexCount[LandscapeNumLODs] = {};
 	TUniquePtr<FVertexBuffer> VertexBuffer;
 	TUniquePtr<FIndexBuffer> IndexBuffer;
 };

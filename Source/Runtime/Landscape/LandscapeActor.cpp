@@ -3,13 +3,13 @@
 #include "Landscape/LandscapeComponent.h"
 #include "Landscape/LandscapeSharedBuffers.h"
 #include "Landscape/LandscapeHeightmapAtlas.h"
+#include "Landscape/LandscapeRenderSystem.h"
 #include "Asset/AssetManager.h"
 #include "Asset/LandscapeHeightmap.h"
 #include "UObject/Property.h"
 #include "Serialization/StructuredArchiveSlots.h"
 #include <algorithm>
 #include <cmath>
-
 const FTerrainData& ALandscapeActor::GetTerrainData() const
 {
 	// 에디터에서 액터를 옮겨도 질의 결과가 따라가게 한다
@@ -112,12 +112,18 @@ void ALandscapeActor::BuildLandscape()
 	SharedBuffers = std::make_shared<FLandscapeSharedBuffers>(Q);
 	// 하이트맵 아틀라스: 조각 수(NumX, NumY)는 위에서 하이트맵으로 계산한 값을 그대로 넘긴다
 	HeightmapAtlas = std::make_shared<FLandscapeHeightmapAtlas>(NumX, NumY);
+	RenderSystem = std::make_shared<FLandscapeRenderSystem>(NumX, NumY,63 * CellSize);
+
 	if (!HeightmapAtlas->IsValid())
 	{
 		ReleaseLandscape();
 		return;
 	}
-
+	if (!RenderSystem->IsValid())
+	{
+		ReleaseLandscape();
+		return;
+	}
 	// 6. 조각마다 시작점과 높이 범위
 	for (int32 CY = 0; CY < NumY; ++CY)
 	{
@@ -139,6 +145,7 @@ void ALandscapeActor::BuildLandscape()
 					MaxH = (std::max)(MaxH, H);
 				}
 			}
+
 			Component->HeightMin01 = MinH / 65535.0f;
 			Component->HeightMax01 = MaxH / 65535.0f;
 			Component->MarkRenderStateDirty();   // 높이 텍스처 다시 굽기
@@ -151,17 +158,6 @@ void ALandscapeActor::BuildLandscape()
 	bLandscapeBuilt = true;
 	KRS_LOG(Info, "Landscape built: {} ({}x{} vertices, {}x{} components, {})",
 		HeightmapPath, TerrainData.SizeX, TerrainData.SizeY, NumX, NumY, bReuse ? "reused" : "created");
-}
-
-void ALandscapeActor::ApplyComponentTransforms()
-{
-	for (ULandscapeComponent* Component : LandscapeComponents)
-	{
-		if (!Component)
-			continue;
-		Component->SetRelativeLocation(FVector(Component->SectionBaseX * CellSize, Component->SectionBaseY * CellSize, 0.0f));
-		Component->SetRelativeScale3D(FVector(CellSize, CellSize, HeightScale));
-	}
 }
 
 bool ALandscapeActor::CanReuseComponents(int32 NumComponents) const
@@ -198,6 +194,7 @@ void ALandscapeActor::ReleaseLandscape()
 	LandscapeComponents.Reset();
 	SharedBuffers.reset();   // 프록시가 아직 쥐고 있으면 마지막 프록시가 사라질 때 풀린다
 	HeightmapAtlas.reset();
+	RenderSystem.reset();
 	TerrainData = FTerrainData();
 	bLandscapeBuilt = false;
 }
@@ -268,5 +265,28 @@ void ALandscapeActor::PostEditChangeProperty(const FProperty& Property)
 		// 드래그 중에는 매 프레임 256장을 다시 구우므로 끊길 수 있다
 		for (ULandscapeComponent* Component : LandscapeComponents)
 			Component->MarkRenderStateDirty();
+	}
+}
+void ALandscapeActor::ApplyComponentTransforms()
+{
+	const FVector ActorLocation = GetActorLocation();
+	const float HalfQuads = LandscapeComponentQuads * 0.5f;
+	if (RenderSystem)
+		RenderSystem->SetLODDistance0(LandscapeComponentQuads * CellSize);   // LOD0 메시가 화면에 꽉 차게
+
+	for (ULandscapeComponent* Component : LandscapeComponents)
+	{
+		if (!Component)
+			continue;
+		Component->SetRelativeLocation(FVector(Component->SectionBaseX * CellSize, Component->SectionBaseY * CellSize, 0.0f));
+		Component->SetRelativeScale3D(FVector(CellSize, CellSize, HeightScale));
+
+		if (RenderSystem)
+		{
+			const FVector Center = ActorLocation + FVector(Component->SectionBaseX + HalfQuads, Component->SectionBaseY + HalfQuads, (Component->HeightMin01 + Component->HeightMax01) * 0.5f * HeightScale / CellSize) * CellSize;
+
+			RenderSystem->SetComponentCenter(Component->SectionBaseX / LandscapeComponentQuads,
+				Component->SectionBaseY / LandscapeComponentQuads, Center);
+		}
 	}
 }

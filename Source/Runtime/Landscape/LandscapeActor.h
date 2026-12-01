@@ -7,6 +7,7 @@
 class ULandscapeComponent;
 class FLandscapeSharedBuffers;
 class FLandscapeHeightmapAtlas;
+class FLandscapeRenderSystem;
 
 // 씬에 놓는 지형 전체. UE ALandscape 대응.
 // HeightmapPath의 PNG를 읽어 63x63칸 ULandscapeComponent들로 나눠 깐다 (UE 규격, 1009 = 16x63+1).
@@ -20,6 +21,7 @@ public:
 
 	// B/C/D용 높이 데이터. Origin은 액터 위치를 따라간다
 	const FTerrainData& GetTerrainData() const;
+	const TSharedPtr<FLandscapeRenderSystem>& GetRenderSystem() const { return RenderSystem; }
 	const TSharedPtr<FLandscapeSharedBuffers>& GetSharedBuffers() const { return SharedBuffers; }
 	const TSharedPtr<FLandscapeHeightmapAtlas>& GetHeightmapAtlas() const { return HeightmapAtlas; }
 	const TArray<ULandscapeComponent*>& GetLandscapeComponents() const { return LandscapeComponents; }
@@ -39,7 +41,7 @@ public:
 	FString HeightmapPath = "Terrain/Erangel_1009_L16.png";
 	// 정점 사이 거리 (cm)
 	UPROPERTY(EditAnywhere)
-	float CellSize = 100.0f;
+	float CellSize = 1.0f;
 	// 하이트맵 값 65535일 때의 높이 (cm)
 	UPROPERTY(EditAnywhere)
 	float HeightScale = 2560.0f;
@@ -51,6 +53,7 @@ private:
 	bool CanReuseComponents(int32 NumComponents) const;
 
 	mutable FTerrainData TerrainData;                  // 이 액터의 지형 (에셋 데이터 복사본)
+	TSharedPtr<FLandscapeRenderSystem> RenderSystem;
 	TSharedPtr<FLandscapeSharedBuffers> SharedBuffers;
 	TSharedPtr<FLandscapeHeightmapAtlas> HeightmapAtlas;   // 조각 하이트맵 아틀라스 (512x512에 8x8조각)
 	TArray<ULandscapeComponent*> LandscapeComponents;

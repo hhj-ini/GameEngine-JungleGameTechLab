@@ -5,6 +5,7 @@
 #include "Landscape/LandscapeSharedBuffers.h"
 #include "Landscape/LandscapeHeightmapAtlas.h"
 #include "Landscape/LandscapeStats.h"
+#include "Landscape/LandscapeRenderSystem.h"
 #include "Render/Texture2D.h"
 #include "Render/RenderCommand.h"
 #include "Render/Buffer.h"
@@ -46,14 +47,17 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	const FTerrainData& Data = LandscapeActor->GetTerrainData();
 	if (VertexFactory.IsValid() && SharedBuffers == LandscapeActor->GetSharedBuffers()
 		&& HeightmapAtlas == LandscapeActor->GetHeightmapAtlas()
+		&& RenderSystem == LandscapeActor->GetRenderSystem()
 		&& BuiltBaseX == Component->SectionBaseX && BuiltBaseY == Component->SectionBaseY
 		&& BuiltCellSize == Data.CellSize && BuiltHeightScale == Data.HeightScale)
 		return;
 
+	RenderSystem = LandscapeActor->GetRenderSystem();
 	SharedBuffers = LandscapeActor->GetSharedBuffers();
 	HeightmapAtlas = LandscapeActor->GetHeightmapAtlas();
-	VertexFactory.Init(nullptr, nullptr, nullptr, nullptr);   // 굽기에 실패하면 그리지 않도록 먼저 비운다
-	if (!SharedBuffers || !SharedBuffers->IsValid() || !HeightmapAtlas || !HeightmapAtlas->IsValid())
+	VertexFactory.Init(nullptr, nullptr, nullptr, nullptr, nullptr);   // 굽기에 실패하면 그리지 않도록 먼저 비운다
+	if (!SharedBuffers || !SharedBuffers->IsValid() || !HeightmapAtlas || !HeightmapAtlas->IsValid()
+		|| !RenderSystem || !RenderSystem->IsValid())
 		return;
 
 	// SectionBase는 정점 번호, 조각 번호 = SectionBase / 63.  (441, 252) → (7, 4) → 0번 장 (448, 256) 칸
@@ -76,9 +80,15 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	FLandscapeComponentConstants Constants;
 	Constants.HeightmapScaleBias = FVector4(1.0f / AtlasSize, 1.0f / AtlasSize,
 		static_cast<float>(Slot.OffsetX) / AtlasSize, static_cast<float>(Slot.OffsetY) / AtlasSize);
+	// 7-3. LOD 표에서 나와 이웃을 찾을 좌표 (InvLODBlendRange는 기본값 10)
+	Constants.ComponentX = CX;
+	Constants.ComponentY = CY;
+	Constants.NumComponentsX = RenderSystem->GetNumComponentsX();
+	Constants.NumComponentsY = RenderSystem->GetNumComponentsY();
 	RenderCommand::UpdateBufferData(ComponentConstants.get(), &Constants);
 
-	VertexFactory.Init(SharedBuffers->GetVertexBuffer(), SharedBuffers->GetIndexBuffer(), Slot.Texture, ComponentConstants.get());
+	VertexFactory.Init(SharedBuffers->GetVertexBuffer(), SharedBuffers->GetIndexBuffer(), Slot.Texture, ComponentConstants.get(),
+		RenderSystem->GetLODBuffer());
 	BuiltBaseX = Component->SectionBaseX;
 	BuiltBaseY = Component->SectionBaseY;
 	BuiltCellSize = Data.CellSize;
@@ -196,18 +206,34 @@ void FLandscapeComponentSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, 
 	if (!VertexFactory.IsValid() || !Material || !SharedBuffers)
 		return;
 
-	// 조각 하나 = 드로우 1개. 5단계는 LOD0 전체(63x63칸 = 7,938 삼각형)를 그린다. LOD는 7단계
+	// 메인 뷰와 그림자 패스가 둘 다 여기로 온다. 그림자 패스(MeshPassProcessor)는 빈 FViewContext()를 넘긴다
+	const bool bMainView = View.Width > 0 && View.Height > 0;
+
+	// 7-3. 이 조각의 정수 LOD → 공유 IB 안 구간 선택 (UE: IndexBuffers[LOD] 대신 한 IB의 구간)
+	int32 LOD = 0;
+	if (RenderSystem && RenderSystem->IsValid())
+	{
+		// 256개 프록시가 다 부르지만 카메라가 그대로면 첫 번째 이후는 바로 돌아온다.
+		// 그림자 패스는 직전 메인 뷰의 결과를 그대로 쓴다
+		if (bMainView)
+			RenderSystem->UpdateForView(View);
+
+		const int32 CX = BuiltBaseX / LandscapeComponentQuads;
+		const int32 CY = BuiltBaseY / LandscapeComponentQuads;
+		const float LODValue = RenderSystem->GetLOD(CX, CY);   // 소수부는 7-5에서 셰이더가 morph로 쓴다
+		LOD = std::clamp(static_cast<int32>(LODValue), 0, LandscapeNumLODs - 1);
+	}
+
+	// 조각 하나 = 드로우 1개
 	FRenderPacket& Packet = Queue.AddDefaulted_GetRef();
 	Packet.Proxy = this;                 // 월드 행렬은 MeshPassProcessor가 Proxy->GetLocalToWorld()로 읽는다
 	Packet.VertexFactory = &VertexFactory;
 	Packet.Material = Material;
-	Packet.StartIndex = 0;
-	Packet.IndexCount = SharedBuffers->GetIndexCount();
+	Packet.StartIndex = SharedBuffers->GetLODStartIndex(LOD);
+	Packet.IndexCount = SharedBuffers->GetLODIndexCount(LOD);
 
-	// 메인 뷰와 그림자 패스가 둘 다 여기로 온다. 그림자 패스(MeshPassProcessor)는 빈 FViewContext()를 넘기므로
-	// 뷰 크기가 0이면 그림자로 센다
-	if (View.Width > 0 && View.Height > 0)
-		FLandscapeStats::AddMainDraw(0, Packet.IndexCount / 3);   // LOD는 7단계에서 실제 값으로
+	if (bMainView)
+		FLandscapeStats::AddMainDraw(LOD, Packet.IndexCount / 3);
 	else
 		FLandscapeStats::AddShadowDraw();
 }
