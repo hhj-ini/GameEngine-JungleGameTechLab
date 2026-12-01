@@ -5,6 +5,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Camera/CameraModifier_Photo.h"
 #include "UI/ViewfinderWidget.h"
+#include "Render/LineBatcher.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -123,6 +125,25 @@ void AMyPlayerController::InputKey(int32 Key, bool bDown)
 
 	if (!bJustPressed) return;
 	if (HandlePhotoKey(Key)) return;
+
+	// 좌클릭 + 컨트롤 - 터레인 피킹
+	// 같은 좌클릭을 사용하기 때문에 터레인 먼저 검사.
+	if (Key == static_cast<int32>(EKeyCode::LButton) && IsKeyDown(static_cast<int32>(EKeyCode::Control)))
+	{
+		FTerrainHit Hit;
+		bHasTerrainPick = PickTerrainUnderCursor(GetWorld(), Hit);
+		if (!bHasTerrainPick)
+		{
+			KRS_LOG(Info, "[Pick] Miss");
+			return;
+		}
+		LastTerrainPick = Hit;
+		KRS_LOG(Info, "[Pick] Pos ({:.1f}, {:.1f}) Height {:.1f} Normal ({:.2f}, {:.2f}, {:.2f}) Slope {:.1f}deg {}",
+			Hit.Location.X, Hit.Location.Y, Hit.Location.Z,
+			Hit.Normal.X, Hit.Normal.Y, Hit.Normal.Z,
+			Hit.SlopeDegrees, Hit.bWalkable ? "Walkable" : "TooSteep");
+		return;
+	}
 
 	if (Key == static_cast<int32>(EKeyCode::LButton))
 	{

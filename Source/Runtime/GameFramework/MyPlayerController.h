@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameFramework/PlayerController.h"
+#include "Landscape/LandscapePicking.h"
 #include "MyPlayerController.generated.h"
 
 class UCameraModifier_Photo;
@@ -25,4 +26,11 @@ private:
 	bool IsPhotoModeActive();
 	// 사진 모드 중 눌린 키를 처리했으면 true (캐릭터 액션으로 넘기지 않는다)
 	bool HandlePhotoKey(int32 Key);
+
+private:
+	// 터레인 피킹
+	// 지형 피킹 디버그 표시
+	void DrawTerrainPickDebug() const;
+	bool bHasTerrainPick = false;
+	FTerrainHit LastTerrainPick;
 };
