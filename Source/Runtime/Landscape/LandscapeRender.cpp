@@ -12,9 +12,13 @@
 FLandscapeComponentSceneProxy::FLandscapeComponentSceneProxy(ULandscapeComponent* InComponent)
 	: FPrimitiveSceneProxy(InComponent)
 {
+	++LiveCount;
 }
 
-FLandscapeComponentSceneProxy::~FLandscapeComponentSceneProxy() = default;
+FLandscapeComponentSceneProxy::~FLandscapeComponentSceneProxy()
+{
+	--LiveCount;
+}
 
 void FLandscapeComponentSceneProxy::UpdateRenderState()
 {

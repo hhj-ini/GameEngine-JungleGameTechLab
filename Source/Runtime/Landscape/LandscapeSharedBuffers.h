@@ -30,9 +30,13 @@ public:
 	uint32 GetIndexCount() const { return IndexCount; }
 	int32 GetComponentQuads() const { return ComponentQuads; }
 
+	static int32 GetLiveCount() { return LiveCount; }
+
 private:
 	int32 ComponentQuads = 0;
 	uint32 IndexCount = 0;
 	TUniquePtr<FVertexBuffer> VertexBuffer;
 	TUniquePtr<FIndexBuffer> IndexBuffer;
+
+	static inline int32 LiveCount{ 0 };
 };
