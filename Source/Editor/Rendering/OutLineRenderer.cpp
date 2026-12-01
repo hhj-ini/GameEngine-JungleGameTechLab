@@ -6,6 +6,8 @@
 #include "Components/SkinnedMeshComponent.h"
 #include "Render/SkeletalMeshObject.h"
 #include "Render/SceneView.h"
+#include "Landscape/LandscapeComponent.h"
+#include "Landscape/LandscapeRender.h"
 
 // 스텐실 마스크·외곽선 두 패스의 Shader와 상수 버퍼를 준비한다.
 // 두 패스 모두 깊이 테스트를 끄므로 다른 물체에 가려져도 외곽선이 보인다.
@@ -71,6 +73,12 @@ void FOutlineRenderer::OnRender(const FOutline& InOutline, const FMatrix& InView
 		{
 			if (FSkeletalMeshObject* MeshObject = Skinned->GetMeshObject())
 				VertexFactory = MeshObject->GetVertexFactory(0);
+		}
+		else if (Cast<ULandscapeComponent>(Target))
+		{
+			const auto* Proxy = static_cast<const FLandscapeComponentSceneProxy*>(Target->GetSceneProxy());
+			if (Proxy && Proxy->HasHeightTexture())
+				VertexFactory = &Proxy->GetVertexFactory();
 		}
 
 		if (VertexFactory && VertexFactory->IsValid())

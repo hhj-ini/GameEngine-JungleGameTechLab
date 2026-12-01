@@ -175,6 +175,20 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 				}
 
 				LineBatcher->OnRender(SceneView.ViewProjectionMatrix);
+
+				if (EngineShowFlags.TerrainPick && bHasTerrainPick)
+				{
+					const float ViewScale = SceneView.bIsPerspective
+						? (LastTerrainPick.Location - SceneView.ViewLocation).Length()
+						: OrthoWidth;
+					const float MarkerSize = ViewScale * 0.02f;
+
+					LineBatcher->BeginFrame();
+					DrawTerrainHitDebug(LineBatcher, LastTerrainPick, MarkerSize);
+					LineBatcher->SetDepthTest(false);
+					LineBatcher->OnRender(SceneView.ViewProjectionMatrix);
+					LineBatcher->SetDepthTest(true);
+				}
 			};
 	}
 	if (EngineShowFlags.Grid)

@@ -310,6 +310,9 @@ private:
 	int32 PIECaptureCenterX = 0;
 	int32 PIECaptureCenterY = 0;
 
+	// 게임 컨트롤러가 커서 모드(bShowMouseCursor)인지. 바뀐 순간을 알아채려고 지난 값을 둔다
+	bool bPIECursorMode = false;
+
 	// 에디터 뷰포트 카메라 조작 중 커서 캡처 (UE처럼 커서를 숨기고 뷰포트에 가둔 채 무한히 돌릴 수 있다).
 	// 우클릭: 비행 시점, 좌클릭 드래그(빈 곳): 앞뒤 이동 + 좌우 회전
 	enum class EViewportNavButton : uint8 { None, Left, Right };
