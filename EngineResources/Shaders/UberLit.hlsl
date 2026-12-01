@@ -127,7 +127,7 @@ float4 LandscapeWeights(float2 SplatUV)
 float2 LandscapeTileUV(float3 WorldPos) //  WorldPos 기준으로 Tile에서의 UV 위치 계산
 {
     // cm → m 로 바꾼 뒤 머티리얼의 Terrain Tile Scale(1 m당 반복 횟수)을 곱한다. 1.0 = 1 m마다 한 장
-    return WorldPos.xy * 0.01f * TerrainParams.x;
+    return WorldPos.xy * TerrainParams.x;
 }
 
 float3 DecodeLayerNormal(Texture2D Tex, float2 TileUV)
