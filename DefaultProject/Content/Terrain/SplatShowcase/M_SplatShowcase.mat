@@ -1,0 +1,38 @@
+{
+    "BaseColor": {
+        "W": 1.0,
+        "X": 1.0,
+        "Y": 1.0,
+        "Z": 1.0
+    },
+    "BlendMode": "Opaque",
+    "FlipNormalY": false,
+    "MaterialDomain": "Surface",
+    "OpacityMaskClipValue": 0.3330000042915344,
+    "Properties": {},
+    "SamplerState": "LinearWrap",
+    "ShadingModel": "DefaultLit",
+    "Shininess": 8.0,
+    "SpecularColor": {
+        "X": 0.04,
+        "Y": 0.04,
+        "Z": 0.04
+    },
+    "TerrainSplat": true,
+    "TerrainTileScale": 0.5,
+    "Textures": [
+        "Textures/Terrain/T_Terrain_Grass_D.png",
+        "Textures/Terrain/T_Terrain_Dirt_D.png",
+        "Textures/Terrain/T_Terrain_Rock_D.png",
+        "Textures/Terrain/T_Terrain_Sand_D.png",
+        "Textures/Terrain/T_Terrain_Grass_N.png",
+        "Textures/Terrain/T_Terrain_Dirt_N.png",
+        "Textures/Terrain/T_Terrain_Rock_N.png",
+        "Textures/Terrain/T_Terrain_Sand_N.png"
+    ],
+    "TwoSided": false,
+    "UVScrollSpeed": [
+        0.0,
+        0.0
+    ]
+}
