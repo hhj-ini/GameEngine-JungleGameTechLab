@@ -60,6 +60,7 @@ void FPImplRecastNavMesh::ReleaseDetourNavMesh()
 	if(DetourNavMesh != nullptr)
 	{
 		dtFreeNavMesh(DetourNavMesh);
+		--LiveDetourCount;
 	}
 	DetourNavMesh = nullptr;
 }
@@ -76,6 +77,7 @@ void FPImplRecastNavMesh::SetRecastMesh(dtNavMesh* NavMesh)
 
 	if(DetourNavMesh != nullptr)
 	{
+		++LiveDetourCount;
 		SharedNavQuery.init(DetourNavMesh, 2048);
 	}
 }

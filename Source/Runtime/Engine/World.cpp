@@ -50,6 +50,10 @@
 #include "NavigationSystem/NavigationSystem.h"
 #include "NavigationSystem/NavigationData.h"
 
+#include "GameFramework/PlayerStart.h"
+#include "Components/PawnMovementComponent.h"
+
+
 namespace
 {
 	UWorld::FOnWorldActorDestroyed GWorldActorDestroyedCallback;
@@ -89,6 +93,28 @@ void UWorld::ClearNavigationSystem(UNavigationSystemV1* InNavSys)
 	{
 		NavigationSystem = nullptr;
 	}
+}
+
+APlayerStart* UWorld::FindPlayerStart(const FString& Tag) const
+{
+	APlayerStart* Untagged = nullptr;
+	APlayerStart* First = nullptr;
+	for (ULevel* Level : Levels)
+	{
+		if (!Level) continue;
+		for (AActor* Actor : Level->GetActors())
+		{
+			APlayerStart* Start = Cast<APlayerStart>(Actor);
+			if (!Start) continue;
+
+			if (!Tag.empty() && Start->PlayerStartTag == Tag) return Start;   // 정확히 일치
+			if (!Untagged && Start->PlayerStartTag.empty()) Untagged = Start;
+			if (!First) First = Start;
+		}
+	}
+	if (!Tag.empty())
+		KRS_LOG(Warning, "[PlayerStart] tag '{}' not found. Using default", Tag);
+	return Untagged ? Untagged : First;
 }
 
 bool UWorld::Init()
@@ -686,7 +712,15 @@ bool UWorld::LineTraceSingle(const FRay& WorldRay, FHitResult& OutHit,
 
 void UWorld::BeginPlay()
 {
+
 	if (!IsGameWorld() || bBegunPlay) return;
+
+	APlayerStart* Start = FindPlayerStart(PendingPlayerStartTag);
+	PendingPlayerStartTag.clear();
+
+	// 플레이어가 설 자리. Yaw만 쓴다 (PlayerStart를 기울여 놔도 캐릭터는 똑바로 선다)
+	const FVector StartLocation = Start ? Start->GetActorLocation() : FVector::ZeroVector;
+	const FRotator StartRotation(0.0f, Start ? Start->GetActorRotation().Yaw : 0.0f, 0.0f);
 
 	//TODO : PlayerPawn, PlayerController Class 설정을 GameMode로 옮겨 수정 가능하게 바꿔야 한다.
 	if (!PlayerPawn)
@@ -695,13 +729,32 @@ void UWorld::BeginPlay()
 		{
 			if (APawn* Pawn = Cast<APawn>(Actor)) { PlayerPawn = Pawn; break; }
 		}
+
+		// 씬에 놓인 폰을 시작 지점으로 옮긴다. Possess가 폰 회전으로 ControlRotation을 맞추므로 그 전에 한다
+		if (PlayerPawn && Start)
+		{
+			if (USceneComponent* Root = PlayerPawn->GetRootComponent())
+			{
+				Root->SetWorldLocationAndRotation(StartLocation, StartRotation, false);
+				// 컴포넌트만 옮기면 시뮬레이트 바디는 다음 물리 동기화 때 원래 자리로 돌아가고,
+				// kinematic 바디는 원래 자리부터 쓸고 지나간다. PhysX 쪽도 바로 그 자리로 보낸다
+				if (UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Root))
+					if (Prim->BodyInstance.IsValidBodyInstance())
+						Prim->BodyInstance.TeleportTo(FTransform(StartRotation, StartLocation, Prim->GetWorldScale3D()));
+			}
+			if (UPawnMovementComponent* Movement = PlayerPawn->GetMovementComponent())
+				Movement->StopMovementImmediately();
+			KRS_LOG(Info, "[PlayerStart] {} moved to {}", PlayerPawn->GetName(), Start->GetName());
+		}
 	}
 	if (!PlayerPawn)
 	{
-		FTransform Transform = MainCamera ? MainCamera->GetActorTransform() : FTransform::Identity;
+		FTransform Transform = Start
+			? FTransform(StartRotation, StartLocation, FVector::OneVector)
+			: (MainCamera ? MainCamera->GetActorTransform() : FTransform::Identity);
 		PlayerPawn = SpawnActor<ADefaultPawn>(NAME_None, &Transform);
 	}
-	if (!PlayerController) 
+	if (!PlayerController)
 		PlayerController = SpawnActor<AMyPlayerController>();
 	
 	if (PlayerController)

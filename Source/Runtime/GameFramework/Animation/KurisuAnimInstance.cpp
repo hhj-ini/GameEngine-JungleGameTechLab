@@ -5,6 +5,7 @@
 #include "Animation/AnimSequence.h"
 #include "GameFramework/Animation/AnimNotifyState_AttackWindow.h"
 #include "Asset/AssetManager.h"
+#include "UObject/UObjectHash.h"
 #include <algorithm>
 
 namespace
@@ -28,6 +29,14 @@ namespace
 	}
 }
 
+UKurisuAnimInstance::~UKurisuAnimInstance()
+{
+	// NativeInitializeAnimation이 만든 블렌드스페이스. 엔진 종료 스윕이 먼저 지웠을 수 있어 살아 있을 때만 지운다
+	if (LocomotionPlayer.BlendSpace && IsObjectAlive(LocomotionPlayer.BlendSpace, UBlendSpace1D::StaticClass()))
+		delete LocomotionPlayer.BlendSpace;
+	LocomotionPlayer.BlendSpace = nullptr;
+}
+
 void UKurisuAnimInstance::NativeInitializeAnimation()
 {
 	// UAnimInstance::InitializeAnimation이 매번 RootNode를 비우므로 그래프는 한 번만 만들고 RootNode만 다시 건다
@@ -48,7 +57,7 @@ void UKurisuAnimInstance::NativeInitializeAnimation()
 	if (SlowRun) SlowRunSpeed = std::max(MixamoRootMotion::GetTravelSpeed(SlowRun), WalkSpeed + 1.0f);
 	if (Run)     RunSpeed = std::max(MixamoRootMotion::GetTravelSpeed(Run), SlowRunSpeed + 1.0f);
 
-	UBlendSpace1D* BlendSpace = NewObject<UBlendSpace1D>();
+	UBlendSpace1D* BlendSpace = NewObject<UBlendSpace1D>(this);   // 이 인스턴스가 주인. 소멸자가 지운다
 	if (Idle)    BlendSpace->AddSample(Idle, FVector(0.0f, 0.0f, 0.0f));
 	if (Walk)    BlendSpace->AddSample(Walk, FVector(WalkSpeed, 0.0f, 0.0f));
 	if (SlowRun) BlendSpace->AddSample(SlowRun, FVector(SlowRunSpeed, 0.0f, 0.0f));

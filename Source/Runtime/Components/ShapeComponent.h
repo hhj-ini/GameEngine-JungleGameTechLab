@@ -17,6 +17,7 @@ class UShapeComponent : public UPrimitiveComponent
 	GENERATED_BODY()
 public:
 	UShapeComponent();
+	~UShapeComponent() override;
 
 	// 넓은 범위 판정용. 월드 스케일과 회전이 반영된 AABB
 	virtual FBox GetWorldAABB() const;

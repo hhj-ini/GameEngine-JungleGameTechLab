@@ -105,4 +105,7 @@ struct FBodyInstance
 	int32 InstanceBodyIndex = -1;
 
 	void CopyBodyInstancePropertiesFrom(const FBodyInstance& From);
+
+	// 쓸고 지나가지 않고 그 자리로 바로 옮긴다. 시뮬레이트 바디는 속도도 0으로 만든다
+	void TeleportTo(const FTransform& NewTransform);
 };

@@ -6,6 +6,8 @@
 FLandscapeSharedBuffers::FLandscapeSharedBuffers(int32 InComponentQuads)
 	: ComponentQuads(InComponentQuads)
 {
+	++LiveCount;
+	
 	const int32 Q = ComponentQuads;
 	const int32 Verts = Q + 1;   // 한 변 정점 수 (65)
 
@@ -44,4 +46,7 @@ FLandscapeSharedBuffers::FLandscapeSharedBuffers(int32 InComponentQuads)
 	IndexBuffer = RenderCommand::CreateStaticIndexBuffer(Indices.GetData(), IndexCount);
 }
 
-FLandscapeSharedBuffers::~FLandscapeSharedBuffers() = default;
+FLandscapeSharedBuffers::~FLandscapeSharedBuffers()
+{
+	--LiveCount;
+}

@@ -22,6 +22,8 @@ public:
 	void EnsureDefaultMesh();
 
 	virtual void BeginPlay() override;
+	// BeginPlay에서 만든 애님 인스턴스를 지운다
+	virtual void EndPlay() override;
 	virtual void Tick(float DeltaTime) override;
 	// 플레이어 입력은 여기서 가로챈다. 액션(구르기·슬라이드·공격) 중에는 이동으로 넘기지 않고 방향만 기억한다
 	virtual void AddMovementInput(const FVector& WorldDirection, float ScaleValue = 1.0f) override;

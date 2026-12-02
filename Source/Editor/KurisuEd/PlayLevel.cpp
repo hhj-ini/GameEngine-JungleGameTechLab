@@ -36,6 +36,7 @@
 #include "Render/RenderCommand.h"
 #include "Editor/Outliner/OutlinerPanel.h"
 #include "Editor/KurisuEd/EditorFileUtils.h"
+#include "Engine/LevelResourceStats.h"
 #include "Editor/Viewports/EditorViewportClient.h"
 #include "UObject/UObjectIterator.h"
 
@@ -331,6 +332,8 @@ void UEditorEngine::StartQueuedPlaySessionRequest()
 
 void UEditorEngine::StartPlayInEditorSession(bool bSimulate)
 {
+	// stat level 방문 기록은 PIE 세션마다 새로 센다
+	LevelResourceStats::ResetVisits();
 	// 에디터와 게임이 동시에 커서를 고정하거나 NoMouse를 서로 해제하지 않게 한다.
 	EndViewportNavCapture();
 	LeftPressViewIndex = -1;
@@ -429,6 +432,10 @@ void UEditorEngine::EndPlayMap()
 	if (ViewportsPanel)
 		ViewportsPanel->ClearGameViewportClient();
 	DestroyWorldContext(PlayWorld);
+	if (LevelResourceStats::CheckOrphanComponents("AfterEndPlayMap") > 0)
+	{
+		__debugbreak();   // 디버거가 여기서 멈춤. Output의 [Orphan:...] 로그로 클래스 확인
+	}
 	PlayWorld = nullptr;
 	PIEViewIndex = InvalidViewIndex;
 	PIEStartEditorViewIndex = InvalidViewIndex;

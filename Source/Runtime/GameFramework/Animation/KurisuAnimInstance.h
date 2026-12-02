@@ -17,6 +17,9 @@ class UKurisuAnimInstance : public UAnimInstance
 	GENERATED_BODY()
 
 public:
+	// 초기화 때 만든 Locomotion 블렌드스페이스를 지운다 (이 인스턴스가 주인)
+	~UKurisuAnimInstance() override;
+
 	UPROPERTY(EditAnywhere)
 	FString IdleAnimationPath = "FBX/Kurisu/Kurisu_Idle.anim.bin";
 	UPROPERTY(EditAnywhere)

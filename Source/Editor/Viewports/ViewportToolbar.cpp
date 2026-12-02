@@ -23,6 +23,8 @@
 #include "NavigationSystem/NavMeshBoundsVolume.h"
 #include "Core/StatOverlay.h"
 #include "Core/Stats/LightweightStats.h"
+#include "GameFramework/PlayerStart.h"
+#include "GameFramework/LevelTransitionVolume.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -501,6 +503,8 @@ void FViewportsPanel::DrawSpawnMenu(FEditorViewportClient& Client)
     };
     ImGui::SeparatorText("Basic");
     Spawn("Camera", ACameraActor::StaticClass());
+    Spawn("Player Start", APlayerStart::StaticClass());
+    Spawn("Level Transition Volume", ALevelTransitionVolume::StaticClass());
     Spawn("Character", ACharacter::StaticClass());
     Spawn("Kurisu Character", AKurisuCharacter::StaticClass());
     Spawn("Monster Truck", AMonsterTruckPawn::StaticClass());

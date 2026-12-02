@@ -3,11 +3,21 @@
 #include "Render/LineBatcher.h"
 #include "UObject/UObjectIterator.h"
 #include "Physics/BodySetup.h"
+#include "UObject/UObjectHash.h"
 
 UShapeComponent::UShapeComponent()
 {
 	bCastShadow = false;
 	bReceiveShadow = false;
+}
+
+UShapeComponent::~UShapeComponent()
+{
+	// GetBodySetup이 만든 형상. Outer만 이 컴포넌트일 뿐 지워 주는 곳이 없어 레벨을 지울 때마다 남았다.
+	// 엔진 종료 때는 DestroyAllObjectsExceptEngine이 먼저 지웠을 수 있어 살아 있을 때만 지운다
+	if (ShapeBodySetup && IsObjectAlive(ShapeBodySetup, UBodySetup::StaticClass()))
+		delete ShapeBodySetup;
+	ShapeBodySetup = nullptr;
 }
 
 UBodySetup* UShapeComponent::GetBodySetup()
