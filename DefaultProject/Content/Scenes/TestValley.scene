@@ -249,13 +249,13 @@
                     "Properties": {
                         "CellSize": 1.0,
                         "HeightScale": 60.0,
-                        "HeightmapPath": "Terrain/Bukhan/H_BukhanMountain_505_L16.png",
+                        "HeightmapTexture": "Terrain/Bukhan/H_BukhanMountain_505_L16.png",
                         "LandscapeMaterial": {
-                            "Asset": "Terrain/TestValley/M_TestValley.mat"
+                            "Asset": "Terrain/Bukhan/M_Bukhan8L.mat"
                         },
                         "ScriptPath": "",
-                        "SplatMap": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/Bukhan/T_Splat8L_1_BukhanMountain.png",
-                        "SplatMap2": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/Bukhan/T_Splat8L_2_BukhanMountain.png",
+                        "SplatMap": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/Bukhan/T_Splat8L_Auto_BukhanMountain_1.png",
+                        "SplatMap2": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/Bukhan/T_Splat8L_Auto_BukhanMountain_2.png",
                         "bActorEnableCollision": true
                     },
                     "RootComponentName": "DefaultSceneRoot"

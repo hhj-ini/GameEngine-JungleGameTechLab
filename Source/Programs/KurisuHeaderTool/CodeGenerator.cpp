@@ -21,6 +21,21 @@ namespace
         return Result;
     }
 
+    // 생성 코드의 문자열 리터럴. 따옴표·역슬래시는 이스케이프한다 (Category, DisplayName)
+    std::string MakeStringLiteral(const std::string& Text)
+    {
+        std::string Result = "\"";
+        for (char C : Text)
+        {
+            if (C == '"' || C == '\\')
+            {
+                Result += '\\';
+            }
+            Result += C;
+        }
+        return Result + "\"";
+    }
+
     // 마지막 줄을 뺀 모든 줄 끝에 \ 를 붙여 #define 하나로 만든다.
     std::string MakeMacro(const std::string& Name, const std::vector<std::string>& Lines)
     {
@@ -55,18 +70,43 @@ namespace
 				TemplateArgs += ", F" + Property.TypeOverride + "Property";
 			}
 
-			std::string Call = "\t\t" + OwnerName + "->AddProperty<" + TemplateArgs + ">(\"" + Property.Name + "\", offsetof(ThisClass, " + Property.Name + "), "
+			const std::string AddCall = OwnerName + "->AddProperty<" + TemplateArgs + ">(\"" + Property.Name + "\", offsetof(ThisClass, " + Property.Name + "), "
 				+ JoinFlags(Property.Flags) + ")";
-			if (!Property.Meta.empty())
+
+			std::string Meta;
+			for (const FMetaValue& Value : Property.Meta)
 			{
-				std::string Meta;
-				for (const FMetaValue& Value : Property.Meta)
-				{
-					Meta += (Meta.empty() ? "" : ", ") + ("." + Value.Key + " = " + Value.Literal);
-				}
-				Call += "->Meta = FPropertyMeta{ " + Meta + " }";
+				Meta += (Meta.empty() ? "" : ", ") + ("." + Value.Key + " = " + Value.Literal);
 			}
-			Lines.push_back(Call + ";");
+
+			// 추가로 넣을 값이 없으면 예전과 똑같은 한 줄을 만든다 (기존 generated.h가 바뀌지 않도록)
+			if (Property.Category.empty() && Property.DisplayName.empty())
+			{
+				std::string Call = "\t\t" + AddCall;
+				if (!Meta.empty())
+				{
+					Call += "->Meta = FPropertyMeta{ " + Meta + " }";
+				}
+				Lines.push_back(Call + ";");
+				continue;
+			}
+
+			// Category·DisplayName이 있으면 만든 프로퍼티에 이어서 넣는다
+			Lines.push_back("\t\t{");
+			Lines.push_back("\t\t\tauto* NewProperty = " + AddCall + ";");
+			if (!Meta.empty())
+			{
+				Lines.push_back("\t\t\tNewProperty->Meta = FPropertyMeta{ " + Meta + " };");
+			}
+			if (!Property.Category.empty())
+			{
+				Lines.push_back("\t\t\tNewProperty->Category = " + MakeStringLiteral(Property.Category) + ";");
+			}
+			if (!Property.DisplayName.empty())
+			{
+				Lines.push_back("\t\t\tNewProperty->DisplayName = " + MakeStringLiteral(Property.DisplayName) + ";");
+			}
+			Lines.push_back("\t\t}");
 		}
 		Lines.push_back("\t}");
 	}
@@ -119,7 +159,9 @@ std::string GenerateHeader(const FHeaderInfo& Header, const std::string& ModuleN
         Out += "\t\tstatic const FEnumInfo Info{ \"" + Enum.Name + "\", {\n";
         for (const FEnumEntryInfo& Entry : Enum.Entries)
         {
-            Out += "\t\t\t{ \"" + Entry.Name + "\", static_cast<int64>(E::" + Entry.Name + "), " + (Entry.bHidden ? "true" : "false") + " },\n";
+            // DisplayName이 있을 때만 네 번째 값을 쓴다 (없으면 예전 출력과 같다)
+            Out += "\t\t\t{ \"" + Entry.Name + "\", static_cast<int64>(E::" + Entry.Name + "), " + (Entry.bHidden ? "true" : "false")
+                + (Entry.DisplayName.empty() ? std::string() : ", " + MakeStringLiteral(Entry.DisplayName)) + " },\n";
         }
         Out += "\t\t} };\n";
         Out += "\t\treturn &Info;\n";

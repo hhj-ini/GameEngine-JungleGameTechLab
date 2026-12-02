@@ -102,7 +102,9 @@ FPrimitiveSceneProxy* ULandscapeComponent::CreateSceneProxy()
 FBox ULandscapeComponent::CalcLocalBounds() const
 {
 	// 로컬 공간 상자. 월드 트랜스폼(스케일 포함)을 거치면 월드 AABB가 된다
-	const float Q = static_cast<float>(LandscapeComponentQuads);
+	// 한 변 = 액터가 마지막으로 깔 섹션 크기 (63)
+	const ALandscapeActor* Actor = GetLandscapeActor();
+	const float Q = static_cast<float>(Actor ? Actor->GetComponentQuads() : LandscapeDefaultSectionSize);
 	return FBox{ FVector(0.0f, 0.0f, HeightMin01), FVector(Q, Q, HeightMax01) };
 }
 
@@ -146,9 +148,9 @@ bool ULandscapeComponent::DoCustomNavigableGeometryExport(FNavigableGeometryExpo
 	}
 
 	const int32 CompMinX = std::max(0, SectionBaseX);
-	const int32 CompMaxX = std::min(TerrainData.SizeX - 1, SectionBaseX + LandscapeComponentQuads);
+	const int32 CompMaxX = std::min(TerrainData.SizeX - 1, SectionBaseX + Actor->GetComponentQuads());
 	const int32 CompMinY = std::max(0, SectionBaseY);
-	const int32 CompMaxY = std::min(TerrainData.SizeY - 1, SectionBaseY + LandscapeComponentQuads);
+	const int32 CompMaxY = std::min(TerrainData.SizeY - 1, SectionBaseY + Actor->GetComponentQuads());
 
 	return ExportTerrainSubGrid(TerrainData, CompMinX, CompMinY, CompMaxX, CompMaxY, GeomExport);
 }
@@ -168,9 +170,9 @@ void ULandscapeComponent::GatherGeometrySlice(FNavigableGeometryExport& GeomExpo
 	}
 
 	const int32 CompMinX = std::max(0, SectionBaseX);
-	const int32 CompMaxX = std::min(TerrainData.SizeX - 1, SectionBaseX + LandscapeComponentQuads);
+	const int32 CompMaxX = std::min(TerrainData.SizeX - 1, SectionBaseX + Actor->GetComponentQuads());
 	const int32 CompMinY = std::max(0, SectionBaseY);
-	const int32 CompMaxY = std::min(TerrainData.SizeY - 1, SectionBaseY + LandscapeComponentQuads);
+	const int32 CompMaxY = std::min(TerrainData.SizeY - 1, SectionBaseY + Actor->GetComponentQuads());
 
 	const int32 SliceMinX = static_cast<int32>(std::floor((SliceBox.Min.X - TerrainData.Origin.X) / TerrainData.CellSize));
 	const int32 SliceMaxX = static_cast<int32>(std::ceil((SliceBox.Max.X - TerrainData.Origin.X) / TerrainData.CellSize));

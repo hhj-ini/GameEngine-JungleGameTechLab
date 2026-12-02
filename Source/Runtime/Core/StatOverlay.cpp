@@ -109,10 +109,12 @@ bool FStatOverlay::ExecCommand(const FString& CommandLine, FString& OutMessage)
 		Target = EStatFlags::Physics;
 	else if (EqualsIgnoreCase(Arg, "level"))
 		Target = EStatFlags::Level;
+	else if (EqualsIgnoreCase(Arg, "landscape"))
+		Target = EStatFlags::Landscape;
 
 	if (Target == EStatFlags::None)
 	{
-		OutMessage = std::format("stat: unknown stat '{}'. Available: fps, memory, profile, light, decal, skinning, particle, physics, level, all, none", Arg);
+		OutMessage = std::format("stat: unknown stat '{}'. Available: fps, memory, profile, light, decal, skinning, particle, physics, level, landscape, all, none", Arg);
 		return true;
 	}
 

@@ -53,6 +53,8 @@ struct FPropertyInfo
 	std::vector<std::string> Flags;   // CPF_EditAnywhere 등
 	std::string TypeOverride;         // Type=Color → "Color"
 	std::vector<FMetaValue> Meta;     // FPropertyMeta 필드 순서대로 정렬돼 있다
+	std::string Category;             // Category="LOD Distribution" → 디테일 패널 헤더 (UE Category)
+	std::string DisplayName;          // meta=(DisplayName="Blend Range") → 디테일 패널 라벨
 };
 
 struct FFunctionInfo
@@ -78,6 +80,7 @@ struct FEnumEntryInfo
 {
 	std::string Name;
 	bool bHidden = false; // UMETA(Hidden)
+	std::string DisplayName; // UMETA(DisplayName="63x63 Quads"). 비면 항목 이름을 보여 준다
 };
 
 struct FEnumInfo

@@ -249,7 +249,7 @@
                     "Properties": {
                         "CellSize": 100.0,
                         "HeightScale": 2560.0,
-                        "HeightmapPath": "Terrain/Erangel_1025_L16.png",
+                        "HeightmapTexture": "Terrain/Erangel_1025_L16.png",
                         "LandscapeMaterial": {
                             "Asset": "Terrain/M_Terrain.mat"
                         },

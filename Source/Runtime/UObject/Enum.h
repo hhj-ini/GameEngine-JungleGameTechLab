@@ -13,6 +13,9 @@ struct FEnumEntry
     FString Name;
     int64 Value = 0;
     bool bHidden = false; // UMETA(Hidden): 디테일 패널 목록에서 뺀다 (Max, Count 같은 항목)
+    FString DisplayName;  // UMETA(DisplayName="63x63 Quads"): 콤보박스에 보일 글자. 저장은 Name으로 한다
+
+    const FString& GetDisplayName() const { return DisplayName.empty() ? Name : DisplayName; }
 };
 
 // UENUM 하나의 이름 표 (UE의 UEnum)
@@ -44,6 +47,13 @@ struct FEnumInfo
     {
         const FEnumEntry* Entry = FindByValue(Value);
         return Entry ? Entry->Name : std::to_string(Value);
+    }
+
+    // 디테일 패널용 문자열. DisplayName이 있으면 그것, 없으면 이름. 표에 없는 값이면 숫자
+    FString ToDisplayName(int64 Value) const
+    {
+        const FEnumEntry* Entry = FindByValue(Value);
+        return Entry ? Entry->GetDisplayName() : std::to_string(Value);
     }
 
     // ToName의 반대. 이름이 없으면 숫자로도 읽어 본다.
