@@ -66,8 +66,8 @@ void AKurisuCharacter::ApplyMovementSettings()
 {
 	// 속도 한도는 Tick이 상태마다 정한다. 몸 회전도 직접 한다 (이동 방향이 아니라 입력 방향을 본다)
 	CharacterMovementComponent->MaxWalkSpeed = 0.0f;
-	CharacterMovementComponent->MaxAcceleration = GroundAcceleration;
-	CharacterMovementComponent->BrakingDecelerationWalking = GroundBraking;
+	CharacterMovementComponent->MaxAcceleration = GroundAcceleration * SpeedMultiplier;
+	CharacterMovementComponent->BrakingDecelerationWalking = GroundBraking * SpeedMultiplier;
 	CharacterMovementComponent->GroundFriction = GroundFriction;
 	CharacterMovementComponent->AirControl = AirControl;
 	CharacterMovementComponent->GravityScale = JumpGravityScale;
@@ -148,7 +148,7 @@ void AKurisuCharacter::Tick(float DeltaTime)
 	}
 	bWasFalling = bFalling;
 
-	const float WalkSpeed = Anim ? Anim->GetWalkSpeed() : 150.0f;
+	const float WalkSpeed = (Anim ? Anim->GetWalkSpeed() : 150.0f) * SpeedMultiplier;
 	const bool bDashing = Anim && Anim->IsInDashState();
 	if (bDashing && !bWasDashing)
 	{
@@ -163,8 +163,8 @@ void AKurisuCharacter::Tick(float DeltaTime)
 			TurnTowardInput(DeltaTime, DashSteerRate);
 
 		// 클립 앞부분(준비 동작)은 거의 안 움직이므로, 달리던 속도를 감속하며 이어 가 멈칫하지 않게 한다
-		DashCarrySpeed = std::max(DashCarrySpeed - GroundBraking * DeltaTime, 0.0f);
-		const float DashSpeed = std::max(Anim->GetDashTravelSpeed(), DashCarrySpeed);
+		DashCarrySpeed = std::max(DashCarrySpeed - GroundBraking * SpeedMultiplier * DeltaTime, 0.0f);
+		const float DashSpeed = std::max(Anim->GetDashTravelSpeed() * SpeedMultiplier, DashCarrySpeed);
 		const FVector Forward = GetActorRotation().Quaternion().GetForwardVector();
 		const FVector Flat = FVector(Forward.X, Forward.Y, 0.0f).GetSafeNormal();
 		Movement->MaxWalkSpeed = DashSpeed;
@@ -174,7 +174,7 @@ void AKurisuCharacter::Tick(float DeltaTime)
 	else if (bFalling)
 	{
 		// 공중: 뛰어오른 속도를 유지하되, 입력이 있으면 AirMoveSpeed까지는 밀고 나갈 수 있다
-		Movement->MaxWalkSpeed = std::max({ AirCarrySpeed, WalkSpeed, bHasInput ? AirMoveSpeed : 0.0f });
+		Movement->MaxWalkSpeed = std::max({ AirCarrySpeed, WalkSpeed, bHasInput ? AirMoveSpeed * SpeedMultiplier : 0.0f });
 		if (bHasInput)
 			TurnTowardInput(DeltaTime, AirTurnRate);
 	}
@@ -192,7 +192,7 @@ void AKurisuCharacter::Tick(float DeltaTime)
 	else
 	{
 		// Locomotion: Shift면 Run(클립보다 빠른 구간은 재생 속도를 올려 맞춘다), 아니면 Walk
-		Movement->MaxWalkSpeed = (bRunning && Anim) ? Anim->GetMaxRunSpeed() : WalkSpeed;
+		Movement->MaxWalkSpeed = (bRunning && Anim) ? Anim->GetMaxRunSpeed() * SpeedMultiplier : WalkSpeed;
 		if (bHasInput)
 			TurnTowardInput(DeltaTime, Speed < 60.0f ? StandingTurnRate : TurnRate);
 	}
@@ -232,7 +232,7 @@ void AKurisuCharacter::Tick(float DeltaTime)
 		if (IsNonZero2D(Input))
 		{
 			const FVector Dir = FVector(Input.X, Input.Y, 0.0f).GetSafeNormal();
-			const float LaunchSpeed = std::max(Speed, JumpTakeoffBoostSpeed);
+			const float LaunchSpeed = std::max(Speed, JumpTakeoffBoostSpeed * SpeedMultiplier);
 			Movement->Velocity = FVector(Dir.X * LaunchSpeed * CmToWorld, Dir.Y * LaunchSpeed * CmToWorld, Movement->Velocity.Z);
 			AirCarrySpeed = std::max(AirCarrySpeed, LaunchSpeed);
 			FaceInputDirection();

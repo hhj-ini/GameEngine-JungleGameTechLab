@@ -47,11 +47,11 @@ private:
 
 private:
 	// 클릭 이동 쿼터뷰 카메라. Pitch는 +가 아래를 본다
-	float TopDownPitch = 55.0f;
-	float TopDownArmLength = 12.0f;   // 휠로 바뀌고, 다음에 커서 모드를 켤 때도 이 값을 쓴다
-	float TopDownMinArmLength = 5.0f;
-	float TopDownMaxArmLength = 25.0f;
-	float TopDownZoomPerNotch = 1.5f;
+	float TopDownPitch = 70.0f;
+	float TopDownArmLength = 30.0f;   // 휠로 바뀌고, 다음에 커서 모드를 켤 때도 이 값을 쓴다
+	float TopDownMinArmLength = 10.0f;
+	float TopDownMaxArmLength = 60.0f;
+	float TopDownZoomPerNotch = 3.0f;
 	float CameraBlendSpeed = 6.0f;
 
 	// 커서 모드에 들어갈 때의 3인칭 값. 나올 때 되돌린다
