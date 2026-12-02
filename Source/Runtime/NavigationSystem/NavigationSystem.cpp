@@ -27,6 +27,7 @@ void UNavigationSystemV1::CleanUp()
 {
 	NavOctree.Reset();
 	NavDataSet.Reset();
+	LastDebugPathPoints.Reset();
 	MainNavData = nullptr;
 }
 
@@ -247,6 +248,72 @@ ANavigationData* UNavigationSystemV1::EnsureMainNavData()
 	return MainNavData;
 }
 
+FPathFindingResult UNavigationSystemV1::FindPathSync(const FPathFindingQuery& Query) const
+{
+	const ANavigationData* NavData = Query.NavData ? Query.NavData : MainNavData;
+	if (!NavData)
+	{
+		return FPathFindingResult(ENavigationQueryResult::Error);
+	}
+
+	FPathFindingResult Result = NavData->FindPath(Query.NavAgentProperties, Query);
+	if (Result.IsSuccessful() && Result.Path && Result.Path->IsValid())
+	{
+		LastDebugPathPoints.Reset();
+		const TArray<FNavPathPoint>& Points = Result.Path->GetPathPoints();
+		LastDebugPathPoints.Reserve(Points.Num());
+		for (const FNavPathPoint& Pt : Points)
+		{
+			LastDebugPathPoints.Add(Pt.Location);
+		}
+	}
+
+	return Result;
+}
+
+FPathFindingResult UNavigationSystemV1::FindPathToLocationSynchronously(const FVector& PathStart, const FVector& PathEnd, bool bAllowPartialPaths) const
+{
+	if (!MainNavData)
+	{
+		return FPathFindingResult(ENavigationQueryResult::Error);
+	}
+
+	FPathFindingQuery Query(*MainNavData, PathStart, PathEnd);
+	Query.SetAllowPartialPaths(bAllowPartialPaths);
+	return FindPathSync(Query);
+}
+
+bool UNavigationSystemV1::ProjectPointToNavigation(const FVector& Point, FNavLocation& OutLocation, const FVector& Extent) const
+{
+	if (!MainNavData)
+	{
+		return false;
+	}
+
+	const FVector QueryExtent = (Extent != FVector::ZeroVector) ? Extent : MainNavData->GetDefaultQueryExtent();
+	return MainNavData->ProjectPoint(Point, OutLocation, QueryExtent);
+}
+
+bool UNavigationSystemV1::NavigationRaycast(const FVector& RayStart, const FVector& RayEnd, FVector& HitLocation) const
+{
+	if (!MainNavData)
+	{
+		return false;
+	}
+
+	return MainNavData->Raycast(RayStart, RayEnd, HitLocation);
+}
+
+bool UNavigationSystemV1::GetRandomReachablePointInRadius(const FVector& Origin, float Radius, FNavLocation& OutResult) const
+{
+	if (!MainNavData)
+	{
+		return false;
+	}
+
+	return MainNavData->GetRandomReachablePointInRadius(Origin, Radius, OutResult);
+}
+
 void DrawNavigationDebug(UWorld* World, FLineBatcher* LineBatcher)
 {
 	if (!World || !LineBatcher)
@@ -274,6 +341,35 @@ void DrawNavigationDebug(UWorld* World, FLineBatcher* LineBatcher)
 			if (NavVolume->TryGetActorBounds(VolumeBounds))
 			{
 				LineBatcher->AddBox(VolumeBounds, VolumeColor);
+			}
+		}
+	}
+
+	if (UNavigationSystemV1* NavSys = World->GetNavigationSystem())
+	{
+		const TArray<FVector>& PathPoints = NavSys->GetLastDebugPathPoints();
+		if (PathPoints.Num() >= 2)
+		{
+			const FVector ZLift(0.0f, 0.0f, 0.08f);
+			const FVector4 PathColor(1.0f, 0.2f, 0.2f, 1.0f);
+			const FVector4 StartColor(0.2f, 0.9f, 1.0f, 1.0f);
+			const FVector4 WaypointColor(1.0f, 0.9f, 0.2f, 1.0f);
+			const FVector4 EndColor(1.0f, 0.15f, 0.35f, 1.0f);
+
+			TArray<FVector> LiftedPoints;
+			LiftedPoints.Reserve(PathPoints.Num());
+			for (const FVector& Pt : PathPoints)
+			{
+				LiftedPoints.Add(Pt + ZLift);
+			}
+
+			LineBatcher->AddPath(LiftedPoints, PathColor);
+
+			for (int32 i = 0; i < LiftedPoints.Num(); ++i)
+			{
+				const FVector4& NodeColor = (i == 0) ? StartColor
+					: (i == LiftedPoints.Num() - 1) ? EndColor : WaypointColor;
+				LineBatcher->AddSphere(LiftedPoints[i], 0.12f, NodeColor, 10);
 			}
 		}
 	}

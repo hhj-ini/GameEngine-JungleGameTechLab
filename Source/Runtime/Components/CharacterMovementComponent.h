@@ -85,6 +85,9 @@ public:
 	// 바닥에 있을 때만 JumpZVelocity로 위로 띄우고 Falling으로 바꾼다. 뛰었으면 true
 	bool DoJump();
 
+	virtual FVector GetActorFeetLocation() const override;
+	virtual float GetAgentRadius() const override;
+
 protected:
 	// 이동이 막혔을 때 부딪힌 대상이 시뮬레이트 중인 바디면 민다 (UE의 ApplyImpactPhysicsForces)
 	virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.0f, const FVector& MoveDelta = FVector::ZeroVector) override;

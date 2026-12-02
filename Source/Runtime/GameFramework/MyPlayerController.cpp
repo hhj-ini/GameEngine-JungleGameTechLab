@@ -8,11 +8,55 @@
 #include "Render/LineBatcher.h"
 #include "Engine/World.h"
 #include "Engine/GameplayStatics.h"
+#include "Components/PathFollowingComponent.h"
+#include "Components/PawnMovementComponent.h"
+#include "NavigationSystem/NavigationSystem.h"
+
 
 namespace
 {
 	constexpr float PhotoZoomSpeedMm = 40.0f; // Z/X를 누르고 있을 때 초당 렌즈 길이 변화
 	constexpr float WheelNotch = 120.0f;      // WM_MOUSEWHEEL 한 칸
+}
+
+AMyPlayerController::AMyPlayerController()
+{
+	PathFollowingComponent = CreateDefaultSubobject<UPathFollowingComponent>("PathFollowingComponent");
+}
+
+bool AMyPlayerController::MoveToLocation(const FVector& GoalLocation, float AcceptanceRadius)
+{
+	if (!PathFollowingComponent)
+	{
+		return false;
+	}
+
+	APawn* Pawn = GetPawn();
+	UWorld* World = GetWorld();
+	UNavigationSystemV1* NavSys = World ? World->GetNavigationSystem() : nullptr;
+	if (!Pawn || !NavSys)
+	{
+		return false;
+	}
+
+	UPawnMovementComponent* MoveComp = Pawn->GetMovementComponent();
+	const FVector StartLocation = MoveComp ? MoveComp->GetActorFeetLocation() : Pawn->GetActorLocation();
+
+	FAIMoveRequest MoveRequest(GoalLocation);
+	MoveRequest.SetAcceptanceRadius(AcceptanceRadius);
+
+	const FPathFindingResult Result = NavSys->FindPathToLocationSynchronously(
+		StartLocation,
+		GoalLocation,
+		MoveRequest.IsPathfindingAllowingPartial());
+
+	if (!Result.IsSuccessful() || !Result.Path)
+	{
+		KRS_LOG(Warning, "[Navigation] Click-to-move pathfinding failed.");
+		return false;
+	}
+
+	return PathFollowingComponent->RequestMove(MoveRequest, Result.Path).IsValid();
 }
 
 void AMyPlayerController::Tick(float DeltaTime)
@@ -31,6 +75,19 @@ void AMyPlayerController::ProcessPlayerInput(float DeltaTime)
 	UCameraModifier_Photo* Photo = GetPhotoModifier(false);
 	if (!Photo || !Photo->IsPhotoModeActive())
 	{
+		if (PathFollowingComponent && PathFollowingComponent->GetStatus() == EPathFollowingStatus::Moving)
+		{
+			const bool bManualMoveInput =
+				IsKeyDown(static_cast<int32>(EKeyCode::W)) ||
+				IsKeyDown(static_cast<int32>(EKeyCode::S)) ||
+				IsKeyDown(static_cast<int32>(EKeyCode::A)) ||
+				IsKeyDown(static_cast<int32>(EKeyCode::D));
+			if (bManualMoveInput)
+			{
+				PathFollowingComponent->AbortMove(EPathFollowingResult::Aborted, FAIRequestID::CurrentRequest, false);
+			}
+		}
+
 		Super::ProcessPlayerInput(DeltaTime);
 		return;
 	}
@@ -165,6 +222,7 @@ void AMyPlayerController::InputKey(int32 Key, bool bDown)
 			Hit.SlopeDegrees, Hit.bWalkable ? "Walkable" : "TooSteep");
 
 		OnDestinationPicked.Broadcast(Hit);
+		MoveToLocation(Hit.Location);
 		return;
 	}
 

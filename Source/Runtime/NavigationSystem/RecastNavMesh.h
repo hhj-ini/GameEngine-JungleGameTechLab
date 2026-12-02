@@ -61,6 +61,10 @@ public:
 	UPROPERTY(EditAnywhere)
 	float MaxSimplificationError;
 
+	// 타일 한 변의 복셀 수 (월드 크기 = TileSize * CellSize). 128 * 0.25m = 32m
+	UPROPERTY(EditAnywhere)
+	int32 TileSize = 128;
+
 	UPROPERTY(EditAnywhere)
 	ERecastDebugDrawMode DebugDrawMode = ERecastDebugDrawMode::NavMesh;
 
@@ -74,6 +78,11 @@ public:
 	virtual void RebuildAll() override;
 
 	virtual FBox GetBounds() const override;
+	virtual FPathFindingResult FindPath(const FNavAgentProperties& AgentProperties, const FPathFindingQuery& Query) const override;
+	virtual bool ProjectPoint(const FVector& Point, FNavLocation& OutLocation, const FVector& Extent) const override;
+	virtual bool Raycast(const FVector& RayStart, const FVector& RayEnd, FVector& HitLocation) const override;
+	virtual bool FindMoveAlongSurface(const FNavLocation& StartLocation, const FVector& TargetPosition, FNavLocation& OutLocation) const override;
+	virtual bool GetRandomReachablePointInRadius(const FVector& Origin, float Radius, FNavLocation& OutResult) const override;
 
 	virtual void CleanUp() override;
 

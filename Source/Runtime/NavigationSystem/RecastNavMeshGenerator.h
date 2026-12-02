@@ -54,6 +54,7 @@ struct FRecastBuildConfig : public rcConfig
 		// 미터(m) 단위 기본 빌드 파라미터
 		cs = 0.25f;
 		ch = 0.1f;
+		tileSize = 128;
 		walkableSlopeAngle = 45.0f;
 		maxEdgeLen = static_cast<int>(12.0f / cs);
 		maxSimplificationError = 1.3f;

@@ -22,6 +22,13 @@ public:
 	FVector GetLastInputVector() const;
 	FVector ConsumeInputVector();
 
+	// PathFollowingComponent 연동 인터페이스 (UE UNavMovementComponent 대응)
+	virtual void RequestPathMove(const FVector& MoveInput);
+	virtual void RequestDirectMove(const FVector& MoveVelocity, bool bForceMaxSpeed);
+	virtual void StopActiveMovement();
+	virtual FVector GetActorFeetLocation() const;
+	virtual float GetAgentRadius() const;
+
 protected:
 	APawn* PawnOwner = nullptr;
 };

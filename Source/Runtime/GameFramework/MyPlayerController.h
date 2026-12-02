@@ -6,6 +6,7 @@
 #include "MyPlayerController.generated.h"
 
 class UCameraModifier_Photo;
+class UPathFollowingComponent;
 
 // 땅(터레인 + 스태틱메시)을 클릭 목적지가 정해지면 이벤트 브로드캐스트
 DECLARE_DELEGATE(FOnGroundDestinationPicked, const FGroundHit&);
@@ -16,9 +17,14 @@ class AMyPlayerController : public APlayerController
 	GENERATED_BODY()
 
 public:
+	AMyPlayerController();
+
 	void Tick(float DeltaTime) override;
 	virtual void InputKey(int32 Key, bool bDown) override;
 	virtual void InputAxis(EGameInputAxis Axis, float Delta) override;
+
+	bool MoveToLocation(const FVector& GoalLocation, float AcceptanceRadius = 0.05f);
+	UPathFollowingComponent* GetPathFollowingComponent() const { return PathFollowingComponent; }
 
 	bool HasGroundPick() const { return bHasGroundPick; }
 	const FGroundHit& GetLastGroundPick() const { return LastGroundPick; }
@@ -38,6 +44,8 @@ private:
 	bool HandlePhotoKey(int32 Key);
 
 private:
+	UPathFollowingComponent* PathFollowingComponent = nullptr;
+
 	// 땅 피킹 (터레인 + 스태틱메시)
 	bool bHasGroundPick = false;
 	FGroundHit LastGroundPick;
