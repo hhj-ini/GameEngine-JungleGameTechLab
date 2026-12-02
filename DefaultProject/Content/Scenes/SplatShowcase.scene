@@ -211,9 +211,9 @@
                                         "Z": 60.0
                                     },
                                     "Rotation": {
-                                        "Pitch": 28.459531784057617,
-                                        "Roll": 19.396093368530273,
-                                        "Yaw": 36.45795822143555
+                                        "Pitch": 28.45952606201172,
+                                        "Roll": 19.39609146118164,
+                                        "Yaw": 36.457950592041016
                                     },
                                     "Scale": {
                                         "X": 1.0,
@@ -401,14 +401,20 @@
                     "Properties": {
                         "CellSize": 0.5,
                         "HeightScale": 50.0,
-                        "HeightmapTexture": "Terrain/SplatShowcase/H_SplatShowcase_505_L16.png",
+                        "HeightmapTexture": "C:/Users/jungle/source/repos/WEEK14_TEAM6/DefaultProject/Content/Terrain/SplatShowcase/H_SplatShowcase_505_L16.png",
+                        "LODBlendRange": 0.10000000149011612,
+                        "LODDistanceScale": 1.0,
                         "LandscapeMaterial": {
                             "Asset": "Terrain/SplatShowcase/M_SplatShowcase.mat"
                         },
+                        "MaxLODLevel": -1,
+                        "NormalMap": null,
                         "ScriptPath": "",
-                        "SplatMap": "Terrain/SplatShowcase/T_Splat_SplatShowcase.png",
+                        "SectionSize": "Quads63",
+                        "SplatMap": "C:/Users/jungle/source/repos/WEEK14_TEAM6/DefaultProject/Content/Terrain/SplatShowcase/T_Splat_SplatShowcase.png",
                         "SplatMap2": null,
-                        "bActorEnableCollision": true
+                        "bActorEnableCollision": true,
+                        "bFlipNormalMapY": false
                     },
                     "RootComponentName": "DefaultSceneRoot"
                 },
@@ -468,7 +474,7 @@
                                     "Location": {
                                         "X": 116.0,
                                         "Y": 123.0,
-                                        "Z": 8.8
+                                        "Z": 8.800000190734863
                                     },
                                     "Rotation": {
                                         "Pitch": 0.0,
@@ -543,7 +549,7 @@
                                         "Rotation": {
                                             "Pitch": -6.963454246520996,
                                             "Roll": -0.0007055114838294685,
-                                            "Yaw": 4.2899675463559106e-05
+                                            "Yaw": 4.28996718255803e-05
                                         },
                                         "Scale": {
                                             "X": 0.9999998807907104,
@@ -581,8 +587,8 @@
                                             "Z": 10.801859855651855
                                         },
                                         "Rotation": {
-                                            "Pitch": 2.848315715789795,
-                                            "Roll": 57.63820266723633,
+                                            "Pitch": 2.8483173847198486,
+                                            "Roll": 57.63821029663086,
                                             "Yaw": 109.4289321899414
                                         },
                                         "Scale": {
@@ -601,9 +607,9 @@
                                             "Z": 0.00015964574413374066
                                         },
                                         "Rotation": {
-                                            "Pitch": -2.7679946422576904,
+                                            "Pitch": -2.7679944038391113,
                                             "Roll": 37.11159896850586,
-                                            "Yaw": 0.3195168077945709
+                                            "Yaw": 0.31951674818992615
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -681,9 +687,9 @@
                                             "Z": 1.7592208678252064e-05
                                         },
                                         "Rotation": {
-                                            "Pitch": 3.052119255065918,
-                                            "Roll": -4.706900119781494,
-                                            "Yaw": 4.576752185821533
+                                            "Pitch": 3.052119016647339,
+                                            "Roll": -4.706899642944336,
+                                            "Yaw": 4.576751708984375
                                         },
                                         "Scale": {
                                             "X": 0.9999999403953552,
@@ -701,9 +707,9 @@
                                             "Z": 0.00010982093954226002
                                         },
                                         "Rotation": {
-                                            "Pitch": -1.5280715227127075,
-                                            "Roll": -1.0664598941802979,
-                                            "Yaw": 12.118171691894531
+                                            "Pitch": -1.528071403503418,
+                                            "Roll": -1.0664597749710083,
+                                            "Yaw": 12.118170738220215
                                         },
                                         "Scale": {
                                             "X": 0.9999999403953552,
@@ -721,9 +727,9 @@
                                             "Z": 5.295783042907715
                                         },
                                         "Rotation": {
-                                            "Pitch": 2.63179874420166,
-                                            "Roll": 54.89151382446289,
-                                            "Yaw": -78.97198486328125
+                                            "Pitch": 2.631798505783081,
+                                            "Roll": 54.891517639160156,
+                                            "Yaw": -78.97197723388672
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -742,8 +748,8 @@
                                         },
                                         "Rotation": {
                                             "Pitch": -84.62081146240234,
-                                            "Roll": 3.543987989425659,
-                                            "Yaw": -6.77744722366333
+                                            "Roll": 3.5439915657043457,
+                                            "Yaw": -6.77745246887207
                                         },
                                         "Scale": {
                                             "X": 1.0000001192092896,
@@ -761,9 +767,9 @@
                                             "Z": 8.875947969499975e-06
                                         },
                                         "Rotation": {
-                                            "Pitch": 2.3790643215179443,
+                                            "Pitch": 2.379063844680786,
                                             "Roll": -1.0271408557891846,
-                                            "Yaw": 5.384384632110596
+                                            "Yaw": 5.3843841552734375
                                         },
                                         "Scale": {
                                             "X": 0.9999999403953552,
@@ -781,9 +787,9 @@
                                             "Z": 3.6260506021790206e-05
                                         },
                                         "Rotation": {
-                                            "Pitch": -4.7006707191467285,
-                                            "Roll": 0.40508949756622314,
-                                            "Yaw": 8.592009544372559
+                                            "Pitch": -4.70067024230957,
+                                            "Roll": 0.40508946776390076,
+                                            "Yaw": 8.592008590698242
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -801,8 +807,8 @@
                                             "Z": 9.092878341674805
                                         },
                                         "Rotation": {
-                                            "Pitch": 6.616946220397949,
-                                            "Roll": -0.0003931295359507203,
+                                            "Pitch": 6.616945743560791,
+                                            "Roll": -0.00039312950684688985,
                                             "Yaw": -0.0002747679827734828
                                         },
                                         "Scale": {
@@ -823,7 +829,7 @@
                                         "Rotation": {
                                             "Pitch": 0.3240349292755127,
                                             "Roll": -4.2926657783937117e-08,
-                                            "Yaw": 2.1827373242189196e-09
+                                            "Yaw": 2.1827371021743147e-09
                                         },
                                         "Scale": {
                                             "X": 0.9999999403953552,
@@ -862,7 +868,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": 0.06608210504055023,
-                                            "Roll": 122.44326782226562,
+                                            "Roll": 122.44326782226563,
                                             "Yaw": 89.2426986694336
                                         },
                                         "Scale": {
@@ -902,7 +908,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": -0.35976642370224,
-                                            "Roll": -6.64180850982666,
+                                            "Roll": -6.641808032989502,
                                             "Yaw": 0.3129294812679291
                                         },
                                         "Scale": {
@@ -921,9 +927,9 @@
                                             "Z": -0.00015943539619911462
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.9563226103782654,
-                                            "Roll": -6.266270160675049,
-                                            "Yaw": -0.009795477613806725
+                                            "Pitch": -0.9563227295875549,
+                                            "Roll": -6.266269683837891,
+                                            "Yaw": -0.009795473888516426
                                         },
                                         "Scale": {
                                             "X": 0.9999999403953552,
@@ -942,7 +948,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": -12.583925247192383,
-                                            "Roll": 77.03030395507812,
+                                            "Roll": 77.03030395507813,
                                             "Yaw": 174.40167236328125
                                         },
                                         "Scale": {
@@ -961,7 +967,7 @@
                                             "Z": 3.0668179533677176e-05
                                         },
                                         "Rotation": {
-                                            "Pitch": 79.43936157226562,
+                                            "Pitch": 79.43936157226563,
                                             "Roll": 105.95967102050781,
                                             "Yaw": 84.35905456542969
                                         },
@@ -1018,7 +1024,7 @@
                                         "Location": {
                                             "X": 5.883881568908691,
                                             "Y": -0.00013711483916267753,
-                                            "Z": 16.379776000976562
+                                            "Z": 16.379776000976563
                                         },
                                         "Rotation": {
                                             "Pitch": 2.859804517287988e-16,
@@ -1043,7 +1049,7 @@
                                         "Rotation": {
                                             "Pitch": 88.75336456298828,
                                             "Roll": -153.32167053222656,
-                                            "Yaw": 105.06430053710938
+                                            "Yaw": 105.06362915039063
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -1061,9 +1067,9 @@
                                             "Z": 8.25410270690918
                                         },
                                         "Rotation": {
-                                            "Pitch": -1.1792080402374268,
-                                            "Roll": -11.613997459411621,
-                                            "Yaw": 0.2423131763935089
+                                            "Pitch": -1.1792079210281372,
+                                            "Roll": -11.613995552062988,
+                                            "Yaw": 0.24231313169002533
                                         },
                                         "Scale": {
                                             "X": 1.0000001192092896,
@@ -1181,9 +1187,9 @@
                                             "Z": 1.727121353149414
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.0008000928210094571,
-                                            "Roll": -8.332473754882812,
-                                            "Yaw": -14.47358512878418
+                                            "Pitch": -0.0008001995156519115,
+                                            "Roll": -8.332473754882813,
+                                            "Yaw": -14.473587036132813
                                         },
                                         "Scale": {
                                             "X": 0.9999998807907104,
@@ -1218,7 +1224,7 @@
                                         "Location": {
                                             "X": -6.901179858687101e-06,
                                             "Y": 2.989891754623386e-06,
-                                            "Z": 2.5699234008789062
+                                            "Z": 2.5699234008789063
                                         },
                                         "Rotation": {
                                             "Pitch": -0.00017804598610382527,
@@ -1341,8 +1347,8 @@
                                             "Z": 1.8375093936920166
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.00026507876464165747,
-                                            "Roll": 0.07495689392089844,
+                                            "Pitch": -0.000265078735537827,
+                                            "Roll": 0.07495688647031784,
                                             "Yaw": -0.5247591733932495
                                         },
                                         "Scale": {
@@ -1398,7 +1404,7 @@
                                         "Location": {
                                             "X": 7.403286872431636e-10,
                                             "Y": 4.768427857015922e-07,
-                                            "Z": 1.6513442993164062
+                                            "Z": 1.6513442993164063
                                         },
                                         "Rotation": {
                                             "Pitch": 0.0005103063303977251,
@@ -1421,9 +1427,9 @@
                                             "Z": 1.827484130859375
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.0003491564129944891,
+                                            "Pitch": -0.00034915635478682816,
                                             "Roll": -0.08828338235616684,
-                                            "Yaw": -0.8475316762924194
+                                            "Yaw": -0.8475316166877747
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -1463,7 +1469,7 @@
                                         "Rotation": {
                                             "Pitch": -0.00031890286481939256,
                                             "Roll": 0.04225587099790573,
-                                            "Yaw": 8.457553485641256e-05
+                                            "Yaw": 8.457552758045495e-05
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -1501,9 +1507,9 @@
                                             "Z": 1.4598695039749146
                                         },
                                         "Rotation": {
-                                            "Pitch": -5.889353633392602e-05,
-                                            "Roll": 0.06583961099386215,
-                                            "Yaw": -0.46987953782081604
+                                            "Pitch": -5.889358726562932e-05,
+                                            "Roll": 0.06583960354328156,
+                                            "Yaw": -0.46987950801849365
                                         },
                                         "Scale": {
                                             "X": 1.000000238418579,
@@ -1561,7 +1567,7 @@
                                             "Z": 7.09364321664907e-05
                                         },
                                         "Rotation": {
-                                            "Pitch": -7.353449821472168,
+                                            "Pitch": -7.353450775146484,
                                             "Roll": -8.145718574523926,
                                             "Yaw": 2.246309995651245
                                         },
@@ -1603,7 +1609,7 @@
                                         "Rotation": {
                                             "Pitch": 88.75291442871094,
                                             "Roll": 153.3282470703125,
-                                            "Yaw": -105.05735778808594
+                                            "Yaw": -105.05740356445313
                                         },
                                         "Scale": {
                                             "X": 0.9999997615814209,
@@ -1621,9 +1627,9 @@
                                             "Z": 8.254120826721191
                                         },
                                         "Rotation": {
-                                            "Pitch": -1.1797127723693848,
-                                            "Roll": 11.613856315612793,
-                                            "Yaw": -0.2424214780330658
+                                            "Pitch": -1.1797126531600952,
+                                            "Roll": 11.613855361938477,
+                                            "Yaw": -0.24242141842842102
                                         },
                                         "Scale": {
                                             "X": 1.0000001192092896,
@@ -1741,7 +1747,7 @@
                                             "Z": 1.7271062135696411
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.007367427926510572,
+                                            "Pitch": -0.0073674279265105724,
                                             "Roll": 8.362646102905273,
                                             "Yaw": 14.645906448364258
                                         },
@@ -1822,7 +1828,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": -0.008125958032906055,
-                                            "Roll": -0.1575857698917389,
+                                            "Roll": -0.1575857549905777,
                                             "Yaw": 0.7688424587249756
                                         },
                                         "Scale": {
@@ -1901,7 +1907,7 @@
                                             "Z": 1.837525486946106
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.007379388902336359,
+                                            "Pitch": -0.007379389833658934,
                                             "Roll": 0.19573436677455902,
                                             "Yaw": 0.767223596572876
                                         },
@@ -2061,9 +2067,9 @@
                                             "Z": 1.459904432296753
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.007080501411110163,
+                                            "Pitch": -0.0070804995484650135,
                                             "Roll": -0.2529148757457733,
-                                            "Yaw": 0.9739214777946472
+                                            "Yaw": 0.9739215970039368
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -2081,9 +2087,9 @@
                                             "Z": 6.015632152557373
                                         },
                                         "Rotation": {
-                                            "Pitch": 54.5963134765625,
-                                            "Roll": -63.41756820678711,
-                                            "Yaw": 139.4588165283203
+                                            "Pitch": 54.596309661865234,
+                                            "Roll": -63.41756057739258,
+                                            "Yaw": 139.45883178710938
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -2102,7 +2108,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": 4.932244777679443,
-                                            "Roll": 1.5917026996612549,
+                                            "Roll": 1.5917025804519653,
                                             "Yaw": -5.184497356414795
                                         },
                                         "Scale": {
@@ -2121,8 +2127,8 @@
                                             "Z": 4.596844519255683e-05
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.8147433400154114,
-                                            "Roll": 4.333818435668945,
+                                            "Pitch": -0.8147432208061218,
+                                            "Roll": 4.333817958831787,
                                             "Yaw": -4.621211051940918
                                         },
                                         "Scale": {
@@ -2161,7 +2167,7 @@
                                             "Z": -0.6828674674034119
                                         },
                                         "Rotation": {
-                                            "Pitch": 0.7276709675788879,
+                                            "Pitch": 0.7276709079742432,
                                             "Roll": 179.65966796875,
                                             "Yaw": -0.004552689380943775
                                         },
@@ -2181,7 +2187,7 @@
                                             "Z": 36.0339469909668
                                         },
                                         "Rotation": {
-                                            "Pitch": -2.0756986141204834,
+                                            "Pitch": -2.0756983757019043,
                                             "Roll": 0.6791138052940369,
                                             "Yaw": -0.033317968249320984
                                         },
@@ -2281,8 +2287,8 @@
                                             "Z": 36.033836364746094
                                         },
                                         "Rotation": {
-                                            "Pitch": -2.079453229904175,
-                                            "Roll": -0.6791211366653442,
+                                            "Pitch": -2.0794529914855957,
+                                            "Roll": -0.6791210770606995,
                                             "Yaw": 0.0332457572221756
                                         },
                                         "Scale": {
@@ -2321,9 +2327,9 @@
                                             "Z": 14.560136795043945
                                         },
                                         "Rotation": {
-                                            "Pitch": 26.242916107177734,
-                                            "Roll": -2.8324532508850098,
-                                            "Yaw": -4.441483497619629
+                                            "Pitch": 26.242918014526367,
+                                            "Roll": -2.832453489303589,
+                                            "Yaw": -4.441483974456787
                                         },
                                         "Scale": {
                                             "X": 1.0,
@@ -2646,23 +2652,23 @@
                                     "Base": "DefaultMaterial",
                                     "Instance": {
                                         "BaseColor": {
-                                            "W": 0.6,
-                                            "X": 0.06,
-                                            "Y": 0.22,
-                                            "Z": 0.3
+                                            "W": 0.6000000238418579,
+                                            "X": 0.05999999865889549,
+                                            "Y": 0.2199999988079071,
+                                            "Z": 0.30000001192092896
                                         },
                                         "BlendMode": "Translucent",
                                         "FlipNormalY": false,
                                         "MaterialDomain": "Surface",
-                                        "OpacityMaskClipValue": 0.35,
+                                        "OpacityMaskClipValue": 0.3499999940395355,
                                         "Properties": {},
                                         "SamplerState": "LinearWrap",
                                         "ShadingModel": "DefaultLit",
                                         "Shininess": 128.0,
                                         "SpecularColor": {
-                                            "X": 0.6,
-                                            "Y": 0.6,
-                                            "Z": 0.6
+                                            "X": 0.6000000238418579,
+                                            "Y": 0.6000000238418579,
+                                            "Z": 0.6000000238418579
                                         },
                                         "Textures": [
                                             "WhiteTexture",
@@ -2681,7 +2687,6 @@
                                 "BodyInstance": {
                                     "AngularDamping": 0.05000000074505806,
                                     "CollisionEnabled": "NoCollision",
-                                    "Density": 1000.0,
                                     "LinearDamping": 0.009999999776482582,
                                     "MassInKgOverride": 0.0,
                                     "Mobility": "Static",
@@ -2710,7 +2715,6 @@
                                     }
                                 },
                                 "bAutoActivate": true,
-                                "bBlockComponent": false,
                                 "bCastShadow": false,
                                 "bGenerateOverlapEvents": false,
                                 "bHiddenInGame": false,
@@ -2728,6 +2732,172 @@
                         "bActorEnableCollision": false
                     },
                     "RootComponentName": "DefaultSceneRoot"
+                },
+                {
+                    "Class": "APlayerStart",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "DefaultSubobjectName": "DefaultSceneRoot",
+                            "Name": "DefaultSceneRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bHiddenInGame": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UCapsuleComponent",
+                            "DefaultSubobjectName": "CapsuleComponent",
+                            "Name": "CapsuleComponent",
+                            "Parent": "",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "CapsuleHalfHeight": 0.8399999737739563,
+                                "CapsuleRadius": 0.3499999940395355,
+                                "ShapeColor": 4280855295,
+                                "Transform": {
+                                    "Location": {
+                                        "X": 118.88507080078125,
+                                        "Y": 122.8828125,
+                                        "Z": 7.434072494506836
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": false,
+                                "bDrawOnlyIfSelected": false,
+                                "bGenerateOverlapEvents": false,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": false,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UBillboardComponent",
+                            "DefaultSubobjectName": "UBillboardComponent",
+                            "Material": {
+                                "Base": "BillboardMaterial",
+                                "Instance": {
+                                    "BaseColor": {
+                                        "W": 1.0,
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "BlendMode": "Translucent",
+                                    "FlipNormalY": false,
+                                    "MaterialDomain": "Surface",
+                                    "OpacityMaskClipValue": 0.3330000042915344,
+                                    "Properties": {},
+                                    "SamplerState": "LinearClamp",
+                                    "ShadingModel": "Unlit",
+                                    "Shininess": 32.0,
+                                    "SpecularColor": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    },
+                                    "Textures": [
+                                        "Engine/Icons/PlayerStart.png"
+                                    ],
+                                    "TwoSided": false,
+                                    "UVScrollSpeed": [
+                                        0.0,
+                                        0.0
+                                    ]
+                                }
+                            },
+                            "Name": "UBillboardComponent",
+                            "Parent": "CapsuleComponent",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "QueryAndPhysics",
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Movable",
+                                    "ObjectType": "WorldDynamic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bCastShadow": true,
+                                "bGenerateOverlapEvents": true,
+                                "bHiddenInGame": true,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        }
+                    ],
+                    "Name": "APlayerStart_0",
+                    "ParentActor": "",
+                    "ParentComponent": "",
+                    "Properties": {
+                        "PlayerStartTag": "",
+                        "ScriptPath": "",
+                        "bActorEnableCollision": true
+                    },
+                    "RootComponentName": "CapsuleComponent"
                 }
             ],
             "Properties": {}

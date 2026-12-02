@@ -39,6 +39,8 @@ protected:
 	float MouseAxisX = 0.0f;
 	float MouseAxisY = 0.0f;
 	float LookSensitivity = 0.1f;
+	// true면 ProcessPlayerInput이 WASD(Q/E) 이동 입력을 폰에 넘기지 않는다
+	bool bIgnoreMoveInput = false;
 
 private:
 

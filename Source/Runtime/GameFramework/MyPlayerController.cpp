@@ -81,7 +81,10 @@ void AMyPlayerController::ProcessPlayerInput(float DeltaTime)
 	UCameraModifier_Photo* Photo = GetPhotoModifier(false);
 	if (!Photo || !Photo->IsPhotoModeActive())
 	{
-		if (PathFollowingComponent && PathFollowingComponent->GetStatus() == EPathFollowingStatus::Moving)
+		// 커서(Tab) 모드는 클릭으로만 움직인다. WASD는 무시하고 클릭 이동도 끊지 않는다
+		bIgnoreMoveInput = bShowMouseCursor;
+
+		if (!bShowMouseCursor && PathFollowingComponent && PathFollowingComponent->GetStatus() == EPathFollowingStatus::Moving)
 		{
 			const bool bManualMoveInput =
 				IsKeyDown(static_cast<int32>(EKeyCode::W)) ||

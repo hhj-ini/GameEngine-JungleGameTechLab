@@ -41,6 +41,7 @@ void APlayerController::ProcessPlayerInput(float DeltaTime)
 		-89.9f, 89.9f);
 
 	MouseAxisX = MouseAxisY = 0.0f;
+	if (bIgnoreMoveInput) return;
 	const FQuat Rotation = PossessedPawn->GetMovementInputRotation().Quaternion();
 	// UE와 같이 축 값(-1~1)만 넘긴다. DeltaTime은 입력을 소비해 실제로 움직이는 쪽(MovementComponent / Pawn Tick)이 곱한다.
 	if (Forward != 0.0f) PossessedPawn->AddMovementInput(Rotation.GetForwardVector(), Forward);
