@@ -12,6 +12,9 @@
 
 #include "LevelResourceHandlers.h"
 
+#include "Core/Misc/Paths.h"
+#include <filesystem>
+
 UEngine* GEngine = nullptr;
 
 bool UEngine::Init()
@@ -155,17 +158,12 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 {
 	LevelResourceStats::Dump(Context.World(), "1.Before");
 
-	// 새 월드를 먼저 읽는다. 파일이 없거나 깨졌으면 지금 월드를 그대로 둔다.
-	UWorld* NewWorld = UWorld::CreateWorld(Context.WorldType, true);
-	if (!NewWorld) return false;
-	if (!FJsonArchive::LoadWorld(NewWorld, MapPath))
+	// 파일이 없으면 지금 월드를 그대로 둔다 (기존 '실패 시 유지' 동작의 대부분을 지킨다)
+	if (!std::filesystem::exists(FPaths::FromUtf8(MapPath)))
 	{
-		KRS_LOG(Error, "Failed to load map: {}", MapPath);
-		DestroyWorld(NewWorld);
+		KRS_LOG(Error, "Map not found: {}", MapPath);
 		return false;
 	}
-
-	LevelResourceStats::Dump(NewWorld, "2.NewLoaded(OldAlive)");
 
 	PreLoadMap(Context);
 	if (Context.GameViewport)
@@ -173,14 +171,19 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 		Context.GameViewport->ClearViewportWidgets();
 		Context.GameViewport->SetWorld(nullptr);
 	}
-	
-	DestroyWorld(Context.World());
+	DestroyWorld(Context.World());           // 이전 월드를 먼저 정리
+	Context.SetCurrentWorld(nullptr);
+	LevelResourceStats::Dump(nullptr, "2.OldDestroyed");
+	if (LevelResourceStats::CheckOrphanComponents("AfterDestroyWorld") > 0) __debugbreak();
 
-	LevelResourceStats::Dump(nullptr, "3.OldDestroyed");
-	if (LevelResourceStats::CheckOrphanComponents("AfterDestroyWorld") > 0)
+	UWorld* NewWorld = UWorld::CreateWorld(Context.WorldType, true);
+	if (!NewWorld || !FJsonArchive::LoadWorld(NewWorld, MapPath))
 	{
-		__debugbreak();   // 디버거가 여기서 멈춤. Output의 [Orphan:...] 로그로 클래스 확인
+		KRS_LOG(Error, "Failed to load map: {}", MapPath);
+		if (NewWorld) DestroyWorld(NewWorld);
+		return false;
 	}
+	LevelResourceStats::Dump(NewWorld, "3.NewLoaded");
 
 	Context.SetCurrentWorld(NewWorld);
 	if (Context.GameViewport)
