@@ -19,6 +19,7 @@ ARecastNavMesh::ARecastNavMesh()
 	MinRegionArea = 8.0f;
 	MergeRegionSize = 20.0f;
 	MaxSimplificationError = 1.3f;
+	TileSize = 128;
 
 	NavDataConfig.AgentRadius = AgentRadius;
 	NavDataConfig.AgentHeight = AgentHeight;
@@ -185,6 +186,7 @@ FRecastBuildConfig ARecastNavMesh::MakeBuildConfig() const
 
 	OutConfig.cs = SafeCellSize;
 	OutConfig.ch = SafeCellHeight;
+	OutConfig.tileSize = std::max(TileSize, 16);
 	OutConfig.walkableSlopeAngle = AgentMaxSlope;
 	OutConfig.maxSimplificationError = MaxSimplificationError;
 	OutConfig.minRegionArea = static_cast<int>(MinRegionArea * MinRegionArea);
