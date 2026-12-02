@@ -4,6 +4,7 @@
 #include "PlayerStart.generated.h"
 
 class UBillboardComponent;
+class UCapsuleComponent;
 
 UCLASS()
 class APlayerStart : public AActor
@@ -16,6 +17,9 @@ public:
 	UPROPERTY(EditAnywhere)
 	FString PlayerStartTag;
 
+	UCapsuleComponent* GetCapsuleComponent() const { return CapsuleComponent; }
+
 private:
+	UCapsuleComponent* CapsuleComponent = nullptr;
 	UBillboardComponent* BillboardComponent = nullptr;
 };
