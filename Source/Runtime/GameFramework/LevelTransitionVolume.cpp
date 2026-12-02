@@ -18,7 +18,7 @@ ALevelTransitionVolume::ALevelTransitionVolume()
 
 void ALevelTransitionVolume::BeginPlay()
 {
-	
+	Super::BeginPlay();
 	bTriggered = false;
 	BoxComponent->OnComponentBeginOverlap.AddDynamic(this, &ALevelTransitionVolume::OnBoxBeginOverlap);
 }
@@ -27,7 +27,7 @@ void ALevelTransitionVolume::EndPlay()
 {
 	if (BoxComponent)
 		BoxComponent->OnComponentBeginOverlap.RemoveAll(this);
-	
+	Super::EndPlay();
 }
 
 void ALevelTransitionVolume::OnBoxBeginOverlap(UPrimitiveComponent* Self, AActor* OtherActor, UPrimitiveComponent* OtherComp)
