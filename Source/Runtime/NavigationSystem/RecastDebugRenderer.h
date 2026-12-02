@@ -3,6 +3,7 @@
 #include "Core/Types.h"
 #include "Containers/Array.h"
 #include "Math/Matrix.h"
+#include "Math/Frustum.h"
 #include "Render/Buffer.h"
 #include "Render/PipelineState.h"
 #include "Render/Vertex.h"
@@ -33,14 +34,23 @@ private:
 	FPipelineState TranslucentTriPSO;
 	FPipelineState LinePSO;
 
+	// 디버그 지오메트리 한 덩어리. Detour 타일 하나 = 청크 하나.
+	// 정점은 아래 공유 버퍼 3개에 청크 순서로 이어 붙어 있고, 청크는 자기 구간만 가리킨다
+	struct FChunk
+	{
+		FBox Bounds;                 // Kurisu 월드 공간. 프러스텀 컬링용
+		uint32 OpaqueStart = 0;
+		uint32 OpaqueCount = 0;
+		uint32 TranslucentStart = 0;
+		uint32 TranslucentCount = 0;
+		uint32 LineStart = 0;
+		uint32 LineCount = 0;
+	};
+	TArray<FChunk> Chunks;
+
 	TUniquePtr<FVertexBuffer> OpaqueTriVB;
-	uint32 OpaqueTriVertexCount = 0;
-
 	TUniquePtr<FVertexBuffer> TranslucentTriVB;
-	uint32 TranslucentTriVertexCount = 0;
-
 	TUniquePtr<FVertexBuffer> LineVB;
-	uint32 LineVertexCount = 0;
 
 	uint32 CachedBuildGeneration = 0;
 	ERecastDebugDrawMode CachedMode = static_cast<ERecastDebugDrawMode>(0);

@@ -29,6 +29,7 @@
 #include "Physics/PhysicsStats.h"
 #include "Engine/LevelResourceStats.h"
 #include "Landscape/LandscapeStats.h"
+#include "NavigationSystem/NavMeshDebugStats.h"
 
 
 namespace {
@@ -677,6 +678,23 @@ const FRenderStats& Stats = RenderData.RenderStats;
 			Line.Values[0] = Line.Values[1] = Line.Values[2] = "-";
 		}
 		ProfileLines.Add(Line);
+	}
+
+	if (FStatOverlay::IsEnabled(EStatFlags::NavMesh)) {
+		const FNavMeshDebugFrameStats& N = FNavMeshDebugStats::GetLastFrame();
+
+		Lines.Add({ "NavMesh Debug Draw", TitleColor });
+		if (N.Views == 0) {
+			// Show > Navigation이 꺼져 있거나 네비메시가 없으면 Render가 불리지 않는다
+			Lines.Add({ std::format("  not drawn this frame (chunks {})", FNavMeshDebugStats::GetNumChunks()), StatWarnColor });
+		}
+		else {
+			// 뷰포트가 여러 개면 뷰마다 컬링하므로 합계와 뷰 수를 같이 보여 준다
+			Lines.Add({ std::format("  Chunks {} / {} ({:.1f} % culled)   Views {}", N.DrawnChunks, N.TotalChunks,
+				N.TotalChunks > 0 ? 100.0 * (1.0 - static_cast<double>(N.DrawnChunks) / N.TotalChunks) : 0.0, N.Views), ValueColor });
+			Lines.Add({ std::format("  Draw Calls {}", N.DrawCalls), ValueColor });
+			Lines.Add({ std::format("  Vertices {}", N.Vertices), ValueColor });
+		}
 	}
 
 	if (Lines.Num() == 0 && ProfileLines.Num() == 0)

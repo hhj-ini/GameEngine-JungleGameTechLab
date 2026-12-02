@@ -36,6 +36,7 @@ void FViewportsPanel::DrawShowMenu()
             { "Particle", "stat particle", EStatFlags::Particle },
             { "Physics", "stat physics", EStatFlags::Physics },
             { "Level Resources", "stat level", EStatFlags::Level },
+            { "NavMesh", "stat navmesh", EStatFlags::NavMesh },
         };
         FString Message;
         if (IconMenuItem(nullptr, "Hide All", false, EIndicator::None))

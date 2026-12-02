@@ -17,6 +17,7 @@ enum class EStatFlags : uint32
 	Physics = 1 << 7,
 	Level   = 1 << 8,	// 레벨 전환 자원(지형·PhysX·NavMesh) 누수 확인
 	Landscape = 1 << 9,
+	NavMesh = 1 << 10,	// 네비메시 디버그 드로우 청크 컬링·드로우 콜
 };
 DEFINE_ENUM_OPERATORS(EStatFlags)
 

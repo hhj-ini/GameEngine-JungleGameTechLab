@@ -68,9 +68,22 @@ FGizmo::FGizmo()
 // FGizmoRenderer가 완전한 타입인 이 파일에서 소멸자를 정의해야 TUniquePtr가 지울 수 있다.
 FGizmo::~FGizmo() = default;
 
+// 원근 뷰의 기즈모는 카메라 앞 10 거리에 그려지므로, 뷰 NearClip(에디터 기본 10)에 잘리지 않도록
+// 기즈모 전용 near/far로 깊이 성분만 다시 만든 투영을 쓴다. X/Y 투영은 같아서 화면 크기·피킹은 그대로다.
+// 기즈모 패스는 깊이를 지우고 시작하므로 씬 깊이와 비교할 필요가 없다.
 void FGizmo::Render(const FSceneView* View) const
 {
-	Renderer->OnRender(*this, View->ViewProjectionMatrix, View->ViewLocation, !View->bIsPerspective);
+	FMatrix ViewProj = View->ViewProjectionMatrix;
+	if (View->bIsPerspective)
+	{
+		constexpr float GizmoNear = 0.1f;
+		constexpr float GizmoFar = 1000.0f;
+		FMatrix Proj = View->ProjectionMatrix;
+		Proj.M[0][2] = GizmoFar / (GizmoFar - GizmoNear);
+		Proj.M[3][2] = -GizmoNear * GizmoFar / (GizmoFar - GizmoNear);
+		ViewProj = View->ViewMatrix * Proj;
+	}
+	Renderer->OnRender(*this, ViewProj, View->ViewLocation, !View->bIsPerspective);
 }
 
 // 입력 View의 카메라 조건으로 축 선택과 드래그를 갱신한다.
