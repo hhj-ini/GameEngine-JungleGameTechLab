@@ -28,3 +28,8 @@ void GetDerivedClasses(const UClass* ClassToLookFor, TArray<UClass*>& Results, b
 
 //Delegate용 getter
 bool TryGetLiveObjectUUID(const UObject* Object, const UClass* ObjectClass, uint32& OutUUID);
+
+// Obj가 BaseClass(또는 그 자식 클래스)의 객체로 아직 살아 있으면 true.
+// 클래스별 검색표만 보므로 이미 지운 주소여도 안전하다. 주인이 서브오브젝트를 지우기 전에 쓴다
+// (엔진 종료 때 DestroyAllObjectsExceptEngine이 자식을 먼저 지웠을 수 있다)
+bool IsObjectAlive(const UObject* Obj, const UClass* BaseClass);

@@ -97,8 +97,12 @@ public:
 	// 인스턴스가 복제된 원본. 인스턴스는 경로가 없어서, 저장할 때 원본을 따라가 기준 에셋을 찾는다
 	const UMaterial* Parent = nullptr;
 
-	// Source의 내용을 복사한 편집용 복제본을 만든다
-	static UMaterial* CreateInstance(const UMaterial* Source);
+	// Source의 내용을 복사한 편집용 복제본을 만든다.
+	// Outer = 이 인스턴스를 지울 주인(보통 컴포넌트). 주인은 DestroyOwnedInstance로 지운다
+	static UMaterial* CreateInstance(const UMaterial* Source, UObject* Outer = nullptr);
+
+	// Owner를 Outer로 만든 인스턴스면 지운다. 에셋이나 다른 주인의 머티리얼은 그대로 두고 포인터만 비운다
+	static void DestroyOwnedInstance(UMaterial*& Material, const UObject* Owner);
 
 	// 다른 머티리얼의 속성을 복사한다 (Path, SortID, bIsInstance, Parent는 유지)
 	void CopyPropertiesFrom(const UMaterial& Source);
@@ -133,7 +137,8 @@ public:
 	// 머티리얼 참조 하나를 Slot에 읽고 쓴다.
 	// 에셋이면 경로만, 인스턴스면 기준 에셋 + 값을 그 자리에 쓰고, 불러올 때 인스턴스를 새로 만든다.
 	// null이면 빈 Record({})로 기록되고, 불러오면 nullptr이 된다.
-	static void SerializeMaterialReference(FStructuredArchive::FSlot Slot, UMaterial*& Material);
+	// Outer는 불러올 때 새로 만드는 인스턴스의 주인이다
+	static void SerializeMaterialReference(FStructuredArchive::FSlot Slot, UMaterial*& Material, UObject* Outer = nullptr);
 
 private:
 	inline static uint16 NextSortID = 0;

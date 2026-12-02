@@ -87,6 +87,18 @@ void AKurisuCharacter::BeginPlay()
 	}
 }
 
+void AKurisuCharacter::EndPlay()
+{
+	// BeginPlay에서 만든 애님 인스턴스는 이 캐릭터가 주인이다. 컴포넌트는 포인터만 들고 있어 지우지 않는다.
+	// 월드를 지울 때 EndPlay가 컴포넌트보다 먼저 불리므로 SkeletalMeshComponent는 아직 살아 있다
+	if (UKurisuAnimInstance* Instance = GetKurisuAnimInstance())
+	{
+		SkeletalMeshComponent->SetAnimInstance(nullptr);   // UninitializeAnimation 후 연결 해제
+		delete Instance;
+	}
+	Super::EndPlay();
+}
+
 void AKurisuCharacter::AddMovementInput(const FVector& WorldDirection, float ScaleValue)
 {
 	// 방향은 늘 기억한다 (액션 캔슬, 구르기 방향, 회전에 쓴다). 이동으로는 받아도 될 때만 넘긴다

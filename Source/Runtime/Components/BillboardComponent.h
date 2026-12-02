@@ -38,7 +38,8 @@ public:
 
 	virtual int32 GetNumMaterials() const override { return 1; }
 	virtual UMaterial* GetMaterial(int32 SlotIndex) const override { return SlotIndex == 0 ? Material : nullptr; }
-	virtual void SetMaterial(int32 SlotIndex, UMaterial* InMaterial) override { if (SlotIndex == 0) Material = InMaterial; }
+	// 바꾸기 전 머티리얼이 이 컴포넌트가 주인인 인스턴스면 지운다
+	virtual void SetMaterial(int32 SlotIndex, UMaterial* InMaterial) override;
 
 	void SetTintSource(const ULightComponentBase* InSource) { TintSource = InSource; }
 
