@@ -1,5 +1,3 @@
-#define LANDSCAPE_COMPONENT_QUADS 63.0f
-#define LANDSCAPE_LAST_LOD 5
 
 
 // 하이트맵 아틀라스: B8G8R8A8_UNORM, 512x512 + 밉 5장. 조각 64x64칸이 8x8개 들어 있다 (UE와 같은 묶음).
@@ -15,8 +13,22 @@ cbuffer LandscapeComponent : register(b5)
     float4 HeightmapScaleBias; // (1/장 폭, 1/장 높이, 오프셋X/폭, 오프셋Y/높이)
     int4   LandscapeComponentInfo;   // (CX, CY, NumX, NumY). (7, 4, 16, 16)
     float  InvLODBlendRange;         // 10 = 가장자리 10% 띠에서만 이웃 LOD와 섞는다
-    float3 LandscapePad;
+    int    LandscapeComponentVerts;  // 섹션 한 변 정점 수 (63칸 → 64)
+    int    LandscapeLastLOD;         // 마지막 LOD 번호 (63칸 → 5)
+    float  LandscapePad;
 };
+
+// 섹션 한 변 칸 수 (63)
+float LandscapeComponentQuads()
+{
+    return (float) (LandscapeComponentVerts - 1);
+}
+
+// LOD k의 한 변 칸 수 (63칸이면 63, 31, 15, 7, 3, 1)
+float LandscapeLODQuads(int k)
+{
+    return (float) ((LandscapeComponentVerts >> k) - 1);
+}
 
 // 아틀라스 안 내 칸의 시작 텍셀 (밉 0 기준). (7, 4)번 조각이면 (448, 256)
 int2 LandscapeAtlasOffset()
@@ -72,17 +84,18 @@ FVFIntermediates VF_GetIntermediates(FVertexFactoryInput Input, float4x4 World, 
     const int2 MyC = LandscapeComponentInfo.xy; // (7, 4)
     const int2 Num = LandscapeComponentInfo.zw; // (16, 16)
     const float MyLOD = LandscapeLODValues[MyC.y * Num.x + MyC.x];
-    const int m = clamp((int) floor(MyLOD), 0, LANDSCAPE_LAST_LOD);
-    const float Qm = (float) ((64 >> m) - 1);
+    const int m = clamp((int) floor(MyLOD), 0, LandscapeLastLOD);
+    const float Qm = LandscapeLODQuads(m);
+    const float Q0 = LandscapeComponentQuads();
     
     
     // 2. 펴기: LOD m 격자 번호 → 칸 안 위치 0~63
     const int2 i = int2(Input.GridXY);
     // 31칸 격자를 63칸 컴포넌트에 펼친 위치
-    const float2 P = float2(i) * (LANDSCAPE_COMPONENT_QUADS / Qm);
+    const float2 P = float2(i) * (Q0 / Qm);
     
     // 중심에서 얼마나 떨어져있는지
-    const float2 Delta = P / LANDSCAPE_COMPONENT_QUADS - 0.5f;
+    const float2 Delta = P / Q0 - 0.5f;
     const float2 AbsDelta = abs(Delta);
     const float LB = 2.0f * max(AbsDelta.x, AbsDelta.y); // 중심 0, 가장자리 1
     const int2 Dir = (AbsDelta.x >= AbsDelta.y) ? int2(sign(Delta.x), 0) : int2(0, sign(Delta.y));
@@ -94,17 +107,17 @@ FVFIntermediates VF_GetIntermediates(FVertexFactoryInput Input, float4x4 World, 
     
     
      // 4. morph 준비: LOD k와 k+1의 격자 번호
-    const int k = clamp((int) floor(v), m, LANDSCAPE_LAST_LOD);
-    const int k1 = min(k + 1, LANDSCAPE_LAST_LOD); // 밉6은 없다
+    const int k = clamp((int) floor(v), m, LandscapeLastLOD);
+    const int k1 = min(k + 1, LandscapeLastLOD); // 마지막 다음 밉은 없다
     const float Alpha = v - (float) k;
     const int2 Ck = i >> (k - m);
-    const int2 Ck1 = (k < LANDSCAPE_LAST_LOD) ? (Ck >> 1) : Ck;
+    const int2 Ck1 = (k < LandscapeLastLOD) ? (Ck >> 1) : Ck;
 
     // 5. 위치: 두 LOD 격자 위치를 섞는다
-    const float Qk = (float) ((64 >> k) - 1);
-    const float Qk1 = (float) ((64 >> k1) - 1);
-    const float2 LocalXY = lerp(float2(Ck) * (LANDSCAPE_COMPONENT_QUADS / Qk),
-                                float2(Ck1) * (LANDSCAPE_COMPONENT_QUADS / Qk1), Alpha);
+    const float Qk = LandscapeLODQuads(k);
+    const float Qk1 = LandscapeLODQuads(k1);
+    const float2 LocalXY = lerp(float2(Ck) * (Q0 / Qk),
+                                float2(Ck1) * (Q0 / Qk1), Alpha);
 
     // 6. 높이·법선: 밉 k와 k+1을 섞는다
     const FLandscapeSample A = LandscapeLoad(Ck, k);

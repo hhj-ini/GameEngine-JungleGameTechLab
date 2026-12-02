@@ -18,7 +18,7 @@ struct FLandscapeFrameStats
 	uint32 DrawnComponents = 0;                 // 메인 뷰에서 그린 컴포넌트 수 (= 메인 뷰 드로우 콜)
 	uint32 ShadowDraws = 0;                     // 그림자 패스에서 그린 컴포넌트 수 (캐스케이드마다 따로 센다)
 	uint64 Triangles = 0;                       // 메인 뷰에서 그린 삼각형 수
-	uint32 LODCounts[LandscapeNumLODs] = {};    // LOD별 컴포넌트 수. 7단계 전까지는 모두 LOD 0
+	uint32 LODCounts[LandscapeMaxNumLODs] = {}; // LOD별 컴포넌트 수 (63칸이면 0~5만 쓴다)
 };
 
 class FLandscapeStats
@@ -32,7 +32,7 @@ public:
 	{
 		++Current.DrawnComponents;
 		Current.Triangles += InTriangles;
-		if (LOD >= 0 && LOD < LandscapeNumLODs)
+		if (LOD >= 0 && LOD < LandscapeMaxNumLODs)
 			++Current.LODCounts[LOD];
 	}
 	static void AddShadowDraw() { ++Current.ShadowDraws; }

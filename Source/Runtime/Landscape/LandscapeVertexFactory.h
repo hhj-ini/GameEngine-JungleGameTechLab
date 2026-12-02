@@ -33,7 +33,9 @@ struct FLandscapeComponentConstants
 	int32 NumComponentsX = 0;       // 표 한 줄 폭, 가장자리 검사 (16, 16)
 	int32 NumComponentsY = 0;
 	float InvLODBlendRange = 10.0f; // UE LODBlendRange 0.1의 역수. 가장자리 10% 띠에서만 이웃 LOD와 섞는다
-	float Pad[3] = {};
+	int32 ComponentVerts = 64;      // 섹션 한 변 정점 수 (= 칸 + 1). 셰이더가 LOD m 칸 수 (Verts >> m) - 1을 구한다
+	int32 LastLOD = 5;             // 마지막 LOD 번호 (= LOD 수 - 1)
+	float Pad = 0.0f;
 };
 static_assert(sizeof(FLandscapeComponentConstants) % 16 == 0);
 

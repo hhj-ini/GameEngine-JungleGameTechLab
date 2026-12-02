@@ -5,13 +5,24 @@
 class FVertexBuffer;
 class FIndexBuffer;
 
-// 컴포넌트 한 장이 맡는 칸 수 (가로·세로). UE 규격: 2^n - 1 = 63칸, 정점은 한 변에 64개.
-// 63칸이어야 정점 수(64)가 2의 거듭제곱이라 밉을 반씩 줄일 때 끝 정점이 정확히 맞는다 (64→32→…→2)
-inline constexpr int32 LandscapeComponentQuads = 63;
-// 컴포넌트 하이트맵 텍스처 한 변 크기 = 정점 수
-inline constexpr int32 LandscapeHeightmapSize = LandscapeComponentQuads + 1;
-// 밉 단계 수: 64, 32, 16, 8, 4, 2 (정점 2개 = 칸 1개가 마지막). 7단계 LOD가 이 수만큼 쓴다
-inline constexpr int32 LandscapeNumLODs = 6;
+// 컴포넌트 한 변 칸 수로 고를 수 있는 값 (UE SectionSizes와 같다).
+// 2^n - 1칸이어야 정점 수가 2의 거듭제곱이라 밉을 반씩 줄일 때 끝 정점이 정확히 맞는다 (64→32→…→2)
+inline constexpr int32 LandscapeSectionSizes[] = { 7, 15, 31, 63, 127, 255 };
+// 기본값. 1009 = 16x63+1
+inline constexpr int32 LandscapeDefaultSectionSize = 63;
+// 한 축 컴포넌트 수 상한 (UE import와 같은 32). 컴포넌트마다 CPU 비용이 붙는다
+inline constexpr int32 LandscapeMaxComponentsPerAxis = 32;
+// LOD 수의 최댓값 = log2(255 + 1). 고정 배열 크기에만 쓴다
+inline constexpr int32 LandscapeMaxNumLODs = 8;
+
+// 칸 수 → LOD(밉) 수. 정점 64개면 64, 32, 16, 8, 4, 2로 6단계 (정점 2개 = 칸 1개가 마지막)
+inline int32 GetLandscapeNumLODs(int32 ComponentQuads)
+{
+	int32 NumLODs = 0;
+	for (int32 Verts = ComponentQuads + 1; Verts > 1; Verts >>= 1)
+		++NumLODs;
+	return NumLODs;
+}
 
 // 공유 격자의 정점. 컴포넌트 안 격자 좌표(0~63)만 가진다.
 // 높이·기울기는 컴포넌트마다 다른 하이트맵 텍스처에서 VF_Landscape.hlsli가 읽는다.
@@ -35,12 +46,15 @@ public:
 	uint32 GetLODStartIndex(int32 LOD) const { return LODStartIndex[LOD]; }
 	uint32 GetLODIndexCount(int32 LOD) const { return LODIndexCount[LOD]; }
 	int32 GetComponentQuads() const { return ComponentQuads; }
+	int32 GetComponentVerts() const { return ComponentQuads + 1; }   // = 하이트맵 칸 한 변 텍셀 수
+	int32 GetNumLODs() const { return NumLODs; }
 
 private:
 	void CreateIndexBuffers();
 	int32 ComponentQuads = 0;
-	uint32 LODStartIndex[LandscapeNumLODs] = {};
-	uint32 LODIndexCount[LandscapeNumLODs] = {};
+	int32 NumLODs = 0;
+	uint32 LODStartIndex[LandscapeMaxNumLODs] = {};
+	uint32 LODIndexCount[LandscapeMaxNumLODs] = {};
 	TUniquePtr<FVertexBuffer> VertexBuffer;
 	TUniquePtr<FIndexBuffer> IndexBuffer;
 };

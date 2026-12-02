@@ -5,6 +5,7 @@
 
 FLandscapeSharedBuffers::FLandscapeSharedBuffers(int32 InComponentQuads)
 	: ComponentQuads(InComponentQuads)
+	, NumLODs(GetLandscapeNumLODs(InComponentQuads))   // 63칸 → 6, 31칸 → 5
 {
 	int32 Strides = ComponentQuads + 1;
 
@@ -30,7 +31,7 @@ void FLandscapeSharedBuffers::CreateIndexBuffers()
 	// 밉0~5까지 인덱스 버퍼를 만든다. 밉이 하나 내려가면 장도 512 → 256 → 128로 줄어드니 칸 시작과 크기를 같이 반으로 나눈다
 	const int32 Stride = ComponentQuads + 1;   // 한 변 정점 수
 	TArray<uint32> AllIndices;
-	for (int32 Level = 0; Level < LandscapeNumLODs; ++Level)
+	for (int32 Level = 0; Level < NumLODs; ++Level)
 	{
 		const int32 Q = ComponentQuads >> Level;   // 한 변 칸 수
 		LODStartIndex[Level] = static_cast<uint32>(AllIndices.Num());

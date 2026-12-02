@@ -56,13 +56,23 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	// 같은 조각을 이미 만들었으면 다시 만들지 않는다
 	// 법선이 월드 비율로 구워져 있으므로 CellSize·HeightScale이 바뀌어도 다시 굽는다
 	const FTerrainData& Data = LandscapeActor->GetTerrainData();
+	// Blend Range(UE LODBlendRange)의 역수. 셰이더는 가장자리 이 비율의 띠에서만 이웃 LOD와 섞는다 (0.1 → 10)
+	const float InvLODBlendRange = 1.0f / (std::max)(LandscapeActor->LODBlendRange, 0.01f);
 	if (VertexFactory.IsValid() && SharedBuffers == LandscapeActor->GetSharedBuffers()
 		&& HeightmapAtlas == LandscapeActor->GetHeightmapAtlas()
 		&& RenderSystem == LandscapeActor->GetRenderSystem()
 		&& BuiltBaseX == Component->SectionBaseX && BuiltBaseY == Component->SectionBaseY
 		&& BuiltCellSize == Data.CellSize && BuiltHeightScale == Data.HeightScale
 		&& BuiltNormalMapRevision == LandscapeActor->GetNormalMapRevision())
+	{
+		// 굽은 것은 그대로다. Blend Range만 바뀌었으면 cbuffer만 다시 올린다
+		if (ComponentConstants && BuiltConstants.InvLODBlendRange != InvLODBlendRange)
+		{
+			BuiltConstants.InvLODBlendRange = InvLODBlendRange;
+			RenderCommand::UpdateBufferData(ComponentConstants.get(), &BuiltConstants);
+		}
 		return;
+	}
 
 	RenderSystem = LandscapeActor->GetRenderSystem();
 	SharedBuffers = LandscapeActor->GetSharedBuffers();
@@ -72,9 +82,10 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 		|| !RenderSystem || !RenderSystem->IsValid())
 		return;
 
-	// SectionBase는 정점 번호, 조각 번호 = SectionBase / 63.  (441, 252) → (7, 4) → 0번 장 (448, 256) 칸
-	const int32 CX = Component->SectionBaseX / LandscapeComponentQuads;
-	const int32 CY = Component->SectionBaseY / LandscapeComponentQuads;
+	// SectionBase는 정점 번호, 조각 번호 = SectionBase / 섹션 칸 수.  (441, 252) / 63 → (7, 4) → 0번 장 (448, 256) 칸
+	const int32 Quads = SharedBuffers->GetComponentQuads();
+	const int32 CX = Component->SectionBaseX / Quads;
+	const int32 CY = Component->SectionBaseY / Quads;
 	const FLandscapeHeightmapSlot Slot = HeightmapAtlas->GetSlot(CX, CY);
 	if (!Slot.Texture)
 		return;
@@ -97,7 +108,12 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	Constants.ComponentY = CY;
 	Constants.NumComponentsX = RenderSystem->GetNumComponentsX();
 	Constants.NumComponentsY = RenderSystem->GetNumComponentsY();
+	// 섹션 크기. 셰이더가 LOD m 격자를 펴고 마지막 LOD를 알 수 있도록 (63칸 → 64, 5)
+	Constants.ComponentVerts = SharedBuffers->GetComponentVerts();
+	Constants.LastLOD = SharedBuffers->GetNumLODs() - 1;
+	Constants.InvLODBlendRange = InvLODBlendRange;
 	RenderCommand::UpdateBufferData(ComponentConstants.get(), &Constants);
+	BuiltConstants = Constants;
 
 	FLandscapeComponentParams Params;	// Splat용 Parameter 세팅
 	Params.SectionBase = FVector2(Component->SectionBaseX, Component->SectionBaseY);
@@ -143,11 +159,12 @@ namespace
 		return static_cast<uint8>(std::clamp(Value01, 0.0f, 1.0f) * 255.0f + 0.5f);
 	}
 
-	// LOD 번호(0 ~ LandscapeNumLODs-1) → 디버그 색. UE GEngine->LODColorationColors 대응
+	// LOD 번호(0 ~ LandscapeMaxNumLODs-1) → 디버그 색. UE GEngine->LODColorationColors 대응
 	FVector4 GetLandscapeLODColor(int32 LOD)
 	{
 		// UE BaseEngine.ini LODColorationColors 순서: 흰, 빨강, 초록, 파랑, 노랑, 자홍
-		static const FVector4 Colors[LandscapeNumLODs] =
+		// 127·255칸 섹션은 LOD가 7·8단계라 청록, 주황을 더한다
+		static const FVector4 Colors[LandscapeMaxNumLODs] =
 		{
 			FVector4(1.0f, 1.0f, 1.0f, 1.0f),
 			FVector4(1.0f, 0.0f, 0.0f, 1.0f),
@@ -155,16 +172,18 @@ namespace
 			FVector4(0.0f, 0.0f, 1.0f, 1.0f),
 			FVector4(1.0f, 1.0f, 0.0f, 1.0f),
 			FVector4(1.0f, 0.0f, 1.0f, 1.0f),
+			FVector4(0.0f, 1.0f, 1.0f, 1.0f),
+			FVector4(1.0f, 0.5f, 0.0f, 1.0f),
 		};
-		return Colors[std::clamp(LOD, 0, LandscapeNumLODs - 1)];
+		return Colors[std::clamp(LOD, 0, LandscapeMaxNumLODs - 1)];
 	}
 
 	// UE LevelColorationUnlitMaterial + FColoredMaterialRenderProxy 대응.
 	// 색만 다른 Unlit 머티리얼을 LOD마다 한 번 만들어 둔다
 	UMaterial* GetLandscapeLODMaterial(int32 LOD)
 	{
-		static UMaterial* Materials[LandscapeNumLODs] = {};
-		UMaterial*& LODMaterial = Materials[std::clamp(LOD, 0, LandscapeNumLODs - 1)];
+		static UMaterial* Materials[LandscapeMaxNumLODs] = {};
+		UMaterial*& LODMaterial = Materials[std::clamp(LOD, 0, LandscapeMaxNumLODs - 1)];
 		if (!LODMaterial)
 		{
 			LODMaterial = UMaterial::CreateInstance(UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial"));
@@ -195,9 +214,10 @@ bool FLandscapeComponentSceneProxy::BakeHeightmap(const ULandscapeComponent& Com
 	//   B = 월드 법선 X * 0.5 + 0.5
 	//   A = 월드 법선 Y * 0.5 + 0.5  (Z는 셰이더가 sqrt(1 - X² - Y²)로 구한다)
 	// 법선은 월드 비율(CellSize, HeightScale)로 굽는다. 그래서 두 값이 바뀌면 다시 구워야 한다
-	const int32 Size0 = LandscapeHeightmapSize;
-	const int32 NumMips = LandscapeNumLODs;
-	const float Quads = static_cast<float>(LandscapeComponentQuads);
+	// 섹션 크기는 공유 버퍼가 알고 있다 (63칸 → 정점 64, 밉 6장)
+	const int32 Size0 = SharedBuffers->GetComponentVerts();
+	const int32 NumMips = SharedBuffers->GetNumLODs();
+	const float Quads = static_cast<float>(SharedBuffers->GetComponentQuads());
 	// 높이(0~1) 기울기 → 월드 기울기. 칸 1개(CellSize cm) 갈 때 몇 cm 오르는가
 	const float SlopeScale = Data.HeightScale / Data.CellSize;
 
@@ -281,10 +301,10 @@ void FLandscapeComponentSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, 
 		if (bMainView)
 			RenderSystem->UpdateForView(View);
 
-		const int32 CX = BuiltBaseX / LandscapeComponentQuads;
-		const int32 CY = BuiltBaseY / LandscapeComponentQuads;
+		const int32 CX = BuiltBaseX / SharedBuffers->GetComponentQuads();
+		const int32 CY = BuiltBaseY / SharedBuffers->GetComponentQuads();
 		const float LODValue = RenderSystem->GetLOD(CX, CY);   // 소수부는 7-5에서 셰이더가 morph로 쓴다
-		LOD = std::clamp(static_cast<int32>(LODValue), 0, LandscapeNumLODs - 1);
+		LOD = std::clamp(static_cast<int32>(LODValue), 0, SharedBuffers->GetNumLODs() - 1);
 	}
 
 	// 조각 하나 = 드로우 1개

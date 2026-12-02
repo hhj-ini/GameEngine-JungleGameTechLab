@@ -54,6 +54,12 @@ public:
     uint32 ElementSize = 0; // sizeof(멤버)
     uint32 PropertyFlags = CPF_Default;
 
+    // UPROPERTY(Category="...", meta=(DisplayName="..."))로 KHT가 넣는다 (UE: GetMetaData("Category"), GetDisplayNameText())
+    FString Category;    // 비면 디테일 패널이 클래스 이름 헤더에 둔다
+    FString DisplayName; // 비면 멤버 이름을 라벨로 쓴다
+
+    const FString& GetDisplayName() const { return DisplayName.empty() ? Name : DisplayName; }
+
     bool HasAnyFlags(uint32 InFlags) const { return (PropertyFlags & InFlags) != 0; }
 
     // 파일로 저장하거나 복제할 때(Persistent) Transient는 건너뛴다 (UE: FProperty::ShouldSerializeValue)

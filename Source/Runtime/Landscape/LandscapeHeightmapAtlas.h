@@ -1,12 +1,11 @@
 #pragma once
 
 #include "Core/Types.h"
-#include "Landscape/LandscapeSharedBuffers.h"   // LandscapeHeightmapSize (조각 한 변 정점 수 = 64)
 
 class FTexture2D;
 
+// 장 한 변 크기 (UE MAX_HEIGHTMAP_TEXTURE_SIZE). 장당 조각 수 = 512 / 조각 정점 수
 inline constexpr int32 LandscapeMaxHeightmapTextureSize = 512;
-inline constexpr int32 LandscapeComponentsPerHeightmap = LandscapeMaxHeightmapTextureSize / LandscapeHeightmapSize;
 
 struct FLandscapeHeightmapSlot
 {
@@ -18,7 +17,8 @@ class FLandscapeHeightmapAtlas
 {
 public:
 	// 조각 수는 하이트맵에서 나온 값을 그대로 받는다. 어떤 하이트맵이 와도 장 수는 여기서 계산된다
-	FLandscapeHeightmapAtlas(int32 InNumComponentsX, int32 InNumComponentsY);
+	// InComponentVerts = 조각 한 변 정점 수 (= 칸 한 변 텍셀 수, 64), InNumLODs = 밉 수 (6)
+	FLandscapeHeightmapAtlas(int32 InNumComponentsX, int32 InNumComponentsY, int32 InComponentVerts, int32 InNumLODs);
 	~FLandscapeHeightmapAtlas();
 
 	bool IsValid() const { return !Textures.IsEmpty(); }
@@ -37,6 +37,9 @@ public:
 private:
 	int32 NumComponentsX = 0;
 	int32 NumComponentsY = 0;
+	int32 ComponentVerts = 0;            // 칸 한 변 텍셀 수 (64)
+	int32 NumLODs = 0;                   // 장의 밉 수 (칸이 2텍셀이 될 때까지)
+	int32 ComponentsPerHeightmap = 0;    // 장 한 변에 들어가는 조각 수 (512 / 64 = 8)
 	int32 NumHeightmapsX = 0;
 	int32 NumHeightmapsY = 0;
 	TArray<TUniquePtr<FTexture2D>> Textures;   // [HmY * NumHeightmapsX + HmX], 모두 512x512

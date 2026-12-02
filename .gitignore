@@ -477,3 +477,6 @@ Tools/SnowMountain/build_snow_mountain.py
 !/Source/ThirdParty/NvCloth/1.1.6/lib/**
 !/Source/ThirdParty/RecastNavigation/1.6.0/lib/**
 !Source/ThirdParty/FBX/lib/**
+
+# 지형 데이터 도구 (로컬 전용): 스크립트, VWorld API 키, 내려받은 원본 데이터
+Setup/Tools/

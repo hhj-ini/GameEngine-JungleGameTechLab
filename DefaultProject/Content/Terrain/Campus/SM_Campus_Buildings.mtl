@@ -1,0 +1,12 @@
+newmtl Roof
+Kd 1 1 1
+
+newmtl WallWindowA
+Kd 1 1 1
+
+newmtl WallWindowB
+Kd 1 1 1
+
+newmtl WallPlain
+Kd 1 1 1
+

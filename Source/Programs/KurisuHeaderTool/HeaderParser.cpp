@@ -608,9 +608,18 @@ void FHeaderParser::ParseEnum()
                 {
                     Entry.bHidden = true;
                 }
+                else if (Meta.Key == "DisplayName")
+                {
+                    // UMETA(DisplayName="63x63 Quads"): 콤보박스에 보일 글자. 저장은 항목 이름 그대로
+                    if (Meta.Value.empty())
+                    {
+                        Error(Meta.Line, "UMETA DisplayName needs a value, e.g. UMETA(DisplayName=\"63x63 Quads\").");
+                    }
+                    Entry.DisplayName = Meta.Value;
+                }
                 else
                 {
-                    Error(Meta.Line, "Unknown UMETA specifier " + Quote(Meta.Key) + ". Only Hidden is supported.");
+                    Error(Meta.Line, "Unknown UMETA specifier " + Quote(Meta.Key) + ". Use Hidden or DisplayName.");
                 }
             }
         }
@@ -822,6 +831,21 @@ void FHeaderParser::ResolvePropertySpecifiers(const std::vector<FSpecifier>& Spe
         {
             ResolvePropertyMeta(Specifier, Property);
         }
+        else if (Specifier.Key == "Category")
+        {
+            // UPROPERTY(Category="LOD Distribution"): 디테일 패널에서 같은 Category끼리 헤더 하나로 묶는다 (UE Category)
+            if (Specifier.Value.empty())
+            {
+                Error(Specifier.Line, "Category needs a value, e.g. Category=\"Landscape\".");
+                continue;
+            }
+            if (!Property.Category.empty())
+            {
+                Error(Specifier.Line, "Duplicate specifier 'Category'.");
+                continue;
+            }
+            Property.Category = Specifier.Value;
+        }
         else
         {
             Error(Specifier.Line, "Unknown UPROPERTY specifier " + Quote(Specifier.Key) + ".");
@@ -870,11 +894,26 @@ void FHeaderParser::ResolvePropertyMeta(const FSpecifier& MetaSpecifier, FProper
 
     for (const FSpecifier& Entry : MetaSpecifier.Children)
     {
+        // DisplayName은 숫자가 아니라 라벨 문자열이다. FPropertyMeta가 아니라 FProperty::DisplayName으로 간다
+        if (Entry.Key == "DisplayName")
+        {
+            if (Entry.Value.empty())
+            {
+                Error(Entry.Line, "meta DisplayName needs a value, e.g. meta=(DisplayName=\"Blend Range\").");
+            }
+            else if (!Property.DisplayName.empty())
+            {
+                Error(Entry.Line, "Duplicate meta DisplayName.");
+            }
+            Property.DisplayName = Entry.Value;
+            continue;
+        }
+
         const auto KeyIt = std::find_if(std::begin(PropertyMetaKeys), std::end(PropertyMetaKeys),
             [&](const char* Key) { return Entry.Key == Key; });
         if (KeyIt == std::end(PropertyMetaKeys))
         {
-            Error(Entry.Line, "Unknown meta key " + Quote(Entry.Key) + ". Use one of ClampMin, ClampMax, UIMin, UIMax, Delta.");
+            Error(Entry.Line, "Unknown meta key " + Quote(Entry.Key) + ". Use one of ClampMin, ClampMax, UIMin, UIMax, Delta, DisplayName.");
             continue;
         }
 

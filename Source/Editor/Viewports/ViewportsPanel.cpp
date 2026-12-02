@@ -624,7 +624,8 @@ const FRenderStats& Stats = RenderData.RenderStats;
 		Lines.Add({ std::format("  Draw Calls {}   Shadow {}", L.DrawnComponents, L.ShadowDraws), ValueColor });
 		Lines.Add({ std::format("  Triangles {}", L.Triangles), ValueColor });
 		FString LODLine = "  LOD";
-		for (int32 LOD = 0; LOD < LandscapeNumLODs; ++LOD)
+		// 섹션 크기에 따라 LOD 수가 다르다 (63칸 → 0~5, 255칸 → 0~7). 최대 8칸을 다 보여 준다
+		for (int32 LOD = 0; LOD < LandscapeMaxNumLODs; ++LOD)
 			LODLine += std::format("  {}:{}", LOD, L.LODCounts[LOD]);
 		Lines.Add({ LODLine, ValueColor });
 

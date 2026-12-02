@@ -4,11 +4,14 @@
 #include "Render/RenderCommand.h"
 #include "Render/RenderDevice.h"
 
-FLandscapeHeightmapAtlas::FLandscapeHeightmapAtlas(int32 InNumComponentsX, int32 InNumComponentsY)
+FLandscapeHeightmapAtlas::FLandscapeHeightmapAtlas(int32 InNumComponentsX, int32 InNumComponentsY, int32 InComponentVerts, int32 InNumLODs)
 	: NumComponentsX(InNumComponentsX)
 	, NumComponentsY(InNumComponentsY)
+	, ComponentVerts(InComponentVerts)
+	, NumLODs(InNumLODs)
+	, ComponentsPerHeightmap(LandscapeMaxHeightmapTextureSize / InComponentVerts)   // 64 → 8, 256 → 2
 {
-	const int32 PerAtlas = LandscapeComponentsPerHeightmap;
+	const int32 PerAtlas = ComponentsPerHeightmap;
 	NumHeightmapsX = (NumComponentsX + PerAtlas - 1) / PerAtlas;
 	NumHeightmapsY = (NumComponentsY + PerAtlas - 1) / PerAtlas;
 
@@ -17,7 +20,7 @@ FLandscapeHeightmapAtlas::FLandscapeHeightmapAtlas(int32 InNumComponentsX, int32
 		FTextureDesc Desc;
 		Desc.Width = LandscapeMaxHeightmapTextureSize;
 		Desc.Height = LandscapeMaxHeightmapTextureSize;
-		Desc.MipLevels = LandscapeNumLODs;   // 512 → 16 (조각 칸으로는 64 → 2). UE도 칸이 1칸 될 때까지만 만든다
+		Desc.MipLevels = NumLODs;   // 512 → 16 (조각 칸으로는 64 → 2). UE도 칸이 1칸 될 때까지만 만든다
 		Desc.Format = ETextureFormat::B8G8R8A8_UNorm;
 		Desc.BindFlags = ETextureBindFlags::ShaderResource;
 		Desc.Usage = ETextureUsage::Default;
@@ -37,8 +40,8 @@ FLandscapeHeightmapAtlas::~FLandscapeHeightmapAtlas() = default;
 
 int32 FLandscapeHeightmapAtlas::GetAtlasNumber(int32 CX, int32 CY) const
 {
-	const int32 HmX = CX / LandscapeComponentsPerHeightmap;
-	const int32 HmY = CY / LandscapeComponentsPerHeightmap;
+	const int32 HmX = CX / ComponentsPerHeightmap;
+	const int32 HmY = CY / ComponentsPerHeightmap;
 	return HmY * NumHeightmapsX + HmX;
 }
 
@@ -50,23 +53,23 @@ FLandscapeHeightmapSlot FLandscapeHeightmapAtlas::GetSlot(int32 CX, int32 CY) co
 
 	// UE: HeightmapOffsetX = (ComponentX - ComponentsPerHeightmap * HmX) * 조각 정점 수  (= 나머지 × 64)
 	Slot.Texture = Textures[GetAtlasNumber(CX, CY)].get();
-	Slot.OffsetX = (CX % LandscapeComponentsPerHeightmap) * LandscapeHeightmapSize;
-	Slot.OffsetY = (CY % LandscapeComponentsPerHeightmap) * LandscapeHeightmapSize;
+	Slot.OffsetX = (CX % ComponentsPerHeightmap) * ComponentVerts;
+	Slot.OffsetY = (CY % ComponentsPerHeightmap) * ComponentVerts;
 	return Slot;
 }
 
 bool FLandscapeHeightmapAtlas::UploadComponent(int32 CX, int32 CY, const TArray<TArray<uint8>>& Mips) const
 {
 	const FLandscapeHeightmapSlot Slot = GetSlot(CX, CY);
-	if (!Slot.Texture || !Slot.Texture->GetRawPtr() || Mips.Num() != LandscapeNumLODs)
+	if (!Slot.Texture || !Slot.Texture->GetRawPtr() || Mips.Num() != NumLODs)
 		return false;
 
 	ID3D11DeviceContext* Context = FRenderDevice::Get()->GetContext();
-	for (int32 Mip = 0; Mip < LandscapeNumLODs; ++Mip)
+	for (int32 Mip = 0; Mip < NumLODs; ++Mip)
 	{
 		// 밉이 하나 내려가면 장도 512 → 256 → 128로 줄어드니 칸 시작과 크기를 같이 반으로 나눈다
 		// (7,4) 밉0: (448,256) 64x64,  밉1: (224,128) 32x32,  밉2: (112,64) 16x16
-		const int32 Size = LandscapeHeightmapSize >> Mip;
+		const int32 Size = ComponentVerts >> Mip;
 		if (Mips[Mip].Num() != Size * Size * 4)
 			return false;
 

@@ -1,6 +1,5 @@
 #include "EnginePCH.h"
 #include "Landscape/LandscapeRenderSystem.h"
-#include "Landscape/LandscapeSharedBuffers.h"   // LandscapeNumLODs
 #include "Render/RenderCommand.h"
 #include "Render/RenderPacket.h"                // FViewContext
 #include "Render/Buffer.h"
@@ -8,9 +7,10 @@
 #include <cmath>
 #include <cstring>
 
-FLandscapeRenderSystem::FLandscapeRenderSystem(int32 InNumComponentsX, int32 InNumComponentsY, float InLODDistance0)
+FLandscapeRenderSystem::FLandscapeRenderSystem(int32 InNumComponentsX, int32 InNumComponentsY, float InLODDistance0, int32 InNumLODs)
 	: NumComponentsX(InNumComponentsX)
 	, NumComponentsY(InNumComponentsY)
+	, NumLODs(InNumLODs)
 	, LODDistance0(InLODDistance0)
 {
 	const int32 Num = NumComponentsX * NumComponentsY;   // 16 x 16 = 256
@@ -40,7 +40,9 @@ float FLandscapeRenderSystem::ComputeLOD(float Distance) const
 	// 400m → log2(400 / 63) = 2.67
 	const float D0 = (std::max)(LODDistance0, 1.0f);
 	const float L = std::log2((std::max)(Distance, D0) / D0);
-	return std::clamp(L, 0.0f, static_cast<float>(LandscapeNumLODs - 1));   // UE: min(..., LastLOD)
+	// UE: min(..., LastLOD). Max LOD Level이 있으면 그 값에서 멈춘다 (소수부 0이라 모핑도 멈춤)
+	const int32 LastLOD = (MaxLOD >= 0) ? (std::min)(MaxLOD, NumLODs - 1) : NumLODs - 1;
+	return std::clamp(L, 0.0f, static_cast<float>(LastLOD));
 }
 
 void FLandscapeRenderSystem::UpdateForView(const FViewContext& View)

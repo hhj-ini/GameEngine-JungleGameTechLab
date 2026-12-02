@@ -18,7 +18,9 @@ FPrimitiveSceneProxy* ULandscapeComponent::CreateSceneProxy()
 FBox ULandscapeComponent::CalcLocalBounds() const
 {
 	// 로컬 공간 상자. 월드 트랜스폼(스케일 포함)을 거치면 월드 AABB가 된다
-	const float Q = static_cast<float>(LandscapeComponentQuads);
+	// 한 변 = 액터가 마지막으로 깔 섹션 크기 (63)
+	const ALandscapeActor* Actor = GetLandscapeActor();
+	const float Q = static_cast<float>(Actor ? Actor->GetComponentQuads() : LandscapeDefaultSectionSize);
 	return FBox{ FVector(0.0f, 0.0f, HeightMin01), FVector(Q, Q, HeightMax01) };
 }
 

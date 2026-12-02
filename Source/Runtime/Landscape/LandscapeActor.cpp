@@ -61,6 +61,51 @@ namespace
 		Cache[Key] = Data;
 		return Data;
 	}
+
+	constexpr int32 NumLandscapeSectionSizes = sizeof(LandscapeSectionSizes) / sizeof(LandscapeSectionSizes[0]);
+
+	// 이 하이트맵에 쓸 수 있는 섹션 크기인가 (UE import 규칙)
+	// 1. 허용 목록(2^n - 1)에 있다  2. (크기 - 1)이 나누어떨어진다  3. 한 축 컴포넌트 32개 이하
+	bool IsValidSectionSize(int32 Quads, int32 SizeX, int32 SizeY)
+	{
+		bool bListed = false;
+		for (int32 Index = 0; Index < NumLandscapeSectionSizes; ++Index)
+			bListed |= (LandscapeSectionSizes[Index] == Quads);
+		if (!bListed || SizeX < 2 || SizeY < 2)
+			return false;
+
+		const int32 QuadsX = SizeX - 1;
+		const int32 QuadsY = SizeY - 1;
+		return QuadsX % Quads == 0 && QuadsY % Quads == 0
+			&& QuadsX / Quads <= LandscapeMaxComponentsPerAxis
+			&& QuadsY / Quads <= LandscapeMaxComponentsPerAxis;
+	}
+
+	// 쓸 수 있는 값 중 가장 큰 섹션. 없으면 0 (UE ChooseBestComponentSizeForImport처럼 큰 값부터 본다)
+	int32 ChooseSectionSize(int32 SizeX, int32 SizeY)
+	{
+		for (int32 Index = NumLandscapeSectionSizes - 1; Index >= 0; --Index)
+		{
+			if (IsValidSectionSize(LandscapeSectionSizes[Index], SizeX, SizeY))
+				return LandscapeSectionSizes[Index];
+		}
+		return 0;
+	}
+
+	// 로그용. 이 하이트맵에 쓸 수 있는 값 목록 (1009 → "63")
+	FString ListValidSectionSizes(int32 SizeX, int32 SizeY)
+	{
+		FString List;
+		for (int32 Index = 0; Index < NumLandscapeSectionSizes; ++Index)
+		{
+			if (!IsValidSectionSize(LandscapeSectionSizes[Index], SizeX, SizeY))
+				continue;
+			if (!List.empty())
+				List += ", ";
+			List += std::to_string(LandscapeSectionSizes[Index]);
+		}
+		return List.empty() ? FString("none") : List;
+	}
 }
 
 const FTerrainData& ALandscapeActor::GetTerrainData() const
@@ -120,8 +165,22 @@ void ALandscapeActor::BuildLandscape()
 	// 노말맵은 6단계에서 조각을 다시 굽기 전에 읽어 둔다
 	UpdateNormalMapData();
 
+	// 2-1. 섹션 크기. 이 하이트맵에 못 쓰는 값이면 쓸 수 있는 가장 큰 값으로 바꾼다 (UE import 규칙).
+	//      맞는 값이 하나도 없으면 (1025 등) 기본값 63으로 앞부분만 그린다 (3단계 경고)
+	const int32 RequestedSectionSize = static_cast<int32>(SectionSize);
+	if (!IsValidSectionSize(RequestedSectionSize, TerrainData.SizeX, TerrainData.SizeY))
+	{
+		const int32 Best = ChooseSectionSize(TerrainData.SizeX, TerrainData.SizeY);
+		const int32 Fallback = Best > 0 ? Best : LandscapeDefaultSectionSize;
+		KRS_LOG(Warning, "Landscape: section size {} does not fit {}x{} (available: {}). Using {}",
+			RequestedSectionSize, TerrainData.SizeX, TerrainData.SizeY,
+			ListValidSectionSizes(TerrainData.SizeX, TerrainData.SizeY), Fallback);
+		SectionSize = static_cast<ELandscapeSectionSize>(Fallback);   // 콤보도 실제 값을 보여 주도록
+	}
+	AppliedSectionSize = static_cast<int32>(SectionSize);
+
 	// 3. 몇 장으로 나눌지
-	const int32 Q = LandscapeComponentQuads;
+	const int32 Q = AppliedSectionSize;
 	const int32 NumX = (TerrainData.SizeX - 1) / Q;
 	const int32 NumY = (TerrainData.SizeY - 1) / Q;
 	if (NumX <= 0 || NumY <= 0)
@@ -172,9 +231,12 @@ void ALandscapeActor::BuildLandscape()
 	// 5. 공유 격자. 높이가 바뀌었을 수 있으므로 매번 새로 만든다.
 	//    프록시는 SharedBuffers 포인터가 바뀐 걸 보고 자기 높이 텍스처를 다시 굽는다
 	SharedBuffers = std::make_shared<FLandscapeSharedBuffers>(Q);
-	// 하이트맵 아틀라스: 조각 수(NumX, NumY)는 위에서 하이트맵으로 계산한 값을 그대로 넘긴다
-	HeightmapAtlas = std::make_shared<FLandscapeHeightmapAtlas>(NumX, NumY);
-	RenderSystem = std::make_shared<FLandscapeRenderSystem>(NumX, NumY, GetLODDistance0());
+	// 하이트맵 아틀라스: 조각 수(NumX, NumY)는 위에서 하이트맵으로 계산한 값을 그대로 넘긴다.
+	// 칸 크기와 밉 수는 섹션 크기에서 나온다 (63칸 → 64, 6)
+	HeightmapAtlas = std::make_shared<FLandscapeHeightmapAtlas>(NumX, NumY,
+		SharedBuffers->GetComponentVerts(), SharedBuffers->GetNumLODs());
+	RenderSystem = std::make_shared<FLandscapeRenderSystem>(NumX, NumY, GetLODDistance0(), SharedBuffers->GetNumLODs());
+	RenderSystem->SetMaxLOD(MaxLODLevel);
 
 	if (!HeightmapAtlas->IsValid())
 	{
@@ -221,8 +283,9 @@ void ALandscapeActor::BuildLandscape()
 	UpdateCollision();
 
 	bLandscapeBuilt = true;
-	KRS_LOG(Info, "Landscape built: {} ({}x{} vertices, {}x{} components, {})",
-		HeightmapFile, TerrainData.SizeX, TerrainData.SizeY, NumX, NumY, bReuse ? "reused" : "created");
+	UpdateComponentsInfo(NumX, NumY);
+	KRS_LOG(Info, "Landscape built: {} ({}x{} vertices, section {}, {}x{} components, {})",
+		HeightmapFile, TerrainData.SizeX, TerrainData.SizeY, Q, NumX, NumY, bReuse ? "reused" : "created");
 }
 
 bool ALandscapeActor::CanReuseComponents(int32 NumComponents) const
@@ -288,6 +351,23 @@ void ALandscapeActor::ReleaseLandscape()
 	RenderSystem.reset();
 	TerrainData = FTerrainData();
 	bLandscapeBuilt = false;
+	UpdateComponentsInfo(0, 0);
+}
+
+void ALandscapeActor::UpdateComponentsInfo(int32 NumX, int32 NumY)
+{
+	// UE New Landscape 패널과 같은 모양: "16 x 16", "1009 x 1009", "256"
+	if (NumX <= 0 || NumY <= 0)
+	{
+		NumComponentsText.clear();
+		OverallResolutionText.clear();
+		TotalComponentsText.clear();
+		return;
+	}
+	const int32 Q = AppliedSectionSize;
+	NumComponentsText = std::to_string(NumX) + " x " + std::to_string(NumY);
+	OverallResolutionText = std::to_string(NumX * Q + 1) + " x " + std::to_string(NumY * Q + 1);
+	TotalComponentsText = std::to_string(NumX * NumY);
 }
 
 void ALandscapeActor::RegisterAllComponents()
@@ -371,6 +451,39 @@ void ALandscapeActor::PostEditChangeProperty(const FProperty& Property)
 		// 임시: 스케일 갱신 함수가 생기기 전까지는 하이트필드를 다시 만든다 (드래그 중 매 프레임 쿠킹)
 		UpdateCollision();
 	}
+	else if (Property.Name == "SectionSize")
+	{
+		// 구조가 바뀌는 값이라 지형을 처음부터 다시 만든다 (UE도 만들 때 정하는 값).
+		// 콤보는 6개 값을 다 보여 주므로, 이 하이트맵에 못 쓰는 값을 고르면 직전 값으로 되돌린다
+		const int32 Requested = static_cast<int32>(SectionSize);
+		if (!bLandscapeBuilt || Requested == AppliedSectionSize)
+			return;   // 아직 안 깔렸으면 다음 BuildLandscape가 검사한다
+		if (!IsValidSectionSize(Requested, TerrainData.SizeX, TerrainData.SizeY))
+		{
+			KRS_LOG(Warning, "Landscape: section size {} is not available for {}x{} (available: {})",
+				Requested, TerrainData.SizeX, TerrainData.SizeY,
+				ListValidSectionSizes(TerrainData.SizeX, TerrainData.SizeY));
+			SectionSize = static_cast<ELandscapeSectionSize>(AppliedSectionSize);
+			return;
+		}
+		BuildLandscape();   // 조각 수가 바뀌므로 컴포넌트를 지우고 새로 만든다
+	}
+	else if (Property.Name == "LODBlendRange")
+	{
+		// 다시 굽지 않는다. 프록시가 cbuffer의 InvLODBlendRange만 다시 올린다
+		LODBlendRange = std::clamp(LODBlendRange, 0.01f, 1.0f);
+		for (ULandscapeComponent* Component : LandscapeComponents)
+		{
+			if (Component)	Component->MarkRenderStateDirty();
+		}
+	}
+	else if (Property.Name == "MaxLODLevel")
+	{
+		// -1 = 제한 없음. 다시 굽지 않는다. 다음 프레임에 LOD만 다시 계산한다
+		MaxLODLevel = std::clamp(MaxLODLevel, -1, LandscapeMaxNumLODs - 1);
+		if (RenderSystem)
+			RenderSystem->SetMaxLOD(MaxLODLevel);
+	}
 	else if (Property.Name == "LODDistanceScale")
 	{
 		// 0 이하면 D0가 0이 되어 log2가 깨지므로 아주 작은 값으로 막는다
@@ -445,13 +558,14 @@ bool ALandscapeActor::SampleNormalMap(float U, float V, float& OutX, float& OutY
 
 float ALandscapeActor::GetLODDistance0() const
 {
-	return LandscapeComponentQuads * CellSize * LODDistanceScale;
+	return AppliedSectionSize * CellSize * LODDistanceScale;
 }
 
 void ALandscapeActor::ApplyComponentTransforms()
 {
 	const FVector ActorLocation = GetActorLocation();
-	const float HalfQuads = LandscapeComponentQuads * 0.5f;
+	const int32 Quads = AppliedSectionSize;
+	const float HalfQuads = Quads * 0.5f;
 	if (RenderSystem)
 		RenderSystem->SetLODDistance0(GetLODDistance0());   // CellSize가 바뀌면 LOD 거리도 따라간다
 
@@ -466,8 +580,8 @@ void ALandscapeActor::ApplyComponentTransforms()
 		{
 			const FVector Center = ActorLocation + FVector(Component->SectionBaseX + HalfQuads, Component->SectionBaseY + HalfQuads, (Component->HeightMin01 + Component->HeightMax01) * 0.5f * HeightScale / CellSize) * CellSize;
 
-			RenderSystem->SetComponentCenter(Component->SectionBaseX / LandscapeComponentQuads,
-				Component->SectionBaseY / LandscapeComponentQuads, Center);
+			RenderSystem->SetComponentCenter(Component->SectionBaseX / Quads,
+				Component->SectionBaseY / Quads, Center);
 		}
 	}
 }

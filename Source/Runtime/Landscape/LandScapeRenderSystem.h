@@ -14,13 +14,16 @@ class FLandscapeRenderSystem
 {
 public:
 	// InLODDistance0 = D0 (월드 단위 cm). 컴포넌트 한 변 = 63칸 × CellSize = 6300
-	FLandscapeRenderSystem(int32 InNumComponentsX, int32 InNumComponentsY, float InLODDistance0);
+	// InNumLODs = 섹션 크기에서 나온 LOD 수 (63칸 → 6). LOD 값의 상한이 된다
+	FLandscapeRenderSystem(int32 InNumComponentsX, int32 InNumComponentsY, float InLODDistance0, int32 InNumLODs);
 	~FLandscapeRenderSystem();
 
 	bool IsValid() const { return LODBuffer != nullptr; }
 
 	// CellSize가 바뀌면 액터가 다시 넣는다. 카메라가 그대로여도 다음 프레임에 다시 계산한다
 	void SetLODDistance0(float InLODDistance0) { LODDistance0 = InLODDistance0; bHasComputed = false; }
+	// UE MaxLODLevel. -1이면 섹션 크기가 허락하는 끝(NumLODs - 1)까지. 다음 프레임에 다시 계산한다
+	void SetMaxLOD(int32 InMaxLOD) { MaxLOD = InMaxLOD; bHasComputed = false; }
 
 	// 액터가 컴포넌트를 배치할 때 넣는다 (LOD 거리 기준점)
 	void SetComponentCenter(int32 CX, int32 CY, const FVector& WorldCenter);
@@ -35,11 +38,13 @@ public:
 	int32 GetNumComponentsY() const { return NumComponentsY; }
 
 private:
-	// L = clamp(log2(max(d, D0) / D0), 0, LandscapeNumLODs - 1)
+	// L = clamp(log2(max(d, D0) / D0), 0, NumLODs - 1)
 	float ComputeLOD(float Distance) const;
 
 	int32 NumComponentsX = 0;
 	int32 NumComponentsY = 0;
+	int32 NumLODs = 0;
+	int32 MaxLOD = -1;                     // -1 = 제한 없음
 	float LODDistance0 = 0.0f;
 
 	TArray<FVector> ComponentCenters;      // [CY * NumX + CX]

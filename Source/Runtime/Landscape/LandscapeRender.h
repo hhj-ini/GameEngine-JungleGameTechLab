@@ -25,7 +25,8 @@ public:
 	void GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View) override;
 
 	const FLandscapeVertexFactory& GetVertexFactory() const { return VertexFactory; }
-	bool HasHeightTexture() const { return HeightTexture != nullptr; }
+	// 아틀라스에 이 조각의 하이트맵을 다 구웠는지. 굽기에 실패하면 UpdateRenderState가 VertexFactory를 비워 둔다
+	bool HasHeightTexture() const { return VertexFactory.IsValid(); }
 private:
 	// 64x64 BGRA8 + 밉 5장 (UE 배치)을 만들어 아틀라스 안 자기 칸 (CX, CY)에 쓴다.
 	// R·G = 높이 16bit, B·A = 구워 둔 월드 법선 X·Y (노말맵이 있으면 노말맵 값, 없으면 높이로 계산)
@@ -35,6 +36,7 @@ private:
 	TSharedPtr<FLandscapeSharedBuffers> SharedBuffers;   // 액터보다 오래 살아도 안전하도록 공유 소유
 	TSharedPtr<FLandscapeHeightmapAtlas> HeightmapAtlas; // 64조각이 같이 쓰는 하이트맵 장들. 같은 이유로 공유 소유
 	TUniquePtr<FConstantBuffer> ComponentConstants;      // 아틀라스 안 내 칸 (HeightmapScaleBias, b5)
+	FLandscapeComponentConstants BuiltConstants;          // 마지막으로 올린 값. Blend Range만 바뀌면 이것만 고쳐 다시 올린다
 	FLandscapeVertexFactory VertexFactory;
 	UMaterial* Material = nullptr;
 	int32 BuiltBaseX = -1;
