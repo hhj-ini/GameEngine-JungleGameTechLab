@@ -6,7 +6,8 @@
 //   R = 높이 상위 8bit, G = 높이 하위 8bit, B = 월드 법선 X * 0.5 + 0.5, A = 월드 법선 Y * 0.5 + 0.5
 Texture2D<float4> LandscapeHeightmap : register(t17);
 
-StructuredBuffer<float> LandscapeLODValues : register(t19); //모든 조각의 LOD (C++ FLandscapeRenderSystem).
+// 모든 조각의 LOD (C++ FLandscapeRenderSystem). t18·t19는 SplatMap 1·2, t20~t27은 SplatMap2 레이어라 t28을 쓴다
+StructuredBuffer<float> LandscapeLODValues : register(t28);
 
 // 조각마다 다른 값 (C++ FLandscapeComponentConstants)
 cbuffer LandscapeComponent : register(b5)
@@ -32,6 +33,8 @@ cbuffer LandscapeParams : register(b4)
 };
 
 Texture2D<float4> LandscapeSplatmap : register(t18);
+Texture2D<float4> LandscapeSplatmap2 : register(t19);
+
 SamplerState LandscapeSplatSampler : register(s1);
 
 struct FVertexFactoryInput

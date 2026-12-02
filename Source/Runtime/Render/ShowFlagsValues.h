@@ -33,6 +33,7 @@ SHOWFLAG(LensFlares,      false, false, PostProcess, "Lighting",   "Lens Flares"
 SHOWFLAG(CascadeBounds,   false, false, Developer, "Cascade",      "Cascade Bounds")
 SHOWFLAG(ObjectUUID,      false, false, Developer, "Pivot",        "Object UUID")
 SHOWFLAG(RootBone,        false, false, Developer, "SkeletalMesh", "Root Bone")
+SHOWFLAG(TerrainPick,     false, true,  Developer,  "Bounds",      "Terrain Pick")
 SHOWFLAG(VisualizeDepthOfField, false, false, Developer, "Camera", "Visualize Depth of Field")
 
 // ---------- Render: Show 메뉴 대신 Render 메뉴가 바꾼다 ----------

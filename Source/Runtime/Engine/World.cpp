@@ -45,6 +45,8 @@
 
 #include "Physics/PhysScene.h"
 
+#include "Engine/LevelLifecycle.h"
+
 namespace
 {
 	UWorld::FOnWorldActorDestroyed GWorldActorDestroyedCallback;
@@ -691,10 +693,17 @@ void UWorld::BeginPlay()
 		BeginPlayList.Dequeue();
 		if (Actor) Actor->BeginPlay();
 	}
+
+	FLevelLifecycle::BroadcastLevelLoad(this);
 }
 
 void UWorld::EndPlay()
 {
+	if (bBegunPlay)
+	{
+		FLevelLifecycle::BroadcastLevelUnload(this);
+	}
+
 	CoroutineScheduler.Reset();
 	bBegunPlay = false;
 	if (PlayerController)

@@ -10,13 +10,17 @@ class FStructuredBuffer;
 
 // 조각마다 다른 상수 (VF_Landscape.hlsli의 LandscapeComponent, b5). 다른 셰이더는 b0~b3만 쓴다
 inline constexpr uint32 LandscapeComponentConstantsSlot = 5;
-// 모든 조각의 LOD 표 (FLandscapeRenderSystem::LODBuffer, VF_Landscape.hlsli의 t19). t18은 SplatMap
-inline constexpr uint32 LandscapeLODValuesSlot = 19;
+// 모든 조각의 LOD 표 (FLandscapeRenderSystem::LODBuffer, VF_Landscape.hlsli의 t28).
+// t18·t19는 SplatMap 1·2, t20~t27은 SplatMap2 레이어가 쓴다
+inline constexpr uint32 LandscapeLODValuesSlot = 28;
 
 // Splat용 (VF_Landscape.hlsli의 LandscapeParams, b4)
 inline constexpr uint32 LandscapeParamsSlot = 4;
 inline constexpr uint32 LandscapeSplatMapSlot = 18;
 inline constexpr uint32 LandscapeSplatSamplerSlot = 1;
+inline constexpr uint32 LandscapeSplatMap2Slot = 19;
+inline constexpr uint32 LandscapeExtraLayerSlotBase = 20;   // t20~t23 albedo, t24~t27 normal
+inline constexpr int32  LandscapeExtraLayerCount = 8;
 
 // UE ULandscapeComponent::HeightmapScaleBias와 같은 값 + 7단계 LOD용 조각 좌표
 struct FLandscapeComponentConstants
@@ -50,11 +54,16 @@ public:
 	EVertexFactoryType GetType() const override { return EVertexFactoryType::Landscape; }
 	void Bind() const override;
 
-	void SetSplatMap(FTexture2D* InSplatmapTexture) { SplatmapTexture = InSplatmapTexture; }
+	void SetSplatMap(FTexture2D* InSplatmapTexture, int32 Index);
+
+	void SetExtraLayer(int32 Index, FTexture2D* InTexture);
+
 private:
 	FTexture2D* HeightmapTexture = nullptr;        // 이 조각이 들어 있는 아틀라스 장 (소유는 액터의 FLandscapeHeightmapAtlas)
 	FTexture2D* SplatmapTexture = nullptr;
+	FTexture2D* Splatmap2Texture = nullptr;
+	FTexture2D* ExtraLayerTextures[LandscapeExtraLayerCount] = {};
 	FConstantBuffer* ComponentConstants = nullptr; // 아틀라스 안 위치 (ScaleBias) + LOD용 좌표 (b5). 소유는 프록시
-	FStructuredBuffer* LODValues = nullptr;        // 모든 조각의 LOD 표 (t19). 소유는 액터의 FLandscapeRenderSystem
+	FStructuredBuffer* LODValues = nullptr;        // 모든 조각의 LOD 표 (t28). 소유는 액터의 FLandscapeRenderSystem
 	TUniquePtr<FConstantBuffer> ParamsBuffer;      // Splat용 (b4)
 };

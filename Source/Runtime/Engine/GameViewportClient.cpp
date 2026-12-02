@@ -112,6 +112,20 @@ bool FGameViewportClient::ScreenToWorldRay(
 	return true;
 }
 
+bool FGameViewportClient::GetMouseWorldRay(FRay* OutRay) const
+{
+	if (!OutRay || !CameraComponent || Width == 0 || Height == 0) return false;
+	if (UIMouseX < 0 || UIMouseY < 0 ||
+		UIMouseX >= static_cast<int32>(Width) || UIMouseY >= static_cast<int32>(Height))
+		return false;
+
+	*OutRay = CameraComponent->DeProjection(
+		FVector2(static_cast<float>(UIMouseX) + 0.5f, static_cast<float>(UIMouseY) + 0.5f),
+		static_cast<float>(Width),
+		static_cast<float>(Height));
+	return true;
+}
+
 UCameraComponent* FGameViewportClient::FindPlayerCamera() const
 {
 	if (!World) return nullptr;

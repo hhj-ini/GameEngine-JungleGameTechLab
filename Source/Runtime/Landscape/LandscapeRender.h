@@ -24,6 +24,8 @@ public:
 	bool HasDynamicMeshElements() const override { return true; }
 	void GetDynamicMeshElements(FRenderQueue& Queue, const FViewContext& View) override;
 
+	const FLandscapeVertexFactory& GetVertexFactory() const { return VertexFactory; }
+	bool HasHeightTexture() const { return HeightTexture != nullptr; }
 private:
 	// 64x64 BGRA8 + 밉 5장 (UE 배치)을 만들어 아틀라스 안 자기 칸 (CX, CY)에 쓴다.
 	// R·G = 높이 16bit, B·A = 구워 둔 월드 법선 X·Y (노말맵이 있으면 노말맵 값, 없으면 높이로 계산)

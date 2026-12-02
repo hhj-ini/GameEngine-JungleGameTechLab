@@ -254,7 +254,8 @@
                             "Asset": "Terrain/TestValley/M_TestValley.mat"
                         },
                         "ScriptPath": "",
-                        "SplatMap": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/Bukhan/T_Splat_BukhanMountain.png",
+                        "SplatMap": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/Bukhan/T_Splat8L_1_BukhanMountain.png",
+                        "SplatMap2": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/Bukhan/T_Splat8L_2_BukhanMountain.png",
                         "bActorEnableCollision": true
                     },
                     "RootComponentName": "DefaultSceneRoot"

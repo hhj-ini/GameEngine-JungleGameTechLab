@@ -41,8 +41,17 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	if (!LandscapeActor || Component->SectionBaseX < 0 || Component->SectionBaseY < 0)
 		return;   // AddComponent 직후, 아직 배치 전
 
-	FTexture2D* SplatResource = LandscapeActor->SplatMap ? LandscapeActor->SplatMap->GetResource() : nullptr;	// Splat 맵 Factory에 세팅
-	VertexFactory.SetSplatMap(SplatResource);
+	FTexture2D* SplatResource1 = LandscapeActor->SplatMap ? LandscapeActor->SplatMap->GetResource() : nullptr;	// Splat 첫번째 맵 Factory에 세팅
+	FTexture2D* SplatResource2 = LandscapeActor->SplatMap2 ? LandscapeActor->SplatMap2->GetResource() : nullptr;	// Splat 두번째 맵 Factory에 세팅
+	VertexFactory.SetSplatMap(SplatResource1,1);
+	VertexFactory.SetSplatMap(SplatResource2,2);
+
+	// 머티리얼 Textures[8~15] = 레이어 4~7 (albedo 4장, normal 4장). 범위 밖이면 GetTexture가 nullptr
+	for (int32 i = 0; i < LandscapeExtraLayerCount; ++i)
+	{
+		UTexture2D* Tex = Material ? Material->GetTexture(8 + i) : nullptr;
+		VertexFactory.SetExtraLayer(i, Tex ? Tex->GetResource() : nullptr);
+	}
 
 	// 같은 조각을 이미 만들었으면 다시 만들지 않는다
 	// 법선이 월드 비율로 구워져 있으므로 CellSize·HeightScale이 바뀌어도 다시 굽는다

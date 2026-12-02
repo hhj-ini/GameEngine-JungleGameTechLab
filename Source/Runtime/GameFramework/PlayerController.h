@@ -31,6 +31,9 @@ public:
 	//Wolrd Tick으로부터 전달
 	void UpdateCameraManager(float DeltaTime);
 	APlayerCameraManager* GetCameraManager() const { return PlayerCameraManager; }
+
+	// 마우스 커서 캡쳐여부
+	bool bShowMouseCursor = false;
 protected:
 	// 이번 프레임에 쌓인 마우스 이동량. ProcessPlayerInput이 쓰고 비운다
 	float MouseAxisX = 0.0f;

@@ -12,6 +12,7 @@
 #include "Math/BoxSphereBounds.h"
 #include "Render/Renderer.h"
 #include "Render/SceneRenderer.h"
+#include "Landscape/LandscapeActor.h"
 #include <imgui.h>
 
 FEditorViewportClient::FEditorViewportClient() {}
@@ -52,6 +53,18 @@ void FEditorViewportClient::FocusOnBounds(const FBoxSphereBounds& Bounds, bool b
   bFocusTransition = bSmooth;
   if (!bSmooth) { OrthoWidth = FocusTargetWidth; ViewLocation = FocusTargetLocation; }
   FarClip = FMath::Max(FarClip, Distance + Radius * 2.0f);
+}
+
+void FEditorViewportClient::FocusOnTerrainPoint(const FTerrainHit& Hit)
+{
+    // 지형 칸 몇 개 정도가 화면에 들어오는 거리로 다가간다.
+    constexpr float FocusCells = 5.0f;
+    const float CellSize = Hit.Landscape ? Hit.Landscape->CellSize : 1.0f;
+    const float Radius = FMath::Max(CellSize * FocusCells, 0.1f);
+
+    // 점을 중심으로 한 가상의 구. FocusOnBounds가 이 구가 화면에 들어오는 거리를 계산한다
+    const FBoxSphereBounds Bounds{ Hit.Location, FVector(Radius, Radius, Radius), Radius };
+    FocusOnBounds(Bounds, /*bSmooth=*/true);
 }
 
 void FEditorViewportClient::TickInput(float DeltaTime, bool bCaptured,
@@ -95,43 +108,73 @@ void FEditorViewportClient::TickInput(float DeltaTime, bool bCaptured,
 void FEditorViewportClient::UpdateGizmoAndPicking(
     FGizmo *InGizmo, const FVector2 &LocalMousePosition,
     const std::function<void(AActor *, bool)> &OnSelectActor) {
-  if (!bActive || !InGizmo) {
+    if (!bActive || !InGizmo) {
     return;
-  }
-
-  const FVector2 ViewLocalMouse(LocalMousePosition.X - Rect.X,
-                                LocalMousePosition.Y - Rect.Y);
-  FRay Ray = DeprojectScreenToWorld(ViewLocalMouse);
-  const FMatrix ViewProjection = GetViewProjectionMatrix();
-  // 플랫폼 창으로 분리해도 동일한 ImGui 입력 경로를 사용한다.
-  const bool bMouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
-
-  InGizmo->Update(Ray, ViewLocalMouse, ViewProjection,
-                  static_cast<int>(Rect.Width), static_cast<int>(Rect.Height),
-                  bMouseDown, GetViewLocation(), !IsPerspective(), ImGui::IsMouseClicked(ImGuiMouseButton_Left));
-
-  // UE처럼 뗄 때 선택한다. 끌었다면(좌클릭 드래그 카메라 조작) 선택하지 않는다.
-  // 문턱은 UEditorEngine의 LeftDragNavThreshold(3px)와 같다.
-  constexpr float ClickSelectThreshold = 3.0f;
-  const bool bClickReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
-      ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] <= ClickSelectThreshold * ClickSelectThreshold;
-  if (bClickReleased && !InGizmo->IsUsing() &&
-      InGizmo->GetHoveredAxis() < 0) {
-    const bool bCtrlToggle = ImGui::GetIO().KeyCtrl;
-    FHitResult Hit;
-    UWorld* PickingWorld = GetWorld();
-    if (PickingWorld && PickingWorld->LineTraceSingle(Ray, Hit)) {
-      if (Hit.HitComponent && Hit.HitComponent->GetOwner()) {
-        if (OnSelectActor) {
-          OnSelectActor(Hit.HitComponent->GetOwner(), bCtrlToggle);
-        }
-      }
-    } else if (!bCtrlToggle) {
-      if (OnSelectActor) {
-        OnSelectActor(nullptr, false);
-      }
     }
-  }
+
+    const FVector2 ViewLocalMouse(LocalMousePosition.X - Rect.X,
+                                LocalMousePosition.Y - Rect.Y);
+    FRay Ray = DeprojectScreenToWorld(ViewLocalMouse);
+    const FMatrix ViewProjection = GetViewProjectionMatrix();
+    // 플랫폼 창으로 분리해도 동일한 ImGui 입력 경로를 사용한다.
+    const bool bMouseDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+
+    InGizmo->Update(Ray, ViewLocalMouse, ViewProjection,
+                    static_cast<int>(Rect.Width), static_cast<int>(Rect.Height),
+                    bMouseDown, GetViewLocation(), !IsPerspective(), ImGui::IsMouseClicked(ImGuiMouseButton_Left));
+
+    // 지형 더블클릭: 그 지점으로 카메라 이동
+    // 기즈모 축 위에서는 하지 않는다 (축 드래그와 헷갈리지 않게)
+    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
+        !InGizmo->IsUsing() && InGizmo->GetHoveredAxis() < 0)
+    {
+        FHitResult ActorHit;
+        FTerrainHit TerrainHit;
+        // 액터가 지형보다 앞에 있으면 이동하지 않는다
+        if (PickActorOrTerrain(Ray, ActorHit, TerrainHit) == EViewportPickResult::Terrain)
+        {
+            FocusOnTerrainPoint(TerrainHit);
+            KRS_LOG(Info, "[EditorPick] Fly to ({:.1f}, {:.1f}, {:.1f})",
+                TerrainHit.Location.X, TerrainHit.Location.Y, TerrainHit.Location.Z);
+        }
+    }
+
+    // UE처럼 뗄 때 선택한다. 끌었다면(좌클릭 드래그 카메라 조작) 선택하지 않는다.
+    // 문턱은 UEditorEngine의 LeftDragNavThreshold(3px)와 같다.
+    constexpr float ClickSelectThreshold = 3.0f;
+    const bool bClickReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+        ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] <= ClickSelectThreshold * ClickSelectThreshold;
+    if (bClickReleased && !InGizmo->IsUsing() && InGizmo->GetHoveredAxis() < 0)
+    {
+        const bool bCtrlToggle = ImGui::GetIO().KeyCtrl;
+
+        FHitResult ActorHit;
+        FTerrainHit TerrainHit;
+        switch (PickActorOrTerrain(Ray, ActorHit, TerrainHit))
+        {
+        case EViewportPickResult::Terrain:
+            bHasTerrainPick = true;
+            LastTerrainPick = TerrainHit;
+            KRS_LOG(Info, "[EditorPick] Pos ({:.1f}, {:.1f}) Height {:.1f} Normal ({:.2f}, {:.2f}, {:.2f}) Slope {:.1f}deg",
+                TerrainHit.Location.X, TerrainHit.Location.Y, TerrainHit.Location.Z,
+                TerrainHit.Normal.X, TerrainHit.Normal.Y, TerrainHit.Normal.Z, TerrainHit.SlopeDegrees);
+            if (OnSelectActor) OnSelectActor(TerrainHit.Landscape, bCtrlToggle);
+            break;
+
+        case EViewportPickResult::Actor:
+            bHasTerrainPick = false;   // 다른 걸 찍었으면 지형 마커는 지운다
+            if (OnSelectActor) OnSelectActor(ActorHit.HitComponent->GetOwner(), bCtrlToggle);
+            break;
+
+        case EViewportPickResult::None:
+            if (!bCtrlToggle)
+            {
+                bHasTerrainPick = false;
+                if (OnSelectActor) OnSelectActor(nullptr, false);
+            }
+            break;
+        }
+    }
 }
 
 void FEditorViewportClient::MouseMove(FViewport *Viewport, int32 X, int32 Y) {}
@@ -293,6 +336,26 @@ void FEditorViewportClient::Resize(const uint32 InWidth,
     // 화면 크기 변경 시 직교 배율 유지
     OrthoWidth *= static_cast<float>(Width) / static_cast<float>(OldWidth);
   }
+}
+
+FEditorViewportClient::EViewportPickResult FEditorViewportClient::PickActorOrTerrain(const FRay& Ray, FHitResult& OutActorHit, FTerrainHit& OutTerrainHit) const
+{
+    UWorld* PickingWorld = GetWorld();
+    if (!PickingWorld) return EViewportPickResult::None;
+
+    // 1. 액터
+    const bool bActorHit = PickingWorld->LineTraceSingle(Ray, OutActorHit)
+        && OutActorHit.HitComponent && OutActorHit.HitComponent->GetOwner();
+    const float ActorDist = bActorHit ? (OutActorHit.ImpactPoint - Ray.Origin).Length() : FLT_MAX;
+
+    // 2. 지형
+    const bool bTerrainHit = PickTerrain(PickingWorld, Ray, OutTerrainHit);
+    const float TerrainDist = bTerrainHit ? (OutTerrainHit.Location - Ray.Origin).Length() : FLT_MAX;
+
+    // 3. 더 가까운 쪽 (같으면 지형)
+    if (bTerrainHit && TerrainDist <= ActorDist) return EViewportPickResult::Terrain;
+    if (bActorHit) return EViewportPickResult::Actor;
+    return EViewportPickResult::None;
 }
 
 // 뷰포트 시점 설정
