@@ -65,6 +65,15 @@ Texture2D TerrainNormal0 : register(t4);   // NormalTexture 슬롯
 Texture2D TerrainNormal1 : register(t5);   // 
 Texture2D TerrainNormal2 : register(t6);   // 
 Texture2D TerrainNormal3 : register(t7);   // 
+
+Texture2D Sp2TerrainLayer0 : register(t20);   // SplatMap2의 ColorTexture 슬롯
+Texture2D Sp2TerrainLayer1 : register(t21);   // 
+Texture2D Sp2TerrainLayer2 : register(t22);   // 
+Texture2D Sp2TerrainLayer3 : register(t23);   // 
+Texture2D Sp2TerrainNormal0 : register(t24);  // SplatMap2의 NormalTexture 슬롯
+Texture2D Sp2TerrainNormal1 : register(t25);  // 
+Texture2D Sp2TerrainNormal2 : register(t26);  // 
+Texture2D Sp2TerrainNormal3 : register(t27);  // 
 #endif
 
 SamplerState ColorSampler : register(s0);
@@ -118,10 +127,13 @@ float3 DecodeMapNormal(float3 Sample, float Encoding)
 }
 
 #if VF_LANDSCAPE
-float4 LandscapeWeights(float2 SplatUV)
+void LandscapeWeights(float2 SplatUV, out float4 w0, out float4 w1)
 {
-    float4 w = LandscapeSplatmap.Sample(LandscapeSplatSampler, SplatUV);    // SplatMap의 RGBA 값 Sampling
-    return w / max(w.r + w.g + w.b + w.a, 1e-7f);
+    w0 = LandscapeSplatmap.Sample(LandscapeSplatSampler, SplatUV);     // SplatMap1의 RGBA 값 Sampling
+    w1 = LandscapeSplatmap2.Sample(LandscapeSplatSampler, SplatUV);    // SplatMap2의 RGBA 값 Sampling
+    const float Sum = max(dot(w0, 1.0f) + dot(w1, 1.0f), 1e-7f);
+    w0 /= Sum;
+    w1 /= Sum;
 }
 
 float2 LandscapeTileUV(float3 WorldPos) //  WorldPos 기준으로 Tile에서의 UV 위치 계산
@@ -147,13 +159,18 @@ float3 GetShadingNormal(VS_OUT Input)
         ? Input.WorldNormal * rsqrt(LengthSquared)
         : float3(0.0f, 0.0f, 1.0f);
 #if VF_LANDSCAPE
-    float4 w   = LandscapeWeights(Input.UV);
+    float4 w0, w1;
+    LandscapeWeights(Input.UV, w0, w1);
     float2 uv  = LandscapeTileUV(Input.WorldPosition);
-    
-    float3 SplatNormal = DecodeLayerNormal(TerrainNormal0, uv) * w.r
-      + DecodeLayerNormal(TerrainNormal1, uv) * w.g
-      + DecodeLayerNormal(TerrainNormal2, uv) * w.b
-      + DecodeLayerNormal(TerrainNormal3, uv) * w.a;
+
+    float3 SplatNormal = DecodeLayerNormal(TerrainNormal0, uv) * w0.r
+      + DecodeLayerNormal(TerrainNormal1, uv) * w0.g
+      + DecodeLayerNormal(TerrainNormal2, uv) * w0.b
+      + DecodeLayerNormal(TerrainNormal3, uv) * w0.a
+      + DecodeLayerNormal(Sp2TerrainNormal0, uv) * w1.r
+      + DecodeLayerNormal(Sp2TerrainNormal1, uv) * w1.g
+      + DecodeLayerNormal(Sp2TerrainNormal2, uv) * w1.b
+      + DecodeLayerNormal(Sp2TerrainNormal3, uv) * w1.a;
     SplatNormal = normalize(SplatNormal);    
     
     float3 T = Input.WorldTangent.xyz - N * dot(N, Input.WorldTangent.xyz);
@@ -525,17 +542,28 @@ FUberOutput Uber_PS(VS_OUT Input, bool bIsFrontFace : SV_IsFrontFace)
     }
     float4 SurfaceColor;
 #if VF_LANDSCAPE
-     float4 w   = LandscapeWeights(Input.UV);
+     float4 w0, w1;
+     LandscapeWeights(Input.UV, w0, w1);
      float2 TileUV  = LandscapeTileUV(Input.WorldPosition);
      float4 c0 = ColorTexture.Sample(ColorSampler, TileUV);
      float4 c1 = NormalTexture.Sample(ColorSampler, TileUV);
      float4 c2 = TerrainLayer2.Sample(ColorSampler, TileUV);
      float4 c3 = TerrainLayer3.Sample(ColorSampler, TileUV);
+     float4 c4 = Sp2TerrainLayer0.Sample(ColorSampler, TileUV);
+     float4 c5 = Sp2TerrainLayer1.Sample(ColorSampler, TileUV);
+     float4 c6 = Sp2TerrainLayer2.Sample(ColorSampler, TileUV);
+     float4 c7 = Sp2TerrainLayer3.Sample(ColorSampler, TileUV);
+
      c0 = float4(pow(max(c0.rgb, 0.0f), 2.2f), c0.a);
      c1 = float4(pow(max(c1.rgb, 0.0f), 2.2f), c1.a);
      c2 = float4(pow(max(c2.rgb, 0.0f), 2.2f), c2.a);
      c3 = float4(pow(max(c3.rgb, 0.0f), 2.2f), c3.a);
-     SurfaceColor = float4(c0.rgb*w.r + c1.rgb*w.g + c2.rgb*w.b + c3.rgb*w.a, 1);
+     c4 = float4(pow(max(c4.rgb, 0.0f), 2.2f), c4.a);
+     c5 = float4(pow(max(c5.rgb, 0.0f), 2.2f), c5.a);
+     c6 = float4(pow(max(c6.rgb, 0.0f), 2.2f), c6.a);
+     c7 = float4(pow(max(c7.rgb, 0.0f), 2.2f), c7.a);
+     SurfaceColor = float4(c0.rgb*w0.r + c1.rgb*w0.g + c2.rgb*w0.b + c3.rgb*w0.a
+                         + c4.rgb*w1.r + c5.rgb*w1.g + c6.rgb*w1.b + c7.rgb*w1.a, 1);
 #else
     if (SurfaceParams.z > 0.5f)
     {
