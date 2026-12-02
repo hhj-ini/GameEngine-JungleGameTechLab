@@ -5,6 +5,10 @@
 #include "Level.h"
 #include "Landscape/LandscapeActor.h"
 
+#include "NavigationSystem/NavigationSystem.h"
+#include "NavigationSystem/NavigationData.h"
+#include "NavigationSystem/RecastNavMesh.h"
+
 namespace
 {
 	template <typename T, typename FFunc>
@@ -49,9 +53,53 @@ namespace
 	};
 
 	FLandscapeLevelHandler GLandscapeLevelHandler;
+
+	class FNavMeshLevelHandler final : public ILevelResourceHandler
+	{
+	public:
+		void OnLevelLoad(UWorld* World) override
+		{
+			UNavigationSystemV1* NavSys = World->GetNavigationSystem();
+			if (!NavSys) return;
+
+			FBox Bounds;
+			if (!NavSys->GatherNavBounds(Bounds))
+			{
+				KRS_LOG(Info, "[LevelLifecycle] NavMesh: no NavMeshBoundsVolume, skip");
+				return;
+			}
+
+			// NavMesh 데이터는 씬에 저장되지도 PIE 복제에 따라가지도 않는다.
+			// 새 레벨의 지오메트리(지형 + 스태틱 메시)로 다시 굽는다
+			NavSys->Build();
+
+			ARecastNavMesh* Recast = NavSys->GetMainRecastNavMesh();
+			KRS_LOG(Info, "[LevelLifecycle] NavMesh built (generation {})",
+				Recast ? Recast->GetBuildGeneration() : 0);
+		}
+
+		void OnLevelUnload(UWorld* World) override
+		{
+			UNavigationSystemV1* NavSys = World->GetNavigationSystem();
+			if (!NavSys) return;
+
+			// dtNavMesh, 생성기, 디버그 렌더러를 놓는다. 등록 해제 중 NavDataSet이 바뀌므로 복사본을 돈다
+			const TArray<ANavigationData*> NavDatas = NavSys->GetNavDataSet();
+			for (ANavigationData* NavData : NavDatas)
+				if (NavData)
+					NavData->UnregisterAndCleanUp();
+
+			// 옥트리는 지형·메시 컴포넌트 포인터를 쥐고 있으므로 그 컴포넌트들이 지워지기 전에 비운다
+			NavSys->CleanUp();
+			KRS_LOG(Info, "[LevelLifecycle] NavMesh unload: {} nav data cleaned", NavDatas.Num());
+		}
+	};
+
+	FNavMeshLevelHandler GNavMeshLevelHandler;
 }
 
 void LevelResourceHandlers::RegisterDefaults()
 {
 	FLevelLifecycle::RegisterHandler(&GLandscapeLevelHandler);
+	FLevelLifecycle::RegisterHandler(&GNavMeshLevelHandler);
 }
