@@ -407,7 +407,7 @@
                     "Properties": {
                         "CellSize": 0.5,
                         "HeightScale": 100.0,
-                        "HeightmapPath": "Terrain/SlopeHills/H_SlopeHills_513_L16.png",
+                        "HeightmapTexture": "Terrain/SlopeHills/H_SlopeHills_513_L16.png",
                         "LandscapeMaterial": {
                             "Asset": "Terrain/TestValley/M_TestValley.mat"
                         },

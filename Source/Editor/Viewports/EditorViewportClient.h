@@ -46,6 +46,7 @@ enum class EViewportMode
 	LightCulling,
 	Cascade,
 	Unlit,      // 이 뷰포트만 라이팅 없이 베이스 컬러로 그린다.
+	LandscapeLOD,   // 지형 컴포넌트를 LOD마다 다른 색으로 칠한다 (UE 랜드스케이프 LOD 뷰 모드). editor.ini에 번호로 저장되므로 끝에 둔다
 	Count
 };
 
@@ -165,6 +166,7 @@ public:
 	bool IsWorldNormal() const { return ViewportMode == EViewportMode::WorldNormal; }
 	bool IsLightCulling() const { return ViewportMode == EViewportMode::LightCulling; }
 	bool IsCascade() const { return ViewportMode == EViewportMode::Cascade; }
+	bool IsLandscapeLOD() const { return ViewportMode == EViewportMode::LandscapeLOD; }
 	EViewportMode GetViewportMode() const { return ViewportMode; }
 	void SetViewportMode(const EViewportMode InViewportMode) { ViewportMode = InViewportMode; }
 	float GetMaxRange() const { return MaxRange; }

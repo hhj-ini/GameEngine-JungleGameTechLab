@@ -1978,7 +1978,10 @@ namespace
 		}
 		else
 		{
+			// 텍스처 칸이 둘 이상인 객체(예: 랜드스케이프 Heightmap·NormalMap)에서 "Empty" ID가 겹치지 않게 Label로 구분한다
+			ImGui::PushID(Label);
 			ImGui::Button("Empty", { ThumbnailSize, ThumbnailSize });
+			ImGui::PopID();
 		}
 
 		if (ImGui::BeginDragDropTarget())

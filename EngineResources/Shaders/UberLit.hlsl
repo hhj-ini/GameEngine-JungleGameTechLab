@@ -121,7 +121,10 @@ float3 DecodeMapNormal(float3 Sample, float Encoding)
 float4 LandscapeWeights(float2 SplatUV)
 {
     float4 w = LandscapeSplatmap.Sample(LandscapeSplatSampler, SplatUV);    // SplatMap의 RGBA 값 Sampling
-    return w / max(w.r + w.g + w.b + w.a, 1e-7f);
+    const float Sum = w.r + w.g + w.b + w.a;
+    // SplatMap이 없으면(null SRV = 0) 가중치가 전부 0이라 색이 검고 노멀이 normalize(0) = NaN이 된다 → 첫 레이어로
+    if (Sum < 1e-4f) return float4(1.0f, 0.0f, 0.0f, 0.0f);
+    return w / Sum;
 }
 
 float2 LandscapeTileUV(float3 WorldPos) //  WorldPos 기준으로 Tile에서의 UV 위치 계산
@@ -536,6 +539,8 @@ FUberOutput Uber_PS(VS_OUT Input, bool bIsFrontFace : SV_IsFrontFace)
      c2 = float4(pow(max(c2.rgb, 0.0f), 2.2f), c2.a);
      c3 = float4(pow(max(c3.rgb, 0.0f), 2.2f), c3.a);
      SurfaceColor = float4(c0.rgb*w.r + c1.rgb*w.g + c2.rgb*w.b + c3.rgb*w.a, 1);
+     // 레이어 텍스처가 하나도 없으면(전부 0) 머티리얼 BaseColor만으로 보이게 흰색을 쓴다
+     if (dot(SurfaceColor.rgb, 1.0f) < 1e-5f) SurfaceColor = float4(1.0f, 1.0f, 1.0f, 1.0f);
 #else
     if (SurfaceParams.z > 0.5f)
     {

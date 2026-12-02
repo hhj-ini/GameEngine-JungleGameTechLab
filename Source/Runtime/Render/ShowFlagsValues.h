@@ -46,3 +46,4 @@ SHOWFLAG(VisualizeSceneDepth,   false, false, Hidden, nullptr, "Visualize Scene 
 SHOWFLAG(VisualizeCascades,     false, false, Hidden, nullptr, "Visualize Shadow Cascades")
 SHOWFLAG(VisualizeWorldNormal,  false, false, Hidden, nullptr, "Visualize World Normal")
 SHOWFLAG(VisualizeLightCulling, false, false, Hidden, nullptr, "Visualize Light Culling")
+SHOWFLAG(VisualizeLandscapeLOD, false, false, Hidden, nullptr, "Visualize Landscape LOD")

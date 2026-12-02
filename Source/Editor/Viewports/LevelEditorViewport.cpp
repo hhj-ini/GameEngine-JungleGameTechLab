@@ -76,6 +76,7 @@ void FLevelEditorViewportClient::Draw(FRenderer* Renderer)
 		EngineShowFlags.VisualizeCascades = IsCascade();
 		EngineShowFlags.VisualizeWorldNormal = IsWorldNormal();
 		EngineShowFlags.VisualizeLightCulling = IsLightCulling();
+		EngineShowFlags.VisualizeLandscapeLOD = IsLandscapeLOD();
 		RenderSettings.SceneDepthRange = MaxRange;
 	}
 

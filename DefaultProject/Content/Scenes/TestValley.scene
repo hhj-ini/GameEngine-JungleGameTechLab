@@ -249,7 +249,7 @@
                     "Properties": {
                         "CellSize": 1.0,
                         "HeightScale": 60.0,
-                        "HeightmapPath": "Terrain/Bukhan/H_BukhanMountain_505_L16.png",
+                        "HeightmapTexture": "Terrain/Bukhan/H_BukhanMountain_505_L16.png",
                         "LandscapeMaterial": {
                             "Asset": "Terrain/TestValley/M_TestValley.mat"
                         },

@@ -49,6 +49,7 @@ struct FViewContext
 	bool bGameView = false;
 	bool bShowSkeletalMesh = true;
 	bool bShowParticles = true;
+	bool bVisualizeLandscapeLOD = false;   // 지형을 LOD 색 머티리얼로 그린다 (ShowFlags.VisualizeLandscapeLOD)
 	float CameraDepth = 0.0f;
 	FMatrix ViewProjection = FMatrix::Identity;
 	void Prepare()

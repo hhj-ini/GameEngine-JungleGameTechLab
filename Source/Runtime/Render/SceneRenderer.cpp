@@ -183,6 +183,7 @@ void FSceneRenderer::InitViews(FRenderer* Renderer, const FSceneRenderOptions& O
 
 	CachedViewContext.bShowSkeletalMesh = Options.ShowFlags.SkeletalMeshes;
 	CachedViewContext.bShowParticles = Options.ShowFlags.Particles;
+	CachedViewContext.bVisualizeLandscapeLOD = Options.ShowFlags.VisualizeLandscapeLOD;
 
 	// 게임 쪽(파티클 LOD 등)이 다음 Tick에서 카메라 거리를 알 수 있게 남긴다
 	World->AddRenderedViewLocation(View.ViewLocation);

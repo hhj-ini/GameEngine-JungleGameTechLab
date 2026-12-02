@@ -51,7 +51,8 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 		&& HeightmapAtlas == LandscapeActor->GetHeightmapAtlas()
 		&& RenderSystem == LandscapeActor->GetRenderSystem()
 		&& BuiltBaseX == Component->SectionBaseX && BuiltBaseY == Component->SectionBaseY
-		&& BuiltCellSize == Data.CellSize && BuiltHeightScale == Data.HeightScale)
+		&& BuiltCellSize == Data.CellSize && BuiltHeightScale == Data.HeightScale
+		&& BuiltNormalMapRevision == LandscapeActor->GetNormalMapRevision())
 		return;
 
 	RenderSystem = LandscapeActor->GetRenderSystem();
@@ -69,7 +70,7 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	if (!Slot.Texture)
 		return;
 
-	if (!BakeHeightmap(*Component, Data, CX, CY))
+	if (!BakeHeightmap(*Component, *LandscapeActor, Data, CX, CY))
 		return;
 
 	// 4단계: UE HeightmapScaleBias와 같은 값 (LandscapeEdit.cpp: 1/SizeU, 1/SizeV, OffsetX/SizeU, OffsetY/SizeV)
@@ -99,6 +100,7 @@ void FLandscapeComponentSceneProxy::UpdateRenderState()
 	BuiltBaseY = Component->SectionBaseY;
 	BuiltCellSize = Data.CellSize;
 	BuiltHeightScale = Data.HeightScale;
+	BuiltNormalMapRevision = LandscapeActor->GetNormalMapRevision();
 }
 
 namespace
@@ -131,9 +133,47 @@ namespace
 	{
 		return static_cast<uint8>(std::clamp(Value01, 0.0f, 1.0f) * 255.0f + 0.5f);
 	}
+
+	// LOD 번호(0 ~ LandscapeNumLODs-1) → 디버그 색. UE GEngine->LODColorationColors 대응
+	FVector4 GetLandscapeLODColor(int32 LOD)
+	{
+		// UE BaseEngine.ini LODColorationColors 순서: 흰, 빨강, 초록, 파랑, 노랑, 자홍
+		static const FVector4 Colors[LandscapeNumLODs] =
+		{
+			FVector4(1.0f, 1.0f, 1.0f, 1.0f),
+			FVector4(1.0f, 0.0f, 0.0f, 1.0f),
+			FVector4(0.0f, 1.0f, 0.0f, 1.0f),
+			FVector4(0.0f, 0.0f, 1.0f, 1.0f),
+			FVector4(1.0f, 1.0f, 0.0f, 1.0f),
+			FVector4(1.0f, 0.0f, 1.0f, 1.0f),
+		};
+		return Colors[std::clamp(LOD, 0, LandscapeNumLODs - 1)];
+	}
+
+	// UE LevelColorationUnlitMaterial + FColoredMaterialRenderProxy 대응.
+	// 색만 다른 Unlit 머티리얼을 LOD마다 한 번 만들어 둔다
+	UMaterial* GetLandscapeLODMaterial(int32 LOD)
+	{
+		static UMaterial* Materials[LandscapeNumLODs] = {};
+		UMaterial*& LODMaterial = Materials[std::clamp(LOD, 0, LandscapeNumLODs - 1)];
+		if (!LODMaterial)
+		{
+			LODMaterial = UMaterial::CreateInstance(UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial"));
+			if (!LODMaterial)
+				return nullptr;
+			LODMaterial->ShadingModel = EMaterialShadingModel::Unlit;
+			LODMaterial->BaseColor = GetLandscapeLODColor(LOD);
+			// 지형 분기는 t0~t3을 레이어 색으로 섞는다. 넷 다 흰색이면 결과가 BaseColor 그대로다
+			UTexture2D* White = UAssetManager::GetAssetByPath<UTexture2D>("WhiteTexture");
+			LODMaterial->Textures.Reset();
+			for (int32 Layer = 0; Layer < 4; ++Layer)
+				LODMaterial->Textures.Add(White);
+		}
+		return LODMaterial;
+	}
 }
 
-bool FLandscapeComponentSceneProxy::BakeHeightmap(const ULandscapeComponent& Component, const FTerrainData& Data, int32 CX, int32 CY)
+bool FLandscapeComponentSceneProxy::BakeHeightmap(const ULandscapeComponent& Component, const ALandscapeActor& LandscapeActor, const FTerrainData& Data, int32 CX, int32 CY)
 {
 	// CellSize 드래그 중 다시 굽기가 얼마나 드는지 stat landscape에서 본다
 	SCOPE_CYCLE_COUNTER(LandscapeCycleStats::STAT_LandscapeBakeHeightmap);
@@ -171,29 +211,37 @@ bool FLandscapeComponentSceneProxy::BakeHeightmap(const ULandscapeComponent& Com
 				const float GY = Component.SectionBaseY + TY * Step;
 
 				const float H = SampleHeight01(Data, GX, GY);
-
-				// 중앙 차분. 간격 = 이 밉의 텍셀 간격 (거친 LOD일수록 넓게 보아 평균 경사가 된다).
-				// 맵 끝에서는 안쪽 한쪽만 보도록 실제 거리로 나눈다
 				const float MaxX = static_cast<float>(Data.SizeX - 1);
 				const float MaxY = static_cast<float>(Data.SizeY - 1);
-				const float XL = (std::max)(GX - Step, 0.0f), XR = (std::min)(GX + Step, MaxX);
-				const float YD = (std::max)(GY - Step, 0.0f), YU = (std::min)(GY + Step, MaxY);
-				const float DhDx = (SampleHeight01(Data, XR, GY) - SampleHeight01(Data, XL, GY)) / (std::max)(XR - XL, 1e-4f);
-				const float DhDy = (SampleHeight01(Data, GX, YU) - SampleHeight01(Data, GX, YD)) / (std::max)(YU - YD, 1e-4f);
 
-				// 월드 법선 (액터 회전 0 기준). (-dZ/dX, -dZ/dY, 1)을 정규화
-				const float NX = -DhDx * SlopeScale;
-				const float NY = -DhDy * SlopeScale;
-				const float InvLen = 1.0f / std::sqrt(NX * NX + NY * NY + 1.0f);
+				// 노말맵이 있으면 그 값을 그대로 굽는다 (정점 위치의 UV에서 쌍선형)
+				float UnitNX = 0.0f;
+				float UnitNY = 0.0f;
+				if (!LandscapeActor.SampleNormalMap(GX / MaxX, GY / MaxY, UnitNX, UnitNY))
+				{
+					// 중앙 차분. 간격 = 이 밉의 텍셀 간격 (거친 LOD일수록 넓게 보아 평균 경사가 된다).
+					// 맵 끝에서는 안쪽 한쪽만 보도록 실제 거리로 나눈다
+					const float XL = (std::max)(GX - Step, 0.0f), XR = (std::min)(GX + Step, MaxX);
+					const float YD = (std::max)(GY - Step, 0.0f), YU = (std::min)(GY + Step, MaxY);
+					const float DhDx = (SampleHeight01(Data, XR, GY) - SampleHeight01(Data, XL, GY)) / (std::max)(XR - XL, 1e-4f);
+					const float DhDy = (SampleHeight01(Data, GX, YU) - SampleHeight01(Data, GX, YD)) / (std::max)(YU - YD, 1e-4f);
+
+					// 월드 법선 (액터 회전 0 기준). (-dZ/dX, -dZ/dY, 1)을 정규화
+					const float NX = -DhDx * SlopeScale;
+					const float NY = -DhDy * SlopeScale;
+					const float InvLen = 1.0f / std::sqrt(NX * NX + NY * NY + 1.0f);
+					UnitNX = NX * InvLen;
+					UnitNY = NY * InvLen;
+				}
 
 				const uint32 H16 = static_cast<uint32>(std::clamp(H, 0.0f, 1.0f) * 65535.0f + 0.5f);
 
 				// B8G8R8A8은 메모리 순서가 B, G, R, A다
 				uint8* Out = &Texels[(TY * Size + TX) * 4];
-				Out[0] = EncodeUNorm8(NX * InvLen * 0.5f + 0.5f);   // B
+				Out[0] = EncodeUNorm8(UnitNX * 0.5f + 0.5f);        // B
 				Out[1] = static_cast<uint8>(H16 & 0xFF);             // G = 높이 하위
 				Out[2] = static_cast<uint8>(H16 >> 8);               // R = 높이 상위
-				Out[3] = EncodeUNorm8(NY * InvLen * 0.5f + 0.5f);   // A
+				Out[3] = EncodeUNorm8(UnitNY * 0.5f + 0.5f);        // A
 			}
 		}
 	}
@@ -235,6 +283,12 @@ void FLandscapeComponentSceneProxy::GetDynamicMeshElements(FRenderQueue& Queue, 
 	Packet.Proxy = this;                 // 월드 행렬은 MeshPassProcessor가 Proxy->GetLocalToWorld()로 읽는다
 	Packet.VertexFactory = &VertexFactory;
 	Packet.Material = Material;
+	// 랜드스케이프 LOD 뷰 모드: 메인 뷰만 LOD 색 머티리얼로 바꾼다 (그림자 패스는 원래 머티리얼)
+	if (bMainView && View.bVisualizeLandscapeLOD)
+	{
+		if (UMaterial* LODMaterial = GetLandscapeLODMaterial(LOD))
+			Packet.Material = LODMaterial;
+	}
 	Packet.StartIndex = SharedBuffers->GetLODStartIndex(LOD);
 	Packet.IndexCount = SharedBuffers->GetLODIndexCount(LOD);
 

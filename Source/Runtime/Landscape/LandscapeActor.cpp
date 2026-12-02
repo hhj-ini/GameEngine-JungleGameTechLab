@@ -7,10 +7,62 @@
 #include "Landscape/LandscapeRenderSystem.h"
 #include "Asset/AssetManager.h"
 #include "Asset/LandscapeHeightmap.h"
+#include "Asset/AssetUtils.h"
+#include "stb_image.h"   // 구현(STB_IMAGE_IMPLEMENTATION)은 ImageLoader.cpp에 있다
 #include "UObject/Property.h"
 #include "Serialization/StructuredArchiveSlots.h"
 #include <algorithm>
 #include <cmath>
+#include <memory>
+
+namespace
+{
+	// 노말맵 PNG를 읽어 X·Y 두 채널만 남긴다.
+	// 같은 경로는 한 번만 푼다: 에디터 액터와 PIE 복제본이 같은 메모리를 쓰고, 아무도 안 쓰면 풀린다 (weak_ptr)
+	TSharedPtr<FLandscapeNormalMapPixels> LoadNormalMapPixels(const FString& Path)
+	{
+		static TMap<FString, std::weak_ptr<FLandscapeNormalMapPixels>> Cache;
+		const FString Key = FAssetUtils::GetAssetKey(Path);
+		if (std::weak_ptr<FLandscapeNormalMapPixels>* Found = Cache.Find(Key))
+		{
+			if (TSharedPtr<FLandscapeNormalMapPixels> Alive = Found->lock())
+				return Alive;
+		}
+
+		const FString FilePath = FAssetUtils::ResolveAssetFilePath(Path);
+		const FString& OpenPath = FilePath.empty() ? Path : FilePath;
+
+		int W = 0, H = 0, Channels = 0;
+		// 4채널로 펼쳐 받는다. 회색+알파(2채널) PNG는 R=G=B=회색, A=알파가 된다
+		stbi_uc* Pixels = stbi_load(OpenPath.c_str(), &W, &H, &Channels, 4);
+		if (!Pixels)
+		{
+			KRS_LOG(Warning, "Landscape: failed to load normal map {} ({})", Path, stbi_failure_reason());
+			return nullptr;
+		}
+		if (Channels == 1)
+		{
+			KRS_LOG(Warning, "Landscape: normal map {} has 1 channel. X and Y will be the same value", Path);
+		}
+
+		const int32 YChannel = (Channels == 2) ? 3 : 1;   // 회색+알파면 Y = 알파, 아니면 Y = G
+		TSharedPtr<FLandscapeNormalMapPixels> Data = std::make_shared<FLandscapeNormalMapPixels>();
+		Data->Width = W;
+		Data->Height = H;
+		Data->XY.SetNum(W * H * 2);
+		for (int32 Index = 0; Index < W * H; ++Index)
+		{
+			Data->XY[Index * 2 + 0] = Pixels[Index * 4 + 0];
+			Data->XY[Index * 2 + 1] = Pixels[Index * 4 + YChannel];
+		}
+		stbi_image_free(Pixels);   // stb가 malloc한 메모리라 직접 해제
+
+		KRS_LOG(Info, "Landscape normal map {}: {}x{} (ch {})", Path, W, H, Channels);
+		Cache[Key] = Data;
+		return Data;
+	}
+}
+
 const FTerrainData& ALandscapeActor::GetTerrainData() const
 {
 	// 에디터에서 액터를 옮겨도 질의 결과가 따라가게 한다
@@ -43,21 +95,30 @@ void ALandscapeActor::BuildLandscape()
 	if (HeightScale <= 0.0f)
 		HeightScale = AppliedHeightScale;
 
-	// 1. 에셋 (AssetManager가 캐시한다)
-	ULandscapeHeightmap* Heightmap = UAssetManager::LoadLandscapeHeightmap(HeightmapPath);
-	if (!Heightmap)
+	// 1. 에셋. 칸이 비었으면 지형도 없다
+	if (!HeightmapTexture)
+	{
+		ReleaseLandscape();
+		return;
+	}
+	// 칸의 텍스처는 8비트라 높이로 쓰지 않는다. 같은 PNG를 16비트로 다시 읽는다 (AssetManager가 캐시한다)
+	const FString HeightmapFile = HeightmapTexture->GetPath();
+	ULandscapeHeightmap* HeightmapAsset = UAssetManager::LoadLandscapeHeightmap(HeightmapFile);
+	if (!HeightmapAsset)
 	{
 		ReleaseLandscape();
 		return;
 	}
 
 	// 2. 이 액터의 FTerrainData
-	TerrainData = Heightmap->Data;
+	TerrainData = HeightmapAsset->Data;
 	TerrainData.CellSize = CellSize;
 	TerrainData.HeightScale = HeightScale;
 	TerrainData.Origin = GetActorLocation();
 	AppliedCellSize = CellSize;
 	AppliedHeightScale = HeightScale;
+	// 노말맵은 6단계에서 조각을 다시 굽기 전에 읽어 둔다
+	UpdateNormalMapData();
 
 	// 3. 몇 장으로 나눌지
 	const int32 Q = LandscapeComponentQuads;
@@ -113,7 +174,7 @@ void ALandscapeActor::BuildLandscape()
 	SharedBuffers = std::make_shared<FLandscapeSharedBuffers>(Q);
 	// 하이트맵 아틀라스: 조각 수(NumX, NumY)는 위에서 하이트맵으로 계산한 값을 그대로 넘긴다
 	HeightmapAtlas = std::make_shared<FLandscapeHeightmapAtlas>(NumX, NumY);
-	RenderSystem = std::make_shared<FLandscapeRenderSystem>(NumX, NumY,63 * CellSize);
+	RenderSystem = std::make_shared<FLandscapeRenderSystem>(NumX, NumY, GetLODDistance0());
 
 	if (!HeightmapAtlas->IsValid())
 	{
@@ -161,7 +222,7 @@ void ALandscapeActor::BuildLandscape()
 
 	bLandscapeBuilt = true;
 	KRS_LOG(Info, "Landscape built: {} ({}x{} vertices, {}x{} components, {})",
-		HeightmapPath, TerrainData.SizeX, TerrainData.SizeY, NumX, NumY, bReuse ? "reused" : "created");
+		HeightmapFile, TerrainData.SizeX, TerrainData.SizeY, NumX, NumY, bReuse ? "reused" : "created");
 }
 
 bool ALandscapeActor::CanReuseComponents(int32 NumComponents) const
@@ -243,7 +304,7 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 
 	if (Ar.IsSaving())
 	{
-		// 조각은 HeightmapPath로 언제든 다시 만들 수 있으므로 씬 파일에 넣지 않는다
+		// 조각은 HeightmapTexture로 언제든 다시 만들 수 있으므로 씬 파일에 넣지 않는다
 		const TArray<UActorComponent*> AllComponents = Components;
 		Components.Reset();
 		for (UActorComponent* Component : AllComponents)
@@ -258,7 +319,7 @@ void ALandscapeActor::Serialize(FStructuredArchive::FRecord Record)
 
 	Super::Serialize(Record);
 
-	// 씬 로드: 기본값으로 한 번 깔린 뒤 저장된 HeightmapPath를 읽었으므로 다시 깐다
+	// 씬 로드: 저장된 HeightmapTexture를 방금 읽었으므로 그것으로 다시 깐다
 	if (Ar.IsLoading() && !Ar.HasAnyPortFlags(EPropertyPortFlags::PPF_Duplicate) && GetWorld())
 		BuildLandscape();
 }
@@ -267,9 +328,21 @@ void ALandscapeActor::PostEditChangeProperty(const FProperty& Property)
 {
 	Super::PostEditChangeProperty(Property);
 
-	if (Property.Name == "HeightmapPath")
+	if (Property.Name == "HeightmapTexture")
 	{
-		BuildLandscape();   // 조각 수가 같으면 컴포넌트는 재사용, 텍스처만 다시 굽는다
+		// 새 하이트맵을 놓으면 다시 깐다 (조각 수가 같으면 컴포넌트는 재사용, 텍스처만 다시 굽는다).
+		// None을 고르면 BuildLandscape가 지형을 지운다
+		BuildLandscape();
+	}
+	else if (Property.Name == "NormalMap" || Property.Name == "bFlipNormalMapY")
+	{
+		if (Property.Name == "bFlipNormalMapY")
+			++NormalMapRevision;   // 픽셀은 그대로, 읽는 방향만 바뀐다
+		UpdateNormalMapData();
+		for (ULandscapeComponent* Component : LandscapeComponents)
+		{
+			if (Component)	Component->MarkRenderStateDirty();			// 법선 다시 굽기
+		}
 	}
 	else if (Property.Name == "CellSize" || Property.Name == "HeightScale")
 	{
@@ -298,6 +371,13 @@ void ALandscapeActor::PostEditChangeProperty(const FProperty& Property)
 		// 임시: 스케일 갱신 함수가 생기기 전까지는 하이트필드를 다시 만든다 (드래그 중 매 프레임 쿠킹)
 		UpdateCollision();
 	}
+	else if (Property.Name == "LODDistanceScale")
+	{
+		// 0 이하면 D0가 0이 되어 log2가 깨지므로 아주 작은 값으로 막는다
+		LODDistanceScale = (std::max)(LODDistanceScale, 0.01f);
+		if (RenderSystem)
+			RenderSystem->SetLODDistance0(GetLODDistance0());   // 다시 굽지 않는다. 다음 프레임에 LOD만 다시 계산
+	}
 	else if (Property.Name == "LandscapeMaterial")
 	{
 		for (ULandscapeComponent* Component : LandscapeComponents)
@@ -313,12 +393,60 @@ void ALandscapeActor::PostEditChangeProperty(const FProperty& Property)
 		}
 	}
 }
+
+void ALandscapeActor::UpdateNormalMapData()
+{
+	const FString Path = NormalMap ? NormalMap->GetPath() : FString();
+	if (Path == LoadedNormalMapPath)
+		return;
+
+	LoadedNormalMapPath = Path;
+	NormalMapPixels = Path.empty() ? nullptr : LoadNormalMapPixels(Path);
+	++NormalMapRevision;
+}
+
+bool ALandscapeActor::SampleNormalMap(float U, float V, float& OutX, float& OutY) const
+{
+	if (!NormalMapPixels || NormalMapPixels->Width <= 0 || NormalMapPixels->Height <= 0)
+		return false;
+
+	// 하이트맵 정점 i ↔ 노말맵 픽셀 i (크기가 같을 때). 크기가 다르면 UV 비율로 맞춘다
+	const FLandscapeNormalMapPixels& Pixels = *NormalMapPixels;
+	const float PX = std::clamp(U, 0.0f, 1.0f) * (Pixels.Width - 1);
+	const float PY = std::clamp(V, 0.0f, 1.0f) * (Pixels.Height - 1);
+	const int32 X0 = static_cast<int32>(PX);
+	const int32 Y0 = static_cast<int32>(PY);
+	const int32 X1 = (std::min)(X0 + 1, Pixels.Width - 1);
+	const int32 Y1 = (std::min)(Y0 + 1, Pixels.Height - 1);
+	const float FX = PX - X0;
+	const float FY = PY - Y0;
+
+	auto Bilinear = [&](int32 Channel)
+	{
+		auto P = [&](int32 X, int32 Y) { return static_cast<float>(Pixels.XY[(Y * Pixels.Width + X) * 2 + Channel]); };
+		const float Top = P(X0, Y0) + (P(X1, Y0) - P(X0, Y0)) * FX;
+		const float Bottom = P(X0, Y1) + (P(X1, Y1) - P(X0, Y1)) * FX;
+		return (Top + (Bottom - Top) * FY) / 255.0f * 2.0f - 1.0f;
+	};
+
+	OutX = Bilinear(0);
+	OutY = Bilinear(1);
+	if (bFlipNormalMapY)
+		OutY = -OutY;
+	return true;
+}
+
+float ALandscapeActor::GetLODDistance0() const
+{
+	return LandscapeComponentQuads * CellSize * LODDistanceScale;
+}
+
 void ALandscapeActor::ApplyComponentTransforms()
 {
 	const FVector ActorLocation = GetActorLocation();
 	const float HalfQuads = LandscapeComponentQuads * 0.5f;
 	if (RenderSystem)
-		RenderSystem->SetLODDistance0(LandscapeComponentQuads * CellSize);   // LOD0 메시가 화면에 꽉 차게
+		RenderSystem->SetLODDistance0(GetLODDistance0());   // CellSize가 바뀌면 LOD 거리도 따라간다
 
 	for (ULandscapeComponent* Component : LandscapeComponents)
 	{

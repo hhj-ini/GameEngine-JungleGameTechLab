@@ -4,6 +4,7 @@
 #include "Landscape/LandscapeVertexFactory.h"
 
 class ULandscapeComponent;
+class ALandscapeActor;
 class FLandscapeSharedBuffers;
 class FLandscapeRenderSystem;
 class FLandscapeHeightmapAtlas;
@@ -25,8 +26,8 @@ public:
 
 private:
 	// 64x64 BGRA8 + 밉 5장 (UE 배치)을 만들어 아틀라스 안 자기 칸 (CX, CY)에 쓴다.
-	// R·G = 높이 16bit, B·A = 구워 둔 월드 법선 X·Y
-	bool BakeHeightmap(const ULandscapeComponent& Component, const FTerrainData& Data, int32 CX, int32 CY);
+	// R·G = 높이 16bit, B·A = 구워 둔 월드 법선 X·Y (노말맵이 있으면 노말맵 값, 없으면 높이로 계산)
+	bool BakeHeightmap(const ULandscapeComponent& Component, const ALandscapeActor& LandscapeActor, const FTerrainData& Data, int32 CX, int32 CY);
 
 	TSharedPtr<FLandscapeRenderSystem> RenderSystem;   // 액터보다 오래 살아도 안전하도록 공유 소유
 	TSharedPtr<FLandscapeSharedBuffers> SharedBuffers;   // 액터보다 오래 살아도 안전하도록 공유 소유
@@ -38,4 +39,5 @@ private:
 	int32 BuiltBaseY = -1;
 	float BuiltCellSize = 0.0f;      // 법선을 구울 때 쓴 값. 바뀌면 다시 굽는다
 	float BuiltHeightScale = 0.0f;
+	uint32 BuiltNormalMapRevision = 0;   // 노말맵이 바뀌면 다시 굽는다
 };
