@@ -15,6 +15,7 @@ enum class EStatFlags : uint32
 	Skinning= 1 << 5,
 	Particle= 1 << 6,
 	Physics = 1 << 7,
+	Level   = 1 << 8,	// 레벨 전환 자원(지형·PhysX·NavMesh) 누수 확인
 };
 DEFINE_ENUM_OPERATORS(EStatFlags)
 

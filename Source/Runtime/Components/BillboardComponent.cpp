@@ -40,6 +40,14 @@ UBillboardComponent::UBillboardComponent()
 // Billboard 컴포넌트의 소멸을 처리한다.
 UBillboardComponent::~UBillboardComponent()
 {
+	UMaterial::DestroyOwnedInstance(Material, this);
+}
+
+void UBillboardComponent::SetMaterial(int32 SlotIndex, UMaterial* InMaterial)
+{
+	if (SlotIndex != 0 || Material == InMaterial) return;
+	UMaterial::DestroyOwnedInstance(Material, this);   // 생성자가 만든 아이콘 인스턴스 등 내 것이면 지운다
+	Material = InMaterial;
 }
 
 // 기본 Mesh와 Material을 에셋 관리자에서 가져온다.
@@ -146,9 +154,10 @@ void UBillboardComponent::Serialize(FStructuredArchive::FRecord Record)
 	Super::Serialize(Record);
 
 	UMaterial* Loaded = Material;
-	UMaterial::SerializeMaterialReference(Record.EnterField("Material"), Loaded);
+	UMaterial::SerializeMaterialReference(Record.EnterField("Material"), Loaded, this);
 
-	// 불러오기에 실패하면(null) 생성자가 넣어 둔 기본 머티리얼을 유지한다
+	// 불러오기에 실패하면(null) 생성자가 넣어 둔 기본 머티리얼을 유지한다.
+	// 성공하면 생성자가 만든 아이콘 인스턴스는 SetMaterial이 지운다 (예전에는 여기서 포인터를 잃었다)
 	if (Record.GetUnderlyingArchive().IsLoading() && Loaded)
-		Material = Loaded;
+		SetMaterial(0, Loaded);
 }

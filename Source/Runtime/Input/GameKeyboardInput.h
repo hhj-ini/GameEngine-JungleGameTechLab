@@ -15,6 +15,7 @@ void DispatchGameKeyboardInput(TReceiver&& Receive)
 		EKeyCode::Up, EKeyCode::Down, EKeyCode::Left, EKeyCode::Right,
 		EKeyCode::Z, EKeyCode::X, EKeyCode::F, EKeyCode::G, EKeyCode::H,
 		EKeyCode::Tab,	// 클릭이동
+		EKeyCode::F9,	// 레벨전환 디버그용
 	};
 	for (EKeyCode Key : Keys)
 	{

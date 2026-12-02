@@ -27,6 +27,7 @@
 #include "Physics/BodyInstance.h"
 #include "Physics/ConstraintInstance.h"
 #include "Physics/PhysicsStats.h"
+#include "Engine/LevelResourceStats.h"
 
 
 namespace {
@@ -40,6 +41,10 @@ constexpr float StatOverlayPadding = 6.0f;
 constexpr ImU32 StatOverlayBackgroundColor = EditorColor::Scrim;
 constexpr ImU32 TitleColor = EditorColor::OverlayTextAccent;
 constexpr ImU32 ValueColor = EditorColor::OverlayText;
+// stat level: 같은 레벨 직전 방문 대비 증가. 2번째 방문은 에셋 캐시 워밍업일 수 있어 경고, 3번째부터 누수
+constexpr ImU32 StatBadColor = IM_COL32(255, 96, 96, 255);
+constexpr ImU32 StatWarnColor = IM_COL32(255, 200, 80, 255);
+constexpr ImU32 StatGoodColor = IM_COL32(120, 220, 120, 255);
 } // namespace
 
 // 네 View의 렌더 타깃을 최소 크기로 초기화한다.
@@ -610,6 +615,38 @@ const FRenderStats& Stats = RenderData.RenderStats;
 				Line.Values[0] = Line.Values[1] = Line.Values[2] = "-";
 			}
 			ProfileLines.Add(Line);
+		}
+	}
+
+	if (FStatOverlay::IsEnabled(EStatFlags::Level)) {
+		const FLevelResourceSnapshot S = LevelResourceStats::Gather();
+		const FWorldResourceSnapshot W = LevelResourceStats::GatherWorld(Client->GetWorld());
+		const FLevelVisitInfo& V = LevelResourceStats::GetLastVisit();
+
+		Lines.Add({ V.TotalLoads > 0
+			? std::format("Level  {}  (visit {}, loads {})", V.Level, V.VisitCount, V.TotalLoads)
+			: FString("Level  (no level travel yet)"), TitleColor });
+		Lines.Add({ std::format("  Landscape  Buffers {}  Proxies {}  HeightFields {}",
+			S.SharedBuffers, S.LandscapeProxies, S.PxHeightFields), ValueColor });
+		Lines.Add({ std::format("  PhysX      Scenes {}  TriMeshes {}", S.PxScenes, S.PxTriangleMeshes), ValueColor });
+		Lines.Add({ std::format("  NavMesh    Detour {}", S.DetourNavMeshes), ValueColor });
+		Lines.Add({ std::format("  UObjects   {}", S.LiveObjects), ValueColor });
+		Lines.Add({ std::format("  World      Landscape {} ({} buffers)  PxActors {}  Nav {} tiles / {} polys",
+			W.LandscapeActors, W.LandscapeWithBuffers, W.PxActors, W.NavTiles, W.NavPolys), ValueColor });
+
+		// LoadMap 직후에 고정된 값이라 돌아다니며 생기는 객체에 흔들리지 않는다
+		if (V.VisitCount >= 2) {
+			Lines.Add({ "  Since previous visit", TitleColor });
+			bool bGrew = false;
+			for (const FLevelResourceField& F : LevelResourceFields) {
+				const int32 Delta = V.DeltaFromPrev.*F.Member;
+				if (Delta == 0) continue;
+				bGrew |= Delta > 0;
+				const ImU32 Color = Delta < 0 ? ValueColor : (V.VisitCount == 2 ? StatWarnColor : StatBadColor);
+				Lines.Add({ std::format("    {} {:+}", F.Name, Delta), Color });
+			}
+			if (!bGrew)
+				Lines.Add({ "    no growth", StatGoodColor });
 		}
 	}
 

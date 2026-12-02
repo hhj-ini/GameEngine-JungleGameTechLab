@@ -25,6 +25,7 @@ class APawn;
 class APlayerController;
 class FPhysScene;
 class UNavigationSystemV1;
+class APlayerStart;
 
 struct FViewContext;
 
@@ -140,6 +141,13 @@ public:
 	UNavigationSystemV1* GetNavigationSystem() const { return NavigationSystem; }
 	void ClearNavigationSystem(UNavigationSystemV1* InNavSys);
 
+	APlayerStart* FindPlayerStart(const FString& Tag) const;
+
+	void SetPendingPlayerStartTag(const FString& Tag)
+	{
+		PendingPlayerStartTag = Tag;
+	}
+
 private:
 
 	void GameWorldTick(float DeltaTime);
@@ -196,4 +204,6 @@ private:
 	TUniquePtr<FPhysScene> PhysicsScene;
 
 	UNavigationSystemV1* NavigationSystem = nullptr;
+
+	FString PendingPlayerStartTag;
 };

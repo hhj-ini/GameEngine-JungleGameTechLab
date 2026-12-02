@@ -165,6 +165,22 @@ void UnhashObject(UObject* Obj, const UClass* Class)
 		Objects->Remove(Obj);
 }
 
+bool IsObjectAlive(const UObject* Obj, const UClass* BaseClass)
+{
+	if (!Obj || !BaseClass) return false;
+
+	UObject* Key = const_cast<UObject*>(Obj);
+	if (const TSet<UObject*>* Objects = GetClassToObjects().Find(BaseClass))
+		if (Objects->Contains(Key))
+			return true;
+
+	if (const TSet<UClass*>* Children = GetClassToChildren().Find(BaseClass))
+		for (UClass* Child : *Children)
+			if (IsObjectAlive(Obj, Child))
+				return true;
+	return false;
+}
+
 void GetDerivedClasses(const UClass* ClassToLookFor, TArray<UClass*>& Results, bool bRecursive)
 {
 	if(const TSet<UClass*>* Children = GetClassToChildren().Find(ClassToLookFor))

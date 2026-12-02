@@ -8,12 +8,20 @@
 
 #include "Serialization/JsonArchive.h"
 
+#include "LevelResourceStats.h"
+
+#include "LevelResourceHandlers.h"
+
+#include "Core/Misc/Paths.h"
+#include <filesystem>
+
 UEngine* GEngine = nullptr;
 
 bool UEngine::Init()
 {
 	// 모든 엔진 모드가 공통으로 쓰는 것만 여기서 준비한다. 월드와 뷰포트는 서브클래스의 Init이 만든다.
 	InitializeAudioDevice();          // 실패해도 엔진은 계속
+	LevelResourceHandlers::RegisterDefaults();
 	return true;
 }
 
@@ -132,29 +140,33 @@ void UEngine::DestroyWorld(UWorld* InWorld)
 	delete InWorld;
 }
 
-void UEngine::SetClientTravel(UWorld* InWorld, const FString& MapPath)
+void UEngine::SetClientTravel(UWorld* InWorld, const FString& MapPath, const FString& PlayerStartTag)
 {
 	if (FWorldContext* Context = GetWorldContextFromWorld(InWorld))
+	{
 		Context->TravelURL = MapPath;
+		Context->TravelPlayerStartTag = PlayerStartTag;
+	}
 }
 
 void UEngine::TickWorldTravel(FWorldContext& Context)
 {
 	if (Context.TravelURL.empty()) return;
 	const FString MapPath = Context.TravelURL;
+	const FString Tag = Context.TravelPlayerStartTag;
 	Context.TravelURL.clear();
-	LoadMap(Context, MapPath);
+	Context.TravelPlayerStartTag.clear();
+	LoadMap(Context, MapPath, Tag);
 }
 
-bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
+bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath, const FString& PlayerStartTag)
 {
-	// 새 월드를 먼저 읽는다. 파일이 없거나 깨졌으면 지금 월드를 그대로 둔다.
-	UWorld* NewWorld = UWorld::CreateWorld(Context.WorldType, true);
-	if (!NewWorld) return false;
-	if (!FJsonArchive::LoadWorld(NewWorld, MapPath))
+	LevelResourceStats::Dump(Context.World(), "1.Before");
+
+	// 파일이 없으면 지금 월드를 그대로 둔다 (기존 '실패 시 유지' 동작의 대부분을 지킨다)
+	if (!std::filesystem::exists(FPaths::FromUtf8(MapPath)))
 	{
-		KRS_LOG(Error, "Failed to load map: {}", MapPath);
-		DestroyWorld(NewWorld);
+		KRS_LOG(Error, "Map not found: {}", MapPath);
 		return false;
 	}
 
@@ -164,14 +176,29 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 		Context.GameViewport->ClearViewportWidgets();
 		Context.GameViewport->SetWorld(nullptr);
 	}
-	
-	DestroyWorld(Context.World());
+	DestroyWorld(Context.World());           // 이전 월드를 먼저 정리
+	Context.SetCurrentWorld(nullptr);
+	LevelResourceStats::Dump(nullptr, "2.OldDestroyed");
+	if (LevelResourceStats::CheckOrphanComponents("AfterDestroyWorld") > 0) __debugbreak();
+
+	UWorld* NewWorld = UWorld::CreateWorld(Context.WorldType, true);
+	if (!NewWorld || !FJsonArchive::LoadWorld(NewWorld, MapPath))
+	{
+		KRS_LOG(Error, "Failed to load map: {}", MapPath);
+		if (NewWorld) DestroyWorld(NewWorld);
+		return false;
+	}
+	LevelResourceStats::Dump(NewWorld, "3.NewLoaded");
 
 	Context.SetCurrentWorld(NewWorld);
 	if (Context.GameViewport)
 		Context.GameViewport->SetWorld(NewWorld);
+	NewWorld->SetPendingPlayerStartTag(PlayerStartTag);
 	NewWorld->BeginPlay();
 	PostLoadMap(Context);
+
+	LevelResourceStats::Dump(NewWorld, "4.AfterBeginPlay");
+	LevelResourceStats::RecordVisit(MapPath);   // stat level의 방문 기록
 
 	KRS_LOG(Info, "Map loaded: {}", MapPath);
 	return true;

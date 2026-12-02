@@ -192,8 +192,10 @@ void FLevelEditorViewportClient::Draw(const FSceneView* View, FScenePassCallback
 					LineBatcher->OnRender(SceneView.ViewProjectionMatrix);
 					LineBatcher->SetDepthTest(true);
 				}
+
 				if (EngineShowFlags.Navigation)
 					RenderNavigationDebug(GetWorld(), SceneView.ViewProjectionMatrix);
+
 			};
 	}
 	if (EngineShowFlags.Grid)

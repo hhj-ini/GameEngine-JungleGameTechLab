@@ -12,6 +12,16 @@ UMeshComponent::UMeshComponent()
 
 UMeshComponent::~UMeshComponent()
 {
+	for (UMaterial*& Material : OverrideMaterials)
+		UMaterial::DestroyOwnedInstance(Material, this);
+}
+
+void UMeshComponent::ClearOverrideMaterials()
+{
+	for (UMaterial*& Material : OverrideMaterials)
+		UMaterial::DestroyOwnedInstance(Material, this);
+	OverrideMaterials.Reset();
+	MarkRenderStateDirty();
 }
 
 void UMeshComponent::BeginPlay()
@@ -53,6 +63,8 @@ void UMeshComponent::SetMaterial(int32 SlotIndex, UMaterial* InMaterial)
 	{
 		OverrideMaterials.Add(nullptr);
 	}
+	if (OverrideMaterials[SlotIndex] != InMaterial)
+		UMaterial::DestroyOwnedInstance(OverrideMaterials[SlotIndex], this);   // 바뀌는 덮어쓰기가 내 인스턴스면 지운다
 	OverrideMaterials[SlotIndex] = InMaterial;
 	MarkRenderStateDirty();
 }
@@ -71,7 +83,7 @@ void UMeshComponent::Serialize(FStructuredArchive::FRecord Record)
 	for (int32 i = 0; i < Num; ++i)
 	{
 		UMaterial* Material = Ar.IsSaving() ? OverrideMaterials[i] : nullptr;
-		UMaterial::SerializeMaterialReference(SlotArray.EnterElement(), Material);
+		UMaterial::SerializeMaterialReference(SlotArray.EnterElement(), Material, this);
 
 		if (Ar.IsLoading() && Material)
 			SetMaterial(i, Material);   // null이면 덮어쓰기 없음 = 메시 기본값

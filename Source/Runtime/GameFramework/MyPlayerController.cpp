@@ -7,9 +7,11 @@
 #include "UI/ViewfinderWidget.h"
 #include "Render/LineBatcher.h"
 #include "Engine/World.h"
+#include "Engine/GameplayStatics.h"
 #include "Components/PathFollowingComponent.h"
 #include "Components/PawnMovementComponent.h"
 #include "NavigationSystem/NavigationSystem.h"
+
 
 namespace
 {
@@ -187,6 +189,17 @@ void AMyPlayerController::InputKey(int32 Key, bool bDown)
 	{
 		bShowMouseCursor = !bShowMouseCursor;
 		KRS_LOG(Info, "[Cursor] {}", bShowMouseCursor ? "On (click to move)" : "Off (mouse look)");
+		return;
+	}
+
+	// F9: 디버그용 레벨 순환 (터레인 -> 터레인 -> 지형 없는 맵)
+	if (Key == static_cast<int32>(EKeyCode::F9))
+	{
+		static const char* DebugLevels[] = { "TestValley", "SlopeHills", "Street" };
+		static int32 DebugLevelIndex = 0;
+		DebugLevelIndex = (DebugLevelIndex + 1) % static_cast<int32>(std::size(DebugLevels));
+		KRS_LOG(Info, "[LevelDebug] OpenLevel -> {}", DebugLevels[DebugLevelIndex]);
+		UGameplayStatics::OpenLevel(GetWorld(), DebugLevels[DebugLevelIndex]);
 		return;
 	}
 

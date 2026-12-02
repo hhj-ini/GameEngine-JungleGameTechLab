@@ -1935,7 +1935,7 @@ namespace
 
 		UMaterial* Source = Effective ? Effective : UAssetManager::GetAssetByPath<UMaterial>("DefaultMaterial");
 
-		Override = UMaterial::CreateInstance(Source);
+		Override = UMaterial::CreateInstance(Source, MeshComponent);   // 컴포넌트가 주인. 바뀌거나 지워질 때 함께 지운다
 		MeshComponent->SetMaterial(Slot, Override);
 
 		return Override;

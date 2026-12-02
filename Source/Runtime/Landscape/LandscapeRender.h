@@ -23,6 +23,8 @@ public:
 
 	const FLandscapeVertexFactory& GetVertexFactory() const { return VertexFactory; }
 	bool HasHeightTexture() const { return HeightTexture != nullptr; }
+
+	static int32 GetLiveCount() { return LiveCount; }
 private:
 	void BuildHeightTexture(const ULandscapeComponent& Component, const FTerrainData& Data);
 
@@ -32,4 +34,6 @@ private:
 	UMaterial* Material = nullptr;
 	int32 BuiltBaseX = -1;
 	int32 BuiltBaseY = -1;
+
+	static inline int32 LiveCount{ 0 };
 };

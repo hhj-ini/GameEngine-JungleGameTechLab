@@ -26,7 +26,8 @@ public:
 	UMaterial* GetOverrideMaterial(int32 SlotIndex) const;
 	// 덮어쓰기 설정. nullptr을 넣으면 메시 기본값으로 되돌린다 (메시 에셋은 건드리지 않음)
 	void SetMaterial(int32 SlotIndex, UMaterial* InMaterial) override;
-	void ClearOverrideMaterials() { OverrideMaterials.Reset(); MarkRenderStateDirty(); }
+	// 덮어쓰기를 모두 비운다. 이 컴포넌트가 주인인 인스턴스는 지운다
+	void ClearOverrideMaterials();
 
 	using Super::Serialize;
 	virtual void Serialize(FStructuredArchive::FRecord Record) override;
