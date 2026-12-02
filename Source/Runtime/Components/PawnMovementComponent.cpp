@@ -27,3 +27,36 @@ FVector UPawnMovementComponent::ConsumeInputVector()
 {
 	return PawnOwner ? PawnOwner->Internal_ConsumeMovementInputVector() : FVector::ZeroVector;
 }
+
+void UPawnMovementComponent::RequestPathMove(const FVector& MoveInput)
+{
+	if (PawnOwner)
+	{
+		PawnOwner->AddMovementInput(MoveInput, 1.0f);
+	}
+}
+
+void UPawnMovementComponent::RequestDirectMove(const FVector& MoveVelocity, bool bForceMaxSpeed)
+{
+	(void)bForceMaxSpeed;
+	RequestPathMove(MoveVelocity.GetSafeNormal());
+}
+
+void UPawnMovementComponent::StopActiveMovement()
+{
+	StopMovementImmediately();
+}
+
+FVector UPawnMovementComponent::GetActorFeetLocation() const
+{
+	if (UpdatedComponent)
+	{
+		return UpdatedComponent->GetWorldLocation();
+	}
+	return PawnOwner ? PawnOwner->GetActorLocation() : FVector::ZeroVector;
+}
+
+float UPawnMovementComponent::GetAgentRadius() const
+{
+	return 0.35f;
+}

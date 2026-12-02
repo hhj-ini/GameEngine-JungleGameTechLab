@@ -806,6 +806,11 @@ void UWorld::PostDuplicate(bool bDuplicateForPIE)
 	}
 
 	Scene.BuildBVH();
+
+	if (bDuplicateForPIE && NavigationSystem)
+	{
+		NavigationSystem->Build();
+	}
 }
 
 void UWorld::Serialize(FStructuredArchive::FRecord Record)

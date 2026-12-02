@@ -212,6 +212,21 @@ float UCharacterMovementComponent::GetCapsuleHalfHeight() const
 	return UpdatedComponent ? UpdatedComponent->GetCollisionRadius() : 0.0f;
 }
 
+FVector UCharacterMovementComponent::GetActorFeetLocation() const
+{
+	if (UpdatedComponent)
+	{
+		return UpdatedComponent->GetWorldLocation() - FVector(0.0f, 0.0f, GetCapsuleHalfHeight());
+	}
+	return Super::GetActorFeetLocation();
+}
+
+float UCharacterMovementComponent::GetAgentRadius() const
+{
+	const float Radius = GetCapsuleRadius();
+	return Radius > 0.0f ? Radius : Super::GetAgentRadius();
+}
+
 bool UCharacterMovementComponent::CanUseFloor() const
 {
 	const AActor* Owner = GetOwner();
