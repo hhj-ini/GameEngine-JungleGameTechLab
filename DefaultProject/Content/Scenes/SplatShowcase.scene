@@ -401,12 +401,12 @@
                     "Properties": {
                         "CellSize": 0.5,
                         "HeightScale": 50.0,
-                        "HeightmapPath": "Terrain/Erangel_1025_L16.png",
+                        "HeightmapTexture": "Terrain/SplatShowcase/H_SplatShowcase_505_L16.png",
                         "LandscapeMaterial": {
                             "Asset": "Terrain/SplatShowcase/M_SplatShowcase.mat"
                         },
                         "ScriptPath": "",
-                        "SplatMap": "C:/Users/JUNGLE/Documents/GitHub/WEEK14_TEAM6/DefaultProject/Content/Terrain/SplatShowcase/T_Splat_SplatShowcase.png",
+                        "SplatMap": "Terrain/SplatShowcase/T_Splat_SplatShowcase.png",
                         "SplatMap2": null,
                         "bActorEnableCollision": true
                     },
@@ -466,9 +466,9 @@
                                 "ShapeColor": 4286105710,
                                 "Transform": {
                                     "Location": {
-                                        "X": 292.90625,
+                                        "X": 116.0,
                                         "Y": 123.0,
-                                        "Z": 36.46696090698242
+                                        "Z": 8.8
                                     },
                                     "Rotation": {
                                         "Pitch": 0.0,
@@ -862,7 +862,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": 0.06608210504055023,
-                                            "Roll": 122.44326782226563,
+                                            "Roll": 122.44326782226562,
                                             "Yaw": 89.2426986694336
                                         },
                                         "Scale": {
@@ -942,7 +942,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": -12.583925247192383,
-                                            "Roll": 77.03030395507813,
+                                            "Roll": 77.03030395507812,
                                             "Yaw": 174.40167236328125
                                         },
                                         "Scale": {
@@ -961,7 +961,7 @@
                                             "Z": 3.0668179533677176e-05
                                         },
                                         "Rotation": {
-                                            "Pitch": 79.43936157226563,
+                                            "Pitch": 79.43936157226562,
                                             "Roll": 105.95967102050781,
                                             "Yaw": 84.35905456542969
                                         },
@@ -1018,7 +1018,7 @@
                                         "Location": {
                                             "X": 5.883881568908691,
                                             "Y": -0.00013711483916267753,
-                                            "Z": 16.379776000976563
+                                            "Z": 16.379776000976562
                                         },
                                         "Rotation": {
                                             "Pitch": 2.859804517287988e-16,
@@ -1182,7 +1182,7 @@
                                         },
                                         "Rotation": {
                                             "Pitch": -0.0008000928210094571,
-                                            "Roll": -8.332473754882813,
+                                            "Roll": -8.332473754882812,
                                             "Yaw": -14.47358512878418
                                         },
                                         "Scale": {
@@ -1218,7 +1218,7 @@
                                         "Location": {
                                             "X": -6.901179858687101e-06,
                                             "Y": 2.989891754623386e-06,
-                                            "Z": 2.5699234008789063
+                                            "Z": 2.5699234008789062
                                         },
                                         "Rotation": {
                                             "Pitch": -0.00017804598610382527,
@@ -1398,7 +1398,7 @@
                                         "Location": {
                                             "X": 7.403286872431636e-10,
                                             "Y": 4.768427857015922e-07,
-                                            "Z": 1.6513442993164063
+                                            "Z": 1.6513442993164062
                                         },
                                         "Rotation": {
                                             "Pitch": 0.0005103063303977251,
@@ -1741,7 +1741,7 @@
                                             "Z": 1.7271062135696411
                                         },
                                         "Rotation": {
-                                            "Pitch": -0.0073674279265105724,
+                                            "Pitch": -0.007367427926510572,
                                             "Roll": 8.362646102905273,
                                             "Yaw": 14.645906448364258
                                         },
@@ -2605,6 +2605,129 @@
                         "bActorEnableCollision": true
                     },
                     "RootComponentName": "CapsuleComponent"
+                },
+                {
+                    "Class": "AStaticMeshActor",
+                    "Components": [
+                        {
+                            "Class": "USceneComponent",
+                            "DefaultSubobjectName": "DefaultSceneRoot",
+                            "Name": "DefaultSceneRoot",
+                            "Parent": "",
+                            "Properties": {
+                                "Transform": {
+                                    "Location": {
+                                        "X": 126.0,
+                                        "Y": 126.0,
+                                        "Z": 5.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 1.0,
+                                        "Y": 1.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bHiddenInGame": false,
+                                "bVisible": true
+                            }
+                        },
+                        {
+                            "Class": "UStaticMeshComponent",
+                            "DefaultSubobjectName": "UStaticMeshComponent",
+                            "Name": "UStaticMeshComponent",
+                            "OverrideMaterials": [
+                                {
+                                    "Base": "DefaultMaterial",
+                                    "Instance": {
+                                        "BaseColor": {
+                                            "W": 0.6,
+                                            "X": 0.06,
+                                            "Y": 0.22,
+                                            "Z": 0.3
+                                        },
+                                        "BlendMode": "Translucent",
+                                        "FlipNormalY": false,
+                                        "MaterialDomain": "Surface",
+                                        "OpacityMaskClipValue": 0.35,
+                                        "Properties": {},
+                                        "SamplerState": "LinearWrap",
+                                        "ShadingModel": "DefaultLit",
+                                        "Shininess": 128.0,
+                                        "SpecularColor": {
+                                            "X": 0.6,
+                                            "Y": 0.6,
+                                            "Z": 0.6
+                                        },
+                                        "Textures": [
+                                            "WhiteTexture",
+                                            ""
+                                        ],
+                                        "TwoSided": true,
+                                        "UVScrollSpeed": [
+                                            0.0,
+                                            0.0
+                                        ]
+                                    }
+                                }
+                            ],
+                            "Parent": "DefaultSceneRoot",
+                            "Properties": {
+                                "BodyInstance": {
+                                    "AngularDamping": 0.05000000074505806,
+                                    "CollisionEnabled": "NoCollision",
+                                    "Density": 1000.0,
+                                    "LinearDamping": 0.009999999776482582,
+                                    "MassInKgOverride": 0.0,
+                                    "Mobility": "Static",
+                                    "ObjectType": "WorldStatic",
+                                    "PhysMaterialOverride": null,
+                                    "bDrivable": false,
+                                    "bSimulatePhysics": false,
+                                    "bUseCCD": false
+                                },
+                                "StaticMesh": "Plane",
+                                "Transform": {
+                                    "Location": {
+                                        "X": 0.0,
+                                        "Y": 0.0,
+                                        "Z": 0.0
+                                    },
+                                    "Rotation": {
+                                        "Pitch": 0.0,
+                                        "Roll": 0.0,
+                                        "Yaw": 0.0
+                                    },
+                                    "Scale": {
+                                        "X": 252.0,
+                                        "Y": 252.0,
+                                        "Z": 1.0
+                                    }
+                                },
+                                "bAutoActivate": true,
+                                "bBlockComponent": false,
+                                "bCastShadow": false,
+                                "bGenerateOverlapEvents": false,
+                                "bHiddenInGame": false,
+                                "bReceiveShadow": true,
+                                "bReceivesDecals": true,
+                                "bVisible": true
+                            }
+                        }
+                    ],
+                    "Name": "River_Water",
+                    "ParentActor": "",
+                    "ParentComponent": "",
+                    "Properties": {
+                        "ScriptPath": "",
+                        "bActorEnableCollision": false
+                    },
+                    "RootComponentName": "DefaultSceneRoot"
                 }
             ],
             "Properties": {}
