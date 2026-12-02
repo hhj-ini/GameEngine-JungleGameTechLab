@@ -15,42 +15,31 @@
 #include "NavigationSystem/RecastIncludes.h"
 #include "Components/ActorComponent.h"
 
+#include "Core/Misc/Paths.h"
+
+#include <filesystem>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace
 {
-	struct FNavStats
+	// 레벨 방문 기록. 레벨 이름별 직전 스냅샷과 방문 횟수
+	std::unordered_map<FString, FLevelResourceSnapshot> LastSnapshotByLevel;
+	std::unordered_map<FString, int32> VisitCountByLevel;
+	FLevelVisitInfo LastVisit;
+	int32 TotalLoads = 0;
+
+	// 클래스별 살아 있는 UObject 수. UObjects가 늘 때 어떤 클래스가 새는지 찾는다
+	using FClassHistogram = std::unordered_map<FString, int32>;
+	std::unordered_map<FString, FClassHistogram> LastHistogramByLevel;
+
+	FClassHistogram CountObjectsByClass()
 	{
-		int32 NavDataCount = 0;
-		int32 TileCount = 0;
-		int32 PolyCount = 0;
-		bool bHasNavSys = false;
-	};
-
-	FNavStats GatherNavStats(UWorld* World)
-	{
-		FNavStats Stats;
-		UNavigationSystemV1* NavSys = World->GetNavigationSystem();
-		if (!NavSys) return Stats;
-
-		Stats.bHasNavSys = true;
-		Stats.NavDataCount = NavSys->GetNavDataSet().Num();
-
-		ARecastNavMesh* Recast = NavSys->GetMainRecastNavMesh();
-		const FPImplRecastNavMesh* Impl = Recast ? Recast->GetRecastNavMeshImpl() : nullptr;
-		const dtNavMesh* Mesh = Impl ? Impl->GetRecastMesh() : nullptr;
-		if (!Mesh) return Stats;
-
-		for (int32 i = 0; i < Mesh->getMaxTiles(); ++i)
-		{
-			const dtMeshTile* Tile = Mesh->getTile(i);
-			if (Tile && Tile->header)
-			{
-				++Stats.TileCount;
-				Stats.PolyCount += Tile->header->polyCount;
-			}
-		}
-		return Stats;
+		FClassHistogram Counts;
+		for (UObject* Obj : GUObjectArray)
+			if (Obj && Obj->GetClass())
+				++Counts[Obj->GetClass()->Name];   // UClass::GetName()은 UObject 이름(None)이라 UStruct::Name을 쓴다
+		return Counts;
 	}
 }
 
@@ -68,6 +57,104 @@ FLevelResourceSnapshot LevelResourceStats::Gather()
 	S.DetourNavMeshes = FPImplRecastNavMesh::GetLiveDetourCount();
 	S.LiveObjects = GUObjectArray.Num();
 	return S;
+}
+
+FWorldResourceSnapshot LevelResourceStats::GatherWorld(UWorld* World)
+{
+	FWorldResourceSnapshot S;
+	if (!World) return S;
+
+	for (ULevel* Level : World->GetLevels())
+	{
+		if (!Level) continue;
+		for (AActor* Actor : Level->GetActors())
+		{
+			if (ALandscapeActor* Landscape = Cast<ALandscapeActor>(Actor))
+			{
+				++S.LandscapeActors;
+				if (Landscape->GetSharedBuffers()) ++S.LandscapeWithBuffers;
+			}
+		}
+	}
+
+	if (FPhysScene* PhysScene = World->GetPhysicsScene())
+	{
+		if (physx::PxScene* PxScene = PhysScene->GetPxScene())
+		{
+			S.PxActors = static_cast<int32>(PxScene->getNbActors(
+				physx::PxActorTypeFlag::eRIGID_STATIC | physx::PxActorTypeFlag::eRIGID_DYNAMIC));
+		}
+	}
+
+	if (UNavigationSystemV1* NavSys = World->GetNavigationSystem())
+	{
+		S.bHasNavSys = true;
+		S.NavDataCount = NavSys->GetNavDataSet().Num();
+
+		ARecastNavMesh* Recast = NavSys->GetMainRecastNavMesh();
+		const FPImplRecastNavMesh* Impl = Recast ? Recast->GetRecastNavMeshImpl() : nullptr;
+		if (const dtNavMesh* Mesh = Impl ? Impl->GetRecastMesh() : nullptr)
+		{
+			for (int32 i = 0; i < Mesh->getMaxTiles(); ++i)
+			{
+				const dtMeshTile* Tile = Mesh->getTile(i);
+				if (Tile && Tile->header)
+				{
+					++S.NavTiles;
+					S.NavPolys += Tile->header->polyCount;
+				}
+			}
+		}
+	}
+	return S;
+}
+
+void LevelResourceStats::RecordVisit(const FString& MapPath)
+{
+	FLevelVisitInfo Visit;
+	Visit.Level = FPaths::ToUtf8(FPaths::FromUtf8(MapPath).stem());
+	Visit.VisitCount = ++VisitCountByLevel[Visit.Level];
+	Visit.TotalLoads = ++TotalLoads;
+	Visit.Snapshot = Gather();
+
+	// 같은 레벨에 다시 왔으면 직전 방문과의 차이. 누수가 있으면 왕복할 때마다 커진다
+	auto It = LastSnapshotByLevel.find(Visit.Level);
+	if (It != LastSnapshotByLevel.end())
+		for (const FLevelResourceField& F : LevelResourceFields)
+			Visit.DeltaFromPrev.*F.Member = Visit.Snapshot.*F.Member - It->second.*F.Member;
+
+	LastSnapshotByLevel[Visit.Level] = Visit.Snapshot;
+
+	// 같은 레벨 직전 방문 대비 늘어난 클래스를 로그로 남긴다 (UObjects 누수 추적)
+	FClassHistogram Now = CountObjectsByClass();
+	auto Prev = LastHistogramByLevel.find(Visit.Level);
+	if (Prev != LastHistogramByLevel.end())
+	{
+		for (const auto& [ClassName, Count] : Now)
+		{
+			auto Old = Prev->second.find(ClassName);
+			const int32 Delta = Count - (Old != Prev->second.end() ? Old->second : 0);
+			if (Delta > 0)
+				KRS_LOG(Warning, "[LeakDiff:{} visit {}] {} +{}", Visit.Level, Visit.VisitCount, ClassName, Delta);
+		}
+	}
+	LastHistogramByLevel[Visit.Level] = std::move(Now);
+
+	LastVisit = Visit;
+}
+
+const FLevelVisitInfo& LevelResourceStats::GetLastVisit()
+{
+	return LastVisit;
+}
+
+void LevelResourceStats::ResetVisits()
+{
+	LastSnapshotByLevel.clear();
+	VisitCountByLevel.clear();
+	LastHistogramByLevel.clear();
+	LastVisit = FLevelVisitInfo{};
+	TotalLoads = 0;
 }
 
 void LevelResourceStats::LogSnapshot(const FString& Tag, const FLevelResourceSnapshot& S)
@@ -100,36 +187,10 @@ void LevelResourceStats::Dump(UWorld* World, const char* Tag)
 	if (!World) return;
 
 	// --- 이 월드 ---
-	int32 LandscapeActors = 0;
-	int32 LandscapeWithBuffers = 0;
-	for (ULevel* Level : World->GetLevels())
-	{
-		if (!Level) continue;
-		for (AActor* Actor : Level->GetActors())
-		{
-			if (ALandscapeActor* Landscape = Cast<ALandscapeActor>(Actor))
-			{
-				++LandscapeActors;
-				if (Landscape->GetSharedBuffers()) ++LandscapeWithBuffers;
-			}
-		}
-	}
-
-	uint32 PxActors = 0;
-	if (FPhysScene* PhysScene = World->GetPhysicsScene())
-	{
-		if (physx::PxScene* PxScene = PhysScene->GetPxScene())
-		{
-			PxActors = PxScene->getNbActors(
-				physx::PxActorTypeFlag::eRIGID_STATIC | physx::PxActorTypeFlag::eRIGID_DYNAMIC);
-		}
-	}
-
-	const FNavStats Nav = GatherNavStats(World);
-
+	const FWorldResourceSnapshot W = GatherWorld(World);
 	KRS_LOG(Info, "[LevelStats:{}] World={} Landscape={} (withBuffers={}) PxActors={} NavSys={} NavData={} Tiles={} Polys={}",
-		Tag, static_cast<void*>(World), LandscapeActors, LandscapeWithBuffers, PxActors,
-		Nav.bHasNavSys ? "yes" : "no", Nav.NavDataCount, Nav.TileCount, Nav.PolyCount);
+		Tag, static_cast<void*>(World), W.LandscapeActors, W.LandscapeWithBuffers, W.PxActors,
+		W.bHasNavSys ? "yes" : "no", W.NavDataCount, W.NavTiles, W.NavPolys);
 }
 
 int32 LevelResourceStats::CheckOrphanComponents(const char* Tag)
@@ -151,7 +212,7 @@ int32 LevelResourceStats::CheckOrphanComponents(const char* Tag)
 		{
 			++Orphans;
 			KRS_LOG(Error, "[Orphan:{}] {} ({}) Owner={} (deleted) Outer={}",
-				Tag, Comp->GetName(), Comp->GetClass()->GetName(),
+				Tag, Comp->GetName(), Comp->GetClass()->Name,
 				static_cast<void*>(Owner), static_cast<void*>(Comp->GetOuter()));
 		}
 	}

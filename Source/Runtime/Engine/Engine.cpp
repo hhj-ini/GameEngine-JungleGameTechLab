@@ -198,6 +198,7 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath, const FStr
 	PostLoadMap(Context);
 
 	LevelResourceStats::Dump(NewWorld, "4.AfterBeginPlay");
+	LevelResourceStats::RecordVisit(MapPath);   // stat level의 방문 기록
 
 	KRS_LOG(Info, "Map loaded: {}", MapPath);
 	return true;

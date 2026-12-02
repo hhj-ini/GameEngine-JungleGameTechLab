@@ -332,6 +332,8 @@ void UEditorEngine::StartQueuedPlaySessionRequest()
 
 void UEditorEngine::StartPlayInEditorSession(bool bSimulate)
 {
+	// stat level 방문 기록은 PIE 세션마다 새로 센다
+	LevelResourceStats::ResetVisits();
 	// 에디터와 게임이 동시에 커서를 고정하거나 NoMouse를 서로 해제하지 않게 한다.
 	EndViewportNavCapture();
 	LeftPressViewIndex = -1;
