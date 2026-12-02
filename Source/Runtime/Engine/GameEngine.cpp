@@ -143,11 +143,12 @@ void UGameEngine::DispatchInput(FGameViewportClient& Viewport, float DeltaTime)
 
 	Viewport.MouseMove(nullptr, FInputSystem::GetMouseX(), FInputSystem::GetMouseY());
 
-	constexpr EMouseButton MouseButtons[] = { EMouseButton::Left, EMouseButton::Right };
+	constexpr EMouseButton MouseButtons[] = { EMouseButton::Left, EMouseButton::Right, EMouseButton::Middle };
 	for (EMouseButton Button : MouseButtons)
 	{
 		const int32 Key = Button == EMouseButton::Left
-			? static_cast<int32>(EKeyCode::LButton) : static_cast<int32>(EKeyCode::RButton);
+			? static_cast<int32>(EKeyCode::LButton)
+			: Button == EMouseButton::Right ? static_cast<int32>(EKeyCode::RButton) : static_cast<int32>(EKeyCode::MButton);
 		if (FInputSystem::IsMousePressed(Button))  Viewport.InputKey(nullptr, Key, true);
 		if (FInputSystem::IsMouseReleased(Button)) Viewport.InputKey(nullptr, Key, false);
 	}
