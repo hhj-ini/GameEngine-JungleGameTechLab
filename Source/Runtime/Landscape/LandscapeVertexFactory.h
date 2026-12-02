@@ -15,6 +15,9 @@ static_assert(sizeof(FLandscapeComponentParams) == 16, "FLandscapeComponentParam
 inline constexpr uint32 LandscapeParamsSlot = 4;
 inline constexpr uint32 LandscapeSplatMapSlot = 18;
 inline constexpr uint32 LandscapeSplatSamplerSlot = 1;
+inline constexpr uint32 LandscapeSplatMap2Slot = 19;
+inline constexpr uint32 LandscapeExtraLayerSlotBase = 20;   // t20~t23 albedo, t24~t27 normal
+inline constexpr int32  LandscapeExtraLayerCount = 8;
 
 // 공유 격자(정점·인덱스) + 컴포넌트 하이트맵 텍스처. UE FLandscapeVertexFactory 대응.
 // 컴포넌트마다 하나씩 가진다 (버퍼는 같고 텍스처만 다르다).
@@ -26,9 +29,14 @@ public:
 	EVertexFactoryType GetType() const override { return EVertexFactoryType::Landscape; }
 	void Bind() const override;
 
-	void SetSplatMap(FTexture2D* InSplatmapTexture) { SplatmapTexture = InSplatmapTexture; }
+	void SetSplatMap(FTexture2D* InSplatmapTexture, int32 Index);
+
+	void SetExtraLayer(int32 Index, FTexture2D* InTexture);
+
 private:
 	FTexture2D* HeightmapTexture = nullptr;
 	FTexture2D* SplatmapTexture = nullptr;
+	FTexture2D* Splatmap2Texture = nullptr;
+	FTexture2D* ExtraLayerTextures[LandscapeExtraLayerCount] = {};
 	TUniquePtr<FConstantBuffer> ParamsBuffer;
 };

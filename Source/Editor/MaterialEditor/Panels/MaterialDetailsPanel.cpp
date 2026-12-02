@@ -307,15 +307,63 @@ void FMaterialDetailsPanel::DrawContent()
 
 			if (Material->bUseTerrainSplat)
 			{
-				// Terrain Splat 모드: SplatMap은 ALandscapeActor::SplatMap(t18)에서 받으므로 머티리얼에 두지 않는다. 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal.
-				bModified |= DrawMaterialTextureRow("Layer R", "TerrainLayerR", Material, 0);
-				bModified |= DrawMaterialTextureRow("Layer G", "TerrainLayerG", Material, 1);
-				bModified |= DrawMaterialTextureRow("Layer B", "TerrainLayerB", Material, 2);
-				bModified |= DrawMaterialTextureRow("Layer A", "TerrainLayerA", Material, 3);
-				bModified |= DrawMaterialTextureRow("Normal R", "TerrainNormalR", Material, 4);
-				bModified |= DrawMaterialTextureRow("Normal G", "TerrainNormalG", Material, 5);
-				bModified |= DrawMaterialTextureRow("Normal B", "TerrainNormalB", Material, 6);
-				bModified |= DrawMaterialTextureRow("Normal A", "TerrainNormalA", Material, 7);
+				// Terrain Splat 모드: SplatMap은 ALandscapeActor::SplatMap(t18)·SplatMap2(t19)에서 받으므로 머티리얼에 두지 않는다.
+				// SplatMap1용: 0~3번 = 레이어 albedo, 4~7번 = 레이어 normal (일반 머티리얼 경로로 t0~t7 바인딩)
+				// SplatMap2용: 8~11번 = 레이어 albedo, 12~15번 = 레이어 normal (LandscapeVertexFactory가 t20~t27 바인딩)
+				// 레이어 세트 = SplatMap 1장분(albedo 4 + normal 4 = 텍스처 8장). 셰이더가 SplatMap 2장까지만 읽으므로 최대 2세트.
+				// 세트 수는 따로 저장하지 않고 Textures 길이로 정한다 (8장 초과면 2세트). + 는 배열을 16칸으로 늘리고, - 는 8칸으로 줄인다.
+				constexpr int32 TexturesPerLayerSet = 8;
+				constexpr int32 MaxLayerSets = 2;
+				const int32 NumLayerSets = Material->Textures.Num() > TexturesPerLayerSet ? MaxLayerSets : 1;
+
+				static const char* const ChannelNames[4] = { "R", "G", "B", "A" };
+				int32 RemoveLayerSet = -1;
+				for (int32 Set = 0; Set < NumLayerSets; ++Set)
+				{
+					ImGui::PushID(Set);
+					const int32 Base = Set * TexturesPerLayerSet;
+
+					// 세트 머리 행: 이름 + (2번째 세트만) 제거 버튼
+					char HeaderLabel[32];
+					std::snprintf(HeaderLabel, sizeof(HeaderLabel), "Layer Set %d (SplatMap%s)", Set + 1, Set == 0 ? "" : "2");
+					DrawPropRowLabel(HeaderLabel);
+					if (Set > 0 && ImGui::Button("-##RemoveLayerSet"))
+						RemoveLayerSet = Set;
+
+					for (int32 Ch = 0; Ch < 4; ++Ch)
+					{
+						char Label[32];
+						char Id[32];
+						std::snprintf(Label, sizeof(Label), "  Layer %s", ChannelNames[Ch]);
+						std::snprintf(Id, sizeof(Id), "Layer%d%s", Set, ChannelNames[Ch]);
+						bModified |= DrawMaterialTextureRow(Label, Id, Material, Base + Ch);
+					}
+					for (int32 Ch = 0; Ch < 4; ++Ch)
+					{
+						char Label[32];
+						char Id[32];
+						std::snprintf(Label, sizeof(Label), "  Normal %s", ChannelNames[Ch]);
+						std::snprintf(Id, sizeof(Id), "Normal%d%s", Set, ChannelNames[Ch]);
+						bModified |= DrawMaterialTextureRow(Label, Id, Material, Base + 4 + Ch);
+					}
+					ImGui::PopID();
+				}
+
+				// 세트 추가 행. 그리는 도중에 배열을 바꾸지 않도록 루프 밖에서 처리한다
+				if (NumLayerSets < MaxLayerSets)
+				{
+					DrawPropRowLabel("Add Layer Set");
+					if (ImGui::Button("+##AddLayerSet"))
+					{
+						Material->Textures.SetNum(MaxLayerSets * TexturesPerLayerSet);	// 새 칸은 nullptr
+						bModified = true;
+					}
+				}
+				if (RemoveLayerSet > 0)
+				{
+					Material->Textures.SetNum(RemoveLayerSet * TexturesPerLayerSet);	// 그 세트의 텍스처 8장 삭제
+					bModified = true;
+				}
 			}
 			else
 			{
