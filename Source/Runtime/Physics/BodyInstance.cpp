@@ -212,6 +212,22 @@ void FBodyInstance::CopyBodyInstancePropertiesFrom(const FBodyInstance& From)
 	PhysMaterialOverride = From.PhysMaterialOverride;
 }
 
+void FBodyInstance::TeleportTo(const FTransform& NewTransform)
+{
+	if (!Actor)
+		return;
+
+	SCOPED_SCENE_WRITE_LOCK(Actor->getScene());
+	Actor->setGlobalPose(K2PTransform(NewTransform));
+
+	physx::PxRigidDynamic* Dynamic = Actor->is<physx::PxRigidDynamic>();
+	if (Dynamic && !(Dynamic->getRigidBodyFlags() & physx::PxRigidBodyFlag::eKINEMATIC))
+	{
+		Dynamic->setLinearVelocity(physx::PxVec3(0.0f));
+		Dynamic->setAngularVelocity(physx::PxVec3(0.0f));
+	}
+}
+
 void FBodyInstance::AddImpulseAtLocation(const FVector& Impulse, const FVector& WorldLocation)
 {
 	physx::PxRigidDynamic* Dynamic = Actor ? Actor->is<physx::PxRigidDynamic>() : nullptr;
