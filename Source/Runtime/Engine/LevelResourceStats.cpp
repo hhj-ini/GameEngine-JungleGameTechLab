@@ -54,16 +54,48 @@ namespace
 	}
 }
 
+FLevelResourceSnapshot LevelResourceStats::Gather()
+{
+	FLevelResourceSnapshot S;
+	S.SharedBuffers = FLandscapeSharedBuffers::GetLiveCount();
+	S.LandscapeProxies = FLandscapeComponentSceneProxy::GetLiveCount();
+	if (physx::PxPhysics* Physics = FPhysicsCore::Get().GetPhysics())
+	{
+		S.PxHeightFields = static_cast<int32>(Physics->getNbHeightFields());
+		S.PxTriangleMeshes = static_cast<int32>(Physics->getNbTriangleMeshes());
+		S.PxScenes = static_cast<int32>(Physics->getNbScenes());
+	}
+	S.DetourNavMeshes = FPImplRecastNavMesh::GetLiveDetourCount();
+	S.LiveObjects = GUObjectArray.Num();
+	return S;
+}
+
+void LevelResourceStats::LogSnapshot(const FString& Tag, const FLevelResourceSnapshot& S)
+{
+	KRS_LOG(Info, "[LevelStats:{}] Global SharedBuffers={} LandscapeProxies={} PxHeightFields={} PxTriMeshes={} PxScenes={} DetourNavMeshes={} Objects={}",
+		Tag, S.SharedBuffers, S.LandscapeProxies, S.PxHeightFields, S.PxTriangleMeshes, S.PxScenes, S.DetourNavMeshes, S.LiveObjects);
+}
+
+void LevelResourceStats::LogDiff(const FString& Tag, const FLevelResourceSnapshot& E, const FLevelResourceSnapshot& A)
+{
+	auto Check = [&Tag](const char* Name, int32 Expected, int32 Actual)
+		{
+			if (Expected != Actual)
+				KRS_LOG(Error, "[RoundTrip:{}] {} expected {} got {} ({:+})", Tag, Name, Expected, Actual, Actual - Expected);
+		};
+	Check("SharedBuffers", E.SharedBuffers, A.SharedBuffers);
+	Check("LandscapeProxies", E.LandscapeProxies, A.LandscapeProxies);
+	Check("PxHeightFields", E.PxHeightFields, A.PxHeightFields);
+	Check("PxTriangleMeshes", E.PxTriangleMeshes, A.PxTriangleMeshes);
+	Check("PxScenes", E.PxScenes, A.PxScenes);
+	Check("DetourNavMeshes", E.DetourNavMeshes, A.DetourNavMeshes);
+	Check("LiveObjects", E.LiveObjects, A.LiveObjects);
+}
+
 void LevelResourceStats::Dump(UWorld* World, const char* Tag)
 {
 	// --- 전역 (월드가 지워져도 남아 있으면 누수) ---
-	const int32 LiveSharedBuffers = FLandscapeSharedBuffers::GetLiveCount();
-	const int32 LiveLandscapeProxies = FLandscapeComponentSceneProxy::GetLiveCount();
-	physx::PxPhysics* Physics = FPhysicsCore::Get().GetPhysics();
-	const uint32 LiveHeightFields = Physics ? Physics->getNbHeightFields() : 0;
-
-	KRS_LOG(Info, "[LevelStats:{}] Global  SharedBuffers={} LandscapeProxies={} PxHeightFields={}",
-		Tag, LiveSharedBuffers, LiveLandscapeProxies, LiveHeightFields);
+	LogSnapshot(Tag, Gather());
 
 	if (!World) return;
 
