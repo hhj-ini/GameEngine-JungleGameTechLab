@@ -140,21 +140,26 @@ void UEngine::DestroyWorld(UWorld* InWorld)
 	delete InWorld;
 }
 
-void UEngine::SetClientTravel(UWorld* InWorld, const FString& MapPath)
+void UEngine::SetClientTravel(UWorld* InWorld, const FString& MapPath, const FString& PlayerStartTag)
 {
 	if (FWorldContext* Context = GetWorldContextFromWorld(InWorld))
+	{
 		Context->TravelURL = MapPath;
+		Context->TravelPlayerStartTag = PlayerStartTag;
+	}
 }
 
 void UEngine::TickWorldTravel(FWorldContext& Context)
 {
 	if (Context.TravelURL.empty()) return;
 	const FString MapPath = Context.TravelURL;
+	const FString Tag = Context.TravelPlayerStartTag;
 	Context.TravelURL.clear();
-	LoadMap(Context, MapPath);
+	Context.TravelPlayerStartTag.clear();
+	LoadMap(Context, MapPath, Tag);
 }
 
-bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
+bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath, const FString& PlayerStartTag)
 {
 	LevelResourceStats::Dump(Context.World(), "1.Before");
 
@@ -188,6 +193,7 @@ bool UEngine::LoadMap(FWorldContext& Context, const FString& MapPath)
 	Context.SetCurrentWorld(NewWorld);
 	if (Context.GameViewport)
 		Context.GameViewport->SetWorld(NewWorld);
+	NewWorld->SetPendingPlayerStartTag(PlayerStartTag);
 	NewWorld->BeginPlay();
 	PostLoadMap(Context);
 

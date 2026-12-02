@@ -18,10 +18,10 @@ FString UGameplayStatics::ResolveLevelPath(const FString& LevelName)
 }
 
 
-void UGameplayStatics::OpenLevel(UWorld* World, const FString& LevelName)
+void UGameplayStatics::OpenLevel(UWorld* World, const FString& LevelName, const FString& PlayerStartTag)
 {
 	if (!GEngine || !World || LevelName.empty()) return;
-	GEngine->SetClientTravel(World, ResolveLevelPath(LevelName));
+	GEngine->SetClientTravel(World, ResolveLevelPath(LevelName), PlayerStartTag);
 }
 
 UGameInstance* UGameplayStatics::GetGameInstance(const UWorld* World)

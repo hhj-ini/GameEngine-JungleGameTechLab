@@ -25,6 +25,8 @@ struct FWorldContext
 
 	FString TravelURL;
 
+	FString TravelPlayerStartTag;
+
 	void SetCurrentWorld(UWorld* World);
 
 	inline UWorld* World() const
@@ -94,10 +96,10 @@ public:
 
 	// 레벨 전환. UE의 SetClientTravel → TickWorldTravel → LoadMap 흐름을 따른다.
 	// 월드 Tick 도중 월드를 지우지 않도록 요청만 기록하고 다음 Tick 시작에 연다.
-	void SetClientTravel(UWorld* InWorld, const FString& MapPath);
+	void SetClientTravel(UWorld* InWorld, const FString& MapPath, const FString& PlayerStartTag = "");
 	void TickWorldTravel(FWorldContext& Context);
 	// 컨텍스트와 게임 인스턴스는 두고 월드만 씬 파일로 바꾼다. 읽기에 실패하면 지금 월드를 유지한다.
-	bool LoadMap(FWorldContext& Context, const FString& MapPath);
+	bool LoadMap(FWorldContext& Context, const FString& MapPath, const FString& PlayerStartTag = "");
 	// 월드 하나를 정리하고 지운다. DestroyWorldContext와 LoadMap이 같이 쓴다.
 	void DestroyWorld(UWorld* InWorld);
 
