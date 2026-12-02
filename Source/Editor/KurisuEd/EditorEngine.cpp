@@ -47,6 +47,7 @@
 #include "Core/EngineLog.h"
 #include "Core/Stats/LightweightStats.h"
 #include "Landscape/LandscapeStats.h"
+#include "NavigationSystem/NavMeshDebugStats.h"
 
 #include "Script/LuaScriptManager.h"
 #include <sol/sol.hpp>
@@ -1198,6 +1199,7 @@ void UEditorEngine::Tick(const float DeltaTime)
 	// 프로파일러 반영
 	FStatRegistry::EndFrame();
 	FLandscapeStats::EndFrame();
+	FNavMeshDebugStats::EndFrame();
 
 	EditorManager->LateTick();
 }
