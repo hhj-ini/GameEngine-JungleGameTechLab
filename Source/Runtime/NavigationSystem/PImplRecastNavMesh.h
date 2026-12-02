@@ -22,6 +22,9 @@ public:
 
 	void SetRecastMesh(dtNavMesh* NavMesh);
 
+	// 살아 있는 dtNavMesh 수. 레벨 전환 누수 확인용
+	static int32 GetLiveDetourCount() { return LiveDetourCount; }
+
 	void GetAllPolyEdges(bool bGatherInteriorPolyEdges, bool bGatherExteriorNavMeshEdges, TArray<FVector>& OutInteriorPolyEdgeVerts, TArray<FVector>& OutExteriorNavMeshEdgeVerts) const;
 	void GetTilePolyEdges(const dtMeshTile& Tile, bool bGatherInteriorPolyEdges, bool bGatherExteriorNavMeshEdges, TArray<FVector>& OutInteriorPolyEdgeVerts, TArray<FVector>& OutExteriorNavMeshEdgeVerts) const;
 
@@ -29,4 +32,7 @@ public:
 	dtNavMesh* DetourNavMesh = nullptr;
 
 	mutable dtNavMeshQuery SharedNavQuery;
+
+private:
+	static inline int32 LiveDetourCount{ 0 };
 };
