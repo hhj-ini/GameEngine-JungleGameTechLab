@@ -3,6 +3,8 @@
 #include "GameFramework/Animation/KurisuAnimInstance.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/MyPlayerController.h"
+#include "Components/PathFollowingComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -125,7 +127,11 @@ void AKurisuCharacter::Tick(float DeltaTime)
 
 	UKurisuAnimInstance* Anim = GetKurisuAnimInstance();
 	const APlayerController* PC = GetController();
-	const bool bRunning = PC && PC->IsKeyDown(static_cast<int32>(EKeyCode::Shift));
+	// 클릭 이동(경로 따라가기) 중에는 Shift 없이도 최대 속도(Run)로 달린다
+	const AMyPlayerController* MyPC = Cast<AMyPlayerController>(PC);
+	const UPathFollowingComponent* PathFollowing = MyPC ? MyPC->GetPathFollowingComponent() : nullptr;
+	const bool bClickMoving = PathFollowing && PathFollowing->GetStatus() == EPathFollowingStatus::Moving;
+	const bool bRunning = bClickMoving || (PC && PC->IsKeyDown(static_cast<int32>(EKeyCode::Shift)));
 	const bool bHasInput = HasMovementInput();
 	const bool bFalling = IsFalling();
 	const float Speed = GetHorizontalSpeedCm();

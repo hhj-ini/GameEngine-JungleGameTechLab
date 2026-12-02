@@ -42,8 +42,24 @@ private:
 	bool IsPhotoModeActive();
 	// 사진 모드 중 눌린 키를 처리했으면 true (캐릭터 액션으로 넘기지 않는다)
 	bool HandlePhotoKey(int32 Key);
+	// 커서(클릭 이동) 모드면 쿼터뷰로, 아니면 원래 3인칭 시점으로 팔 길이·Pitch를 부드럽게 옮긴다
+	void UpdateCursorModeCamera(float DeltaTime);
 
 private:
+	// 클릭 이동 쿼터뷰 카메라. Pitch는 +가 아래를 본다
+	float TopDownPitch = 55.0f;
+	float TopDownArmLength = 12.0f;   // 휠로 바뀌고, 다음에 커서 모드를 켤 때도 이 값을 쓴다
+	float TopDownMinArmLength = 5.0f;
+	float TopDownMaxArmLength = 25.0f;
+	float TopDownZoomPerNotch = 1.5f;
+	float CameraBlendSpeed = 6.0f;
+
+	// 커서 모드에 들어갈 때의 3인칭 값. 나올 때 되돌린다
+	bool bCursorCameraActive = false;
+	bool bRestoringCamera = false;
+	float SavedArmLength = 0.0f;
+	float SavedPitch = 0.0f;
+
 	UPathFollowingComponent* PathFollowingComponent = nullptr;
 
 	// 땅 피킹 (터레인 + 스태틱메시)

@@ -221,10 +221,11 @@ void UEditorEngine::TickPIEInput(float DeltaTime)
 			static_cast<int32>(V * GameViewport.GetHeight()));
 	}
 
-	constexpr EMouseButton MouseButtons[] = { EMouseButton::Left, EMouseButton::Right };
+	constexpr EMouseButton MouseButtons[] = { EMouseButton::Left, EMouseButton::Right, EMouseButton::Middle };
 	for (EMouseButton Button : MouseButtons)
 	{
-		const int32 Key = Button == EMouseButton::Left ? static_cast<int32>(EKeyCode::LButton) : static_cast<int32>(EKeyCode::RButton);
+		const int32 Key = Button == EMouseButton::Left ? static_cast<int32>(EKeyCode::LButton)
+			: Button == EMouseButton::Right ? static_cast<int32>(EKeyCode::RButton) : static_cast<int32>(EKeyCode::MButton);
 		if (FInputSystem::IsMousePressed(Button) && !bCaptureStartedThisFrame)
 			GameViewport.InputKey(nullptr, Key, true);
 		if (FInputSystem::IsMouseReleased(Button))
