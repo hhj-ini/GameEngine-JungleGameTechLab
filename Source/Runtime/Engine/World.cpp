@@ -774,6 +774,15 @@ UWorld* UWorld::GetDuplicatedWorldForPIE(UWorld * InWorld)
 	Params.PortFlags = EPropertyPortFlags::PPF_DuplicateForPIE;
 
 	StaticDuplicateObjectEx(Params);
+
+	if (PIEWorld && PIEWorld->NavigationSystem)
+	{
+		if (!PIEWorld->NavigationSystem->CopyNavMeshFrom(InWorld->NavigationSystem))
+		{
+			PIEWorld->NavigationSystem->Build();
+		}
+	}
+
 	return PIEWorld;
 }
 
@@ -806,11 +815,6 @@ void UWorld::PostDuplicate(bool bDuplicateForPIE)
 	}
 
 	Scene.BuildBVH();
-
-	if (bDuplicateForPIE && NavigationSystem)
-	{
-		NavigationSystem->Build();
-	}
 }
 
 void UWorld::Serialize(FStructuredArchive::FRecord Record)

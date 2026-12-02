@@ -22,6 +22,7 @@ public:
 	void ReleaseDetourNavMesh();
 
 	void SetRecastMesh(dtNavMesh* NavMesh);
+	bool CloneFrom(const FPImplRecastNavMesh& Source);
 
 	void GetAllPolyEdges(bool bGatherInteriorPolyEdges, bool bGatherExteriorNavMeshEdges, TArray<FVector>& OutInteriorPolyEdgeVerts, TArray<FVector>& OutExteriorNavMeshEdgeVerts) const;
 	void GetTilePolyEdges(const dtMeshTile& Tile, bool bGatherInteriorPolyEdges, bool bGatherExteriorNavMeshEdges, TArray<FVector>& OutInteriorPolyEdgeVerts, TArray<FVector>& OutExteriorNavMeshEdgeVerts) const;

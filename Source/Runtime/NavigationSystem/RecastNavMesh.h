@@ -76,6 +76,7 @@ private:
 public:
 	virtual void ConditionalConstructGenerator() override;
 	virtual void RebuildAll() override;
+	bool CopyNavMeshFrom(const ARecastNavMesh& Source);
 
 	virtual FBox GetBounds() const override;
 	virtual FPathFindingResult FindPath(const FNavAgentProperties& AgentProperties, const FPathFindingQuery& Query) const override;

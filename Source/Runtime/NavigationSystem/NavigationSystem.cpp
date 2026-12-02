@@ -1,6 +1,7 @@
 #include "EnginePCH.h"
 #include "NavigationSystem.h"
 #include "RecastNavMesh.h"
+#include "PImplRecastNavMesh.h"
 #include "RecastNavMeshGenerator.h"
 #include "NavMeshBoundsVolume.h"
 #include "Engine/World.h"
@@ -119,6 +120,35 @@ void UNavigationSystemV1::Build()
 		Gen->SetBuildBounds(NavBounds);
 		RecastNavMesh->RebuildAll();
 	}
+}
+
+bool UNavigationSystemV1::CopyNavMeshFrom(const UNavigationSystemV1* SourceNavSys)
+{
+	if (!World || !SourceNavSys)
+	{
+		return false;
+	}
+
+	const ARecastNavMesh* SrcNavMesh = SourceNavSys->GetMainRecastNavMesh();
+	if (!SrcNavMesh || !SrcNavMesh->GetRecastNavMeshImpl() || !SrcNavMesh->GetRecastNavMeshImpl()->GetRecastMesh())
+	{
+		return false;
+	}
+
+	EnsureMainNavData();
+	ARecastNavMesh* DestNavMesh = GetMainRecastNavMesh();
+	if (!DestNavMesh)
+	{
+		return false;
+	}
+
+	if (!DestNavMesh->CopyNavMeshFrom(*SrcNavMesh))
+	{
+		return false;
+	}
+
+	LastDebugPathPoints.Reset();
+	return true;
 }
 
 void UNavigationSystemV1::RebuildOctree()

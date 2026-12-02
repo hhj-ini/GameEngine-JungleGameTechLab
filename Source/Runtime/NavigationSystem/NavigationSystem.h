@@ -35,6 +35,7 @@ public:
 	void UnregisterNavData(ANavigationData* NavData);
 
 	void Build();
+	bool CopyNavMeshFrom(const UNavigationSystemV1* SourceNavSys);
 	void RebuildOctree();
 	bool GatherNavBounds(FBox& OutBounds) const;
 

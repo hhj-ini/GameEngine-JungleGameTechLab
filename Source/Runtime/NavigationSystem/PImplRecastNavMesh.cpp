@@ -2,6 +2,7 @@
 #include "PImplRecastNavMesh.h"
 #include "RecastNavMesh.h"
 #include "RecastHelpers.h"
+#include <cstring>
 #include <random>
 
 namespace
@@ -78,6 +79,62 @@ void FPImplRecastNavMesh::SetRecastMesh(dtNavMesh* NavMesh)
 	{
 		SharedNavQuery.init(DetourNavMesh, 2048);
 	}
+}
+
+bool FPImplRecastNavMesh::CloneFrom(const FPImplRecastNavMesh& Source)
+{
+	const dtNavMesh* SrcNavMesh = Source.DetourNavMesh;
+	if (!SrcNavMesh || !SrcNavMesh->getParams())
+	{
+		return false;
+	}
+
+	dtNavMesh* Cloned = dtAllocNavMesh();
+	if (!Cloned)
+	{
+		return false;
+	}
+
+	if (dtStatusFailed(Cloned->init(SrcNavMesh->getParams())))
+	{
+		dtFreeNavMesh(Cloned);
+		return false;
+	}
+
+	int32 CopiedTiles = 0;
+	for (int32 TileIdx = 0; TileIdx < SrcNavMesh->getMaxTiles(); ++TileIdx)
+	{
+		const dtMeshTile* SrcTile = SrcNavMesh->getTile(TileIdx);
+		if (!SrcTile || !SrcTile->header || !SrcTile->data || SrcTile->dataSize <= 0)
+		{
+			continue;
+		}
+
+		unsigned char* TileCopy = static_cast<unsigned char*>(dtAlloc(SrcTile->dataSize, DT_ALLOC_PERM));
+		if (!TileCopy)
+		{
+			continue;
+		}
+
+		std::memcpy(TileCopy, SrcTile->data, static_cast<size_t>(SrcTile->dataSize));
+		if (dtStatusFailed(Cloned->addTile(TileCopy, SrcTile->dataSize, DT_TILE_FREE_DATA, 0, nullptr)))
+		{
+			dtFree(TileCopy);
+		}
+		else
+		{
+			++CopiedTiles;
+		}
+	}
+
+	if (CopiedTiles <= 0)
+	{
+		dtFreeNavMesh(Cloned);
+		return false;
+	}
+
+	SetRecastMesh(Cloned);
+	return true;
 }
 
 void FPImplRecastNavMesh::GetAllPolyEdges(bool bGatherInteriorPolyEdges, bool bGatherExteriorNavMeshEdges, TArray<FVector>& OutInteriorPolyEdgeVerts, TArray<FVector>& OutExteriorNavMeshEdgeVerts) const

@@ -79,6 +79,27 @@ void ARecastNavMesh::RebuildAll()
 	++BuildGeneration;
 }
 
+bool ARecastNavMesh::CopyNavMeshFrom(const ARecastNavMesh& Source)
+{
+	if (!Source.RecastNavMeshImpl)
+	{
+		return false;
+	}
+
+	if (!RecastNavMeshImpl)
+	{
+		RecastNavMeshImpl = new FPImplRecastNavMesh(this);
+	}
+
+	if (!RecastNavMeshImpl->CloneFrom(*Source.RecastNavMeshImpl))
+	{
+		return false;
+	}
+
+	++BuildGeneration;
+	return true;
+}
+
 FBox ARecastNavMesh::GetBounds() const
 {
 	return RecastNavMeshImpl ? RecastNavMeshImpl->GetNavMeshBounds() : FBox{ FVector::ZeroVector, FVector::ZeroVector };
