@@ -99,7 +99,7 @@ namespace TowerDefense {
         Mesh->SetRaycastEnabled(false);
         Mesh->SetCastShadow(false);
         Mesh->SetMeshPath("Meshes/SelectionRing.masset");
-        Mesh->SetMaterialPath("Materials/SelectionGreen.masset");
+        Mesh->SetMaterialPath("Materials/SelectionRingGreen.masset");
 
         // 원본 메시의 바깥 반경은 1.18m입니다.
         const float Scale{mSelectRadius / 1.18f};
