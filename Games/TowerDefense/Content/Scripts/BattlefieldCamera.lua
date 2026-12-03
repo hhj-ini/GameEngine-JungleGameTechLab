@@ -1,5 +1,5 @@
 -- 평지 시험 전장의 탑뷰 조작. 좌표 단위는 미터다.
-local pitch = -60
+local pitch = -50
 local focusX, focusY, distance = 0, 0, 26
 local moveSpeed, zoomStep = 14, 2.5
 
