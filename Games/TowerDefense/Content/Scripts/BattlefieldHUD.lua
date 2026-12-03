@@ -1,0 +1,249 @@
+local controller, mode, ground, preview
+local selectedBuilding
+local labels = {}
+local notice = ""
+local hatch = {}
+local lastBlocked
+local rejectedX, rejectedY, rejectedReason
+
+local function show(property, value)
+    if labels[property] == value then
+        return
+    end
+    local applied
+    if type(value) == "boolean" then
+        applied = Actor:SetBoolProperty(property, value)
+    else
+        applied = Actor:SetStringProperty(property, value)
+    end
+    if applied then
+        labels[property] = value
+    end
+end
+
+local function isLocked()
+    return mode and mode:IsValid() and mode:GetProperty("GameOver") == true
+end
+
+local function clearBuilding()
+    selectedBuilding = nil
+    notice = ""
+    show("BuildingInfo", "")
+    show("ActionInfo", "")
+end
+
+local function selectBuilding(target)
+    clearBuilding()
+    if target and target:IsValid() then
+        local building = target:GetComponentByClass("UTDBuildingComponent")
+        if building and building:SetBoolProperty("SelectionRequested", true) then
+            selectedBuilding = building
+        end
+    end
+end
+
+local function updateBuilding(gold, placing)
+    local building = selectedBuilding
+    if not building then
+        return
+    end
+    if not building:IsValid() or not building:SetBoolProperty("SelectionRequested", true) then
+        clearBuilding()
+        return
+    end
+
+    local title = building:GetProperty("DisplayName")
+    local action = building:GetProperty("ActionName")
+    local cost = building:GetProperty("ActionCost")
+    if building:GetProperty("IsBase") then
+        local count = building:GetProperty("QueueCount")
+        local remaining = math.ceil(building:GetProperty("RemainingSeconds"))
+        if count > 0 then
+            title = string.format("%s   생산 %d기 · %d초", title, count, remaining)
+        else
+            title = title .. "   대기열 비어 있음"
+        end
+        local seconds = math.ceil(building:GetProperty("ProductionSeconds"))
+        action = string.format("%s 생산 · %d초", action, seconds)
+    else
+        title = string.format("%s   Lv.%d", title, building:GetProperty("Level"))
+    end
+    show("BuildingInfo", title)
+    if placing or cost < 0 then
+        show("ActionInfo", "")
+        return
+    end
+    local affordable = gold >= cost
+    show("ActionInfo", string.format("%s · %dG%s", action, cost, affordable and "" or " · 골드 부족"))
+    show("ActionEnabled", affordable)
+end
+
+local function hidePreview()
+    if preview and preview:IsValid() then
+        preview:SetVisible(false)
+    end
+end
+
+local function showPreview(center, size, blocked)
+    if not preview or not preview:IsValid() then
+        return
+    end
+    local pose = preview:GetActorTransform()
+    pose.Location = center
+    pose.Scale = Vector.new(size, size, 1)
+    preview:SetActorTransform(pose)
+    if lastBlocked ~= blocked then
+        for _, part in ipairs(hatch) do
+            part:SetHiddenInGame(not blocked)
+        end
+        lastBlocked = blocked
+    end
+    preview:SetVisible(true)
+end
+
+local function updatePlacement()
+    local origin, direction = Input.GetPointerRay()
+    if not origin then
+        hidePreview()
+        return ""
+    end
+    local hit = ground and ground:IsValid() and ground:Raycast(origin, direction)
+    if not hit or not hit.IsHit then
+        hidePreview()
+        return "전장 밖"
+    end
+
+    local size = controller:GetProperty("GridCellSize")
+    if size <= 0 then
+        hidePreview()
+        return "격자 정보 대기"
+    end
+    local ox, oy = controller:GetProperty("GridOriginX"), controller:GetProperty("GridOriginY")
+    local x = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
+    local y = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
+    local z = hit.Position.z
+    if x ~= rejectedX or y ~= rejectedY then
+        rejectedX, rejectedY, rejectedReason = nil, nil, nil
+    end
+
+    local valid = controller:SetVector4Property("PlacementCell", x, y, z, 0)
+    showPreview(Vector.new(x, y, z), size, not valid)
+    if not valid then
+        return controller:GetProperty("PlacementReason")
+    end
+    if Input.WasPressed(Key.MouseLeft) then
+        if controller:SetVector4Property("PlacementCell", x, y, z, 1) then
+            hidePreview()
+            return ""
+        end
+        rejectedX, rejectedY = x, y
+        rejectedReason = controller:GetProperty("PlacementReason")
+    end
+    return rejectedReason or ""
+end
+
+-- 선택 스크립트가 먼저 호출해 건설 취소와 같은 프레임에 일반 명령이 나가는 것을 막는다.
+local function handleInput()
+    -- HUD는 월드가 첫 컨트롤러를 등록하기 전에 시작될 수 있다.
+    if not controller or not controller:IsValid() then
+        controller = World.GetPlayerController()
+    end
+    if not controller or not controller:IsValid() or not mode or not mode:IsValid() then
+        return false
+    end
+
+    local pending = Actor:GetProperty("PendingAction")
+    if pending ~= "" then
+        Actor:SetStringProperty("PendingAction", "")
+    end
+
+    local gold = mode:GetProperty("Gold")
+    local wave = mode:GetProperty("CurrentWave")
+    local waveText = "웨이브 대기"
+    if wave >= 0 then
+        waveText = string.format("웨이브 %d%s", wave, mode:GetProperty("WaveActive") and "" or " 완료")
+    end
+    show("StatusInfo", string.format("골드 %d   %s", gold, waveText))
+
+    if isLocked() then
+        if controller:GetProperty("AttackTargeting") then
+            controller:SetBoolProperty("AttackTargeting", false)
+        end
+        if controller:GetProperty("PlacementActive") then
+            controller:SetBoolProperty("PlacementActive", false)
+        end
+        hidePreview()
+        show("Notice", mode:GetProperty("Victory") and "승리" or "패배")
+        show("BuildInfo", "")
+        show("ActionInfo", "")
+        return true
+    end
+
+    local placing = controller:GetProperty("PlacementActive")
+    if not placing and labels.BuildInfo == "좌클릭 설치 · 우클릭 취소" then
+        notice = ""
+    end
+    if pending == "Build" then
+        controller:SetBoolProperty("AttackTargeting", false)
+        rejectedX, rejectedY, rejectedReason = nil, nil, nil
+        controller:SetBoolProperty("PlacementActive", not placing)
+        placing = controller:GetProperty("PlacementActive")
+        notice = ""
+    elseif pending == "Building" and not placing and selectedBuilding and selectedBuilding:IsValid() then
+        selectedBuilding:SetBoolProperty("ActionRequested", true)
+        notice = selectedBuilding:GetProperty("ActionResult")
+    end
+
+    updateBuilding(gold, placing)
+    if placing then
+        if Input.GetPointerPosition() and Input.WasPressed(Key.MouseRight) then
+            controller:SetBoolProperty("PlacementActive", false)
+            hidePreview()
+            notice = ""
+        else
+            notice = updatePlacement()
+        end
+        show("Notice", notice)
+        show("BuildInfo", "좌클릭 설치 · 우클릭 취소")
+        show("BuildEnabled", true)
+        return true
+    end
+
+    hidePreview()
+    local cost = controller:GetProperty("TowerCost")
+    local affordable = cost < 0 or gold >= cost
+    local price = cost < 0 and "" or string.format(" · %dG", cost)
+    show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " · 골드 부족"))
+    show("BuildEnabled", affordable)
+    if controller:GetProperty("AttackTargeting") then
+        show("Notice", "공격 대상 또는 지면 선택 · 우클릭/Esc 취소")
+    else
+        show("Notice", notice)
+    end
+    return pending ~= ""
+end
+
+function BeginPlay()
+    mode = World.GetGameMode()
+    ground = World.FindActor("Training Field")
+    preview = World.FindActor("Placement Preview")
+    if preview then
+        for i = 1, 3 do
+            local part = preview:GetComponentByName("Hatch " .. i)
+            if part then
+                table.insert(hatch, part)
+            end
+        end
+    end
+    World.BattlefieldHUD = {
+        handleInput = handleInput,
+        clearBuilding = clearBuilding,
+        selectBuilding = selectBuilding,
+        isLocked = isLocked
+    }
+end
+
+function EndPlay()
+    hidePreview()
+    World.BattlefieldHUD = nil
+end

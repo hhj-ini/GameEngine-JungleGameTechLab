@@ -1,6 +1,6 @@
 -- 5픽셀 이내의 손떨림은 클릭으로 처리한다.
 local dragThreshold = 5
-local startX, startY, pressedTarget
+local startX, startY, pressedActor, pressedTarget
 local dragging = false
 local clickWindow = 0.35
 local clickRemaining, lastClickID = 0, nil
@@ -16,6 +16,9 @@ local selectionChanged = false
 local lastHP, lastMaxHP
 
 local function applySelection(candidates, additive)
+    if World.BattlefieldHUD then
+        World.BattlefieldHUD.clearBuilding()
+    end
     local nextSelection = additive and selected or {}
     for _, component in ipairs(candidates) do
         if component:IsValid() and component:SetBoolProperty("Selected", true) then
@@ -163,11 +166,16 @@ local function endGesture()
     if dragging then
         showBox(0, 0, 0, 0)
     end
-    startX, startY, pressedTarget = nil, nil, nil
+    startX, startY, pressedActor, pressedTarget = nil, nil, nil, nil
     dragging = false
 end
 
 function Tick(dt)
+    if World.BattlefieldHUD and World.BattlefieldHUD.handleInput() then
+        clickRemaining, groupRemaining = 0, 0
+        endGesture()
+        return
+    end
     clickRemaining = math.max(0, clickRemaining - dt)
     updateSelectionInfo()
     handleGroupKeys(dt)
@@ -193,8 +201,8 @@ function Tick(dt)
     if Input.WasPressed(Key.MouseLeft) then
         startX, startY = x, y
         local origin, direction = Input.GetPointerRay()
-        local target = World.Raycast(origin, direction).Actor
-        pressedTarget = target and target:GetComponentByClass("UCommandableComponent")
+        pressedActor = World.Raycast(origin, direction).Actor
+        pressedTarget = pressedActor and pressedActor:GetComponentByClass("UCommandableComponent")
     end
 
     if not startX then
@@ -225,6 +233,9 @@ function Tick(dt)
             applySelection({pressedTarget}, true)
         else
             selectClickedUnit(x, y)
+            if World.BattlefieldHUD and not pressedTarget then
+                World.BattlefieldHUD.selectBuilding(pressedActor)
+            end
         end
         updateSelectionInfo()
         endGesture()
