@@ -1,10 +1,11 @@
 /**
  * @file ATDGameMode.cpp
- * @brief 게임 모드의 스텁 구현입니다. 골드·전투 대상 목록·이벤트 통로를 채웠고 타워 스폰은 C가 채웁니다.
+ * @brief 게임 모드의 스텁 구현입니다. 골드·전투 대상 목록·본진 승패·이벤트 통로를 채웠고 타워 스폰은 C가 채웁니다.
  * @ingroup TowerDefense
  */
 
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
 
@@ -75,6 +76,46 @@ namespace TowerDefense {
 
     void TowerDefense::ATDGameMode::UnregisterCombatant(TowerDefense::UHealthComponent* Health) {
         std::erase(mCombatants, Health);
+
+        if (Health == mAllyBase) {
+            mAllyBase = nullptr;
+        }
+
+        if (Health == mEnemyBase) {
+            mEnemyBase = nullptr;
+        }
+    }
+
+    void TowerDefense::ATDGameMode::RegisterBase(TowerDefense::UHealthComponent* Base) {
+        if (Base == nullptr) {
+            return;
+        }
+
+        if (Base->GetTeam() == TowerDefense::ETeam::Ally) {
+            mAllyBase = Base;
+            Base->GetOnDeath().AddDynamic(this, &TowerDefense::ATDGameMode::HandleAllyBaseDeath);
+        } else if (Base->GetTeam() == TowerDefense::ETeam::Enemy) {
+            mEnemyBase = Base;
+            Base->GetOnDeath().AddDynamic(this, &TowerDefense::ATDGameMode::HandleEnemyBaseDeath);
+        }
+    }
+
+    TowerDefense::UHealthComponent* TowerDefense::ATDGameMode::GetBase(TowerDefense::ETeam Team) const {
+        if (Team == TowerDefense::ETeam::Ally) {
+            return mAllyBase;
+        }
+
+        return Team == TowerDefense::ETeam::Enemy ? mEnemyBase : nullptr;
+    }
+
+    void TowerDefense::ATDGameMode::HandleAllyBaseDeath(Engine::AActor* Killer) {
+        (void)Killer;
+        EndGame(false);
+    }
+
+    void TowerDefense::ATDGameMode::HandleEnemyBaseDeath(Engine::AActor* Killer) {
+        (void)Killer;
+        EndGame(true);
     }
 
     const Core::TArray<TowerDefense::UHealthComponent*>& TowerDefense::ATDGameMode::GetCombatants() const {

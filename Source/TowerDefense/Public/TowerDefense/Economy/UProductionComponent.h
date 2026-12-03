@@ -1,0 +1,101 @@
+/**
+ * @file UProductionComponent.h
+ * @brief 아군 본진에 붙는 유닛 생산 대기열입니다. 골드를 내고 유닛을 줄 세워 차례로 스폰합니다.
+ * @ingroup TowerDefense
+ */
+
+#pragma once
+
+#include "Core/Math/FVector.h"
+#include "Core/Types.h"
+#include "CoreUObject/TDelegate.h"
+#include "Engine/Component/UActorComponent.h"
+#include "UProductionComponent.generated.h"
+
+namespace CoreUObject {
+    class UClass;
+}
+
+namespace TowerDefense {
+
+    /**
+     * @brief 생산 대기열의 한 항목입니다.
+     */
+    struct FProductionOrder {
+        /**
+         * @brief 스폰할 유닛 클래스입니다. 보통 ATDUnit 파생입니다.
+         */
+        const CoreUObject::UClass* UnitClass{};
+
+        /**
+         * @brief 낸 골드입니다. 취소하면 이만큼 돌려줍니다.
+         */
+        Int32 Cost{};
+
+        /**
+         * @brief 생산에 걸리는 시간(초)입니다.
+         */
+        float BuildTime{};
+
+        /**
+         * @brief 남은 생산 시간(초)입니다. 대기열 맨 앞 항목만 줄어듭니다.
+         */
+        float Remaining{};
+    };
+
+    /**
+     * @brief 골드로 유닛을 생산하는 대기열 컴포넌트입니다. (소유: C)
+     * @details A: 생산 버튼에서 TryQueueUnit을 부르고 OnQueueChanged로 대기열 UI를 갱신합니다.
+     *          B: OnUnitProduced로 갓 나온 유닛을 받아 집결 지점 이동 등을 시킵니다.
+     *          비용·생산 시간은 호출하는 쪽이 넘깁니다. 유닛별 수치표는 C가 Economy 안에 둡니다.
+     */
+    UCLASS()
+    class UProductionComponent : public Engine::UActorComponent {
+        GENERATED_BODY()
+
+    public:
+        using FQueueChangedDelegate = CoreUObject::TDelegate<>;                ///< 대기열이 바뀜. A: UI
+        using FUnitProducedDelegate = CoreUObject::TDelegate<Engine::AActor*>; ///< 스폰된 유닛. B·D
+
+        UProductionComponent();
+        ~UProductionComponent() override;
+
+        void Tick(float DeltaTime) override;
+
+        /**
+         * @brief 골드를 내고 대기열 끝에 유닛을 넣습니다.
+         * @return 대기열이 가득 찼거나 골드가 모자라면 false입니다.
+         */
+        bool TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime);
+
+        /**
+         * @brief 대기열 Index번째 항목을 빼고 비용을 돌려줍니다.
+         * @return Index가 범위 밖이면 false입니다.
+         */
+        bool CancelOrder(Int32 Index);
+
+        const Core::TArray<TowerDefense::FProductionOrder>& GetQueue() const;
+        Int32 GetMaxQueueSize() const;
+
+        FQueueChangedDelegate& GetOnQueueChanged();
+        FUnitProducedDelegate& GetOnUnitProduced();
+
+    private:
+        /**
+         * @brief 동시에 줄 세울 수 있는 최대 개수입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Production")
+        Int32 mMaxQueueSize{5};
+
+        /**
+         * @brief 본진 위치에서 유닛이 나타날 위치까지의 오프셋입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Production")
+        FVector mSpawnOffset{};
+
+        Core::TArray<TowerDefense::FProductionOrder> mQueue{};
+        FQueueChangedDelegate mOnQueueChanged{};
+        FUnitProducedDelegate mOnUnitProduced{};
+    };
+
+}
