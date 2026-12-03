@@ -67,6 +67,8 @@ namespace TowerDefense {
 
         /** @brief Lua에서 받은 목적지를 Move 명령으로 전달합니다. 같은 지점도 클릭마다 다시 보냅니다. */
         bool TryIssueMove(const FVector& Destination);
+        bool TryIssueAttackMove(const FVector& Destination);
+        bool TryIssueStop(bool Requested);
 
         /** @brief 같은 월드의 살아 있는 적에게 집중 공격 명령을 보냅니다. */
         bool TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target);
@@ -76,6 +78,12 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = TryIssueMove, Meta = (LuaWritable = "true"))
         FVector mMoveDestination{};
+
+        UPROPERTY(Transient, Setter = TryIssueAttackMove, Meta = (LuaWritable = "true"))
+        FVector mAttackMoveDestination{};
+
+        UPROPERTY(Transient, Setter = TryIssueStop, Meta = (LuaWritable = "true"))
+        bool mStopRequested{};
 
         UPROPERTY(Transient, Getter = IsSelected, Setter = TrySetSelected, Meta = (LuaWritable = "true", LuaReadable = "true"))
         bool mSelected{};

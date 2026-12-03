@@ -13,6 +13,7 @@
 #include "Engine/FProject.h"
 #include "Engine/UWorld.h"
 #include "Engine/APlayerCameraManager.h"
+#include "Engine/APlayerController.h"
 #include "Engine/UWorldSettings.h"
 #include "Engine/WorldPartition/FCellSerializer.h"
 #include "WorldPartition/FWorldPartitionBuilder.h"
@@ -359,7 +360,7 @@ namespace Editor {
         const bool CameraMissing{Playing && !LoadingScene && World != nullptr && World->GetActiveCamera() == nullptr};
 		const bool WorldStopped{!LoadingScene && (World == nullptr || World->GetPlayState() == Engine::EWorldPlayState::Stopped)};
 
-        if (mStopRequested || WorldStopped || CameraMissing || (mPlayWindow != nullptr && (!mPlayWindow->IsOpen() || mPlayWindow->GetInput().WasPressed(Core::EKey::Escape)))) {
+        if (mStopRequested || WorldStopped || CameraMissing || (mPlayWindow != nullptr && !mPlayWindow->IsOpen())) {
             if (CameraMissing) {
                 mContext->AddLog("PIE stopped because its active camera was removed");
             }
@@ -417,6 +418,12 @@ namespace Editor {
      * @brief PIE 게임 뷰포트에 프레임 입력과 경과 시간을 전달합니다.
      */
     void Editor::FPlayInEditorSession::ProcessInput(float DeltaTime, bool AllowInput) {
+        // Update는 한 프레임에 여러 번 호출되므로 Esc는 입력 전달 시 한 번만 처리합니다.
+        if (mPlayWindow != nullptr && mPlayWindow->GetInput().WasPressed(Core::EKey::Escape) && !CancelGameInput()) {
+            mStopRequested = true;
+            return;
+        }
+
         if (mInput == nullptr) {
             return;
         }
@@ -443,6 +450,15 @@ namespace Editor {
         } else if (Playing) {
             mGameClient.ProcessInput(*mInput, DeltaTime, mPlayWindow->GetClientSize());
         }
+    }
+
+    bool FPlayInEditorSession::CancelGameInput() {
+        auto* World{mEngine->GetWorld(mPlayWorld)};
+        if (mMode != EMode::Play || World == nullptr || World->GetPlayState() != Engine::EWorldPlayState::Playing) {
+            return false;
+        }
+        auto* Controller{World->GetFirstPlayerController()};
+        return Controller != nullptr && Controller->CancelPendingInput();
     }
 
     /**

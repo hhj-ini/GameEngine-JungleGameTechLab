@@ -53,6 +53,7 @@ namespace TowerDefense {
 
         void Input(const Core::FInput& Input, float DeltaTime) override;
 
+        bool CancelPendingInput() override;
         TowerDefense::EInputState GetInputState() const;
 
         /**
@@ -66,6 +67,11 @@ namespace TowerDefense {
         void CancelPlacing();
 
     private:
+        bool SetAttackTargeting(bool Active);
+
+        UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        bool mAttackTargeting{};
+
         TowerDefense::EInputState mInputState{TowerDefense::EInputState::Default};
         const CoreUObject::UClass* mPlacingTowerClass{};
         Int32 mPlacingCost{};

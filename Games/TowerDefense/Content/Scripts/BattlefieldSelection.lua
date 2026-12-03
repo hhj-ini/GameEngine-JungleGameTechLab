@@ -172,6 +172,11 @@ function Tick(dt)
     updateSelectionInfo()
     handleGroupKeys(dt)
 
+    if not startX and not Input.IsDown(Key.MouseMiddle) and World.BattlefieldOrders.handleTargeting(selected) then
+        clickRemaining = 0
+        return
+    end
+
     local x, y = Input.GetPointerPosition()
     if not x then
         clickRemaining = 0

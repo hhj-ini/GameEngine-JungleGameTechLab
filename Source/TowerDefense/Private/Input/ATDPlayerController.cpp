@@ -21,12 +21,33 @@ namespace TowerDefense {
         // TODO(A): 헤더의 클릭 판별 순서대로 HUD → Placing → Raycast 판별 → UCommandableComponent::IssueCommand
     }
 
+    bool ATDPlayerController::SetAttackTargeting(bool Active) {
+        if (Active && mInputState != EInputState::Default) {
+            return false;
+        }
+        mAttackTargeting = Active;
+        return true;
+    }
+
+    bool ATDPlayerController::CancelPendingInput() {
+        if (mInputState == EInputState::Placing) {
+            CancelPlacing();
+            return true;
+        }
+        if (mAttackTargeting) {
+            mAttackTargeting = false;
+            return true;
+        }
+        return false;
+    }
+
     TowerDefense::EInputState TowerDefense::ATDPlayerController::GetInputState() const {
         return mInputState;
     }
 
     void TowerDefense::ATDPlayerController::BeginPlacing(const CoreUObject::UClass* TowerClass, Int32 Cost) {
         mInputState = TowerDefense::EInputState::Placing;
+        mAttackTargeting = false;
         mPlacingTowerClass = TowerClass;
         mPlacingCost = Cost;
     }

@@ -327,7 +327,8 @@ void FLevelEditorToolkit::FEditorShell::DrawMenu() {
 			mToolkit.mLevelEditor->RequestSimulate(&mToolkit.mPlatform->GetInput());
 		} else if (mToolkit.mPlaySession->CanToggleEject() && Input.WasPressed(EKey::F8)) {
 			mToolkit.mPlaySession->ToggleEject();
-		} else if (mToolkit.mPlaySession->IsActive() && !mToolkit.mDrawers->HasOpenDrawer() && Input.WasPressed(EKey::Escape)) {
+		} else if (mToolkit.mPlaySession->IsActive() && !mToolkit.mDrawers->HasOpenDrawer() && Input.WasPressed(EKey::Escape)
+            && !mToolkit.mPlaySession->CancelGameInput()) {
             mToolkit.mLevelEditor->RequestStop();
         }
     }

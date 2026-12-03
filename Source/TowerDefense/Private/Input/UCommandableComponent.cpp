@@ -72,6 +72,24 @@ namespace TowerDefense {
         return true;
     }
 
+    bool UCommandableComponent::TryIssueAttackMove(const FVector& Destination) {
+        if (!Destination.IsFinite() || !CanIssueOrder()) {
+            return false;
+        }
+
+        IssueCommand({ECommandType::AttackMove, Destination, {}});
+        return true;
+    }
+
+    bool UCommandableComponent::TryIssueStop(bool Requested) {
+        if (!Requested || !CanIssueOrder()) {
+            return false;
+        }
+
+        IssueCommand({ECommandType::Stop, {}, {}});
+        return true;
+    }
+
     bool UCommandableComponent::TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
         const auto* Actor{Target.Get()};
         if (Actor == nullptr || Actor->IsPendingDestroy() || Actor->GetWorld() != GetWorld() || !CanIssueOrder()) {

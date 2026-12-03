@@ -48,7 +48,7 @@ local function showAttackMarker(target, health)
     attackMarker:SetVisible(true)
 end
 
-local function issuePointerOrder(selected)
+local function issuePointerOrder(selected, attackMove)
     if not next(selected) then
         return
     end
@@ -65,6 +65,7 @@ local function issuePointerOrder(selected)
 
     local health = target:GetComponentByClass("UHealthComponent")
     local isGround = ground and ground:IsValid() and target.UUID == ground.UUID
+    local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = false
     for _, unit in pairs(selected) do
         if unit.command:IsValid() then
@@ -72,7 +73,7 @@ local function issuePointerOrder(selected)
                 if unit.command:SetActorProperty("AttackTarget", target) then
                     issued = true
                 end
-            elseif isGround and unit.command:SetVectorProperty("MoveDestination", hit.Position) then
+            elseif isGround and unit.command:SetVectorProperty(destinationProperty, hit.Position) then
                 issued = true
             end
         end
@@ -87,11 +88,60 @@ local function issuePointerOrder(selected)
     end
 end
 
+local function handleTargeting(selected)
+    local controller = World.GetPlayerController()
+    if not controller then
+        return false
+    end
+
+    local targeting = controller:GetProperty("AttackTargeting")
+    if not next(selected) then
+        if targeting then
+            controller:SetBoolProperty("AttackTargeting", false)
+        end
+        return false
+    end
+
+    if Input.WasPressed(Key.S) then
+        controller:SetBoolProperty("AttackTargeting", false)
+        local issued = false
+        for _, unit in pairs(selected) do
+            if unit.command:IsValid() and unit.command:SetBoolProperty("StopRequested", true) then
+                issued = true
+            end
+        end
+        if issued then
+            clearAttackMarker()
+            if moveMarker and moveMarker:IsValid() then
+                moveMarker:SetVisible(false)
+            end
+            markerRemaining = 0
+        end
+        return true
+    end
+
+    if Input.WasPressed(Key.A) then
+        targeting = controller:SetBoolProperty("AttackTargeting", true)
+    end
+    if not targeting then
+        return false
+    end
+    if Input.GetPointerPosition() then
+        if Input.WasPressed(Key.MouseRight) then
+            controller:SetBoolProperty("AttackTargeting", false)
+        elseif Input.WasPressed(Key.MouseLeft) then
+            issuePointerOrder(selected, true)
+            controller:SetBoolProperty("AttackTargeting", false)
+        end
+    end
+    return true
+end
+
 function BeginPlay()
     ground = World.FindActor("Training Field")
     moveMarker = World.FindActor("Move Marker")
     attackMarker = World.FindActor("Attack Marker")
-    World.BattlefieldOrders = {issuePointerOrder = issuePointerOrder}
+    World.BattlefieldOrders = {issuePointerOrder = issuePointerOrder, handleTargeting = handleTargeting}
 end
 
 function Tick(dt)

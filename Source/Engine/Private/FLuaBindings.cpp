@@ -592,6 +592,9 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Actor["GetProperty"] = [](const FActorRef& Ref, const Core::FString& Name, sol::this_state State) {
         return ReadLuaProperty(Ref.Resolve(), Name, State);
     };
+    Actor["SetBoolProperty"] = [](const FActorRef& Ref, const Core::FString& Name, bool Value) {
+        return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Boolean, Value);
+    };
     Actor["SetStringProperty"] = [](const FActorRef& Ref, const Core::FString& Name, const Core::FString& Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::String, Value);
     };
