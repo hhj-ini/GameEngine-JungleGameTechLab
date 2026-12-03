@@ -13,6 +13,10 @@
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDUnit.generated.h"
 
+namespace Asset {
+    class UAnimSequence;
+}
+
 namespace Engine {
     class UBillboardTextComponent;
 }
@@ -21,6 +25,7 @@ namespace TowerDefense {
 
     class IMovementProvider;
     class UAttackComponent;
+    class UHealthComponent;
 
     /**
      * @brief 유닛 상태입니다. 아군·적 모두 같은 이름과 전이를 씁니다.
@@ -117,6 +122,54 @@ namespace TowerDefense {
         float GetAttackRange() const;
 
         /**
+         * @brief 현재 상태에 맞는 반복 애니(대기·달리기·전투 대기·사망)를 재생합니다. 한 번 재생 애니(공격·피격)가 도는 중이면 끝날 때까지 기다립니다.
+         */
+        void PlayStateAnimation();
+
+        /**
+         * @brief 에셋 경로의 애니를 메시에 재생합니다.
+         * @param[in] Looping false면 한 번 재생하고 마지막 자세에서 멈춥니다.
+         * @return 애니를 찾아 재생했으면 true입니다.
+         */
+        bool PlayAnimationAsset(const Core::FString& Path, bool Looping);
+
+        /**
+         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
+         */
+        void PlayOneShot(const Core::FString& Path);
+
+        /**
+         * @brief 경로의 애니 시퀀스를 에셋 관리자에서 불러옵니다. 실패하면 nullptr입니다.
+         */
+        Asset::UAnimSequence* LoadAnimation(const Core::FString& Path) const;
+
+        /**
+         * @brief 공격 애니에 "AttackHit" 노티파이가 없으면 mAttackHitRatio 지점에 하나 넣어 둡니다.
+         * @details 에디터 애니 타임라인에서 직접 넣은 노티파이가 있으면 그대로 씁니다.
+         */
+        void EnsureAttackHitNotify();
+
+        /**
+         * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
+         */
+        void HandleAnimNotify(const Core::FString& Name);
+
+        /**
+         * @brief 피해를 받으면 피격 애니를 한 번 재생합니다.
+         */
+        void HandleDamaged(const TowerDefense::FDamageInfo& Info);
+
+        /**
+         * @brief 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다.
+         */
+        void HandleDeath(Engine::AActor* Killer);
+
+        /**
+         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
+         */
+        void FaceTarget(const Engine::AActor& Target);
+
+        /**
          * @brief 머리 위 상태 글자를 붙입니다. mDebugShowState가 꺼져 있으면 붙이지 않습니다.
          */
         void CreateStateText();
@@ -130,6 +183,59 @@ namespace TowerDefense {
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
         CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};
+        CoreUObject::TObjectRef<TowerDefense::UHealthComponent> mHealth{};
+
+        /**
+         * @brief 공격·피격처럼 한 번만 도는 애니가 재생 중이면 true입니다. 끝나면 상태 애니로 돌아갑니다.
+         */
+        bool mOneShotPlaying{};
+
+        /**
+         * @brief 지금 메시에 걸어 둔 애니 경로입니다. 같은 반복 애니를 매번 처음부터 다시 틀지 않으려고 기억합니다.
+         */
+        Core::FString mCurrentAnimation{};
+
+        /**
+         * @brief Idle 상태에서 반복할 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mIdleAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Idle_Loop.masset"};
+
+        /**
+         * @brief Move·Chase 상태에서 반복할 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mMoveAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Jog_Fwd_Loop.masset"};
+
+        /**
+         * @brief Attack 상태에서 쿨다운을 기다리는 동안 반복할 전투 대기 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mCombatIdleAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Sword_Idle.masset"};
+
+        /**
+         * @brief 공격 한 번에 한 번 재생할 애니입니다. "AttackHit" 노티파이 순간에 피해가 들어갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mAttackAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Sword_Attack.masset"};
+
+        /**
+         * @brief 피해를 받을 때 한 번 재생할 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mHitAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Hit_Chest.masset"};
+
+        /**
+         * @brief 죽을 때 재생하고 마지막 자세로 멈출 애니입니다. M8에서 래그돌로 바꿉니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mDeathAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Death01.masset"};
+
+        /**
+         * @brief 공격 애니에 "AttackHit" 노티파이가 없을 때 넣을 위치입니다. 애니 길이의 비율(0~1)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation")
+        float mAttackHitRatio{0.4f};
 
         /**
          * @brief Chase 중 마지막으로 경로를 요청한 지점입니다. 목표가 여기서 멀어지면 경로를 다시 잡습니다.

@@ -10,12 +10,19 @@
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "Asset/Animation/UAnimSequence.h"
+#include "Asset/FAssetManager.h"
+#include "Core/FilePath.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
+#include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Component/UBillboardTextComponent.h"
+#include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/ULevel.h"
 #include "Core/Log/Log.h"
 #include "Engine/UWorld.h"
+
+#include <algorithm>
 
 namespace TowerDefense {
 
@@ -34,6 +41,11 @@ namespace TowerDefense {
          * @brief 상태 글자를 머리(캡슐 위끝)보다 이만큼(m) 위에 띄웁니다.
          */
         constexpr float StateTextGap{0.6f};
+
+        /**
+         * @brief 공격 애니에서 피해가 들어가는 순간을 알리는 노티파이 이름입니다. 언리얼의 AnimNotify 이름과 같은 역할입니다.
+         */
+        constexpr const char* AttackHitNotify{"AttackHit"};
 
         const char* GetStateName(TowerDefense::EUnitState State) {
             switch (State) {
@@ -90,6 +102,10 @@ namespace TowerDefense {
             if (auto* Attack{CoreUObject::Cast<TowerDefense::UAttackComponent>(Component.get())}) {
                 mAttack = Attack;
             }
+
+            if (auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())}) {
+                mHealth = Health;
+            }
         }
 
         if (mPathFollowing.Get() == nullptr) {
@@ -103,6 +119,17 @@ namespace TowerDefense {
         }
 
         CreateStateText();
+
+        // 애니: 공격 애니에 피해 타이밍(AttackHit)을 보장하고, 메시가 보내는 노티파이를 듣고, 첫 상태 애니를 틉니다.
+        EnsureAttackHitNotify();
+        GetOnAnimNotify().AddDynamic(this, &TowerDefense::ATDUnit::HandleAnimNotify);
+        PlayStateAnimation();
+
+        // 체력: 맞으면 피격 애니, 0이 되면 Dead. 알림을 보내는 쪽(ReceiveDamage)은 C가 구현합니다.
+        if (TowerDefense::UHealthComponent* Health{mHealth.Get()}) {
+            Health->GetOnDamaged().AddDynamic(this, &TowerDefense::ATDUnit::HandleDamaged);
+            Health->GetOnDeath().AddDynamic(this, &TowerDefense::ATDUnit::HandleDeath);
+        }
 
         // 명령 받는 귀(UCommandableComponent)가 붙어 있으면(아군) 명령이 올 때 HandleCommand가 불리게 합니다.
         for (const auto& Component : GetComponents()) {
@@ -133,12 +160,21 @@ namespace TowerDefense {
             }
         }
 
-        // TODO(B, M2): UHealthComponent::GetOnDeath()에 Dead 전환 구독
-        // TODO(B, M3): GetOnAnimNotify()에서 "AttackHit" → UAttackComponent::Fire
     }
 
     void TowerDefense::ATDUnit::Tick(float DeltaTime) {
         Engine::ACharacter::Tick(DeltaTime);
+
+        // 한 번 재생 애니(공격·피격)가 끝났으면 지금 상태의 반복 애니로 돌아갑니다.
+        if (mOneShotPlaying) {
+            const Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+            const auto* SingleNode{Mesh != nullptr ? CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance()) : nullptr};
+
+            if (SingleNode == nullptr || !SingleNode->IsPlaying()) {
+                mOneShotPlaying = false;
+                PlayStateAnimation();
+            }
+        }
 
         switch (mState) {
             case TowerDefense::EUnitState::Move:
@@ -174,6 +210,13 @@ namespace TowerDefense {
             if (auto* Commandable{CoreUObject::Cast<TowerDefense::UCommandableComponent>(Component.get())}) {
                 Commandable->GetOnCommand().RemoveAll(this);
             }
+        }
+
+        GetOnAnimNotify().RemoveAll(this);
+
+        if (TowerDefense::UHealthComponent* Health{mHealth.Get()}) {
+            Health->GetOnDamaged().RemoveAll(this);
+            Health->GetOnDeath().RemoveAll(this);
         }
 
         Engine::ACharacter::EndPlay();
@@ -240,14 +283,155 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::SetState(TowerDefense::EUnitState State) {
-        // TODO(B, M3): 상태에 맞는 애니(Idle/Move/Attack/Hit/Death) 전환
-        if (mState != State) {
-            // 화면 없이도 상태 흐름을 확인할 수 있게 로그에 한 줄 남깁니다.
-            UE_LOG(LogTemp, Log, "[Unit] {}: {} -> {}", GetName(), GetStateName(mState), GetStateName(State));
+        if (mState == State) {
+            return;
         }
+
+        // 화면 없이도 상태 흐름을 확인할 수 있게 로그에 한 줄 남깁니다.
+        UE_LOG(LogTemp, Log, "[Unit] {}: {} -> {}", GetName(), GetStateName(mState), GetStateName(State));
 
         mState = State;
         UpdateStateText();
+
+        // 다시 걷기 시작하거나 죽으면 휘두르던 공격·피격 애니를 끊고 바로 바꿉니다.
+        if (State == TowerDefense::EUnitState::Move || State == TowerDefense::EUnitState::Chase || State == TowerDefense::EUnitState::Dead) {
+            mOneShotPlaying = false;
+        }
+
+        PlayStateAnimation();
+    }
+
+    void TowerDefense::ATDUnit::PlayStateAnimation() {
+        // 공격·피격 애니가 도는 중이면 끝날 때까지 둡니다. 끝나면 Tick이 다시 부릅니다.
+        if (mOneShotPlaying) {
+            return;
+        }
+
+        const Core::FString* Path{};
+        bool Looping{true};
+
+        switch (mState) {
+            case TowerDefense::EUnitState::Idle: Path = &mIdleAnimation; break;
+            case TowerDefense::EUnitState::Move:
+            case TowerDefense::EUnitState::Chase: Path = &mMoveAnimation; break;
+            case TowerDefense::EUnitState::Attack: Path = &mCombatIdleAnimation; break;
+            case TowerDefense::EUnitState::Dead: Path = &mDeathAnimation; Looping = false; break;
+        }
+
+        // 같은 반복 애니를 이미 틀고 있으면 처음부터 다시 틀지 않습니다. (Move → Chase처럼 애니가 같은 전환)
+        if (Path == nullptr || *Path == mCurrentAnimation) {
+            return;
+        }
+
+        PlayAnimationAsset(*Path, Looping);
+    }
+
+    bool TowerDefense::ATDUnit::PlayAnimationAsset(const Core::FString& Path, bool Looping) {
+        Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+        const Asset::UAnimSequence* Sequence{LoadAnimation(Path)};
+
+        if (Mesh == nullptr || Sequence == nullptr) {
+            return false;
+        }
+
+        Mesh->PlayAnimation(Sequence, Looping);
+        mCurrentAnimation = Path;
+        return true;
+    }
+
+    void TowerDefense::ATDUnit::PlayOneShot(const Core::FString& Path) {
+        mOneShotPlaying = PlayAnimationAsset(Path, false);
+    }
+
+    Asset::UAnimSequence* TowerDefense::ATDUnit::LoadAnimation(const Core::FString& Path) const {
+        Asset::FAssetManager* Assets{GetWorld() != nullptr ? GetWorld()->GetAssets() : nullptr};
+
+        if (Assets == nullptr || Path.empty()) {
+            return nullptr;
+        }
+
+        // 에셋 관리자가 한 번 읽은 애니는 캐시해 두므로, 매번 불러도 파일을 다시 읽지 않습니다.
+        Core::FString Error{};
+        Asset::UAnimSequence* Sequence{Assets->LoadAnimSequence(Core::FilePath::FromUtf8(Path), Error)};
+
+        if (Sequence == nullptr) {
+            UE_LOG(LogTemp, Warning, "[Unit] {}: cannot load animation '{}': {}", GetName(), Path, Error);
+        }
+
+        return Sequence;
+    }
+
+    void TowerDefense::ATDUnit::EnsureAttackHitNotify() {
+        Asset::UAnimSequence* Sequence{LoadAnimation(mAttackAnimation)};
+
+        if (Sequence == nullptr) {
+            return;
+        }
+
+        Core::TArray<Asset::FAnimNotifyEvent> Notifies{Sequence->GetNotifies()};
+
+        for (const Asset::FAnimNotifyEvent& Notify : Notifies) {
+            if (Notify.mName == AttackHitNotify) {
+                return;
+            }
+        }
+
+        // 예: 길이 1.53초 애니, 비율 0.4 → 0.61초에 AttackHit. 에셋은 공유되므로 같은 애니를 쓰는 유닛 모두에 한 번만 들어갑니다.
+        const float Ratio{std::clamp(mAttackHitRatio, 0.0f, 1.0f)};
+        Notifies.push_back({AttackHitNotify, Sequence->GetPlayLength() * Ratio});
+
+        Core::FString Error{};
+        if (!Sequence->SetNotifies(std::move(Notifies), Error)) {
+            UE_LOG(LogTemp, Warning, "[Unit] {}: cannot add AttackHit notify: {}", GetName(), Error);
+        }
+    }
+
+    void TowerDefense::ATDUnit::HandleAnimNotify(const Core::FString& Name) {
+        // 칼이 닿는 프레임에서만 피해를 넣습니다. 그 사이에 상태가 바뀌었으면(목표가 도망감) 헛스윙입니다.
+        if (Name != AttackHitNotify || mState != TowerDefense::EUnitState::Attack) {
+            return;
+        }
+
+        if (TowerDefense::UAttackComponent* Attack{mAttack.Get()}) {
+            UE_LOG(LogTemp, Log, "[Unit] {}: AttackHit -> Fire", GetName());
+            Attack->Fire();
+        }
+    }
+
+    void TowerDefense::ATDUnit::HandleDamaged(const TowerDefense::FDamageInfo& Info) {
+        (void)Info;
+
+        // 공격 동작 중에는 끊지 않습니다. 맞을 때마다 공격이 끊기면 계속 맞는 쪽이 한 번도 못 때립니다.
+        if (mState == TowerDefense::EUnitState::Dead || mOneShotPlaying) {
+            return;
+        }
+
+        PlayOneShot(mHitAnimation);
+    }
+
+    void TowerDefense::ATDUnit::HandleDeath(Engine::AActor* Killer) {
+        (void)Killer;
+
+        if (mMovementProvider != nullptr) {
+            mMovementProvider->Stop(*this);
+        }
+
+        mTarget = {};
+        SetState(TowerDefense::EUnitState::Dead);
+    }
+
+    void TowerDefense::ATDUnit::FaceTarget(const Engine::AActor& Target) {
+        FVector Direction{Target.GetActorLocation() - GetActorLocation()};
+        Direction.z = 0.0f;
+
+        if (Direction.LengthSquared() < 0.0001f) {
+            return;
+        }
+
+        // 수평 방향의 Yaw만 씁니다. 예: 목표가 +Y쪽이면 Yaw 90도.
+        FTransform Transform{GetActorTransform()};
+        Transform.mRotation = FQuat{FRotator{0.0f, Direction.Rotation().yaw, 0.0f}};
+        SetActorTransform(Transform);
     }
 
     void TowerDefense::ATDUnit::CreateStateText() {
@@ -351,7 +535,15 @@ namespace TowerDefense {
             return;
         }
 
-        // TODO(B, M2): mAttack->CanAttack()이면 mAttack->BeginAttack(Target) (C의 UAttackComponent 구현 후)
+        FaceTarget(*Target);
+
+        // 휘두르는 중이 아니고 쿨다운이 끝났으면 한 번 공격합니다. 피해는 애니의 AttackHit 순간에 Fire로 들어갑니다.
+        TowerDefense::UAttackComponent* Attack{mAttack.Get()};
+
+        if (Attack != nullptr && !mOneShotPlaying && Attack->CanAttack()) {
+            Attack->BeginAttack(Target);
+            PlayOneShot(mAttackAnimation);
+        }
     }
 
     Engine::AActor* TowerDefense::ATDUnit::GetValidTarget() const {
