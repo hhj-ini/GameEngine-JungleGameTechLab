@@ -1,4 +1,4 @@
-local controller, mode, ground, preview
+local controller, mode, preview
 local selectedBuilding
 local labels = {}
 local notice = ""
@@ -107,6 +107,7 @@ local function updatePlacement()
         hidePreview()
         return ""
     end
+    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
     local hit = ground and ground:IsValid() and ground:Raycast(origin, direction)
     if not hit or not hit.IsHit then
         hidePreview()
@@ -121,7 +122,13 @@ local function updatePlacement()
     local ox, oy = controller:GetProperty("GridOriginX"), controller:GetProperty("GridOriginY")
     local x = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
     local y = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
-    local z = hit.Position.z
+    -- 커서가 셀 가장자리에 있어도 미리보기와 요청은 셀 중심의 지면 높이를 쓴다.
+    local center = ground:Raycast(Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
+    if not center.IsHit then
+        hidePreview()
+        return "전장 밖"
+    end
+    local z = center.Position.z
     if x ~= rejectedX or y ~= rejectedY then
         rejectedX, rejectedY, rejectedReason = nil, nil, nil
     end
@@ -225,7 +232,6 @@ end
 
 function BeginPlay()
     mode = World.GetGameMode()
-    ground = World.FindActor("Training Field")
     preview = World.FindActor("Placement Preview")
     if preview then
         for i = 1, 3 do

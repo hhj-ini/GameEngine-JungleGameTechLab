@@ -1,4 +1,4 @@
-local ground, moveMarker, attackMarker
+local moveMarker, attackMarker
 local markerDuration = 0.30
 local markerRemaining = 0
 local attackTarget, targetHealth
@@ -65,6 +65,7 @@ local function issuePointerOrder(selected, attackMove)
     end
 
     local health = target:GetComponentByClass("UHealthComponent")
+    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
     local isGround = ground and ground:IsValid() and target.UUID == ground.UUID
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = false
@@ -139,7 +140,6 @@ local function handleTargeting(selected)
 end
 
 function BeginPlay()
-    ground = World.FindActor("Training Field")
     moveMarker = World.FindActor("Move Marker")
     attackMarker = World.FindActor("Attack Marker")
     World.BattlefieldOrders = {issuePointerOrder = issuePointerOrder, handleTargeting = handleTargeting}
