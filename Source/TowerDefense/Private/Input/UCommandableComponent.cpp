@@ -47,9 +47,9 @@ namespace TowerDefense {
         return true;
     }
 
-    bool UCommandableComponent::TryIssueMove(const FVector& Destination) {
+    bool UCommandableComponent::CanIssueOrder() {
         auto* World{GetWorld()};
-        if (World == nullptr || !IsSelected() || !Destination.IsFinite()) {
+        if (World == nullptr || !IsSelected()) {
             return false;
         }
 
@@ -59,12 +59,31 @@ namespace TowerDefense {
         }
 
         const auto* Controller{CoreUObject::Cast<ATDPlayerController>(World->GetFirstPlayerController())};
-        if (Controller == nullptr || Controller->GetInputState() != EInputState::Default) {
+        return Controller != nullptr && Controller->GetInputState() == EInputState::Default;
+    }
+
+    bool UCommandableComponent::TryIssueMove(const FVector& Destination) {
+        if (!Destination.IsFinite() || !CanIssueOrder()) {
             return false;
         }
 
         mMoveDestination = Destination;
         IssueCommand({ECommandType::Move, Destination, {}});
+        return true;
+    }
+
+    bool UCommandableComponent::TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
+        const auto* Actor{Target.Get()};
+        if (Actor == nullptr || Actor->IsPendingDestroy() || Actor->GetWorld() != GetWorld() || !CanIssueOrder()) {
+            return false;
+        }
+
+        const auto* Health{Combat::FindHealth(Actor)};
+        if (Health == nullptr || Health->GetTeam() != ETeam::Enemy || Health->IsDead()) {
+            return false;
+        }
+
+        IssueCommand({ECommandType::Attack, {}, Target});
         return true;
     }
 

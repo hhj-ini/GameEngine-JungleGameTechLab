@@ -14,67 +14,6 @@ local controlGroups = {}
 local lastGroup, groupRemaining = nil, 0
 local selectionChanged = false
 local lastHP, lastMaxHP
-local ground, moveMarker
-local markerDuration = 0.30
-local markerRemaining = 0
-
-function BeginPlay()
-    ground = World.FindActor("Training Field")
-    moveMarker = World.FindActor("Move Marker")
-end
-
-local function updateMoveMarker(dt)
-    if markerRemaining <= 0 then
-        return
-    end
-
-    if not moveMarker:IsValid() then
-        markerRemaining = 0
-        return
-    end
-
-    markerRemaining = math.max(0, markerRemaining - dt)
-    if markerRemaining == 0 then
-        moveMarker:SetVisible(false)
-        return
-    end
-
-    local fraction = markerRemaining / markerDuration
-    local scale = 0.35 + 0.65 * fraction
-    local pose = moveMarker:GetActorTransform()
-    pose.Scale = Vector.new(scale, scale, 1)
-    moveMarker:SetActorTransform(pose)
-end
-
-local function moveSelection()
-    if not next(selected) or not ground or not ground:IsValid() then
-        return
-    end
-
-    local origin, direction = Input.GetPointerRay()
-    local hit = World.Raycast(origin, direction)
-    local target = hit.Actor
-    if not target or target.UUID ~= ground.UUID then
-        return
-    end
-
-    local issued = false
-    local destination = hit.Position
-    for _, unit in pairs(selected) do
-        if unit.command:IsValid() and unit.command:SetVectorProperty("MoveDestination", destination) then
-            issued = true
-        end
-    end
-
-    if issued and moveMarker and moveMarker:IsValid() then
-        local pose = moveMarker:GetActorTransform()
-        pose.Location = destination
-        pose.Scale = Vector.new(1, 1, 1)
-        moveMarker:SetActorTransform(pose)
-        moveMarker:SetVisible(true)
-        markerRemaining = markerDuration
-    end
-end
 
 local function applySelection(candidates, additive)
     local nextSelection = additive and selected or {}
@@ -230,7 +169,6 @@ end
 
 function Tick(dt)
     clickRemaining = math.max(0, clickRemaining - dt)
-    updateMoveMarker(dt)
     updateSelectionInfo()
     handleGroupKeys(dt)
 
@@ -257,7 +195,7 @@ function Tick(dt)
     if not startX then
         if Input.WasPressed(Key.MouseRight) then
             clickRemaining = 0
-            moveSelection()
+            World.BattlefieldOrders.issuePointerOrder(selected)
         end
         return
     end
@@ -296,7 +234,4 @@ function EndPlay()
     endGesture()
     applySelection({})
     updateSelectionInfo()
-    if moveMarker and moveMarker:IsValid() then
-        moveMarker:SetVisible(false)
-    end
 end

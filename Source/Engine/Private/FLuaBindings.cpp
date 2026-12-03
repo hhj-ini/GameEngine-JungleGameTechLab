@@ -75,6 +75,26 @@ namespace {
         return nullptr;
     }
 
+    sol::object ReadLuaProperty(const CoreUObject::UObject& Target, const Core::FString& Name, sol::this_state State) {
+        const auto* Property{Target.GetClass()->FindProperty(Name)};
+        if (Property != nullptr && Property->GetMetaData("LuaReadable") == "true") {
+            const auto Value{Property->ReadValue(&Target)};
+            if (const auto* Flag{std::get_if<bool>(&Value)}) {
+                return sol::make_object(State, *Flag);
+            }
+            if (const auto* Integer{std::get_if<Int32>(&Value)}) {
+                return sol::make_object(State, *Integer);
+            }
+            if (const auto* Number{std::get_if<float>(&Value)}) {
+                return sol::make_object(State, *Number);
+            }
+            if (const auto* Text{std::get_if<Core::FString>(&Value)}) {
+                return sol::make_object(State, *Text);
+            }
+        }
+        return sol::make_object(State, sol::nil);
+    }
+
     bool WriteLuaProperty(CoreUObject::UObject& Target, const Core::FString& Name, CoreUObject::EPropertyType Type, const CoreUObject::FPropertyValue& Value) {
         const auto* Property{Target.GetClass()->FindProperty(Name)};
         return Property != nullptr && Property->GetType() == Type && Property->GetMetaData("LuaWritable") == "true"
@@ -246,22 +266,11 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Component["SetBoolProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, bool Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Boolean, Value);
     };
-    Component["GetProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, sol::this_state State) -> sol::object {
-        const auto& Target{Ref.Resolve()};
-        const auto* Property{Target.GetClass()->FindProperty(Name)};
-        if (Property != nullptr && Property->GetMetaData("LuaReadable") == "true") {
-            const auto Value{Property->ReadValue(&Target)};
-            if (const auto* Flag{std::get_if<bool>(&Value)}) {
-                return sol::make_object(State, *Flag);
-            }
-            if (const auto* Number{std::get_if<float>(&Value)}) {
-                return sol::make_object(State, *Number);
-            }
-            if (const auto* Text{std::get_if<Core::FString>(&Value)}) {
-                return sol::make_object(State, *Text);
-            }
-        }
-        return sol::make_object(State, sol::nil);
+    Component["GetProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, sol::this_state State) {
+        return ReadLuaProperty(Ref.Resolve(), Name, State);
+    };
+    Component["SetActorProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, const FActorRef& Actor) {
+        return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::ObjectReference, CoreUObject::FObjectReference{Actor.mActor});
     };
     Component["SetVectorProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, const FVector& Value) {
         return Value.IsFinite() && WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Vector, Value);
@@ -580,6 +589,9 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Lua["CameraComponent"] = Lua.get<sol::table>("Component");
 
     auto Actor{Lua.new_usertype<FActorRef>("Actor", sol::no_constructor)};
+    Actor["GetProperty"] = [](const FActorRef& Ref, const Core::FString& Name, sol::this_state State) {
+        return ReadLuaProperty(Ref.Resolve(), Name, State);
+    };
     Actor["SetStringProperty"] = [](const FActorRef& Ref, const Core::FString& Name, const Core::FString& Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::String, Value);
     };
