@@ -47,6 +47,14 @@ namespace TowerDefense {
             }
         }
 
+        // 테스트용: 클릭 입력 대신 시작하자마자 Move 명령을 스스로 보냅니다.
+        if (mDebugMoveOnBeginPlay) {
+            TowerDefense::FUnitCommand Command{};
+            Command.Type = TowerDefense::ECommandType::Move;
+            Command.Location = mDebugMoveGoal;
+            HandleCommand(Command);
+        }
+
         // TODO(B, M2): UHealthComponent::GetOnDeath()에 Dead 전환 구독
         // TODO(B, M3): GetOnAnimNotify()에서 "AttackHit" → UAttackComponent::Fire
     }

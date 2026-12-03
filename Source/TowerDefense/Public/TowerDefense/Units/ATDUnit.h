@@ -89,6 +89,18 @@ namespace TowerDefense {
         TowerDefense::EUnitState mState{TowerDefense::EUnitState::Idle};
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
+
+        /**
+         * @brief 켜면 시작할 때 mDebugMoveGoal로 Move 명령을 스스로 보냅니다. 클릭 입력(A)이 없을 때 이동 확인용입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        bool mDebugMoveOnBeginPlay{};
+
+        /**
+         * @brief 시작할 때 걸어갈 테스트 목표 지점(월드 좌표, m)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        FVector mDebugMoveGoal{};
         CoreUObject::TObjectRef<Engine::AActor> mTarget{};
         FVector mMoveGoal{};
     };
