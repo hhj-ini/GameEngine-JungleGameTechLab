@@ -313,6 +313,9 @@ namespace Platform {
          */
         bool mCustomTitleBar{};
 
+        /** @brief 클라이언트 영역에서 WM_MOUSELEAVE 알림을 기다리는 동안 참입니다. */
+        bool mTrackingMouseLeave{};
+
         /**
          * @brief 창 끌기로 처리할 클라이언트 좌표의 제목 표시줄 영역입니다.
          */

@@ -2,6 +2,7 @@
 local pitch = -50
 local focusX, focusY, distance = 0, 0, 26
 local moveSpeed, zoomStep = 14, 2.5
+local edgeWidth = 20
 local grabX, grabY
 
 local function clamp(value, low, high)
@@ -10,6 +11,16 @@ end
 
 local function axis(positive, negative)
     return (Input.IsDown(positive) and 1 or 0) - (Input.IsDown(negative) and 1 or 0)
+end
+
+local function edgeAxis(pixel, size)
+    local band = math.min(edgeWidth, size * 0.25)
+    if pixel < band then
+        return -1
+    elseif pixel >= size - band then
+        return 1
+    end
+    return 0
 end
 
 local function updateCamera()
@@ -47,6 +58,11 @@ function EndPlay()
 end
 
 function Tick(dt)
+    if World.BattlefieldHUD and World.BattlefieldHUD.isLocked() then
+        grabX, grabY = nil, nil
+        return
+    end
+
     if Input.IsDown(Key.MouseMiddle) then
         local x, y = groundUnderPointer()
         if not x then
@@ -63,6 +79,17 @@ function Tick(dt)
     grabX, grabY = nil, nil
 
     local x, y = axis(Key.Up, Key.Down), axis(Key.Right, Key.Left)
+    local dragging = Input.IsDown(Key.MouseLeft) or Input.WasReleased(Key.MouseLeft)
+        or Input.WasReleased(Key.MouseMiddle)
+    if not dragging then
+        local px, py = Input.GetPointerPosition()
+        if px then
+            local width, height = Input.GetViewportSize()
+            x = clamp(x - edgeAxis(py, height), -1, 1)
+            y = clamp(y + edgeAxis(px, width), -1, 1)
+        end
+    end
+
     local wheel = Input.GetMouseWheel()
 
     if x == 0 and y == 0 and wheel == 0 then

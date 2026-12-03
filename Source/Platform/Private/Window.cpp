@@ -528,6 +528,9 @@ namespace Platform {
         switch (Message) {
         case WM_SETFOCUS:
             mInput.SetFocused(true);
+            // 첫 마우스 이벤트 전에 기본 좌표 (0, 0)이 전장 모서리로 처리되지 않게 합니다.
+            mInput.SetMousePosition({-1.0f, -1.0f}, false);
+            mTrackingMouseLeave = false;
 
             break;
         case WM_KILLFOCUS:
@@ -561,9 +564,22 @@ namespace Platform {
             SetKeyboardKey(mInput, WParam, LParam, Message == WM_KEYDOWN || Message == WM_SYSKEYDOWN);
 
             break;
-        case WM_MOUSEMOVE:
-            mInput.SetMousePosition({static_cast<float>(GET_X_LPARAM(LParam)), static_cast<float>(GET_Y_LPARAM(LParam))}, !IsMouseCaptured());
+        case WM_MOUSEMOVE: {
+            mInput.SetMousePosition({static_cast<float>(GET_X_LPARAM(LParam)), static_cast<float>(GET_Y_LPARAM(LParam))}, mTrackingMouseLeave && !IsMouseCaptured());
 
+            if (!mTrackingMouseLeave) {
+                TRACKMOUSEEVENT Leave{sizeof(TRACKMOUSEEVENT), TME_LEAVE, Window, 0};
+                mTrackingMouseLeave = TrackMouseEvent(&Leave) != FALSE;
+            }
+
+            break;
+        }
+        case WM_MOUSELEAVE:
+            mTrackingMouseLeave = false;
+            // 캡처 중인 드래그는 창 밖에서도 실제 좌표를 계속 받습니다.
+            if (GetCapture() != Window) {
+                mInput.SetMousePosition({-1.0f, -1.0f}, false);
+            }
             break;
         case WM_MOUSEWHEEL: {
             POINT Position{GET_X_LPARAM(LParam), GET_Y_LPARAM(LParam)};
