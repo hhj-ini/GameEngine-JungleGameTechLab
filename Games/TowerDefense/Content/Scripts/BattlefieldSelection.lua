@@ -171,7 +171,7 @@ local function endGesture()
 end
 
 function Tick(dt)
-    if World.BattlefieldHUD and World.BattlefieldHUD.handleInput() then
+    if World.BattlefieldHUD and World.BattlefieldHUD.handleInput(selected) then
         clickRemaining, groupRemaining = 0, 0
         endGesture()
         return

@@ -38,6 +38,7 @@ namespace TowerDefense {
         bool SetActionInfo(const Core::FString& Text);
         bool SetBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
+        bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
         void SetWidgetText(const Core::FString& Name, const Core::FString& Text);
         bool IsOverInfoPanel(const FVector2& Position, const FVector2& ViewportSize) const;
@@ -64,6 +65,9 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetActionEnabled, Meta = (LuaWritable = "true"))
         bool mActionEnabled{true};
+
+        UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
+        bool mUnitActionsVisible{};
 
         /** @brief 버튼에서 완성된 클릭 한 건을 Lua 입력 단계로 넘깁니다. */
         UPROPERTY(Transient, Meta = (LuaReadable = "true", LuaWritable = "true"))

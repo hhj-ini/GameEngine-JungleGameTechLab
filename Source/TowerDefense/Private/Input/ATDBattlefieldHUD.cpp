@@ -78,6 +78,15 @@ namespace TowerDefense {
                 }
             });
         }
+        for (const auto* Name : {"AttackMove", "Stop"}) {
+            if (auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Name))}) {
+                Button->GetOnClicked().Add([this, Name]() {
+                    if (mUnitActionsVisible) {
+                        mPendingAction = Name;
+                    }
+                });
+            }
+        }
         RefreshSelection();
     }
 
@@ -145,6 +154,17 @@ namespace TowerDefense {
         mActionEnabled = Enabled;
         if (auto* Button{FindWidget("BuildingAction")}) {
             Button->SetRenderOpacity(Enabled ? 1.0f : 0.55f);
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetUnitActionsVisible(bool Visible) {
+        mUnitActionsVisible = Visible;
+        using Engine::ESlateVisibility;
+        for (const auto* Name : {"AttackMove", "Stop"}) {
+            if (auto* Button{FindWidget(Name)}) {
+                Button->SetVisibility(Visible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+            }
         }
         return true;
     }

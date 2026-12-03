@@ -90,7 +90,7 @@ local function issuePointerOrder(selected, attackMove)
     end
 end
 
-local function handleTargeting(selected)
+local function handleTargeting(selected, command)
     local controller = World.GetPlayerController()
     if not controller then
         return false
@@ -104,7 +104,7 @@ local function handleTargeting(selected)
         return false
     end
 
-    if Input.WasPressed(Key.S) then
+    if command == "Stop" or Input.WasPressed(Key.S) then
         controller:SetBoolProperty("AttackTargeting", false)
         local issued = false
         for _, unit in pairs(selected) do
@@ -122,8 +122,11 @@ local function handleTargeting(selected)
         return true
     end
 
-    if Input.WasPressed(Key.A) then
+    if command == "AttackMove" or Input.WasPressed(Key.A) then
         targeting = controller:SetBoolProperty("AttackTargeting", true)
+        if command == "AttackMove" then
+            return true
+        end
     end
     if not targeting then
         return false
