@@ -60,6 +60,9 @@ namespace TowerDefense {
         mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPanel")));
         mSelectionIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionIcon")));
 
+        mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
+        mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
+
         if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("BuildButton"))}) {
             Build->GetOnClicked().Add([this]() {
                 if (mBuildEnabled) {
@@ -112,6 +115,9 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetNotice(const Core::FString& Text) {
         mNotice = Text;
         SetWidgetText("ActionNotice", Text);
+        if (auto* Panel{mNoticePanel.Get()}) {
+            Panel->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
+        }
         return true;
     }
 
@@ -171,18 +177,26 @@ namespace TowerDefense {
         }
     }
 
-    bool ATDBattlefieldHUD::IsOverSelectionPanel(const FVector2& Position, const FVector2& ViewportSize) const {
-        const auto* Panel{mSelectionPanel.Get()};
-        return IsHUDVisible() && Panel != nullptr && Panel->IsRendered()
-            && Panel->ComputeRect({0, 0, ViewportSize.x, ViewportSize.y}).Contains(Position.x, Position.y);
+    bool ATDBattlefieldHUD::IsOverInfoPanel(const FVector2& Position, const FVector2& ViewportSize) const {
+        if (!IsHUDVisible()) {
+            return false;
+        }
+
+        const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
+        for (auto* Panel : {mSelectionPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
+            if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     bool ATDBattlefieldHUD::HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) {
-        return Engine::AGameHUD::HandlePointerMove(Position, ViewportSize) || IsOverSelectionPanel(Position, ViewportSize);
+        return Engine::AGameHUD::HandlePointerMove(Position, ViewportSize) || IsOverInfoPanel(Position, ViewportSize);
     }
 
     bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) {
-        return Engine::AGameHUD::HandlePointerDown(Position, ViewportSize) || IsOverSelectionPanel(Position, ViewportSize);
+        return Engine::AGameHUD::HandlePointerDown(Position, ViewportSize) || IsOverInfoPanel(Position, ViewportSize);
     }
 
 }

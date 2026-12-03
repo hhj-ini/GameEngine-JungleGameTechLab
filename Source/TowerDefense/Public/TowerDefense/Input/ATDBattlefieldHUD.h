@@ -40,7 +40,7 @@ namespace TowerDefense {
         bool SetActionEnabled(bool Enabled);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
         void SetWidgetText(const Core::FString& Name, const Core::FString& Text);
-        bool IsOverSelectionPanel(const FVector2& Position, const FVector2& ViewportSize) const;
+        bool IsOverInfoPanel(const FVector2& Position, const FVector2& ViewportSize) const;
 
         UPROPERTY(Transient, Setter = SetSelectionInfo, Meta = (LuaWritable = "true"))
         Core::FString mSelectionInfo{};
@@ -73,6 +73,8 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UTextBlock> mSelectionLabel{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
+        CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mNoticePanel{};
     };
 
 }
