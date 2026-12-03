@@ -32,8 +32,18 @@ local function groundUnderPointer()
 end
 
 function BeginPlay()
+    World.CenterBattlefieldCamera = function(x, y)
+        grabX, grabY = nil, nil
+        focusX = clamp(x, -18, 18)
+        focusY = clamp(y, -22, 22)
+        updateCamera()
+    end
     updateCamera()
     print("[Battlefield] top-view camera ready")
+end
+
+function EndPlay()
+    World.CenterBattlefieldCamera = nil
 end
 
 function Tick(dt)

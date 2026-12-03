@@ -832,6 +832,12 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
 	};
 
     Lua.new_enum<Core::EKey>("Key", {
+        {"Control", Core::EKey::Control},
+        {"Digit0", Core::EKey::Digit0}, {"Digit1", Core::EKey::Digit1},
+        {"Digit2", Core::EKey::Digit2}, {"Digit3", Core::EKey::Digit3},
+        {"Digit4", Core::EKey::Digit4}, {"Digit5", Core::EKey::Digit5},
+        {"Digit6", Core::EKey::Digit6}, {"Digit7", Core::EKey::Digit7},
+        {"Digit8", Core::EKey::Digit8}, {"Digit9", Core::EKey::Digit9},
         {"W", Core::EKey::W}, {"A", Core::EKey::A}, {"S", Core::EKey::S},
         {"D", Core::EKey::D}, {"C", Core::EKey::C}, {"V", Core::EKey::V},
         {"F", Core::EKey::F}, {"Q", Core::EKey::Q}, {"R", Core::EKey::R},

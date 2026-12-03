@@ -6,6 +6,12 @@ local clickWindow = 0.35
 local clickRemaining, lastClickID = 0, nil
 local lastClickX, lastClickY
 local selected = {}
+local groupKeys = {
+    Key.Digit0, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4,
+    Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9
+}
+local controlGroups = {}
+local lastGroup, groupRemaining = nil, 0
 local selectionChanged = false
 local lastHP, lastMaxHP
 local ground, moveMarker
@@ -90,6 +96,49 @@ local function applySelection(candidates, additive)
     end
     selected = nextSelection
     selectionChanged = true
+end
+
+local function handleGroupKeys(dt)
+    groupRemaining = math.max(0, groupRemaining - dt)
+    if startX or Input.IsDown(Key.MouseLeft) or Input.IsDown(Key.MouseMiddle) then
+        groupRemaining = 0
+        return
+    end
+
+    for slot, key in ipairs(groupKeys) do
+        if Input.WasPressed(key) then
+            clickRemaining = 0
+            if Input.IsDown(Key.Control) then
+                local members = {}
+                for _, unit in pairs(selected) do
+                    table.insert(members, unit.command)
+                end
+                controlGroups[slot] = members
+                groupRemaining = 0
+                return
+            end
+
+            local members = controlGroups[slot]
+            if members and #members > 0 then
+                applySelection(members)
+                local living, x, y = {}, 0, 0
+                for _, unit in pairs(selected) do
+                    local pos = unit.command.Owner:GetActorLocation()
+                    x, y = x + pos.x, y + pos.y
+                    table.insert(living, unit.command)
+                end
+                controlGroups[slot] = living
+
+                if slot == lastGroup and groupRemaining > 0 and #living > 0 then
+                    World.CenterBattlefieldCamera(x / #living, y / #living)
+                    groupRemaining = 0
+                    return
+                end
+            end
+            lastGroup, groupRemaining = slot, clickWindow
+            return
+        end
+    end
 end
 
 local function selectClickedUnit(x, y)
@@ -183,6 +232,7 @@ function Tick(dt)
     clickRemaining = math.max(0, clickRemaining - dt)
     updateMoveMarker(dt)
     updateSelectionInfo()
+    handleGroupKeys(dt)
 
     local x, y = Input.GetPointerPosition()
     if not x then

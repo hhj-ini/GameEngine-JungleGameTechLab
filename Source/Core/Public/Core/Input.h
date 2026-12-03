@@ -137,6 +137,18 @@ namespace Core {
          */
         Delete = 0x2E,
 
+        // 상단 숫자열. Win32 가상 키 코드는 문자 '0'부터 '9'까지 연속이다.
+        Digit0 = '0',
+        Digit1 = '1',
+        Digit2 = '2',
+        Digit3 = '3',
+        Digit4 = '4',
+        Digit5 = '5',
+        Digit6 = '6',
+        Digit7 = '7',
+        Digit8 = '8',
+        Digit9 = '9',
+
         /**
          * @brief 영문 A 키입니다.
          */
