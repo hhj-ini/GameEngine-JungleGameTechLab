@@ -1439,13 +1439,13 @@ namespace Engine {
     /**
      * @brief 뷰포트 입력을 받아 프레임 시간에 따라 액터의 동작을 갱신합니다.
      */
-    bool Engine::UWorld::Input(const Core::FInput& Input, float DeltaTime) {
+    bool Engine::UWorld::Input(const Core::FInput& Input, float DeltaTime, const FRay* PointerRay) {
         if ((mWorldType != Engine::EWorldType::Game && mWorldType != Engine::EWorldType::PIE) || mPlayState != Engine::EWorldPlayState::Playing || IsDispatching() || !CanBeginActor() || !std::isfinite(DeltaTime) || DeltaTime < 0.0f) {
             return false;
         }
 
         if (mLuaRuntime != nullptr) {
-            mLuaRuntime->SetFrameInput(Input);
+            mLuaRuntime->SetFrameInput(Input, PointerRay);
         }
 
 		if (Engine::APlayerController* Controller{GetFirstPlayerController()}) {

@@ -250,9 +250,10 @@ namespace Engine {
          * @brief 뷰포트 입력을 받아 프레임 시간에 따라 액터의 동작을 갱신합니다.
          * @param[in] Input 현재 프레임의 키보드·마우스 입력 상태입니다.
          * @param[in] DeltaTime 이전 갱신 이후의 경과 시간이며 초 단위입니다.
+         * @param[in] PointerRay Lua 입력에 전달할 월드 광선이며, 사용할 수 없으면 nullptr입니다.
          * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
          */
-        bool Input(const Core::FInput& Input, float DeltaTime);
+        bool Input(const Core::FInput& Input, float DeltaTime, const FRay* PointerRay = nullptr);
 
         /**
          * @brief 실행 중인 월드의 카메라 관리자를 반환합니다.

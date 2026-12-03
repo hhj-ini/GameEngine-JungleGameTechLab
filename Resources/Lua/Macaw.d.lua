@@ -458,6 +458,13 @@ function Input.IsDown(KeyCode) end
 ---@return boolean
 function Input.WasPressed(KeyCode) end
 
+---@return number Delta 이번 프레임의 마우스 휠 이동량
+function Input.GetMouseWheel() end
+
+---@return MacawVector? Origin 월드 입력이 가능한 포인터 광선의 시작점
+---@return MacawVector? Direction 광선의 방향. 광선이 없으면 두 값 모두 nil
+function Input.GetPointerRay() end
+
 ---@return number X
 ---@return number Y
 function Input.GetMouseDelta() end

@@ -796,6 +796,16 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Input["WasPressed"] = [this](Core::EKey Key) {
         return mFrameInput.WasPressed(Key, Core::EInputRoute::Game);
     };
+    Input["GetMouseWheel"] = [this] {
+        return mFrameInput.GetMouseWheel(Core::EInputRoute::Game);
+    };
+    Input["GetPointerRay"] = [this]() -> std::tuple<sol::optional<FVector>, sol::optional<FVector>> {
+        if (!mPointerRay) {
+            return {sol::nullopt, sol::nullopt};
+        }
+
+        return {mPointerRay->mOrigin, mPointerRay->mDirection};
+    };
     Input["GetMouseDelta"] = [this] {
         const auto Delta{mFrameInput.GetMouseDelta(Core::EInputRoute::Game)};
         return std::tuple{Delta.x, Delta.y};

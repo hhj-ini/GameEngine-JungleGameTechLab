@@ -21,6 +21,7 @@
 #include "Engine/APlayerCameraManager.h"
 #include "Engine/FSceneViewport.h"
 #include "Core/Input.h"
+#include "Core/Math/FRay.h"
 #include "Engine/FSceneViewFamily.h"
 #include "Engine/FPrimitiveDrawInterface.h"
 #include "Engine/Navigation/UNavigationSystem.h"
@@ -55,6 +56,7 @@ namespace Engine {
 		}
 
         mWorld = World;
+        mHasPresentedView = false;
         mHUDOwnsPress = false;
 
         return true;
@@ -169,9 +171,18 @@ namespace Engine {
 
         if (BlockPointer || Controller->GetInputMode() == EPlayerInputMode::UIOnly) {
             Routed.SuppressGamePointer();
-        }
+            World->Input(Routed, DeltaTime);
+        } else {
+            // 입력 처리 전에 뷰포트 크기가 바뀌면 새 크기로 피킹 광선을 계산합니다.
+            if (mHasPresentedView && (mPresentedView.mSize.x != Size.x || mPresentedView.mSize.y != Size.y)) {
+                mHasPresentedView = CalcSceneView(Size, mPresentedView);
+            }
 
-        World->Input(Routed, DeltaTime);
+            FRay Ray{};
+            const bool HasRay{mHasPresentedView && mPresentedView.Deproject(Pointer, Ray)};
+
+            World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr);
+        }
     }
 
     /**
@@ -195,7 +206,11 @@ namespace Engine {
 		Engine::FSceneView View{};
 		const bool CanRenderScene{World != nullptr && World->GetScene() != nullptr && CalcSceneView(ViewportSize, View)};
 
-		mLastViewportSize = ViewportSize;
+		mHasPresentedView = CanRenderScene;
+
+		if (CanRenderScene) {
+			mPresentedView = View;
+		}
 
 		// 씬과 카메라가 모두 유효할 때만 월드 패스를 실행하고 아니면 배경을 초기화
 		if (CanRenderScene) {

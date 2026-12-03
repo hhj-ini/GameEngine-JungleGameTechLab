@@ -63,7 +63,7 @@ namespace Engine {
          * @param[in] DeltaTime 프레임에서 진행할 초 단위 시간입니다.
          */
         void ProcessInput(const Core::FInput& Input, float DeltaTime) {
-            ProcessInput(Input, DeltaTime, mLastViewportSize);
+            ProcessInput(Input, DeltaTime, mPresentedView.mSize);
         }
 
         /** @brief 게임 뷰포트가 커서를 표시하고 UI 입력을 받는지 반환합니다. */
@@ -95,7 +95,8 @@ namespace Engine {
         float mMovementPathLineThickness{};
         float mPhysicsBodyLineThickness{};
 		bool mShowWorldPartitionCells{};
-		FVector2 mLastViewportSize{};
+		Engine::FSceneView mPresentedView{};
+		bool mHasPresentedView{};
 		bool mHUDOwnsPress{};
 		Engine::FWidgetDrawList mWidgetDrawList{};
     };
