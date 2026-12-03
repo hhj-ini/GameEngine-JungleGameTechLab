@@ -1,0 +1,82 @@
+/**
+ * @file AWaveRunner.h
+ * @brief 웨이브 계획(언제, 몇 마리, 어느 스포너)을 시간에 맞춰 실행합니다. 지금은 C++에 적은 웨이브 1개(M4)입니다.
+ * @ingroup TowerDefense
+ */
+
+#pragma once
+
+#include "CoreUObject/TObjectRef.h"
+#include "Engine/AActor.h"
+#include "AWaveRunner.generated.h"
+
+namespace TowerDefense {
+
+    class ATDUnit;
+    class AWaveSpawner;
+
+    /**
+     * @brief 웨이브 하나를 돌리는 러너입니다. (소유: B)
+     * @details 흐름: StartDelay초 대기 → 웨이브 시작 알림 → Interval초마다 스포너에 1마리씩 Count마리 → 모두 죽으면 웨이브 종료 알림.
+     *          웨이브가 끝나도 승리는 아닙니다. 승리는 적 본진 파괴입니다(ATDGameMode).
+     *          M9에서 이 값들을 Lua 웨이브 파일에서 읽도록 바꿉니다.
+     */
+    UCLASS()
+    class AWaveRunner : public Engine::AActor {
+        GENERATED_BODY()
+
+    public:
+        AWaveRunner();
+        ~AWaveRunner() override;
+
+        void Tick(float DeltaTime) override;
+
+    private:
+        /**
+         * @brief 이름이 SpawnerName인 스포너를 찾습니다.
+         */
+        TowerDefense::AWaveSpawner* FindSpawner() const;
+
+        /**
+         * @brief 이번 웨이브로 나온 적이 모두 죽거나 사라졌는지 확인합니다.
+         */
+        bool AreAllSpawnedDead() const;
+
+        /**
+         * @brief 게임 시작 후 첫 적이 나오기까지 기다리는 시간(초)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        float mStartDelay{3.0f};
+
+        /**
+         * @brief 이번 웨이브에 나올 적 수입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        Int32 mCount{5};
+
+        /**
+         * @brief 적 사이 간격(초)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        float mInterval{1.0f};
+
+        /**
+         * @brief 적을 내보낼 스포너의 액터 이름입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        Core::FString mSpawnerName{"Gate1"};
+
+        /**
+         * @brief 웨이브 번호입니다. UI(A)가 "Wave 1"처럼 표시합니다.
+         */
+        Int32 mWaveIndex{1};
+
+        float mElapsed{};
+        float mNextSpawnTime{};
+        Int32 mSpawned{};
+        bool mStarted{};
+        bool mFinished{};
+        Core::TArray<CoreUObject::TObjectRef<TowerDefense::ATDUnit>> mUnits{};
+    };
+
+}

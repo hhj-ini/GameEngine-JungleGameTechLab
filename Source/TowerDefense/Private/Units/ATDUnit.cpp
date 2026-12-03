@@ -9,11 +9,14 @@
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "Asset/Animation/UAnimSequence.h"
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
 #include "CoreUObject/Reflection/Cast.h"
+#include "CoreUObject/Reflection/FProperty.h"
+#include "CoreUObject/Reflection/UClass.h"
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Component/UBillboardTextComponent.h"
@@ -46,6 +49,29 @@ namespace TowerDefense {
          * @brief 공격 애니에서 피해가 들어가는 순간을 알리는 노티파이 이름입니다. 언리얼의 AnimNotify 이름과 같은 역할입니다.
          */
         constexpr const char* AttackHitNotify{"AttackHit"};
+
+        /**
+         * @brief 컴포넌트 클래스가 직접 선언한 편집 가능 값(예: Health의 MaxHP·Team)만 Source에서 Destination으로 복사합니다.
+         * @details 부모 클래스(UActorComponent)의 이름·ID·틱 설정은 복사하지 않습니다. C의 컴포넌트에 setter가 없어도 리플렉션으로 값을 옮길 수 있습니다.
+         */
+        void CopyOwnProperties(CoreUObject::UObject& Destination, const CoreUObject::UObject& Source) {
+            const CoreUObject::UClass* Class{Source.GetClass()};
+
+            for (const CoreUObject::FProperty* Property : Class->GetProperties()) {
+                if (!Property->HasFlag(Core::EPropertyFlags::Edit)) {
+                    continue;
+                }
+
+                bool Inherited{};
+                for (const CoreUObject::UClass* Super{Class->GetSuperClass()}; Super != nullptr && !Inherited; Super = Super->GetSuperClass()) {
+                    Inherited = Super->FindProperty(Property->GetName()) != nullptr;
+                }
+
+                if (!Inherited) {
+                    Property->CopyValue(&Destination, &Source);
+                }
+            }
+        }
 
         const char* GetStateName(TowerDefense::EUnitState State) {
             switch (State) {
@@ -93,43 +119,26 @@ namespace TowerDefense {
     void TowerDefense::ATDUnit::BeginPlay() {
         Engine::ACharacter::BeginPlay();
 
-        // 맵에 이미 배치된 유닛은 저장된 컴포넌트만 갖고 있어서, 경로 컴포넌트가 없으면 여기서 붙입니다.
-        for (const auto& Component : GetComponents()) {
-            if (auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(Component.get())}) {
-                mPathFollowing = PathFollowing;
-            }
+        // 템플릿은 스포너가 값만 본뜨는 원본입니다. 숨기고, 전투 대상 목록에서 빼고, 아무 행동도 하지 않습니다.
+        if (mIsSpawnTemplate) {
+            SetVisible(false);
 
-            if (auto* Attack{CoreUObject::Cast<TowerDefense::UAttackComponent>(Component.get())}) {
-                mAttack = Attack;
-            }
+            for (const auto& Component : GetComponents()) {
+                auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())};
+                TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
 
-            if (auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())}) {
-                mHealth = Health;
+                if (Health != nullptr && GameMode != nullptr) {
+                    GameMode->UnregisterCombatant(Health);
+                }
             }
+            return;
         }
 
-        if (mPathFollowing.Get() == nullptr) {
-            auto PathFollowing{CoreUObject::NewObject<Engine::UPathFollowingComponent>()};
-            PathFollowing->SetName("PathFollowing");
-            Engine::UPathFollowingComponent* Added{PathFollowing.get()};
-
-            if (AddComponent(std::move(PathFollowing))) {
-                mPathFollowing = Added;
-            }
-        }
-
+        RefreshComponents();
         CreateStateText();
 
-        // 애니: 공격 애니에 피해 타이밍(AttackHit)을 보장하고, 메시가 보내는 노티파이를 듣고, 첫 상태 애니를 틉니다.
-        EnsureAttackHitNotify();
+        // 메시가 애니 노티파이(예: "AttackHit")를 보내면 HandleAnimNotify가 받습니다.
         GetOnAnimNotify().AddDynamic(this, &TowerDefense::ATDUnit::HandleAnimNotify);
-        PlayStateAnimation();
-
-        // 체력: 맞으면 피격 애니, 0이 되면 Dead. 알림을 보내는 쪽(ReceiveDamage)은 C가 구현합니다.
-        if (TowerDefense::UHealthComponent* Health{mHealth.Get()}) {
-            Health->GetOnDamaged().AddDynamic(this, &TowerDefense::ATDUnit::HandleDamaged);
-            Health->GetOnDeath().AddDynamic(this, &TowerDefense::ATDUnit::HandleDeath);
-        }
 
         // 명령 받는 귀(UCommandableComponent)가 붙어 있으면(아군) 명령이 올 때 HandleCommand가 불리게 합니다.
         for (const auto& Component : GetComponents()) {
@@ -164,6 +173,10 @@ namespace TowerDefense {
 
     void TowerDefense::ATDUnit::Tick(float DeltaTime) {
         Engine::ACharacter::Tick(DeltaTime);
+
+        if (mIsSpawnTemplate) {
+            return;
+        }
 
         // 한 번 재생 애니(공격·피격)가 끝났으면 지금 상태의 반복 애니로 돌아갑니다.
         if (mOneShotPlaying) {
@@ -280,6 +293,91 @@ namespace TowerDefense {
 
     Engine::UPathFollowingComponent* TowerDefense::ATDUnit::GetPathFollowing() const {
         return mPathFollowing.Get();
+    }
+
+    void TowerDefense::ATDUnit::RefreshComponents() {
+        // 맵에 배치된 유닛은 저장된 컴포넌트만 갖고, 스폰된 유닛은 나중에 붙은 컴포넌트가 있습니다. 둘 다 여기서 다시 찾습니다.
+        for (const auto& Component : GetComponents()) {
+            if (auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(Component.get())}) {
+                mPathFollowing = PathFollowing;
+            }
+
+            if (auto* Attack{CoreUObject::Cast<TowerDefense::UAttackComponent>(Component.get())}) {
+                mAttack = Attack;
+            }
+
+            if (auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())}) {
+                mHealth = Health;
+            }
+        }
+
+        // 경로 컴포넌트가 없으면 붙입니다. NavMesh 이동은 이 컴포넌트가 경로를 들고 있어야 합니다.
+        if (mPathFollowing.Get() == nullptr) {
+            auto PathFollowing{CoreUObject::NewObject<Engine::UPathFollowingComponent>()};
+            PathFollowing->SetName("PathFollowing");
+            Engine::UPathFollowingComponent* Added{PathFollowing.get()};
+
+            if (AddComponent(std::move(PathFollowing))) {
+                mPathFollowing = Added;
+            }
+        }
+
+        // 체력: 맞으면 피격 애니, 0이 되면 Dead. 두 번 불려도 중복 구독하지 않게 먼저 뺍니다. 알림을 보내는 쪽(ReceiveDamage)은 C가 구현합니다.
+        if (TowerDefense::UHealthComponent* Health{mHealth.Get()}) {
+            Health->GetOnDamaged().RemoveAll(this);
+            Health->GetOnDeath().RemoveAll(this);
+            Health->GetOnDamaged().AddDynamic(this, &TowerDefense::ATDUnit::HandleDamaged);
+            Health->GetOnDeath().AddDynamic(this, &TowerDefense::ATDUnit::HandleDeath);
+        }
+
+        // 애니: 공격 애니에 피해 타이밍(AttackHit)을 보장하고, 지금 상태 애니를 처음부터 다시 틉니다. (메시가 바뀌었을 수 있음)
+        EnsureAttackHitNotify();
+        mCurrentAnimation.clear();
+        PlayStateAnimation();
+    }
+
+    void TowerDefense::ATDUnit::CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template) {
+        // 메시: 같은 모델과 뼈대를 씁니다.
+        Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+        const Engine::USkeletalMeshComponent* TemplateMesh{Template.GetMesh()};
+
+        if (Mesh != nullptr && TemplateMesh != nullptr) {
+            Mesh->SetMeshPath(TemplateMesh->GetMeshPath());
+            Mesh->SetSkeletonPath(TemplateMesh->GetSkeletonPath());
+        }
+
+        // 유닛 자신의 설정: 애니 경로, 공격 타이밍, 디버그 표시. (템플릿 표시는 복사하지 않습니다)
+        mIdleAnimation = Template.mIdleAnimation;
+        mMoveAnimation = Template.mMoveAnimation;
+        mCombatIdleAnimation = Template.mCombatIdleAnimation;
+        mAttackAnimation = Template.mAttackAnimation;
+        mHitAnimation = Template.mHitAnimation;
+        mDeathAnimation = Template.mDeathAnimation;
+        mAttackHitRatio = Template.mAttackHitRatio;
+        mDebugShowState = Template.mDebugShowState;
+
+        // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 붙이는 순간 그 컴포넌트의 BeginPlay가 돌므로 값을 먼저 채웁니다.
+        for (const auto& Component : Template.GetComponents()) {
+            if (const auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())}; Health != nullptr && mHealth.Get() == nullptr) {
+                auto Copy{CoreUObject::NewObject<TowerDefense::UHealthComponent>()};
+                CopyOwnProperties(*Copy, *Health);
+                Copy->SetName(Health->GetName());
+                AddComponent(std::move(Copy));
+            }
+
+            if (const auto* Attack{CoreUObject::Cast<TowerDefense::UAttackComponent>(Component.get())}; Attack != nullptr && mAttack.Get() == nullptr) {
+                auto Copy{CoreUObject::NewObject<TowerDefense::UAttackComponent>()};
+                CopyOwnProperties(*Copy, *Attack);
+                Copy->SetName(Attack->GetName());
+                AddComponent(std::move(Copy));
+            }
+        }
+
+        RefreshComponents();
+    }
+
+    bool TowerDefense::ATDUnit::IsSpawnTemplate() const {
+        return mIsSpawnTemplate;
     }
 
     void TowerDefense::ATDUnit::SetState(TowerDefense::EUnitState State) {

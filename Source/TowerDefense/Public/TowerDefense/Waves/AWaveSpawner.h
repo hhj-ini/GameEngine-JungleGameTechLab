@@ -1,0 +1,78 @@
+/**
+ * @file AWaveSpawner.h
+ * @brief 적이 나오는 문입니다. 맵에 배치한 템플릿 유닛을 본떠 적을 만들고 아군 본진 쪽으로 진군시킵니다.
+ * @ingroup TowerDefense
+ */
+
+#pragma once
+
+#include "Engine/AActor.h"
+#include "AWaveSpawner.generated.h"
+
+namespace TowerDefense {
+
+    class ATDUnit;
+
+    /**
+     * @brief 적 스폰 지점입니다. (소유: B)
+     * @details 웨이브 러너가 "몇 마리, 언제"를 정하고, 스포너는 "어디서, 무엇을"만 맡습니다.
+     *          무엇을: 맵에 IsSpawnTemplate을 켜 둔 유닛(템플릿)의 메시·애니·체력·공격 값을 그대로 본뜹니다.
+     *          새 병종은 템플릿 유닛을 하나 더 배치하고 TemplateName만 바꾸면 됩니다.
+     */
+    UCLASS()
+    class AWaveSpawner : public Engine::AActor {
+        GENERATED_BODY()
+
+    public:
+        AWaveSpawner();
+        ~AWaveSpawner() override;
+
+        /**
+         * @brief 템플릿을 본뜬 적 한 마리를 스포너 위치에 만들고 진군 명령을 내립니다.
+         * @return 만든 유닛입니다. 템플릿이나 진군 목표를 못 찾으면 nullptr입니다.
+         */
+        TowerDefense::ATDUnit* SpawnUnit();
+
+    private:
+        /**
+         * @brief 이름이 TemplateName인 템플릿 유닛을 찾습니다.
+         */
+        TowerDefense::ATDUnit* FindTemplate() const;
+
+        /**
+         * @brief 진군 목표 지점(발 높이)을 계산합니다. 목표 액터 중심에서 스포너 쪽으로 GoalStandOff만큼 앞입니다.
+         * @details 본진 중심은 건물 안이라 NavMesh가 없어서, 건물 앞에 멈출 지점을 목표로 줍니다.
+         */
+        bool FindMarchGoal(const TowerDefense::ATDUnit& Unit, FVector& OutGoal) const;
+
+        /**
+         * @brief 본뜰 템플릿 유닛의 액터 이름입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        Core::FString mTemplateName{"EnemyTemplate"};
+
+        /**
+         * @brief 진군할 목표 액터 이름입니다. 보통 아군 본진입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        Core::FString mGoalActorName{"AllyBase"};
+
+        /**
+         * @brief 목표 액터 중심에서 이만큼(m) 앞에 멈춥니다. 본진 반 크기(1.75m)보다 커야 합니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        float mGoalStandOff{3.0f};
+
+        /**
+         * @brief 연달아 나오는 적을 좌우로 이만큼(m)씩 벌려 세웁니다. 한 점에 겹쳐 나오지 않게 합니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        float mSpawnSpread{1.0f};
+
+        /**
+         * @brief 지금까지 만든 수입니다. 좌우 위치를 번갈아 고르는 데 씁니다.
+         */
+        Int32 mSpawnedCount{};
+    };
+
+}

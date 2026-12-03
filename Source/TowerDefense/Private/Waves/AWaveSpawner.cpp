@@ -1,0 +1,109 @@
+/**
+ * @file AWaveSpawner.cpp
+ * @brief 적 스폰 지점의 구현입니다.
+ * @ingroup TowerDefense
+ */
+
+#include "TowerDefense/Waves/AWaveSpawner.h"
+#include "TowerDefense/Units/ATDUnit.h"
+#include "Core/Log/Log.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Engine/Component/UCapsuleComponent.h"
+#include "Engine/ULevel.h"
+#include "Engine/UWorld.h"
+
+namespace TowerDefense {
+
+    TowerDefense::AWaveSpawner::AWaveSpawner() = default;
+
+    TowerDefense::AWaveSpawner::~AWaveSpawner() = default;
+
+    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit() {
+        Engine::UWorld* World{GetWorld()};
+        const TowerDefense::ATDUnit* Template{FindTemplate()};
+
+        if (World == nullptr || Template == nullptr) {
+            UE_LOG(LogTemp, Warning, "[Wave] {}: template '{}' not found", GetName(), mTemplateName);
+            return nullptr;
+        }
+
+        // 1) 빈 유닛을 만듭니다. 이 순간 유닛의 BeginPlay가 바로 돕니다(아직 체력·공격 없음).
+        auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActor(TowerDefense::ATDUnit::StaticClass()))};
+
+        if (Unit == nullptr) {
+            return nullptr;
+        }
+
+        // 2) 스포너 위치에 세웁니다. 예: 간격 1m면 가운데 → 왼쪽 → 오른쪽 → 가운데... 순서로 x를 0, -1, +1만큼 비킵니다.
+        constexpr float Slots[]{0.0f, -1.0f, 1.0f};
+        FTransform Transform{Unit->GetActorTransform()};
+        Transform.mLocation = GetActorLocation() + FVector{Slots[mSpawnedCount % 3] * mSpawnSpread, 0.0f, 0.0f};
+        Transform.mRotation = GetActorTransform().mRotation;
+        Unit->SetActorTransform(Transform);
+        ++mSpawnedCount;
+
+        // 3) 템플릿의 메시·애니·체력·공격 값을 본뜹니다.
+        Unit->CopySpawnSettingsFrom(*Template);
+
+        // 4) 아군 본진 앞으로 진군시킵니다. 도중 교전(Idle 자동 탐색)은 C의 FindClosestTarget 구현 후 붙습니다.
+        FVector Goal{};
+
+        if (FindMarchGoal(*Unit, Goal)) {
+            TowerDefense::FUnitCommand Command{};
+            Command.Type = TowerDefense::ECommandType::Move;
+            Command.Location = Goal;
+            Unit->HandleCommand(Command);
+        } else {
+            UE_LOG(LogTemp, Warning, "[Wave] {}: goal actor '{}' not found", GetName(), mGoalActorName);
+        }
+
+        UE_LOG(LogTemp, Log, "[Wave] {}: spawned {}", GetName(), Unit->GetName());
+        return Unit;
+    }
+
+    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::FindTemplate() const {
+        if (GetWorld() == nullptr || GetWorld()->GetPersistentLevel() == nullptr) {
+            return nullptr;
+        }
+
+        for (const auto& Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
+            auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
+
+            if (Unit != nullptr && Unit->IsSpawnTemplate() && Unit->GetName() == mTemplateName) {
+                return Unit;
+            }
+        }
+
+        return nullptr;
+    }
+
+    bool TowerDefense::AWaveSpawner::FindMarchGoal(const TowerDefense::ATDUnit& Unit, FVector& OutGoal) const {
+        if (GetWorld() == nullptr || GetWorld()->GetPersistentLevel() == nullptr) {
+            return false;
+        }
+
+        for (const auto& Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
+            if (Actor == nullptr || Actor->GetName() != mGoalActorName) {
+                continue;
+            }
+
+            // 예: 본진 (0,-15), 스포너 (0,13), 거리 3m → 방향 (0,+1) → 목표 (0,-12).
+            FVector Direction{GetActorLocation() - Actor->GetActorLocation()};
+            Direction.z = 0.0f;
+
+            if (Direction.LengthSquared() < 0.0001f) {
+                return false;
+            }
+
+            OutGoal = Actor->GetActorLocation() + Direction.Normalized() * mGoalStandOff;
+
+            // NavMesh는 요청 지점 위아래 0.45m 안의 바닥만 찾으므로 목표를 유닛 발 높이로 내립니다.
+            const Engine::UCapsuleComponent* Capsule{Unit.GetCapsuleComponent()};
+            OutGoal.z = Unit.GetActorLocation().z - (Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f);
+            return true;
+        }
+
+        return false;
+    }
+
+}

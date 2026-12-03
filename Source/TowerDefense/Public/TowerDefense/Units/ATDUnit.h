@@ -89,6 +89,23 @@ namespace TowerDefense {
          */
         Engine::UPathFollowingComponent* GetPathFollowing() const;
 
+        /**
+         * @brief 붙어 있는 컴포넌트(경로·공격·체력)를 다시 찾고, 체력 알림을 다시 구독하고, 상태 애니를 다시 틉니다.
+         * @details 스폰된 유닛은 BeginPlay가 먼저 돌고 체력·공격 컴포넌트가 나중에 붙으므로, 붙인 쪽(스포너)이 이걸 부릅니다.
+         */
+        void RefreshComponents();
+
+        /**
+         * @brief 템플릿 유닛의 설정(메시, 애니, 체력·공격 수치)을 본떠 이 유닛에 적용합니다. 위치는 바꾸지 않습니다.
+         * @details 체력·공격 컴포넌트는 새로 만들어 값을 먼저 채운 뒤 붙이므로, 그 컴포넌트의 BeginPlay는 올바른 값으로 돕니다.
+         */
+        void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
+
+        /**
+         * @brief 웨이브가 본뜰 원본(템플릿)인지 반환합니다. 템플릿은 숨겨진 채 아무것도 하지 않습니다.
+         */
+        bool IsSpawnTemplate() const;
+
     protected:
         /**
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
@@ -246,6 +263,12 @@ namespace TowerDefense {
          * @brief 머리 위에 현재 상태(Idle/Move/Chase/Attack/Dead)를 띄우는 글자입니다. 디버깅용입니다.
          */
         CoreUObject::TObjectRef<Engine::UBillboardTextComponent> mStateText{};
+
+        /**
+         * @brief 켜면 웨이브 스포너가 본뜰 원본으로만 씁니다. 숨겨지고, 움직이지 않고, 전투 대상 목록에서도 빠집니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        bool mIsSpawnTemplate{};
 
         /**
          * @brief 켜면 머리 위에 현재 상태를 글자로 띄웁니다.
