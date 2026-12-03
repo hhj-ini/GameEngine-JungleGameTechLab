@@ -15,6 +15,49 @@ namespace Asset {
 }
 
 namespace Engine {
+    /**
+     * @brief 이미 장면에 있는 스켈레탈 프리미티브의 프록시를 다시 만들지 않고 포즈와 변환만 교체하는 갱신 데이터입니다.
+     * @details 언리얼의 MarkRenderDynamicDataDirty 경로에 대응합니다. 애니메이션이 매 프레임 바꾸는 값만 담습니다.
+     * @ingroup Engine
+     */
+    struct FPrimitivePoseUpdate {
+    public:
+        /**
+         * @brief 프리미티브의 월드 변환 행렬입니다.
+         */
+        FMatrix mWorld{};
+
+        /**
+         * @brief 프리미티브의 월드 경계 상자입니다.
+         */
+        FBox mBounds{};
+
+        /**
+         * @brief 이 객체의 바인드 위치를 현재 메시 공간 위치로 옮기는 본 행렬입니다.
+         */
+        Core::TArray<FMatrix> mSkinMatrices{};
+
+        /**
+         * @brief 포즈 업로드와 그림자 무효화를 구분하는 개정입니다.
+         */
+        Core::FRevision mPoseRevision{};
+
+        /**
+         * @brief 천 에셋 번호별 마지막 천 시뮬레이션 결과이며, 천이 없으면 비어 있습니다.
+         */
+        Core::TMap<Index_t, PhysicsRuntime::FClothSimulData> mClothSimData{};
+
+        /**
+         * @brief 천 섹션 정점을 스키닝 위치와 시뮬레이션 위치 사이에서 섞는 비율입니다.
+         */
+        float mClothBlendWeight{};
+
+        /**
+         * @brief 천 결과가 같으면 입자 버퍼 업로드를 건너뛰도록 구분하는 개정입니다.
+         */
+        Core::FRevision mClothRevision{};
+    };
+
     /** @brief 스켈레탈 메시와 객체별 본 포즈 및 천 시뮬레이션 결과를 렌더러에 전달합니다. */
     class FSkeletalMeshSceneProxy final : public Engine::FPrimitiveSceneProxy {
     public:
@@ -77,6 +120,12 @@ namespace Engine {
          * @return GPU 데이터 갱신에 사용하는 개정 값입니다.
          */
         Core::FRevision GetClothRevision() const;
+
+        /**
+         * @brief 머티리얼 같은 나머지 상태는 유지하고 월드 행렬, 경계, 본 행렬과 천 결과를 교체합니다.
+         * @param[in] Update 새 포즈와 변환이며 배열과 맵은 프록시로 이동합니다.
+         */
+        void ApplyPoseUpdate(Engine::FPrimitivePoseUpdate Update);
 
     private:
         /**

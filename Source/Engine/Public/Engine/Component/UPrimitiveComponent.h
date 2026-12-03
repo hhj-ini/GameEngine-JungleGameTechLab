@@ -35,6 +35,7 @@ namespace Engine {
     class UVehicleMovementComponent;
     struct FHitResult;
     struct FPrimitiveSceneProxy;
+    struct FPrimitivePoseUpdate;
 
     /**
      * @brief 렌더링과 충돌에 쓰이는 기하 형태를 가진 컴포넌트의 기반 클래스입니다.
@@ -117,9 +118,22 @@ namespace Engine {
         void MarkRenderTransformDirty();
 
         /**
-         * @brief 누적된 렌더 상태 또는 변환 변경을 연결된 장면에 반영합니다.
+         * @brief 포즈 같은 동적 데이터만 바뀌어 프록시 전체를 다시 만들 필요가 없음을 표시하고 갱신을 예약합니다.
+         * @details 언리얼의 MarkRenderDynamicDataDirty에 대응합니다. 프록시를 다시 만들어야 하는 변경은 MarkRenderStateDirty를 씁니다.
+         */
+        void MarkRenderPoseDirty();
+
+        /**
+         * @brief 누적된 렌더 상태, 포즈 또는 변환 변경을 연결된 장면에 반영합니다.
          */
         void SendRenderUpdates();
+
+        /**
+         * @brief 프록시를 다시 만들지 않고 장면에 보낼 포즈 갱신 데이터를 만듭니다.
+         * @param[out] OutUpdate 갱신 데이터를 받습니다.
+         * @return 포즈 전용 갱신을 지원하고 데이터를 채웠으면 true이며, 아니면 false라서 호출자가 프록시 전체를 다시 만듭니다.
+         */
+        virtual bool CreatePoseUpdate(Engine::FPrimitivePoseUpdate& OutUpdate) const;
 
         /**
          * @brief 표시할 프리미티브 메시 종류를 반환합니다.
@@ -498,6 +512,11 @@ namespace Engine {
          * @brief 변환 업로드가 필요한지 여부입니다.
          */
         bool mRenderTransformDirty{};
+
+        /**
+         * @brief 포즈 등 동적 데이터 업로드가 필요한지 여부입니다.
+         */
+        bool mRenderPoseDirty{};
 
         /**
          * @brief 월드 갱신 큐에 이미 등록되었는지 여부입니다.

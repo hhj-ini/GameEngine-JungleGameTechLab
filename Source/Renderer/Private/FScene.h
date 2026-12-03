@@ -125,6 +125,11 @@ namespace Renderer {
         void UpdatePrimitiveTransform(const Core::FGuid& Id, const FMatrix& World, const FBox& Bounds) override;
 
         /**
+         * @copydoc Engine::FSceneInterface::UpdatePrimitivePose
+         */
+        bool UpdatePrimitivePose(const Core::FGuid& Id, Engine::FPrimitivePoseUpdate Update) override;
+
+        /**
          * @brief 식별자에 해당하는 프리미티브와 관련 GPU 리소스를 제거합니다.
          * @param[in] Id 장면 프리미티브의 식별자입니다.
          */

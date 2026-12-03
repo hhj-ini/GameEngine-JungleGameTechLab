@@ -5,6 +5,7 @@
  */
 
 #include "Engine/FSceneInterface.h"
+#include "Engine/FSkeletalMeshSceneProxy.h"
 
 namespace Engine {
 
@@ -53,6 +54,13 @@ namespace Engine {
     }
 
     void Engine::FSceneInterface::RemoveDecal(const Core::FGuid&) {
+    }
+
+    /**
+     * @brief 포즈 전용 갱신을 지원하지 않는 장면은 항상 전체 재생성이 필요하다고 알립니다.
+     */
+    bool Engine::FSceneInterface::UpdatePrimitivePose(const Core::FGuid&, Engine::FPrimitivePoseUpdate) {
+        return false;
     }
 
 }

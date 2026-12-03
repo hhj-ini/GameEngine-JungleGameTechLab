@@ -828,7 +828,7 @@ namespace Engine {
         }
         if (mPose.SetAnimatedLocalTransforms(*mSkeletalMesh, *mSkeleton, std::move(Locals))) {
             PhysicsRuntime::PhysicsStats::BlendedBones.Add(static_cast<double>(BlendedBones));
-            MarkRenderStateDirty();
+            MarkRenderPoseDirty();
         }
     }
 
@@ -869,8 +869,8 @@ namespace Engine {
             return false;
         }
 
-        // 포즈 변경은 월드 변환이 그대로여도 프록시와 그림자 캐시를 갱신해야 합니다.
-        MarkRenderStateDirty();
+        // 포즈 변경은 월드 변환이 그대로여도 스키닝 행렬과 그림자 캐시를 갱신해야 합니다.
+        MarkRenderPoseDirty();
 
         return true;
     }
@@ -886,7 +886,7 @@ namespace Engine {
         }
 
         mUnblendedLocalPose.clear();
-        MarkRenderStateDirty();
+        MarkRenderPoseDirty();
 
         return true;
     }
@@ -900,7 +900,7 @@ namespace Engine {
         }
 
         mUnblendedLocalPose.clear();
-        MarkRenderStateDirty();
+        MarkRenderPoseDirty();
 
         return true;
     }
@@ -1041,8 +1041,8 @@ namespace Engine {
         mClothingSimulation->Simulate(mClothingSimulationContext);
         WritebackClothingSimulationData();
 
-        // 렌더러가 새 입자 위치로 천 섹션을 그리도록 프록시를 다시 만듭니다.
-        MarkRenderStateDirty();
+        // 렌더러가 새 입자 위치로 천 섹션을 그리도록 천 결과를 장면에 다시 보냅니다.
+        MarkRenderPoseDirty();
     }
 
     /**
@@ -1745,6 +1745,29 @@ namespace Engine {
         }
 
         return Proxy;
+    }
+
+    /**
+     * @brief 프록시 재생성 없이 장면에 보낼 스키닝 행렬, 천 결과, 월드 행렬과 경계를 만듭니다.
+     */
+    bool Engine::USkeletalMeshComponent::CreatePoseUpdate(Engine::FPrimitivePoseUpdate& OutUpdate) const {
+        if (!mPose.GetRevision().IsValid()) {
+            return false;
+        }
+
+        OutUpdate.mWorld = GetWorldMatrix();
+        OutUpdate.mBounds = GetWorldBounds();
+        OutUpdate.mSkinMatrices = mPose.GetSkinMatrices();
+        OutUpdate.mPoseRevision = mPose.GetRevision();
+
+        // CreateSceneProxy와 같은 조건으로 천 결과를 복사합니다.
+        if (mClothingSimulation != nullptr && !mCurrentSimulationData.empty()) {
+            OutUpdate.mClothSimData = mCurrentSimulationData;
+            OutUpdate.mClothBlendWeight = mClothBlendWeight;
+            OutUpdate.mClothRevision = mClothRevision;
+        }
+
+        return true;
     }
 
     /**

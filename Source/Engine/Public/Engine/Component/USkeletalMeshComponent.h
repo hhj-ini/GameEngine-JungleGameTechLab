@@ -348,6 +348,13 @@ namespace Engine {
         std::unique_ptr<Engine::FPrimitiveSceneProxy> CreateSceneProxy() const override;
 
         /**
+         * @brief 프록시 재생성 없이 스키닝 행렬과 천 결과를 갱신하는 데이터를 만듭니다.
+         * @param[out] OutUpdate 갱신 데이터를 받습니다.
+         * @return 유효한 포즈가 있어 데이터를 채웠으면 true입니다.
+         */
+        bool CreatePoseUpdate(Engine::FPrimitivePoseUpdate& OutUpdate) const override;
+
+        /**
          * @brief 에셋과 포즈가 준비되었는지 검사합니다.
          * @return 표시 가능한 경우 true입니다.
          */
