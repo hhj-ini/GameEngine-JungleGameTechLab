@@ -28,6 +28,8 @@
 #include "Engine/PhysicsBodyDrawing.h"
 #include "RenderCore/IRendererModule.h"
 
+#include <algorithm>
+
 namespace Engine {
 
     /**
@@ -58,6 +60,7 @@ namespace Engine {
         mWorld = World;
         mHasPresentedView = false;
         mHUDOwnsPress = false;
+        mWorldOwnsPress = false;
 
         return true;
     }
@@ -162,6 +165,7 @@ namespace Engine {
         }
 
         if (!UsesVisiblePointer()) {
+            mWorldOwnsPress = false;
             World->Input(Input, DeltaTime);
             return;
         }
@@ -169,20 +173,35 @@ namespace Engine {
         Core::FInput Routed{Input};
         Routed.SetMousePosition(Pointer, false);
 
-        if (BlockPointer || Controller->GetInputMode() == EPlayerInputMode::UIOnly) {
-            Routed.SuppressGamePointer();
-            World->Input(Routed, DeltaTime);
-        } else {
-            // 입력 처리 전에 뷰포트 크기가 바뀌면 새 크기로 피킹 광선을 계산합니다.
-            if (mHasPresentedView && (mPresentedView.mSize.x != Size.x || mPresentedView.mSize.y != Size.y)) {
-                mHasPresentedView = CalcSceneView(Size, mPresentedView);
-            }
+        const bool WorldActive{Active && Controller->GetInputMode() != EPlayerInputMode::UIOnly && Size.x > 0 && Size.y > 0};
+        const bool LeftDown{Input.IsDown(Core::EKey::MouseLeft, Core::EInputRoute::Game)};
+        const bool LeftPressed{Input.WasPressed(Core::EKey::MouseLeft, Core::EInputRoute::Game)};
+        const bool ContinueDrag{WorldActive && mWorldOwnsPress && !LeftPressed &&
+            (LeftDown || Input.WasReleased(Core::EKey::MouseLeft, Core::EInputRoute::Game))};
 
-            FRay Ray{};
-            const bool HasRay{mHasPresentedView && mPresentedView.Deproject(Pointer, Ray)};
-
-            World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr, HasRay ? &mPresentedView : nullptr);
+        if (BlockPointer || !WorldActive) {
+            Routed.SuppressGamePointer(ContinueDrag);
         }
+        if (!WorldActive || (BlockPointer && !ContinueDrag)) {
+            mWorldOwnsPress = false;
+            World->Input(Routed, DeltaTime);
+            return;
+        }
+
+        // 전장에서 시작한 드래그는 HUD 위와 창 밖에서도 뷰포트 경계까지 이어집니다.
+        const FVector2 Pixel{std::clamp(Pointer.x, 0.0f, Size.x), std::clamp(Pointer.y, 0.0f, Size.y)};
+        Routed.SetMousePosition(Pixel, false);
+        if (mHasPresentedView && (mPresentedView.mSize.x != Size.x || mPresentedView.mSize.y != Size.y)) {
+            mHasPresentedView = CalcSceneView(Size, mPresentedView);
+        }
+
+        FRay Ray{};
+        const bool HasRay{!BlockPointer && mHasPresentedView && mPresentedView.Deproject(Pixel, Ray)};
+        const bool BeginDrag{HasRay && LeftPressed};
+        mWorldOwnsPress = LeftDown && (ContinueDrag || BeginDrag);
+
+        const bool HasPointerView{HasRay || (ContinueDrag && mHasPresentedView)};
+        World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr, HasPointerView ? &mPresentedView : nullptr);
     }
 
     /**

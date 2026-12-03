@@ -104,8 +104,12 @@ namespace Core {
     /**
      * @brief UI에서 처리한 포인터가 게임 키·휠 입력으로 다시 전달되지 않도록 합니다.
      */
-    void FInput::SuppressGamePointer() {
+    void FInput::SuppressGamePointer(bool KeepLeftButton) {
         for (const EKey Button : {EKey::MouseLeft, EKey::MouseRight, EKey::MouseMiddle, EKey::MouseX1, EKey::MouseX2}) {
+            if (KeepLeftButton && Button == EKey::MouseLeft) {
+                continue;
+            }
+
             const Index_t Index{static_cast<Index_t>(Button)};
 
             mGameBlockedKeys.set(Index);

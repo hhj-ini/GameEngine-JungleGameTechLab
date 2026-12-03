@@ -72,7 +72,7 @@ end
 function Tick()
     local x, y = Input.GetPointerPosition()
     if not x then
-        -- HUD 위, 뷰포트 밖, 포커스 해제는 진행 중인 선택을 취소한다.
+        -- 포커스를 잃는 등 월드 입력이 끊기면 진행 중인 선택을 취소한다.
         endGesture()
         return
     end

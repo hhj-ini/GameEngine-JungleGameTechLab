@@ -311,9 +311,10 @@ namespace Editor {
                         }
 
                         const bool Pressed{LeftPressed || Input.WasPressed(EKey::MouseRight) || Input.WasPressed(EKey::MouseMiddle)};
+                        const bool HoldingLeft{Input.IsDown(EKey::MouseLeft) && !LeftPressed};
 
                         if (Blocked || Input.LostFocusThisFrame() || ImGui::GetIO().WantTextInput ||
-                            (Pressed && !Hovered) || (Input.IsDown(EKey::Shift) && Input.WasPressed(EKey::F1))) {
+                            (Pressed && !Hovered && !HoldingLeft) || (Input.IsDown(EKey::Shift) && Input.WasPressed(EKey::F1))) {
                             mPlayFocused = false;
                         } else if (Pending || (Hovered && Pressed)) {
                             ImGui::SetWindowFocus();

@@ -98,6 +98,7 @@ namespace Engine {
 		Engine::FSceneView mPresentedView{};
 		bool mHasPresentedView{};
 		bool mHUDOwnsPress{};
+		bool mWorldOwnsPress{};
 		Engine::FWidgetDrawList mWidgetDrawList{};
     };
 
