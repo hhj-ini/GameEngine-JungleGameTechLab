@@ -686,7 +686,12 @@ namespace HeaderTool {
                 }
 
                 if (!Property.Getter.empty() && Property.Setter.empty()) {
-                    mSource.Fail(Annotation.Token, "UPROPERTY Getter requires a Setter");
+                    const auto End{Property.Flags.end()};
+                    const bool ReadOnly{std::find(Property.Flags.begin(), End, "ReadOnly") != End};
+                    const bool Transient{std::find(Property.Flags.begin(), End, "Transient") != End};
+                    if (!ReadOnly || !Transient) {
+                        mSource.Fail(Annotation.Token, "UPROPERTY Getter requires a Setter unless ReadOnly and Transient");
+                    }
                 }
 
                 if (Property.Array && Property.Getter.empty() && !Property.Setter.empty()) {
