@@ -17,6 +17,12 @@ struct FRay;
 
 namespace Engine {
 
+    class AActor;
+    struct FWorldHit;
+
+    /** @brief 정규화한 광선으로 한 액터의 피킹 가능한 표면을 검사하고 가장 가까운 결과를 갱신합니다. */
+    bool RaycastActor(AActor& Actor, const FRay& Ray, float& Closest, FWorldHit& Hit);
+
     /**
      * @brief 월드 변환을 적용한 메시의 모든 삼각형과 광선의 최근접 교차를 검사합니다.
      * @param[in] Mesh 검사할 CPU 메시입니다.

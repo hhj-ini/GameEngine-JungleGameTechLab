@@ -942,13 +942,8 @@ namespace Engine {
 					continue;
 				}
 
-				for (const auto& Component : Actor->GetComponents()) {
-					Engine::UPrimitiveComponent* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
-
-					if (Primitive != nullptr && Primitive->IsRaycastEnabled() && Engine::RaycastMesh(&Primitive->GetMeshData(), Primitive->GetWorldMatrix(), NormalizedRay, Closest)) {
-						Hit = {CoreUObject::MakeObjectRef(Actor), CoreUObject::MakeObjectRef(Primitive), NormalizedRay.mOrigin + NormalizedRay.mDirection * Closest, Core::FLength::FromBase(Closest)};
-						Found = true;
-					}
+				if (Engine::RaycastActor(*Actor, NormalizedRay, Closest, Hit)) {
+					Found = true;
 				}
 			}
 		}

@@ -26,6 +26,8 @@
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/Component/UVehicleMovementComponent.h"
 #include "Engine/FWorldHit.h"
+#include "Engine/MeshPicking.h"
+#include "Core/Math/FRay.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorld.h"
 #include "Engine/ULevel.h"
@@ -44,6 +46,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <tuple>
 
@@ -589,6 +592,15 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Lua["CameraComponent"] = Lua.get<sol::table>("Component");
 
     auto Actor{Lua.new_usertype<FActorRef>("Actor", sol::no_constructor)};
+    Actor["Raycast"] = [](const FActorRef& Ref, const FVector& Origin, const FVector& Direction) {
+        FRay Ray{Origin, Direction};
+        Engine::FWorldHit Hit{};
+        if (Origin.IsFinite() && Ray.mDirection.Normalize()) {
+            float Closest{std::numeric_limits<float>::max()};
+            Engine::RaycastActor(Ref.Resolve(), Ray, Closest, Hit);
+        }
+        return Hit;
+    };
     Actor["GetProperty"] = [](const FActorRef& Ref, const Core::FString& Name, sol::this_state State) {
         return ReadLuaProperty(Ref.Resolve(), Name, State);
     };
