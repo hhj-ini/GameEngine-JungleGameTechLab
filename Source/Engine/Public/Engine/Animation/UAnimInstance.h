@@ -157,8 +157,21 @@ namespace Engine {
         /**
          * @brief 변수와 그래프를 갱신한 뒤 현재 포즈를 계산합니다.
          * @param[in] DeltaSeconds 지난 프레임 이후 경과 시간입니다.
+         * @param[in] Evaluate false이면 재생 시간, 상태 전이, 노티파이, 루트 모션만 진행하고 포즈는 계산하지 않습니다.
          */
-        void UpdateAnimation(float DeltaSeconds);
+        void UpdateAnimation(float DeltaSeconds, bool Evaluate = true);
+
+        /**
+         * @brief 마지막 갱신 상태에서 포즈를 계산합니다. 시간은 진행하지 않습니다.
+         */
+        void EvaluateAnimation();
+
+        /**
+         * @brief 포즈 계산을 건너뛰어도 이후 결과가 달라지지 않는지 반환합니다.
+         * @details 계산 중에 상태를 진행하는 그래프는 false여야 합니다. 기본 구현은 파생 클래스의 계산을 알 수 없으므로 false입니다.
+         * @return 건너뛸 수 있으면 true입니다.
+         */
+        virtual bool CanSkipEvaluation() const;
 
         /**
          * @brief 이번 갱신에서 아직 처리하지 않은 노드만 갱신합니다.

@@ -63,4 +63,17 @@ namespace Engine {
         return false;
     }
 
+    /**
+     * @brief 가시성을 기록하지 않는 장면은 할 일이 없습니다.
+     */
+    void Engine::FSceneInterface::AdvanceVisibilityFrame() {
+    }
+
+    /**
+     * @brief 가시성을 기록하지 않는 장면은 모든 프리미티브를 보이는 것으로 알립니다.
+     */
+    bool Engine::FSceneInterface::WasPrimitiveRecentlyVisible(const Core::FGuid&) const {
+        return true;
+    }
+
 }

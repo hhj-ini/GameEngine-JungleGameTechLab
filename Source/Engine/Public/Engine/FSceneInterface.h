@@ -102,6 +102,19 @@ namespace Engine {
         virtual bool UpdatePrimitivePose(const Core::FGuid& Id, Engine::FPrimitivePoseUpdate Update);
 
         /**
+         * @brief 가시성 기록의 프레임을 넘깁니다. 월드는 컴포넌트 Tick 전에 호출합니다.
+         * @details 지난 호출 뒤에 장면을 그린 적이 없으면 넘기지 않으므로, 렌더링 없이 이어지는 Tick은 가시성을 바꾸지 않습니다.
+         */
+        virtual void AdvanceVisibilityFrame();
+
+        /**
+         * @brief 프리미티브가 마지막으로 그린 프레임에 카메라 뷰나 그림자 맵의 대상이었는지 반환합니다.
+         * @param[in] Id 장면 프리미티브의 식별자입니다.
+         * @return 대상이었거나 아직 판단할 수 없으면 true입니다.
+         */
+        virtual bool WasPrimitiveRecentlyVisible(const Core::FGuid& Id) const;
+
+        /**
          * @brief 식별자에 해당하는 프리미티브와 관련 GPU 리소스를 제거합니다.
          * @param[in] Id 장면 프리미티브의 식별자입니다.
          */

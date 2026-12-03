@@ -1498,6 +1498,11 @@ namespace Engine {
             ++mTickCount;
         }
 
+        // 컴포넌트는 지난 렌더에서 자신이 쓰였는지를 보고 이번 Tick의 작업을 줄이므로 먼저 기록을 넘깁니다.
+        if (mScene != nullptr) {
+            mScene->AdvanceVisibilityFrame();
+        }
+
         mTickTaskManager.StartFrame(*this, DeltaTime.GetBase(), EditorTick);
         mTickTaskManager.RunTickGroup(Engine::ETickingGroup::PrePhysics);
         mTickTaskManager.RunTickGroup(Engine::ETickingGroup::StartPhysics);

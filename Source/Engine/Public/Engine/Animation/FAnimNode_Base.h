@@ -260,6 +260,12 @@ namespace Engine {
         virtual void Evaluate(Engine::FPoseContext& Output);
 
         /**
+         * @brief Evaluate가 시뮬레이션처럼 다음 프레임에 이어지는 상태를 진행하는지 반환합니다.
+         * @return 진행하면 true이며, 이 노드가 있는 그래프는 포즈 계산을 건너뛰지 않습니다.
+         */
+        virtual bool AdvancesStateInEvaluate() const;
+
+        /**
          * @brief 최근 갱신에서 계산한 루트 모션 증분을 반환합니다.
          * @return 노드 또는 인스턴스의 이동·회전 증분이며 없으면 항등 변환입니다.
          */

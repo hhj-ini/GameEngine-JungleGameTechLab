@@ -130,6 +130,27 @@ namespace Renderer {
         bool UpdatePrimitivePose(const Core::FGuid& Id, Engine::FPrimitivePoseUpdate Update) override;
 
         /**
+         * @copydoc Engine::FSceneInterface::AdvanceVisibilityFrame
+         */
+        void AdvanceVisibilityFrame() override;
+
+        /**
+         * @copydoc Engine::FSceneInterface::WasPrimitiveRecentlyVisible
+         */
+        bool WasPrimitiveRecentlyVisible(const Core::FGuid& Id) const override;
+
+        /**
+         * @brief 이번 가시성 프레임에 장면의 드로 목록을 만들었음을 기록합니다. 아무것도 보이지 않은 뷰도 기록해야 프레임이 넘어갑니다.
+         */
+        void MarkViewDrawn() const;
+
+        /**
+         * @brief 프리미티브가 이번 가시성 프레임에 뷰나 그림자 맵의 대상임을 기록합니다.
+         * @param[in] Primitive 이 장면이 소유한 렌더 프리미티브입니다.
+         */
+        void MarkVisible(const Renderer::FScenePrimitive& Primitive) const;
+
+        /**
          * @brief 식별자에 해당하는 프리미티브와 관련 GPU 리소스를 제거합니다.
          * @param[in] Id 장면 프리미티브의 식별자입니다.
          */
@@ -246,6 +267,16 @@ namespace Renderer {
          * @brief 소비 전 누적된 객체 상수 버퍼 갱신 수입니다.
          */
         mutable Uint32 mTransformUpdates{};
+
+        /**
+         * @brief 가시성을 기록하는 현재 프레임 번호입니다.
+         */
+        Uint64 mVisibilityFrame{1};
+
+        /**
+         * @brief 마지막으로 프레임을 넘긴 뒤 드로 목록을 만든 적이 있는지 여부입니다.
+         */
+        mutable bool mViewDrawn{};
 
         /**
          * @brief 장면 생성 시 발급한 고유 번호입니다.

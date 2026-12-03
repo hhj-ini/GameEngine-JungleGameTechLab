@@ -14,6 +14,7 @@
 #include "Core/Literals/AngleFunctions.h"
 #include "Core/Base/ErrorHandler.h"
 #include "Engine/EPrimitiveType.h"
+#include "Engine/FSceneInterface.h"
 #include "Engine/FSkeletalMeshSceneProxy.h"
 #include "Engine/UWorld.h"
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
@@ -37,6 +38,7 @@
 #include "PhysicsRuntime/UPhysicsAsset.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <optional>
@@ -48,6 +50,16 @@ namespace Engine {
      * @brief 공유 바인드 형상을 객체별 포즈로 변형하여 표시하는 컴포넌트의 파일 내부 보조 구현입니다.
      */
     namespace {
+
+        /**
+         * @brief 화면 밖 캐릭터도 이 프레임 수마다 한 번은 포즈를 계산해 경계가 오래 어긋나지 않게 합니다.
+         */
+        constexpr Uint32 PoseRefreshInterval{30};
+
+        /**
+         * @brief 컴포넌트마다 주기 갱신의 시작 위치를 다르게 나눠 줍니다.
+         */
+        std::atomic<Uint32> NextPoseRefreshPhase{};
 
         /**
          * @brief 저장 가능한 상대 에셋 경로 형식인지 검사합니다.
@@ -74,7 +86,9 @@ namespace Engine {
     /**
      * @brief 에디터에서도 에셋 변경을 감지하는 컴포넌트를 생성합니다.
      */
-    USkeletalMeshComponent::USkeletalMeshComponent() {
+    USkeletalMeshComponent::USkeletalMeshComponent()
+        : mPoseRefreshPhase{NextPoseRefreshPhase++ % PoseRefreshInterval} {
+        mSkippedPoseFrames = mPoseRefreshPhase;
         SetEditorTickable(true);
         mPostPhysicsTick.AddPrerequisite(GetPrimaryComponentTick());
     }
@@ -422,6 +436,8 @@ namespace Engine {
      * @brief 뼈의 현재 월드 변환을 구합니다.
      */
     bool USkeletalMeshComponent::GetBoneWorldTransform(Index_t BoneIndex, FTransform& OutTransform) const {
+        FlushSkippedPose();
+
         const Core::TArray<FMatrix>& GlobalTransforms{mPose.GetGlobalTransforms()};
 
         if (BoneIndex >= GlobalTransforms.size()) {
@@ -878,6 +894,8 @@ namespace Engine {
      * @brief 현재 본 포즈를 반환합니다.
      */
     const Engine::FSkeletalMeshPose& USkeletalMeshComponent::GetPose() const {
+        FlushSkippedPose();
+
         return mPose;
     }
 
@@ -885,6 +903,9 @@ namespace Engine {
      * @brief 본 하나의 부모 기준 변환을 변경합니다.
      */
     bool USkeletalMeshComponent::SetBoneLocalTransform(Index_t Bone, const FMatrix& Transform) {
+        // 나머지 본이 이번 프레임의 애니메이션 값이어야 하므로, 미룬 계산을 먼저 마친 뒤 덮어씁니다.
+        FlushSkippedPose();
+
         if (mSkeletalMesh == nullptr || mSkeleton == nullptr || !mPose.SetLocalTransform(*mSkeletalMesh, *mSkeleton, Bone, Transform)) {
             return false;
         }
@@ -905,6 +926,7 @@ namespace Engine {
             return false;
         }
 
+        mPoseEvaluationPending = false;
         mUnblendedLocalPose.clear();
         MarkRenderPoseDirty();
 
@@ -919,6 +941,7 @@ namespace Engine {
             return false;
         }
 
+        mPoseEvaluationPending = false;
         mUnblendedLocalPose.clear();
         MarkRenderPoseDirty();
 
@@ -933,6 +956,7 @@ namespace Engine {
             return false;
         }
 
+        mPoseEvaluationPending = false;
         mUnblendedLocalPose.clear();
         MarkRenderStateDirty();
 
@@ -1396,6 +1420,8 @@ namespace Engine {
             mAnimInstance->ResetRootMotion();
         }
 
+        mPoseEvaluationPending = false;
+
         // AnimClass 인스턴스는 설정 값을 담고 있으므로 남겨 둡니다.
         if (mAnimClass.empty()) {
             mAnimInstance.reset();
@@ -1576,20 +1602,17 @@ namespace Engine {
             return;
         }
 
-        mAnimInstance->UpdateAnimation(DeltaTime);
+        // 화면 밖에서는 시간, 상태 전이, 노티파이, 루트 모션만 진행하고 포즈 계산을 미룹니다.
+        const bool Evaluate{ShouldEvaluatePose()};
+
+        mAnimInstance->UpdateAnimation(DeltaTime, Evaluate);
         const auto Notifies{ mAnimInstance->TakeAnimNotifies() };
 
-        const Core::TArray<FTransform>& Pose{mAnimInstance->GetPose()};
-        Core::TArray<FMatrix> Locals{};
-
-        Locals.reserve(Pose.size());
-
-        for (const FTransform& Transform : Pose) {
-            Locals.push_back(Transform.ToMatrix());
+        if (!Evaluate) {
+            mPoseEvaluationPending = true;
         }
 
-        // 스키닝 행렬만 다시 계산하고 피킹 형상과 경계는 갱신하지 않습니다. 프록시를 다시 만들어 새 스키닝 행렬을 렌더러에 넘깁니다.
-        if (SetAnimatedLocalPose(std::move(Locals))) {
+        if (!Evaluate || ApplyAnimationPose()) {
             if (mApplyRootMotionToActor) {
                 // 시뮬레이션 중에는 물리가 트랜스폼을 결정하므로, 루트 모션이 쌓이지 않도록 소비만 하고 적용하지 않습니다.
                 const FTransform RootMotion{mAnimInstance->ConsumeExtractedRootMotion()};
@@ -1609,6 +1632,67 @@ namespace Engine {
         } else {
             mAnimInstance->ResetRootMotion();
         }
+    }
+
+    bool USkeletalMeshComponent::ShouldEvaluatePose() {
+        // 물리 바디와 천은 포즈를 매 프레임 읽고, 처음 포즈가 없으면 그릴 것이 없습니다.
+        if (mAlwaysUpdatePose || !mBodies.empty() || mClothingSimulation != nullptr || !mPose.GetRevision().IsValid() || !mAnimInstance->CanSkipEvaluation()) {
+            return true;
+        }
+
+        const Engine::UWorld* World{GetWorld()};
+        const Engine::FSceneInterface* Scene{World != nullptr ? World->GetScene() : nullptr};
+
+        if (Scene == nullptr || Scene->WasPrimitiveRecentlyVisible(GetGuid())) {
+            mSkippedPoseFrames = mPoseRefreshPhase;
+
+            return true;
+        }
+
+        if (++mSkippedPoseFrames >= PoseRefreshInterval) {
+            mSkippedPoseFrames = 0;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    bool USkeletalMeshComponent::ApplyAnimationPose() {
+        const Core::TArray<FTransform>& Pose{mAnimInstance->GetPose()};
+        Core::TArray<FMatrix> Locals{};
+
+        Locals.reserve(Pose.size());
+
+        for (const FTransform& Transform : Pose) {
+            Locals.push_back(Transform.ToMatrix());
+        }
+
+        // 스키닝 행렬만 다시 계산하고 피킹 형상과 경계는 갱신하지 않습니다. 프록시를 다시 만들어 새 스키닝 행렬을 렌더러에 넘깁니다.
+        return SetAnimatedLocalPose(std::move(Locals));
+    }
+
+    void USkeletalMeshComponent::FlushSkippedPose() const {
+        if (!mPoseEvaluationPending) {
+            return;
+        }
+
+        // 미룬 계산을 마치는 것은 관찰되는 상태를 바꾸지 않으므로 읽기 함수에서도 수행합니다.
+        auto& Self{const_cast<Engine::USkeletalMeshComponent&>(*this)};
+        Self.mPoseEvaluationPending = false;
+
+        if (Self.mAnimInstance != nullptr && Self.mSkeletalMesh != nullptr && Self.mSkeleton != nullptr) {
+            Self.mAnimInstance->EvaluateAnimation();
+            Self.ApplyAnimationPose();
+        }
+    }
+
+    bool USkeletalMeshComponent::IsAlwaysUpdatePose() const {
+        return mAlwaysUpdatePose;
+    }
+
+    void USkeletalMeshComponent::SetAlwaysUpdatePose(bool Always) {
+        mAlwaysUpdatePose = Always;
     }
 
     Engine::ERootMotionMode USkeletalMeshComponent::GetSingleNodeRootMotionMode() const {

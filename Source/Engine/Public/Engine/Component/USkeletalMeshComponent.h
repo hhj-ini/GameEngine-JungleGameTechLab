@@ -205,10 +205,22 @@ namespace Engine {
         bool AddImpulseAtLocationToBody(const Core::FString& BoneName, const FVector& Impulse, const FVector& Location);
 
         /**
-         * @brief 현재 본 포즈를 반환합니다.
+         * @brief 현재 본 포즈를 반환합니다. 화면 밖이라 계산을 미룬 포즈가 있으면 먼저 계산합니다.
          * @return 컴포넌트가 소유한 포즈입니다.
          */
         const Engine::FSkeletalMeshPose& GetPose() const;
+
+        /**
+         * @brief 화면 밖에서도 매 프레임 포즈를 계산하도록 설정했는지 반환합니다.
+         * @return 항상 계산하면 true입니다.
+         */
+        bool IsAlwaysUpdatePose() const;
+
+        /**
+         * @brief 화면 밖에서도 매 프레임 포즈를 계산할지 설정합니다.
+         * @param[in] Always false이면 카메라와 그림자에 쓰이지 않는 동안 포즈 계산을 건너뜁니다.
+         */
+        void SetAlwaysUpdatePose(bool Always);
 
         /**
          * @brief 천 시뮬레이션을 준비하고 섹션에 연결된 천 에셋마다 천을 다시 만듭니다.
@@ -417,6 +429,29 @@ namespace Engine {
          * @param DeltaTime 프레임 경과 시간입니다.
          */
         void TickAnimation(float DeltaTime);
+
+    private:
+
+        /**
+         * @brief 이번 프레임에 포즈를 계산해야 하는지 정합니다.
+         * @details 렌더러가 지난 프레임에 쓰지 않았고 포즈를 읽는 물리·천이 없으면 건너뜁니다.
+         * 경계는 마지막으로 계산한 포즈를 따르므로, 화면 밖에서도 PoseRefreshInterval 프레임마다 한 번은 계산합니다.
+         * @return 계산해야 하면 true입니다.
+         */
+        bool ShouldEvaluatePose();
+
+        /**
+         * @brief 애니메이션 인스턴스의 포즈를 스키닝 행렬에 반영합니다.
+         * @return 반영했으면 true입니다.
+         */
+        bool ApplyAnimationPose();
+
+        /**
+         * @brief 계산을 건너뛴 포즈를 읽거나 일부만 바꾸기 전에 지금 시점의 값으로 계산합니다.
+         */
+        void FlushSkippedPose() const;
+
+    public:
 
         /**
          * @brief 시뮬레이션한 바디 위치를 읽어 뼈 포즈에 씁니다.
@@ -766,6 +801,23 @@ namespace Engine {
          */
         UPROPERTY(Edit, Serialize, Category = "Settings", Name = "ApplyRootMotionToActor", Getter = IsRootMotionAppliedToActor, Setter = SetApplyRootMotionToActor)
         bool mApplyRootMotionToActor{true};
+
+        /**
+         * @brief 화면 밖에서도 매 프레임 포즈를 계산할지 여부입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Name = "AlwaysUpdatePose", Getter = IsAlwaysUpdatePose, Setter = SetAlwaysUpdatePose)
+        bool mAlwaysUpdatePose{false};
+
+        /**
+         * @brief 애니메이션 시간은 진행했지만 포즈는 아직 계산하지 않았는지 여부입니다.
+         */
+        bool mPoseEvaluationPending{};
+
+        /**
+         * @brief 화면 밖에서 연속으로 건너뛴 프레임 수입니다. 보이는 동안에는 컴포넌트마다 다른 시작값을 두어 주기 갱신이 한 프레임에 몰리지 않게 합니다.
+         */
+        Uint32 mSkippedPoseFrames{};
+        Uint32 mPoseRefreshPhase{};
 
         /**
          * @brief 애니메이션 인스턴스입니다. AnimClass가 있으면 항상 존재하고, 없으면 플레이 중 단일 노드 인스턴스만 존재합니다.
