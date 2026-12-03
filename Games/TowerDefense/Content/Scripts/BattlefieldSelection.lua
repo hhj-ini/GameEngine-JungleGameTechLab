@@ -67,8 +67,8 @@ local function moveSelection()
     end
 end
 
-local function replaceSelection(candidates)
-    local nextSelection = {}
+local function applySelection(candidates, additive)
+    local nextSelection = additive and selected or {}
     for _, component in ipairs(candidates) do
         if component:IsValid() and component:SetBoolProperty("Selected", true) then
             local owner = component.Owner
@@ -186,10 +186,15 @@ function Tick(dt)
     local right, bottom = math.max(startX, x), math.max(startY, y)
 
     if Input.WasReleased(Key.MouseLeft) then
+        local additive = Input.IsDown(Key.Shift)
         if dragging then
-            replaceSelection(World.FindComponentsInScreenRect("UCommandableComponent", left, top, right, bottom))
+            applySelection(World.FindComponentsInScreenRect("UCommandableComponent", left, top, right, bottom), additive)
+        elseif additive and pressedTarget and pressedTarget:IsValid() and selected[pressedTarget.Owner.UUID] then
+            selected[pressedTarget.Owner.UUID] = nil
+            pressedTarget:SetBoolProperty("Selected", false)
+            selectionChanged = true
         else
-            replaceSelection({pressedTarget})
+            applySelection({pressedTarget}, additive)
         end
         updateSelectionInfo()
         endGesture()
@@ -202,7 +207,7 @@ end
 
 function EndPlay()
     endGesture()
-    replaceSelection({})
+    applySelection({})
     updateSelectionInfo()
     if moveMarker and moveMarker:IsValid() then
         moveMarker:SetVisible(false)
