@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TowerDefense 구조</title>
+<style>
+/* VOICE: 텍스트 트리 세 개만 담은 담백한 참고 페이지.
+   IDEA: 터미널 출력 한 장.
+   PICTURE: 트리 자체.
+   COLOUR and TYPE: 흰 바탕/검정 글자, 강조는 에메랄드 하나. 고정폭 글꼴.
+   LAYOUT: 한 열, 넓으면 가로 스크롤. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1210);--ink:light-dark(#111614,#e6ece9);--mute:light-dark(#5b6661,#9aa8a1);--box:light-dark(#f5f7f6,#151b18);--line:light-dark(#d9dfdc,#26302b);--em:light-dark(#00875a,#3fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans KR",sans-serif;overflow-x:clip}
+main{max-width:980px;margin:0 auto;padding:clamp(24px,4vw,48px) max(4vw,16px)}
+h1{font-size:32px;line-height:1.1;margin:0 0 8px}
+h2{font-size:20px;margin:36px 0 10px}
+p{margin:0;color:var(--mute)}
+pre{margin:0;background:var(--box);border:1px solid var(--line);border-radius:8px;padding:18px 20px;overflow-x:auto;font:14px/1.65 ui-monospace,Consolas,"D2Coding","Noto Sans Mono CJK KR",monospace;tab-size:4}
+.k{color:var(--em);font-weight:700}
+.m{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>TowerDefense 구조</h1>
+<p>엔진 단, 계약 헤더 단, 한 번의 공격이 흐르는 순서.</p>
+
+<h2>1. 엔진 단: 무엇이 무엇을 가져다 쓰는지</h2>
+<pre>Macaw.exe (에디터: 편집하고 Play로 실행)
+ ㄴ Editor 모듈 ............ 에디터 UI, 패널
+ ㄴ <span class="k">TowerDefense 모듈 ★</span> ..... 우리 게임 C++ 코드
+     ㄴ Engine 모듈 ........ 월드, 액터, 컴포넌트, NavMesh, Lua
+         ㄴ Core / CoreUObject / Renderer / PhysicsRuntime
+
+MacawGame.exe (에디터 없이 게임만 실행)
+ ㄴ <span class="k">TowerDefense 모듈 ★</span>
+     ㄴ Engine 모듈 ...
+
+<span class="k">Games/TowerDefense/ ★</span> (게임 데이터, 코드 아님)
+ ㄴ TowerDefense.mproject .. 에디터 Open Project 또는 MacawGame --project로 연다
+ ㄴ Content/ ............... 맵, Lua, 메시, 텍스처
+
+<span class="m">★ = 이번에 추가</span></pre>
+<p style="margin-top:12px;color:var(--ink)">에디터 메뉴에서 <b>Open Project...</b> → <code>Games/TowerDefense/TowerDefense.mproject</code>를 엽니다.</p>
+
+<h2>2. 계약 헤더 단: 헤더마다 한 줄 역할</h2>
+<pre>Source/TowerDefense/Public/TowerDefense/
+│
+├ <span class="k">Core/</span>                        [전원 공용, 바꾸면 공지]
+│  ㄴ TowerDefenseTypes.h      트랙끼리 주고받는 "말"의 정의
+│      ㄴ ETeam                아군/적/중립 (충돌 채널 대신 이걸로 구분)
+│      ㄴ ECommandType         Move / Attack / Stop
+│      ㄴ FUnitCommand         A → B로 가는 명령 한 건 (종류 + 위치 + 대상)
+│      ㄴ FDamageInfo          누가 → 누구에게 몇 피해, 어디에 맞았나
+│
+├ <span class="k">Input/</span>                       [A]
+│  ㄴ ATDPlayerController.h    마우스 클릭을 "무엇을 눌렀나"로 판별해 명령으로 바꿈
+│                              (UI → 설치 모드 → 적/아군/타워/지면 순서)
+│  ㄴ UCommandableComponent.h  유닛에 붙는 "명령 받는 귀". 선택 여부 + IssueCommand
+│
+├ <span class="k">Units/</span>                       [B]
+│  ㄴ ATDUnit.h                아군·적 공용 유닛. Idle→Move→Chase→Attack→Dead 상태 머신
+│  ㄴ IMovementProvider.h      "어떻게 걸어갈지" 교체 지점 (지금 NavMesh, 나중에 플로우 필드)
+│
+├ <span class="k">Combat/</span>                      [C]
+│  ㄴ UHealthComponent.h       HP + 진영. 이게 붙어 있으면 "때릴 수 있는 대상"
+│                              피격·사망 시 OnDamaged / OnDeath 이벤트를 쏨
+│  ㄴ UAttackComponent.h       사거리·피해·쿨다운. 유닛과 타워가 똑같이 씀
+│                              공격이 나갈 때 OnAttackFired 이벤트를 쏨
+│  ㄴ CombatLibrary.h          피해 주기(ApplyDamage), 주변 적 찾기(FindTargets)
+│
+└ <span class="k">Economy/</span>                     [C]
+   ㄴ ATDGameMode.h            한 판의 규칙: 골드, 타워 설치, 웨이브 시작/끝, 승패,
+                               "지금 살아 있는 전투 대상 목록"
+
+<span class="k">D(렌더링)</span>는 헤더 없음 → 위 이벤트를 구독만 함
+   OnAttackFired ⇒ 발사 이펙트 / OnDamaged·OnDeath ⇒ 피격·죽음 이펙트
+   IsSelected ⇒ 선택 데칼 / Range ⇒ 사거리 데칼</pre>
+
+<h2>3. 한 번의 공격이 흐르는 순서: 헤더끼리 어떻게 이어지는지</h2>
+<pre><span class="k">[A]</span> 적 우클릭
+ ㄴ UCommandableComponent::IssueCommand(Attack, 적)
+     ㄴ <span class="k">[B]</span> ATDUnit: Chase → 사거리 안 → Attack
+         ㄴ <span class="k">[C]</span> UAttackComponent::Fire
+             ㄴ CombatLibrary::ApplyDamage
+                 ㄴ UHealthComponent: HP 감소 → OnDamaged → (0이면) OnDeath
+                     ㄴ <span class="k">[C]</span> ATDGameMode: 처치 보상 골드
+                     ㄴ <span class="k">[D]</span> 피격·죽음 이펙트
+                     ㄴ <span class="k">[B]</span> Dead 상태 / 다른 유닛은 재탐색</pre>
+</main>
+</body>
+</html>

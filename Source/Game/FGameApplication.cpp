@@ -8,6 +8,7 @@
 #include "Core/Literals/UnitLiterals.h"
 #include "GameReflection.h"
 #include "PhysicsRuntimeReflection.h"
+#include "TowerDefenseReflection.h"
 #include "Core/Base/ErrorHandler.h"
 #include "Core/FilePath.h"
 #include "Core/Log/Log.h"
@@ -30,6 +31,7 @@ namespace Game {
      */
     Game::FGameApplication::FGameApplication() {
         PhysicsRuntime::ReflectionModules::RegisterPhysicsRuntimeTypes();
+        TowerDefense::ReflectionModules::RegisterTowerDefenseTypes();
         Game::ReflectionModules::RegisterGameTypes();
     }
 

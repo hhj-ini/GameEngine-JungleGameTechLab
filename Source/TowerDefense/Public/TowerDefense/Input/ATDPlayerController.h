@@ -1,0 +1,74 @@
+/**
+ * @file ATDPlayerController.h
+ * @brief 화면 입력을 월드 명령으로 바꾸는 플레이어 컨트롤러입니다.
+ * @ingroup TowerDefense
+ */
+
+#pragma once
+
+#include "Core/Types.h"
+#include "CoreUObject/Reflection/TNativeEnum.h"
+#include "Engine/APlayerController.h"
+#include "ATDPlayerController.generated.h"
+
+namespace CoreUObject {
+    class UClass;
+}
+
+namespace TowerDefense {
+
+    /**
+     * @brief 같은 클릭을 다르게 해석하게 만드는 현재 입력 상태입니다.
+     */
+    UENUM()
+    enum class EInputState : Uint8 {
+        /**
+         * @brief 선택·이동·공격 명령을 받습니다.
+         */
+        Default,
+        /**
+         * @brief 타워 설치 미리보기 중입니다. 좌클릭 설치, 우클릭 취소입니다.
+         */
+        Placing
+    };
+
+    /**
+     * @brief 카메라·선택·명령·설치를 처리하는 컨트롤러입니다. (소유: A)
+     * @details 클릭 판별 순서(계약):
+     *          1) HUD::HandlePointerDown이 true면 UI가 먹은 것이므로 끝
+     *          2) Placing이면 좌클릭 = ATDGameMode::TryPlaceTower, 우클릭 = 취소
+     *          3) UWorld::Raycast로 맞은 액터를 판별
+     *             - UHealthComponent Team == Enemy → 우클릭: Attack 명령
+     *             - UCommandableComponent (Ally)   → 좌클릭/드래그: 선택
+     *             - 타워                           → 좌클릭: 타워 선택 UI
+     *             - 그 외(지면)                    → 우클릭: Move 명령
+     */
+    UCLASS()
+    class ATDPlayerController : public Engine::APlayerController {
+        GENERATED_BODY()
+
+    public:
+        ATDPlayerController();
+        ~ATDPlayerController() override;
+
+        void Input(const Core::FInput& Input, float DeltaTime) override;
+
+        TowerDefense::EInputState GetInputState() const;
+
+        /**
+         * @brief 타워 설치 모드로 들어갑니다. 타워 선택 UI에서 호출합니다.
+         */
+        void BeginPlacing(const CoreUObject::UClass* TowerClass, Int32 Cost);
+
+        /**
+         * @brief 설치 모드를 끝내고 Default로 돌아갑니다.
+         */
+        void CancelPlacing();
+
+    private:
+        TowerDefense::EInputState mInputState{TowerDefense::EInputState::Default};
+        const CoreUObject::UClass* mPlacingTowerClass{};
+        Int32 mPlacingCost{};
+    };
+
+}
