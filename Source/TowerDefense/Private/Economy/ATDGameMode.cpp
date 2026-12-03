@@ -12,7 +12,11 @@
 
 namespace TowerDefense {
 
-    TowerDefense::ATDGameMode::ATDGameMode() = default;
+    TowerDefense::ATDGameMode::ATDGameMode() {
+        // RTS라서 플레이어가 조종할 몸(폰)이 없습니다. 비워 두면 폰이 스폰되지 않고, 맵에 배치한 카메라가 화면이 됩니다.
+        SetDefaultPawnClassName("");
+        SetPlayerControllerClassName("ATDPlayerController");
+    }
 
     TowerDefense::ATDGameMode::~ATDGameMode() = default;
 
