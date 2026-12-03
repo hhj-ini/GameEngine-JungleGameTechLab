@@ -5,6 +5,7 @@
 #include "Core/Math/FRotator.h"
 #include "Core/Math/FQuat.h"
 #include "Core/Math/FTransform.h"
+#include "Core/Math/MathUtility.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/FReflectionRegistry.h"
 #include "Engine/AActor.h"
@@ -27,6 +28,7 @@
 #include "Engine/FWorldHit.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorld.h"
+#include "Engine/ULevel.h"
 #include "PhysicsRuntime/FPhysicsRuntime.h"
 #include "PhysicsRuntime/FVehicleManager.h"
 
@@ -71,6 +73,12 @@ namespace {
             }
         }
         return nullptr;
+    }
+
+    bool WriteLuaProperty(CoreUObject::UObject& Target, const Core::FString& Name, CoreUObject::EPropertyType Type, const CoreUObject::FPropertyValue& Value) {
+        const auto* Property{Target.GetClass()->FindProperty(Name)};
+        return Property != nullptr && Property->GetType() == Type && Property->GetMetaData("LuaWritable") == "true"
+            && Property->WriteValue(&Target, Value);
     }
 
     Engine::UProjectileMovementComponent& ResolveMovement(const Engine::AActor& Actor) {
@@ -236,13 +244,7 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         return Ref.Get() != nullptr;
     };
     Component["SetBoolProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, bool Value) {
-        auto& Target{Ref.Resolve()};
-        const auto* Property{Target.GetClass()->FindProperty(Name)};
-        if (Property == nullptr || Property->GetType() != CoreUObject::EPropertyType::Boolean || Property->GetMetaData("LuaWritable") != "true") {
-            return false;
-        }
-
-        return Property->WriteValue(&Target, Value);
+        return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Boolean, Value);
     };
     Component["Name"] = sol::property([](const FLuaComponentRef& Ref) {
         return Ref.Resolve().GetName();
@@ -558,6 +560,10 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Lua["CameraComponent"] = Lua.get<sol::table>("Component");
 
     auto Actor{Lua.new_usertype<FActorRef>("Actor", sol::no_constructor)};
+    Actor["SetVector4Property"] = [](const FActorRef& Ref, const Core::FString& Name, float X, float Y, float Z, float W) {
+        const FVector4 Value{X, Y, Z, W};
+        return Value.IsFinite() && WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Vector4, Value);
+    };
     Actor["IsValid"] = [](const FActorRef& Ref) {
         const auto* Target{Ref.mActor.Get()};
         return Target != nullptr && !Target->IsPendingDestroy();
@@ -663,6 +669,34 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     };
 
     auto World{Lua.create_named_table("World")};
+    // 현재 화면에 투영한 액터 원점을 기준으로 사각형 안의 컴포넌트를 모읍니다.
+    World["FindComponentsInScreenRect"] = [this](const Core::FString& ClassName, float Left, float Top, float Right, float Bottom, sol::this_state State) {
+        auto Result{sol::state_view{State}.create_table()};
+        const auto* Class{CoreUObject::FReflectionRegistry::FindClass(ClassName)};
+        if (Class == nullptr || !Class->IsChildOf(Engine::UActorComponent::StaticClass())) {
+            throw sol::error{"Invalid component class: " + ClassName};
+        }
+        if (!mPointerView) {
+            return Result;
+        }
+
+        for (const auto* Level : mWorld.GetActiveLevels()) {
+            for (const auto& Target : Level->GetActors()) {
+                if (Target->IsPendingDestroy() || !Target->IsVisible()) {
+                    continue;
+                }
+
+                auto* Component{FindComponent(*Target, Class)};
+                FVector2 Pixel{};
+                if (Component != nullptr && Core::Math::Project(Target->GetActorLocation(), mPointerView->mViewProjection, mPointerView->mSize, Pixel)
+                    && Pixel.x >= Left && Pixel.x <= Right && Pixel.y >= Top && Pixel.y <= Bottom) {
+                    Result.add(FLuaComponentRef{Component});
+                }
+            }
+        }
+
+        return Result;
+    };
     World["FindActor"] = [this](const Core::FString& Name) -> sol::optional<FActorRef> {
         if (auto* Found{mWorld.FindActor(Name)}) {
             return FActorRef{CoreUObject::MakeObjectRef(Found)};
@@ -818,6 +852,17 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     };
     Input["GetMouseWheel"] = [this] {
         return mFrameInput.GetMouseWheel(Core::EInputRoute::Game);
+    };
+    Input["WasReleased"] = [this](Core::EKey Key) {
+        return mFrameInput.WasReleased(Key, Core::EInputRoute::Game);
+    };
+    Input["GetPointerPosition"] = [this]() -> std::tuple<sol::optional<float>, sol::optional<float>> {
+        if (!mPointerView) {
+            return {sol::nullopt, sol::nullopt};
+        }
+
+        const FVector2 Pixel{mFrameInput.GetMousePosition(Core::EInputRoute::Game)};
+        return {Pixel.x, Pixel.y};
     };
     Input["GetPointerRay"] = [this]() -> std::tuple<sol::optional<FVector>, sol::optional<FVector>> {
         if (!mPointerRay) {

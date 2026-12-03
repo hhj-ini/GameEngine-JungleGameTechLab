@@ -327,6 +327,15 @@ Script = {}
 ---@return boolean
 function Actor:IsValid() end
 
+--- LuaWritable로 공개한 4차원 벡터 프로퍼티를 변경합니다.
+---@param Name string
+---@param X number
+---@param Y number
+---@param Z number
+---@param W number
+---@return boolean
+function Actor:SetVector4Property(Name, X, Y, Z, W) end
+
 ---@param Visible boolean 액터를 화면에 표시할지 지정합니다.
 function Actor:SetVisible(Visible) end
 
@@ -404,6 +413,15 @@ function World.FindActor(Name) end
 
 function World.SpawnStaticMesh(Name, MeshPath, Transform, CollisionEnabled) end
 
+--- 화면 사각형 안에 원점이 들어온 가시 액터에서 지정한 종류의 컴포넌트를 찾습니다.
+---@param ClassName string
+---@param Left number
+---@param Top number
+---@param Right number
+---@param Bottom number
+---@return MacawComponent[]
+function World.FindComponentsInScreenRect(ClassName, Left, Top, Right, Bottom) end
+
 function World.DestroyActor(Value) end
 
 function World.FindReachableNavigationPoint(Start, Goal) end
@@ -467,6 +485,15 @@ function Input.IsDown(KeyCode) end
 ---@param KeyCode integer
 ---@return boolean
 function Input.WasPressed(KeyCode) end
+
+---@param KeyCode integer
+---@return boolean
+function Input.WasReleased(KeyCode) end
+
+--- 월드가 포인터 입력을 받을 때 뷰포트 내부 픽셀 좌표를 반환합니다.
+---@return number? x
+---@return number? y
+function Input.GetPointerPosition() end
 
 ---@return number Delta 이번 프레임의 마우스 휠 이동량
 function Input.GetMouseWheel() end

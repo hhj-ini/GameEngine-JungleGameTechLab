@@ -181,7 +181,7 @@ namespace Engine {
             FRay Ray{};
             const bool HasRay{mHasPresentedView && mPresentedView.Deproject(Pointer, Ray)};
 
-            World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr);
+            World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr, HasRay ? &mPresentedView : nullptr);
         }
     }
 

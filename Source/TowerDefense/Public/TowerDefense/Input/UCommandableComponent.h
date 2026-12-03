@@ -11,6 +11,10 @@
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "UCommandableComponent.generated.h"
 
+namespace Engine {
+    class UStaticMeshComponent;
+}
+
 namespace TowerDefense {
 
     /**
@@ -28,6 +32,7 @@ namespace TowerDefense {
 
         UCommandableComponent();
         ~UCommandableComponent() override;
+        void EndPlay() override;
 
         /**
          * @brief 명령을 보냅니다. A가 호출하고 OnCommand 구독자(B)가 처리합니다.
@@ -42,17 +47,21 @@ namespace TowerDefense {
         FSelectionDelegate& GetOnSelectionChanged();
 
     private:
+        /** @brief 유닛의 발밑에 피킹과 충돌에서 제외한 링 메시를 붙입니다. */
+        Engine::UStaticMeshComponent* CreateSelectionRing();
+
         /**
-         * @brief 클릭·드래그 선택 판정에 쓰는 반경입니다. 선택 데칼 크기에도 씁니다.
+         * @brief 유닛 발밑에 그릴 선택 링의 반경입니다. 단위는 미터입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Selection")
-        float mSelectRadius{50.0f};
+        float mSelectRadius{1.15f};
 
         /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
         bool TrySetSelected(bool Selected);
 
         UPROPERTY(Transient, Getter = IsSelected, Setter = TrySetSelected, Meta = (LuaWritable = "true"))
         bool mSelected{};
+        CoreUObject::TObjectRef<Engine::UStaticMeshComponent> mSelectionRing{};
         FCommandDelegate mOnCommand{};
         FSelectionDelegate mOnSelectionChanged{};
     };

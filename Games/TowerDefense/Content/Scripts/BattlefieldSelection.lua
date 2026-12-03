@@ -1,62 +1,79 @@
--- 단일 선택 상태는 유닛의 UCommandableComponent에 기록한다.
-local selected, commandable, ring
+-- 5픽셀 이내의 손떨림은 클릭으로 처리한다.
+local dragThreshold = 5
+local startX, startY, pressedTarget
+local dragging = false
+local selected = {}
 
-local function clearSelection()
-    if commandable and commandable:IsValid() then
-        commandable:SetBoolProperty("Selected", false)
-    end
-
-    selected, commandable = nil, nil
-    if ring and ring:IsValid() then
-        ring:SetVisible(false)
-    end
-end
-
-local function selectUnderPointer()
-    local origin, direction = Input.GetPointerRay()
-    if not origin then
-        return
-    end
-
-    -- 링은 지면에 놓인 표시이므로 선택 판정에서 제외한다.
-    local target = World.Raycast(origin, direction, ring).Actor
-    if target and selected and target.UUID == selected.UUID then
-        return
-    end
-
-    clearSelection()
-
-    local candidate = target and target:GetComponentByClass("UCommandableComponent")
-    if candidate and candidate:SetBoolProperty("Selected", true) then
-        selected, commandable = target, candidate
-        if ring then
-            ring:SetVisible(true)
+local function replaceSelection(candidates)
+    local nextSelection = {}
+    for _, component in ipairs(candidates) do
+        if component:IsValid() and component:SetBoolProperty("Selected", true) then
+            nextSelection[component.Owner.UUID] = component
         end
     end
-end
 
-function BeginPlay()
-    ring = World.FindActor("Selection Ring")
-end
-
-function Tick(dt)
-    if ring and not ring:IsValid() then
-        ring = nil
+    for id, component in pairs(selected) do
+        if not nextSelection[id] and component:IsValid() then
+            component:SetBoolProperty("Selected", false)
+        end
     end
+    selected = nextSelection
+end
 
-    if selected and not commandable:IsValid() then
-        clearSelection()
+local function showBox(x, y, width, height)
+    local hud = World.GetHUD()
+    if hud then
+        hud:SetVector4Property("SelectionRect", x, y, width, height)
+    end
+end
+
+local function endGesture()
+    if dragging then
+        showBox(0, 0, 0, 0)
+    end
+    startX, startY, pressedTarget = nil, nil, nil
+    dragging = false
+end
+
+function Tick()
+    local x, y = Input.GetPointerPosition()
+    if not x then
+        -- HUD 위, 뷰포트 밖, 포커스 해제는 진행 중인 선택을 취소한다.
+        endGesture()
+        return
     end
 
     if Input.WasPressed(Key.MouseLeft) then
-        selectUnderPointer()
+        startX, startY = x, y
+        local origin, direction = Input.GetPointerRay()
+        local target = World.Raycast(origin, direction).Actor
+        pressedTarget = target and target:GetComponentByClass("UCommandableComponent")
     end
 
-    if selected and ring then
-        ring:SetActorLocation(selected:GetActorLocation())
+    if not startX then
+        return
+    end
+
+    local dx, dy = x - startX, y - startY
+    dragging = dragging or dx * dx + dy * dy > dragThreshold * dragThreshold
+    local left, top = math.min(startX, x), math.min(startY, y)
+    local right, bottom = math.max(startX, x), math.max(startY, y)
+
+    if Input.WasReleased(Key.MouseLeft) then
+        if dragging then
+            replaceSelection(World.FindComponentsInScreenRect("UCommandableComponent", left, top, right, bottom))
+        else
+            replaceSelection({pressedTarget})
+        end
+        endGesture()
+    elseif not Input.IsDown(Key.MouseLeft) then
+        endGesture()
+    elseif dragging then
+        showBox(left, top, math.max(1, right - left), math.max(1, bottom - top))
     end
 end
 
 function EndPlay()
-    clearSelection()
+    endGesture()
+    replaceSelection({})
 end

@@ -2,6 +2,7 @@
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UI/UButton.h"
+#include "Engine/UI/FWidgetDrawList.h"
 #include "Engine/UI/UPanelWidget.h"
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
@@ -9,6 +10,23 @@
 namespace TowerDefense {
 
     DEFINE_LOG_CATEGORY_STATIC(LogBattlefieldHUD, Log, All);
+
+    void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize) const {
+        Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, ViewportSize);
+
+        const float X{mSelectionRect.x}, Y{mSelectionRect.y};
+        const float Width{mSelectionRect.z}, Height{mSelectionRect.w};
+        if (!IsHUDVisible() || Width <= 0.0f || Height <= 0.0f) {
+            return;
+        }
+
+        const FVector4 Edge{0.30f, 0.95f, 0.48f, 0.95f};
+        OutDrawList.AddSolidRect({X, Y, Width, Height}, {0.12f, 0.75f, 0.30f, 0.12f}, -1);
+        OutDrawList.AddSolidRect({X, Y, Width, 1.0f}, Edge, -1);
+        OutDrawList.AddSolidRect({X, Y + Height - 1.0f, Width, 1.0f}, Edge, -1);
+        OutDrawList.AddSolidRect({X, Y, 1.0f, Height}, Edge, -1);
+        OutDrawList.AddSolidRect({X + Width - 1.0f, Y, 1.0f, Height}, Edge, -1);
+    }
 
     void ATDBattlefieldHUD::BeginPlay() {
         Engine::AGameHUD::BeginPlay();
