@@ -12,7 +12,9 @@
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
+#include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/ULevel.h"
+#include "Core/Log/Log.h"
 #include "Engine/UWorld.h"
 
 namespace TowerDefense {
@@ -27,6 +29,36 @@ namespace TowerDefense {
          * @brief Attack 중 사거리보다 이만큼(m) 더 멀어져야 다시 Chase로 바꿉니다. 경계에서 상태가 떨리는 것을 막습니다.
          */
         constexpr float LeaveRangeMargin{0.3f};
+
+        /**
+         * @brief 상태 글자를 머리(캡슐 위끝)보다 이만큼(m) 위에 띄웁니다.
+         */
+        constexpr float StateTextGap{0.6f};
+
+        const char* GetStateName(TowerDefense::EUnitState State) {
+            switch (State) {
+                case TowerDefense::EUnitState::Idle: return "Idle";
+                case TowerDefense::EUnitState::Move: return "Move";
+                case TowerDefense::EUnitState::Chase: return "Chase";
+                case TowerDefense::EUnitState::Attack: return "Attack";
+                case TowerDefense::EUnitState::Dead: return "Dead";
+            }
+            return "?";
+        }
+
+        /**
+         * @brief 상태별 글자 색(RGBA)입니다. 멀리서도 상태가 한눈에 구분되게 합니다.
+         */
+        FVector4 GetStateColor(TowerDefense::EUnitState State) {
+            switch (State) {
+                case TowerDefense::EUnitState::Idle: return {0.8f, 0.8f, 0.8f, 1.0f};   // 회색
+                case TowerDefense::EUnitState::Move: return {0.3f, 1.0f, 0.3f, 1.0f};   // 초록
+                case TowerDefense::EUnitState::Chase: return {1.0f, 0.9f, 0.2f, 1.0f};  // 노랑
+                case TowerDefense::EUnitState::Attack: return {1.0f, 0.3f, 0.2f, 1.0f}; // 빨강
+                case TowerDefense::EUnitState::Dead: return {0.4f, 0.4f, 0.4f, 1.0f};   // 어두운 회색
+            }
+            return {1.0f, 1.0f, 1.0f, 1.0f};
+        }
 
         /**
          * @brief 목표 액터의 발밑 지점입니다. 액터 위치는 캡슐 중심(바닥 위 0.95m)이라,
@@ -69,6 +101,8 @@ namespace TowerDefense {
                 mPathFollowing = Added;
             }
         }
+
+        CreateStateText();
 
         // 명령 받는 귀(UCommandableComponent)가 붙어 있으면(아군) 명령이 올 때 HandleCommand가 불리게 합니다.
         for (const auto& Component : GetComponents()) {
@@ -207,7 +241,54 @@ namespace TowerDefense {
 
     void TowerDefense::ATDUnit::SetState(TowerDefense::EUnitState State) {
         // TODO(B, M3): 상태에 맞는 애니(Idle/Move/Attack/Hit/Death) 전환
+        if (mState != State) {
+            // 화면 없이도 상태 흐름을 확인할 수 있게 로그에 한 줄 남깁니다.
+            UE_LOG(LogTemp, Log, "[Unit] {}: {} -> {}", GetName(), GetStateName(mState), GetStateName(State));
+        }
+
         mState = State;
+        UpdateStateText();
+    }
+
+    void TowerDefense::ATDUnit::CreateStateText() {
+        if (!mDebugShowState) {
+            return;
+        }
+
+        auto Text{CoreUObject::NewObject<Engine::UBillboardTextComponent>()};
+        Text->SetName("StateText");
+
+        // 글자는 충돌이 필요 없습니다. 기본값(충돌 있음)이면 유닛 이동이 글자에 막힐 수 있습니다.
+        Text->SetCollisionEnabled(PhysicsRuntime::ECollisionEnabled::NoCollision);
+
+        // 벽 뒤에 있어도 보이게 깊이 비교를 끕니다.
+        Text->SetDepthTest(false);
+        Text->SetTextSize(1.0f);
+
+        // 컴포넌트 위치는 월드 좌표입니다. 액터 위치(캡슐 중심)에서 캡슐 반 높이 + 여유만큼 위에 둡니다.
+        // 부모를 지정하지 않으면 루트(캡슐)가 움직일 때 같이 따라갑니다.
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+        const FVector Location{GetActorLocation() + FVector{0.0f, 0.0f, HalfHeight + StateTextGap}};
+        Text->SetTransform(FTransform{Location, FQuat{}, FVector{1.0f, 1.0f, 1.0f}});
+
+        Engine::UBillboardTextComponent* Added{Text.get()};
+
+        if (AddComponent(std::move(Text))) {
+            mStateText = Added;
+            UpdateStateText();
+        }
+    }
+
+    void TowerDefense::ATDUnit::UpdateStateText() {
+        Engine::UBillboardTextComponent* Text{mStateText.Get()};
+
+        if (Text == nullptr) {
+            return;
+        }
+
+        Text->SetText(GetStateName(mState));
+        Text->SetTextColor(GetStateColor(mState));
     }
 
     void TowerDefense::ATDUnit::UpdateChase(float DeltaTime) {

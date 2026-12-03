@@ -13,6 +13,10 @@
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDUnit.generated.h"
 
+namespace Engine {
+    class UBillboardTextComponent;
+}
+
 namespace TowerDefense {
 
     class IMovementProvider;
@@ -112,6 +116,16 @@ namespace TowerDefense {
          */
         float GetAttackRange() const;
 
+        /**
+         * @brief 머리 위 상태 글자를 붙입니다. mDebugShowState가 꺼져 있으면 붙이지 않습니다.
+         */
+        void CreateStateText();
+
+        /**
+         * @brief 머리 위 글자를 현재 상태 이름과 색으로 바꿉니다.
+         */
+        void UpdateStateText();
+
         TowerDefense::EUnitState mState{TowerDefense::EUnitState::Idle};
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
@@ -121,6 +135,17 @@ namespace TowerDefense {
          * @brief Chase 중 마지막으로 경로를 요청한 지점입니다. 목표가 여기서 멀어지면 경로를 다시 잡습니다.
          */
         FVector mChaseGoal{};
+
+        /**
+         * @brief 머리 위에 현재 상태(Idle/Move/Chase/Attack/Dead)를 띄우는 글자입니다. 디버깅용입니다.
+         */
+        CoreUObject::TObjectRef<Engine::UBillboardTextComponent> mStateText{};
+
+        /**
+         * @brief 켜면 머리 위에 현재 상태를 글자로 띄웁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        bool mDebugShowState{true};
 
         /**
          * @brief 켜면 시작할 때 mDebugMoveGoal로 Move 명령을 스스로 보냅니다. 클릭 입력(A)이 없을 때 이동 확인용입니다.
