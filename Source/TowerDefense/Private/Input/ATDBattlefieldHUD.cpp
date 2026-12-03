@@ -2,6 +2,8 @@
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UI/UButton.h"
+#include "Engine/UI/UImage.h"
+#include "Engine/UI/UTextBlock.h"
 #include "Engine/UI/FWidgetDrawList.h"
 #include "Engine/UI/UPanelWidget.h"
 #include "Engine/UI/UUserWidget.h"
@@ -42,7 +44,17 @@ namespace TowerDefense {
             return;
         }
 
+        bool FoundClearButton{};
         for (const auto& Child : Panel->GetChildren()) {
+            const auto& Name{Child->GetName()};
+            if (Name == "SelectionInfo") {
+                mSelectionLabel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UTextBlock>(Child.get()));
+            } else if (Name == "SelectionPanel") {
+                mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(Child.get()));
+            } else if (Name == "SelectionIcon") {
+                mSelectionIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(Child.get()));
+            }
+
             auto* Button{CoreUObject::Cast<Engine::UButton>(Child.get())};
 
             if (Button == nullptr || Button->GetName() != "ClearMarkerButton") {
@@ -56,10 +68,44 @@ namespace TowerDefense {
                     MACAW_LOG(LogBattlefieldHUD, Log, "Move marker cleared");
                 }
             });
-            return;
+            FoundClearButton = true;
         }
 
-        MACAW_LOG(LogBattlefieldHUD, Warning, "BattlefieldHUD is missing ClearMarkerButton.");
+        if (!FoundClearButton) {
+            MACAW_LOG(LogBattlefieldHUD, Warning, "BattlefieldHUD is missing ClearMarkerButton.");
+        }
+        SetSelectionInfo(mSelectionInfo);
+    }
+
+    bool ATDBattlefieldHUD::SetSelectionInfo(const Core::FString& Text) {
+        mSelectionInfo = Text;
+        using Engine::ESlateVisibility;
+        const auto Visibility{Text.empty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible};
+        if (auto* Label{mSelectionLabel.Get()}) {
+            Label->SetText(Text);
+            Label->SetVisibility(Visibility);
+        }
+        if (auto* Panel{mSelectionPanel.Get()}) {
+            Panel->SetVisibility(Visibility);
+        }
+        if (auto* Icon{mSelectionIcon.Get()}) {
+            Icon->SetVisibility(Icon->GetTexture() != nullptr ? Visibility : ESlateVisibility::Collapsed);
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::IsOverSelectionPanel(const FVector2& Position, const FVector2& ViewportSize) const {
+        const auto* Panel{mSelectionPanel.Get()};
+        return IsHUDVisible() && Panel != nullptr && Panel->IsRendered()
+            && Panel->ComputeRect({0, 0, ViewportSize.x, ViewportSize.y}).Contains(Position.x, Position.y);
+    }
+
+    bool ATDBattlefieldHUD::HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) {
+        return Engine::AGameHUD::HandlePointerMove(Position, ViewportSize) || IsOverSelectionPanel(Position, ViewportSize);
+    }
+
+    bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) {
+        return Engine::AGameHUD::HandlePointerDown(Position, ViewportSize) || IsOverSelectionPanel(Position, ViewportSize);
     }
 
 }

@@ -3,6 +3,8 @@ local dragThreshold = 5
 local startX, startY, pressedTarget
 local dragging = false
 local selected = {}
+local selectionChanged = false
+local lastHP, lastMaxHP
 local ground, moveMarker
 local markerDuration = 0.30
 local markerRemaining = 0
@@ -49,10 +51,8 @@ local function moveSelection()
 
     local issued = false
     local destination = hit.Position
-    for id, component in pairs(selected) do
-        if not component:IsValid() then
-            selected[id] = nil
-        elseif component:SetVectorProperty("MoveDestination", destination) then
+    for _, unit in pairs(selected) do
+        if unit.command:IsValid() and unit.command:SetVectorProperty("MoveDestination", destination) then
             issued = true
         end
     end
@@ -71,16 +71,69 @@ local function replaceSelection(candidates)
     local nextSelection = {}
     for _, component in ipairs(candidates) do
         if component:IsValid() and component:SetBoolProperty("Selected", true) then
-            nextSelection[component.Owner.UUID] = component
+            local owner = component.Owner
+            nextSelection[owner.UUID] = {
+                command = component,
+                health = owner:GetComponentByClass("UHealthComponent"),
+                name = component:GetProperty("UnitName")
+            }
         end
     end
 
-    for id, component in pairs(selected) do
-        if not nextSelection[id] and component:IsValid() then
-            component:SetBoolProperty("Selected", false)
+    for id, unit in pairs(selected) do
+        if not nextSelection[id] and unit.command:IsValid() then
+            unit.command:SetBoolProperty("Selected", false)
         end
     end
     selected = nextSelection
+    selectionChanged = true
+end
+
+local function updateSelectionInfo()
+    local count, single = 0, nil
+    for id, unit in pairs(selected) do
+        local hp = unit.health and unit.health:IsValid() and unit.health:GetProperty("HP")
+        if not hp or hp <= 0 or not unit.command:IsValid() or not unit.command:GetProperty("Selected") then
+            if unit.command:IsValid() then
+                unit.command:SetBoolProperty("Selected", false)
+            end
+            selected[id] = nil
+            selectionChanged = true
+        else
+            count = count + 1
+            single = unit
+            unit.hp = hp
+        end
+    end
+
+    local hp, maxHP
+    if count == 1 then
+        hp, maxHP = single.hp, single.health:GetProperty("MaxHP")
+    end
+    if not selectionChanged and hp == lastHP and maxHP == lastMaxHP then
+        return
+    end
+
+    local text = ""
+    if count == 1 then
+        text = string.format("%s   HP %.0f / %.0f", single.name, math.ceil(hp), math.ceil(maxHP))
+    elseif count > 1 then
+        local totals, groups = {}, {}
+        for _, unit in pairs(selected) do
+            totals[unit.name] = (totals[unit.name] or 0) + 1
+        end
+        for name, total in pairs(totals) do
+            table.insert(groups, string.format("%s %d기", name, total))
+        end
+        table.sort(groups)
+        text = table.concat(groups, "   ")
+    end
+
+    local hud = World.GetHUD()
+    if hud and hud:SetStringProperty("SelectionInfo", text) then
+        lastHP, lastMaxHP = hp, maxHP
+        selectionChanged = false
+    end
 end
 
 local function showBox(x, y, width, height)
@@ -100,6 +153,7 @@ end
 
 function Tick(dt)
     updateMoveMarker(dt)
+    updateSelectionInfo()
 
     local x, y = Input.GetPointerPosition()
     if not x then
@@ -133,6 +187,7 @@ function Tick(dt)
         else
             replaceSelection({pressedTarget})
         end
+        updateSelectionInfo()
         endGesture()
     elseif not Input.IsDown(Key.MouseLeft) then
         endGesture()
@@ -144,6 +199,7 @@ end
 function EndPlay()
     endGesture()
     replaceSelection({})
+    updateSelectionInfo()
     if moveMarker and moveMarker:IsValid() then
         moveMarker:SetVisible(false)
     end

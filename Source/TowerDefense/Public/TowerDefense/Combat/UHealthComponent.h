@@ -63,7 +63,7 @@ namespace TowerDefense {
         /**
          * @brief 최대 HP입니다. BeginPlay에서 현재 HP를 이 값으로 채웁니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Health")
+        UPROPERTY(Edit, Serialize, Category = "Health", Meta = (LuaReadable = "true"))
         float mMaxHP{100.0f};
 
         /**
@@ -72,6 +72,7 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Health")
         Int32 mBounty{};
 
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mHP{};
         FDamagedDelegate mOnDamaged{};
         FDeathDelegate mOnDeath{};

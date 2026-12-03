@@ -246,6 +246,23 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Component["SetBoolProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, bool Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Boolean, Value);
     };
+    Component["GetProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, sol::this_state State) -> sol::object {
+        const auto& Target{Ref.Resolve()};
+        const auto* Property{Target.GetClass()->FindProperty(Name)};
+        if (Property != nullptr && Property->GetMetaData("LuaReadable") == "true") {
+            const auto Value{Property->ReadValue(&Target)};
+            if (const auto* Flag{std::get_if<bool>(&Value)}) {
+                return sol::make_object(State, *Flag);
+            }
+            if (const auto* Number{std::get_if<float>(&Value)}) {
+                return sol::make_object(State, *Number);
+            }
+            if (const auto* Text{std::get_if<Core::FString>(&Value)}) {
+                return sol::make_object(State, *Text);
+            }
+        }
+        return sol::make_object(State, sol::nil);
+    };
     Component["SetVectorProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, const FVector& Value) {
         return Value.IsFinite() && WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Vector, Value);
     };
@@ -563,6 +580,9 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Lua["CameraComponent"] = Lua.get<sol::table>("Component");
 
     auto Actor{Lua.new_usertype<FActorRef>("Actor", sol::no_constructor)};
+    Actor["SetStringProperty"] = [](const FActorRef& Ref, const Core::FString& Name, const Core::FString& Value) {
+        return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::String, Value);
+    };
     Actor["SetVector4Property"] = [](const FActorRef& Ref, const Core::FString& Name, float X, float Y, float Z, float W) {
         const FVector4 Value{X, Y, Z, W};
         return Value.IsFinite() && WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Vector4, Value);

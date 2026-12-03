@@ -56,6 +56,10 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Selection")
         float mSelectRadius{1.15f};
 
+        /** @brief 같은 병종의 선택 수량을 묶을 때 쓰는 표시 이름입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Selection", Meta = (LuaReadable = "true"))
+        Core::FString mUnitName{"기본 병사"};
+
         /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
         bool TrySetSelected(bool Selected);
         bool IsLivingAlly() const;
@@ -66,7 +70,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = TryIssueMove, Meta = (LuaWritable = "true"))
         FVector mMoveDestination{};
 
-        UPROPERTY(Transient, Getter = IsSelected, Setter = TrySetSelected, Meta = (LuaWritable = "true"))
+        UPROPERTY(Transient, Getter = IsSelected, Setter = TrySetSelected, Meta = (LuaWritable = "true", LuaReadable = "true"))
         bool mSelected{};
         CoreUObject::TObjectRef<Engine::UStaticMeshComponent> mSelectionRing{};
         FCommandDelegate mOnCommand{};
