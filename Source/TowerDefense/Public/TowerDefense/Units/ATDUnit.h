@@ -16,6 +16,7 @@
 namespace TowerDefense {
 
     class IMovementProvider;
+    class UAttackComponent;
 
     /**
      * @brief 유닛 상태입니다. 아군·적 모두 같은 이름과 전이를 씁니다.
@@ -86,9 +87,40 @@ namespace TowerDefense {
         void SetState(TowerDefense::EUnitState State);
 
     private:
+        /**
+         * @brief Chase: 목표에게 걸어가다가 사거리 안에 들어오면 멈추고 Attack으로 바꿉니다.
+         */
+        void UpdateChase(float DeltaTime);
+
+        /**
+         * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
+         */
+        void UpdateAttack(float DeltaTime);
+
+        /**
+         * @brief 목표가 아직 살아 있는(월드에 남아 있는) 액터인지 확인합니다.
+         */
+        Engine::AActor* GetValidTarget() const;
+
+        /**
+         * @brief 목표까지 수평 거리(m)입니다. 높이 차이는 무시합니다.
+         */
+        float GetDistanceTo(const Engine::AActor& Target) const;
+
+        /**
+         * @brief 공격 사거리(m)입니다. UAttackComponent가 없으면 0입니다.
+         */
+        float GetAttackRange() const;
+
         TowerDefense::EUnitState mState{TowerDefense::EUnitState::Idle};
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
+        CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};
+
+        /**
+         * @brief Chase 중 마지막으로 경로를 요청한 지점입니다. 목표가 여기서 멀어지면 경로를 다시 잡습니다.
+         */
+        FVector mChaseGoal{};
 
         /**
          * @brief 켜면 시작할 때 mDebugMoveGoal로 Move 명령을 스스로 보냅니다. 클릭 입력(A)이 없을 때 이동 확인용입니다.
@@ -101,6 +133,12 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Debug")
         FVector mDebugMoveGoal{};
+
+        /**
+         * @brief 비어 있지 않으면 시작할 때 이 이름의 액터에게 Attack 명령을 스스로 보냅니다. 클릭 입력(A)이 없을 때 추적 확인용입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        Core::FString mDebugAttackTargetName{};
         CoreUObject::TObjectRef<Engine::AActor> mTarget{};
         FVector mMoveGoal{};
     };

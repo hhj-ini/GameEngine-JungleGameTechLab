@@ -1,16 +1,44 @@
 /**
  * @file ATDUnit.cpp
- * @brief 유닛 베이스의 스텁 구현입니다. 상태 저장만 채웠고 상태 머신·명령 구독은 B가 채웁니다.
+ * @brief 유닛 베이스의 구현입니다. 이동(M1)과 추적·공격 전환(M2)을 채웠고, 자동 탐색·공격 실행은 C의 전투 함수를 기다립니다.
  * @ingroup TowerDefense
  */
 
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/FNavMeshMovementProvider.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UAttackComponent.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
+#include "Engine/ULevel.h"
+#include "Engine/UWorld.h"
 
 namespace TowerDefense {
+
+    namespace {
+        /**
+         * @brief Chase 중 목표가 마지막 요청 지점에서 이만큼(m) 멀어지면 경로를 다시 잡습니다.
+         */
+        constexpr float RepathDistance{0.5f};
+
+        /**
+         * @brief Attack 중 사거리보다 이만큼(m) 더 멀어져야 다시 Chase로 바꿉니다. 경계에서 상태가 떨리는 것을 막습니다.
+         */
+        constexpr float LeaveRangeMargin{0.3f};
+
+        /**
+         * @brief 목표 액터의 발밑 지점입니다. 액터 위치는 캡슐 중심(바닥 위 0.95m)이라,
+         *        NavMesh가 위아래 0.45m까지만 찾아 주는 경로 요청에는 발 높이를 넘겨야 합니다.
+         */
+        FVector GetFeetPoint(const Engine::AActor& Target, const Engine::ACharacter& Self) {
+            FVector Point{Target.GetActorLocation()};
+            const Engine::UCapsuleComponent* Capsule{Self.GetCapsuleComponent()};
+            Point.z = Self.GetActorLocation().z - (Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f);
+            return Point;
+        }
+    }
 
     TowerDefense::ATDUnit::ATDUnit()
         : mMovementProvider{&TowerDefense::FNavMeshMovementProvider::Get()} {
@@ -25,7 +53,10 @@ namespace TowerDefense {
         for (const auto& Component : GetComponents()) {
             if (auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(Component.get())}) {
                 mPathFollowing = PathFollowing;
-                break;
+            }
+
+            if (auto* Attack{CoreUObject::Cast<TowerDefense::UAttackComponent>(Component.get())}) {
+                mAttack = Attack;
             }
         }
 
@@ -55,6 +86,19 @@ namespace TowerDefense {
             HandleCommand(Command);
         }
 
+        // 테스트용: 이름이 같은 액터를 찾아 Attack 명령을 스스로 보냅니다.
+        if (!mDebugAttackTargetName.empty() && GetWorld() != nullptr && GetWorld()->GetPersistentLevel() != nullptr) {
+            for (const auto& Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
+                if (Actor != nullptr && Actor->GetName() == mDebugAttackTargetName) {
+                    TowerDefense::FUnitCommand Command{};
+                    Command.Type = TowerDefense::ECommandType::Attack;
+                    Command.Target = Actor.get();
+                    HandleCommand(Command);
+                    break;
+                }
+            }
+        }
+
         // TODO(B, M2): UHealthComponent::GetOnDeath()에 Dead 전환 구독
         // TODO(B, M3): GetOnAnimNotify()에서 "AttackHit" → UAttackComponent::Fire
     }
@@ -62,19 +106,33 @@ namespace TowerDefense {
     void TowerDefense::ATDUnit::Tick(float DeltaTime) {
         Engine::ACharacter::Tick(DeltaTime);
 
-        if (mState == TowerDefense::EUnitState::Move && mMovementProvider != nullptr) {
-            // 한 프레임 걸음을 넣고, 도착했거나 막혔으면 멈춰 섭니다.
-            const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
+        switch (mState) {
+            case TowerDefense::EUnitState::Move:
+                if (mMovementProvider != nullptr) {
+                    // 한 프레임 걸음을 넣고, 도착했거나 막혔으면 멈춰 섭니다.
+                    const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
 
-            if (Status != Engine::EPathFollowingStatus::Moving) {
-                SetState(TowerDefense::EUnitState::Idle);
-            }
+                    if (Status != Engine::EPathFollowingStatus::Moving) {
+                        SetState(TowerDefense::EUnitState::Idle);
+                    }
+                }
+                break;
+
+            case TowerDefense::EUnitState::Chase:
+                UpdateChase(DeltaTime);
+                break;
+
+            case TowerDefense::EUnitState::Attack:
+                UpdateAttack(DeltaTime);
+                break;
+
+            case TowerDefense::EUnitState::Idle:
+                // TODO(B, M2): Combat::FindClosestTarget로 적을 찾으면 Chase (C의 FindTargets 구현 후)
+                break;
+
+            case TowerDefense::EUnitState::Dead:
+                break;
         }
-
-        // TODO(B, M2): 상태별 처리
-        //   Idle   → Combat::FindClosestTarget로 적 찾으면 Chase
-        //   Chase  → 사거리 안이면 Stop 후 Attack, 아니면 목표 쪽으로 이동
-        //   Attack → 목표 사망 시 Idle(재탐색), 쿨다운 끝나면 BeginAttack
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
@@ -114,9 +172,24 @@ namespace TowerDefense {
                 SetState(TowerDefense::EUnitState::Idle);
                 break;
 
-            case TowerDefense::ECommandType::Attack:
-                // TODO(B, M2): mTarget 저장 후 Chase
+            case TowerDefense::ECommandType::Attack: {
+                Engine::AActor* Target{Command.Target.Get()};
+
+                // 공격 능력이 없거나, 대상이 없거나, 자기 자신이면 무시합니다.
+                if (mAttack.Get() == nullptr || Target == nullptr || Target == this) {
+                    break;
+                }
+
+                // 목표 위치로 첫 경로를 요청합니다. 사거리 판정은 다음 Tick부터 UpdateChase가 합니다.
+                mTarget = Command.Target;
+                SetState(TowerDefense::EUnitState::Chase);
+                mChaseGoal = GetFeetPoint(*Target, *this);
+                if (mMovementProvider == nullptr || !mMovementProvider->RequestMove(*this, mChaseGoal)) {
+                    mTarget = {};
+                    SetState(TowerDefense::EUnitState::Idle);
+                }
                 break;
+            }
         }
     }
 
@@ -133,8 +206,94 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::SetState(TowerDefense::EUnitState State) {
-        // TODO(B): 상태에 맞는 애니(Idle/Move/Attack/Hit/Death) 전환
+        // TODO(B, M3): 상태에 맞는 애니(Idle/Move/Attack/Hit/Death) 전환
         mState = State;
+    }
+
+    void TowerDefense::ATDUnit::UpdateChase(float DeltaTime) {
+        Engine::AActor* Target{GetValidTarget()};
+
+        if (Target == nullptr || mMovementProvider == nullptr) {
+            if (mMovementProvider != nullptr) {
+                mMovementProvider->Stop(*this);
+            }
+
+            mTarget = {};
+            SetState(TowerDefense::EUnitState::Idle);
+            return;
+        }
+
+        // 사거리 안에 들어오면 이동을 멈추고 공격 상태로 바꿉니다. 이동 기능의 "도착"을 기다리지 않습니다.
+        if (GetDistanceTo(*Target) <= GetAttackRange()) {
+            mMovementProvider->Stop(*this);
+            SetState(TowerDefense::EUnitState::Attack);
+            return;
+        }
+
+        const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
+
+        // 경로는 요청한 순간의 "점"으로 가는 길입니다. 목표가 그 점에서 멀어졌거나 길이 끝났으면 다시 요청합니다.
+        FVector Moved{Target->GetActorLocation() - mChaseGoal};
+        Moved.z = 0.0f;
+
+        if (Moved.Length() > RepathDistance || Status != Engine::EPathFollowingStatus::Moving) {
+            mChaseGoal = GetFeetPoint(*Target, *this);
+
+            if (!mMovementProvider->RequestMove(*this, mChaseGoal)) {
+                mTarget = {};
+                SetState(TowerDefense::EUnitState::Idle);
+            }
+        }
+    }
+
+    void TowerDefense::ATDUnit::UpdateAttack(float DeltaTime) {
+        (void)DeltaTime;
+        Engine::AActor* Target{GetValidTarget()};
+
+        if (Target == nullptr) {
+            // TODO(B, M2): 목표가 죽으면 Idle에서 다음 적을 다시 찾습니다 (C의 FindClosestTarget 구현 후)
+            mTarget = {};
+            SetState(TowerDefense::EUnitState::Idle);
+            return;
+        }
+
+        // 목표가 사거리에서 확실히 벗어나면 다시 쫓아갑니다.
+        if (GetDistanceTo(*Target) > GetAttackRange() + LeaveRangeMargin) {
+            mChaseGoal = GetFeetPoint(*Target, *this);
+
+            if (mMovementProvider != nullptr && mMovementProvider->RequestMove(*this, mChaseGoal)) {
+                SetState(TowerDefense::EUnitState::Chase);
+            } else {
+                mTarget = {};
+                SetState(TowerDefense::EUnitState::Idle);
+            }
+            return;
+        }
+
+        // TODO(B, M2): mAttack->CanAttack()이면 mAttack->BeginAttack(Target) (C의 UAttackComponent 구현 후)
+    }
+
+    Engine::AActor* TowerDefense::ATDUnit::GetValidTarget() const {
+        Engine::AActor* Target{mTarget.Get()};
+
+        if (Target == nullptr || Target->IsPendingDestroy()) {
+            return nullptr;
+        }
+
+        // 체력 컴포넌트가 있고 이미 죽었으면 목표가 아닙니다.
+        const TowerDefense::UHealthComponent* Health{TowerDefense::Combat::FindHealth(Target)};
+        return Health != nullptr && Health->IsDead() ? nullptr : Target;
+    }
+
+    float TowerDefense::ATDUnit::GetDistanceTo(const Engine::AActor& Target) const {
+        FVector Offset{Target.GetActorLocation() - GetActorLocation()};
+        Offset.z = 0.0f;
+        return Offset.Length();
+    }
+
+    float TowerDefense::ATDUnit::GetAttackRange() const {
+        const TowerDefense::UAttackComponent* Attack{mAttack.Get()};
+        return Attack != nullptr ? Attack->GetRange() : 0.0f;
     }
 
 }
