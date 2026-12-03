@@ -2,6 +2,9 @@
 local dragThreshold = 5
 local startX, startY, pressedTarget
 local dragging = false
+local clickWindow = 0.35
+local clickRemaining, lastClickID = 0, nil
+local lastClickX, lastClickY
 local selected = {}
 local selectionChanged = false
 local lastHP, lastMaxHP
@@ -89,6 +92,31 @@ local function applySelection(candidates, additive)
     selectionChanged = true
 end
 
+local function selectClickedUnit(x, y)
+    local id = pressedTarget and pressedTarget:IsValid() and pressedTarget.Owner.UUID
+    if id and clickRemaining > 0 and id == lastClickID
+        and (x - lastClickX)^2 + (y - lastClickY)^2 <= dragThreshold^2 then
+        local width, height = Input.GetViewportSize()
+        local name = pressedTarget:GetProperty("UnitName")
+        local matching = {}
+        -- 클릭한 대상이 선택 가능한 아군일 때만 같은 병종으로 확장한다.
+        if pressedTarget:SetBoolProperty("Selected", true) then
+            for _, unit in ipairs(World.FindComponentsInScreenRect("UCommandableComponent", 0, 0, width, height)) do
+                if unit:GetProperty("UnitName") == name then
+                    table.insert(matching, unit)
+                end
+            end
+        end
+        applySelection(matching)
+        clickRemaining = 0
+        return
+    end
+
+    applySelection({pressedTarget})
+    lastClickID, lastClickX, lastClickY = id, x, y
+    clickRemaining = clickWindow
+end
+
 local function updateSelectionInfo()
     local count, single = 0, nil
     for id, unit in pairs(selected) do
@@ -152,17 +180,20 @@ local function endGesture()
 end
 
 function Tick(dt)
+    clickRemaining = math.max(0, clickRemaining - dt)
     updateMoveMarker(dt)
     updateSelectionInfo()
 
     local x, y = Input.GetPointerPosition()
     if not x then
+        clickRemaining = 0
         -- 포커스를 잃는 등 월드 입력이 끊기면 진행 중인 선택을 취소한다.
         endGesture()
         return
     end
 
     if not startX and Input.IsDown(Key.MouseMiddle) then
+        clickRemaining = 0
         return
     end
 
@@ -175,6 +206,7 @@ function Tick(dt)
 
     if not startX then
         if Input.WasPressed(Key.MouseRight) then
+            clickRemaining = 0
             moveSelection()
         end
         return
@@ -187,14 +219,19 @@ function Tick(dt)
 
     if Input.WasReleased(Key.MouseLeft) then
         local additive = Input.IsDown(Key.Shift)
+        if dragging or additive then
+            clickRemaining = 0
+        end
         if dragging then
             applySelection(World.FindComponentsInScreenRect("UCommandableComponent", left, top, right, bottom), additive)
         elseif additive and pressedTarget and pressedTarget:IsValid() and selected[pressedTarget.Owner.UUID] then
             selected[pressedTarget.Owner.UUID] = nil
             pressedTarget:SetBoolProperty("Selected", false)
             selectionChanged = true
+        elseif additive then
+            applySelection({pressedTarget}, true)
         else
-            applySelection({pressedTarget}, additive)
+            selectClickedUnit(x, y)
         end
         updateSelectionInfo()
         endGesture()

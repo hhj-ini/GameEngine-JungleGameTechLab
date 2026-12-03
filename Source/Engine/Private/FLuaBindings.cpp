@@ -897,6 +897,12 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         const FVector2 Pixel{mFrameInput.GetMousePosition(Core::EInputRoute::Game)};
         return {Pixel.x, Pixel.y};
     };
+    Input["GetViewportSize"] = [this]() -> std::tuple<sol::optional<float>, sol::optional<float>> {
+        if (!mPointerView) {
+            return {sol::nullopt, sol::nullopt};
+        }
+        return {mPointerView->mSize.x, mPointerView->mSize.y};
+    };
     Input["GetPointerRay"] = [this]() -> std::tuple<sol::optional<FVector>, sol::optional<FVector>> {
         if (!mPointerRay) {
             return {sol::nullopt, sol::nullopt};
