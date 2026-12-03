@@ -60,7 +60,7 @@ namespace Engine {
         mWorld = World;
         mHasPresentedView = false;
         mHUDOwnsPress = false;
-        mWorldOwnsPress = false;
+        mWorldDragButton = Core::EKey::None;
 
         return true;
     }
@@ -150,7 +150,7 @@ namespace Engine {
         if (RouteUI) {
             OverHUD = Hud->HandlePointerMove(HudPoint, Size);
 
-            if (Active && PointerInside && Input.WasPressed(Core::EKey::MouseLeft)) {
+            if (Active && PointerInside && mWorldDragButton != Core::EKey::MouseMiddle && Input.WasPressed(Core::EKey::MouseLeft)) {
                 mHUDOwnsPress = Hud->HandlePointerDown(Pointer, Size);
             }
 
@@ -165,7 +165,7 @@ namespace Engine {
         }
 
         if (!UsesVisiblePointer()) {
-            mWorldOwnsPress = false;
+            mWorldDragButton = Core::EKey::None;
             World->Input(Input, DeltaTime);
             return;
         }
@@ -174,16 +174,18 @@ namespace Engine {
         Routed.SetMousePosition(Pointer, false);
 
         const bool WorldActive{Active && Controller->GetInputMode() != EPlayerInputMode::UIOnly && Size.x > 0 && Size.y > 0};
-        const bool LeftDown{Input.IsDown(Core::EKey::MouseLeft, Core::EInputRoute::Game)};
-        const bool LeftPressed{Input.WasPressed(Core::EKey::MouseLeft, Core::EInputRoute::Game)};
-        const bool ContinueDrag{WorldActive && mWorldOwnsPress && !LeftPressed &&
-            (LeftDown || Input.WasReleased(Core::EKey::MouseLeft, Core::EInputRoute::Game))};
+        constexpr auto Game{Core::EInputRoute::Game};
+        const bool ContinueDrag{WorldActive && mWorldDragButton != Core::EKey::None
+            && !Input.WasPressed(mWorldDragButton, Game)
+            && (Input.IsDown(mWorldDragButton, Game) || Input.WasReleased(mWorldDragButton, Game))};
+        if (!ContinueDrag) {
+            mWorldDragButton = Core::EKey::None;
+        }
 
-        if (BlockPointer || !WorldActive) {
-            Routed.SuppressGamePointer(ContinueDrag);
+        if (BlockPointer || !WorldActive || mWorldDragButton == Core::EKey::MouseMiddle) {
+            Routed.SuppressGamePointer(mWorldDragButton);
         }
         if (!WorldActive || (BlockPointer && !ContinueDrag)) {
-            mWorldOwnsPress = false;
             World->Input(Routed, DeltaTime);
             return;
         }
@@ -196,9 +198,18 @@ namespace Engine {
         }
 
         FRay Ray{};
-        const bool HasRay{!BlockPointer && mHasPresentedView && mPresentedView.Deproject(Pixel, Ray)};
-        const bool BeginDrag{HasRay && LeftPressed};
-        mWorldOwnsPress = LeftDown && (ContinueDrag || BeginDrag);
+        const bool CanUseRay{!BlockPointer || mWorldDragButton == Core::EKey::MouseMiddle};
+        const bool HasRay{CanUseRay && mHasPresentedView && mPresentedView.Deproject(Pixel, Ray)};
+        if (HasRay && !ContinueDrag) {
+            if (Input.WasPressed(Core::EKey::MouseLeft, Game)) {
+                mWorldDragButton = Core::EKey::MouseLeft;
+            } else if (Input.WasPressed(Core::EKey::MouseMiddle, Game)) {
+                mWorldDragButton = Core::EKey::MouseMiddle;
+            }
+        }
+        if (!Input.IsDown(mWorldDragButton, Game)) {
+            mWorldDragButton = Core::EKey::None;
+        }
 
         const bool HasPointerView{HasRay || (ContinueDrag && mHasPresentedView)};
         World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr, HasPointerView ? &mPresentedView : nullptr);

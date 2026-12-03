@@ -104,9 +104,9 @@ namespace Core {
     /**
      * @brief UI에서 처리한 포인터가 게임 키·휠 입력으로 다시 전달되지 않도록 합니다.
      */
-    void FInput::SuppressGamePointer(bool KeepLeftButton) {
+    void FInput::SuppressGamePointer(EKey DragButton) {
         for (const EKey Button : {EKey::MouseLeft, EKey::MouseRight, EKey::MouseMiddle, EKey::MouseX1, EKey::MouseX2}) {
-            if (KeepLeftButton && Button == EKey::MouseLeft) {
+            if (Button == DragButton) {
                 continue;
             }
 

@@ -98,7 +98,7 @@ namespace Engine {
 		Engine::FSceneView mPresentedView{};
 		bool mHasPresentedView{};
 		bool mHUDOwnsPress{};
-		bool mWorldOwnsPress{};
+		Core::EKey mWorldDragButton{Core::EKey::None};
 		Engine::FWidgetDrawList mWidgetDrawList{};
     };
 

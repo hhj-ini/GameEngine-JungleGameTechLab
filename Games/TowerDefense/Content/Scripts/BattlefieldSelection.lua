@@ -162,6 +162,10 @@ function Tick(dt)
         return
     end
 
+    if not startX and Input.IsDown(Key.MouseMiddle) then
+        return
+    end
+
     if Input.WasPressed(Key.MouseLeft) then
         startX, startY = x, y
         local origin, direction = Input.GetPointerRay()

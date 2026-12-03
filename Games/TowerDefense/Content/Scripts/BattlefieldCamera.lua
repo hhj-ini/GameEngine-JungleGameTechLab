@@ -2,6 +2,7 @@
 local pitch = -50
 local focusX, focusY, distance = 0, 0, 26
 local moveSpeed, zoomStep = 14, 2.5
+local grabX, grabY
 
 local function clamp(value, low, high)
     return math.max(low, math.min(value, high))
@@ -19,13 +20,39 @@ local function updateCamera()
     Actor:SetActorTransform(pose)
 end
 
+local function groundUnderPointer()
+    local origin, direction = Input.GetPointerRay()
+    if not origin or direction.z >= 0 then
+        return
+    end
+
+    -- 유닛 위에서 시작해도 같은 바닥 높이에서 전장을 잡는다.
+    local t = -origin.z / direction.z
+    return origin.x + direction.x * t, origin.y + direction.y * t
+end
+
 function BeginPlay()
     updateCamera()
     print("[Battlefield] top-view camera ready")
 end
 
 function Tick(dt)
-    local x, y = axis(Key.W, Key.S), axis(Key.D, Key.A)
+    if Input.IsDown(Key.MouseMiddle) then
+        local x, y = groundUnderPointer()
+        if not x then
+            grabX, grabY = nil, nil
+        elseif Input.WasPressed(Key.MouseMiddle) and not Input.IsDown(Key.MouseLeft) then
+            grabX, grabY = x, y
+        elseif grabX then
+            focusX = clamp(focusX + grabX - x, -18, 18)
+            focusY = clamp(focusY + grabY - y, -22, 22)
+            updateCamera()
+        end
+        return
+    end
+    grabX, grabY = nil, nil
+
+    local x, y = axis(Key.Up, Key.Down), axis(Key.Right, Key.Left)
     local wheel = Input.GetMouseWheel()
 
     if x == 0 and y == 0 and wheel == 0 then

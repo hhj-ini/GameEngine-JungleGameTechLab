@@ -381,9 +381,9 @@ namespace Core {
 
         /**
          * @brief HUD에서 처리한 마우스 입력을 현재 프레임의 게임 입력 복사본에서 제외합니다.
-         * @param[in] KeepLeftButton 월드에서 시작한 드래그의 좌버튼 상태와 해제를 유지합니다.
+         * @param[in] DragButton 월드에서 시작한 드래그 버튼의 상태와 해제를 유지합니다.
          */
-        void SuppressGamePointer(bool KeepLeftButton = false);
+        void SuppressGamePointer(EKey DragButton = EKey::None);
 
         /**
          * @brief 게임 입력을 전환하고 전환 당시 눌린 키가 해제될 때까지 게임 전달을 막습니다.
