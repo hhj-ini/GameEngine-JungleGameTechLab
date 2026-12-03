@@ -156,6 +156,12 @@ function Component:IsValid() end
 ---@return boolean
 function Component:SetBoolProperty(Name, Value) end
 
+--- LuaWritable로 공개한 벡터 프로퍼티의 세터를 호출합니다.
+---@param Name string
+---@param Value MacawVector
+---@return boolean
+function Component:SetVectorProperty(Name, Value) end
+
 ---@return MacawTickGroup
 function Component:GetTickGroup() end
 

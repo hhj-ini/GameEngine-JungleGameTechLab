@@ -246,6 +246,9 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Component["SetBoolProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, bool Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Boolean, Value);
     };
+    Component["SetVectorProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, const FVector& Value) {
+        return Value.IsFinite() && WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Vector, Value);
+    };
     Component["Name"] = sol::property([](const FLuaComponentRef& Ref) {
         return Ref.Resolve().GetName();
     });

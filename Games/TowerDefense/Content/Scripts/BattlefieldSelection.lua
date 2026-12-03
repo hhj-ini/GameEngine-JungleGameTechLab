@@ -3,6 +3,40 @@ local dragThreshold = 5
 local startX, startY, pressedTarget
 local dragging = false
 local selected = {}
+local ground, moveMarker
+
+function BeginPlay()
+    ground = World.FindActor("Training Field")
+    moveMarker = World.FindActor("Move Marker")
+end
+
+local function moveSelection()
+    if not next(selected) or not ground or not ground:IsValid() then
+        return
+    end
+
+    local origin, direction = Input.GetPointerRay()
+    local hit = World.Raycast(origin, direction)
+    local target = hit.Actor
+    if not target or target.UUID ~= ground.UUID then
+        return
+    end
+
+    local issued = false
+    local destination = hit.Position
+    for id, component in pairs(selected) do
+        if not component:IsValid() then
+            selected[id] = nil
+        elseif component:SetVectorProperty("MoveDestination", destination) then
+            issued = true
+        end
+    end
+
+    if issued and moveMarker and moveMarker:IsValid() then
+        moveMarker:SetActorLocation(destination)
+        moveMarker:SetVisible(true)
+    end
+end
 
 local function replaceSelection(candidates)
     local nextSelection = {}
@@ -51,6 +85,9 @@ function Tick()
     end
 
     if not startX then
+        if Input.WasPressed(Key.MouseRight) then
+            moveSelection()
+        end
         return
     end
 

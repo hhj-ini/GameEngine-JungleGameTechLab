@@ -5,11 +5,14 @@
  */
 
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/AActor.h"
 #include "Engine/Component/UStaticMeshComponent.h"
+#include "Engine/UWorld.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Input/ATDPlayerController.h"
 
 namespace TowerDefense {
 
@@ -30,15 +33,38 @@ namespace TowerDefense {
         return mSelected;
     }
 
+    bool UCommandableComponent::IsLivingAlly() const {
+        const auto* Health{TowerDefense::Combat::FindHealth(GetOwner())};
+        return Health != nullptr && Health->GetTeam() == TowerDefense::ETeam::Ally && !Health->IsDead();
+    }
+
     bool TowerDefense::UCommandableComponent::TrySetSelected(bool Selected) {
-        if (Selected) {
-            const auto* Health{TowerDefense::Combat::FindHealth(GetOwner())};
-            if (Health == nullptr || Health->GetTeam() != TowerDefense::ETeam::Ally || Health->IsDead()) {
-                return false;
-            }
+        if (Selected && !IsLivingAlly()) {
+            return false;
         }
 
         SetSelected(Selected);
+        return true;
+    }
+
+    bool UCommandableComponent::TryIssueMove(const FVector& Destination) {
+        auto* World{GetWorld()};
+        if (World == nullptr || !IsSelected() || !Destination.IsFinite()) {
+            return false;
+        }
+
+        if (!IsLivingAlly()) {
+            SetSelected(false);
+            return false;
+        }
+
+        const auto* Controller{CoreUObject::Cast<ATDPlayerController>(World->GetFirstPlayerController())};
+        if (Controller == nullptr || Controller->GetInputState() != EInputState::Default) {
+            return false;
+        }
+
+        mMoveDestination = Destination;
+        IssueCommand({ECommandType::Move, Destination, {}});
         return true;
     }
 
