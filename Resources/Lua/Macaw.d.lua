@@ -320,6 +320,9 @@ Script = {}
 ---@return boolean
 function Actor:IsValid() end
 
+---@param Visible boolean 액터를 화면에 표시할지 지정합니다.
+function Actor:SetVisible(Visible) end
+
 ---@return string
 function Actor:GetName() end
 

@@ -545,6 +545,9 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         const auto* Target{Ref.mActor.Get()};
         return Target != nullptr && !Target->IsPendingDestroy();
     };
+    Actor["SetVisible"] = [](const FActorRef& Ref, bool Visible) {
+        Ref.Resolve().SetVisible(Visible);
+    };
     Actor["GetName"] = [](const FActorRef& Ref) {
         return Ref.Resolve().GetName();
     };

@@ -8,7 +8,11 @@
 
 namespace TowerDefense {
 
-    TowerDefense::ATDPlayerController::ATDPlayerController() = default;
+    TowerDefense::ATDPlayerController::ATDPlayerController() {
+        SetInputMode(Engine::EPlayerInputMode::GameAndUI);
+        SetShowMouseCursor(true);
+        SetUseMouseLook(false);
+    }
 
     TowerDefense::ATDPlayerController::~ATDPlayerController() = default;
 
