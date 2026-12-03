@@ -9,6 +9,7 @@
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/ACharacter.h"
+#include "Engine/Component/UPathFollowingComponent.h"
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDUnit.generated.h"
 
@@ -73,6 +74,11 @@ namespace TowerDefense {
          */
         void SetMovementProvider(TowerDefense::IMovementProvider* Provider);
 
+        /**
+         * @brief NavMesh 경로를 들고 있는 엔진 컴포넌트입니다. BeginPlay에서 없으면 붙입니다.
+         */
+        Engine::UPathFollowingComponent* GetPathFollowing() const;
+
     protected:
         /**
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
@@ -82,6 +88,7 @@ namespace TowerDefense {
     private:
         TowerDefense::EUnitState mState{TowerDefense::EUnitState::Idle};
         TowerDefense::IMovementProvider* mMovementProvider{};
+        CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
         CoreUObject::TObjectRef<Engine::AActor> mTarget{};
         FVector mMoveGoal{};
     };
