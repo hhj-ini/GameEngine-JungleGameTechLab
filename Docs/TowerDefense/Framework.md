@@ -29,7 +29,7 @@ Source/TowerDefense/Public/TowerDefense/
 ├─ Units/      B  유닛 베이스, 상태 머신, 이동 제공자
 ├─ Waves/      B  스포너, 웨이브 러너
 ├─ Combat/     C  Health, Attack, 발사체, 데미지 함수, 타워
-├─ Economy/    C  GameMode(골드·승패·전투 대상 목록)
+├─ Economy/    C  GameMode(골드·본진 승패·전투 대상 목록), 유닛 생산 대기열
 └─ Rendering/  D  이펙트 구독자, 선택/사거리 데칼, 인스턴싱, 측정
 Private/ 도 같은 구조.  Games/TowerDefense/Content/Maps/ 에 Test_A ~ Test_D, Main.
 ```
@@ -126,12 +126,24 @@ class ATDGameMode : public Engine::AGameMode {
     CoreUObject::TDelegate<int>  OnWaveStarted, OnWaveEnded; // A: UI, B: 다음 웨이브
     CoreUObject::TDelegate<bool> OnGameOver;               // true = 승리
     void RegisterCombatant(UHealthComponent*);  void UnregisterCombatant(UHealthComponent*);
+    void RegisterBase(UHealthComponent* Base);             // 본진 액터가 BeginPlay에서 호출. Team으로 아군/적 본진 구분
+    UHealthComponent* GetBase(ETeam Team) const;           // B: 적 유닛의 진격 목표
     Engine::AActor* TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location); // 비용 검사 + 스폰
+};
+
+class UProductionComponent : public Engine::UActorComponent {  // 아군 본진에 붙음
+    bool TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime); // A: 생산 버튼
+    bool CancelOrder(Int32 Index);                              // 비용 환불
+    const Core::TArray<FProductionOrder>& GetQueue() const;     // A: 대기열 UI
+    CoreUObject::TDelegate<> OnQueueChanged;                    // A: UI 갱신
+    CoreUObject::TDelegate<Engine::AActor*> OnUnitProduced;     // B: 생산된 유닛 넘겨받기, D: 등장 이펙트
 };
 ```
 
+- **게임 구조 (확정)**: 아군 본진 vs 적 본진. 아군 유닛은 골드로 생산하고, 적은 적 본진에서 웨이브로 나온다.
 - 처치 보상: 적 `UHealthComponent`에 `Bounty`를 두고 `OnDeath`에서 `AddGold`.
-- 패배: 본진 액터(Health 보유, Team Ally)의 `OnDeath`. 승리: 마지막 웨이브 종료 + 적 0.
+- 승패: **적 본진 파괴 = 승리, 아군 본진 파괴 = 패배.** 본진은 Health(Team Ally/Enemy)를 가진 액터이고, `RegisterBase`로 등록하면 GameMode가 `OnDeath`를 구독해 `EndGame`을 부른다. 웨이브 종료는 승패와 무관하다.
+- 상위 병종: 시대 업그레이드·경험치 대신 **더 비싼 유닛**으로 표현한다(잠정). 유닛별 비용·생산 시간은 C가 Economy 안에 수치표로 둔다.
 
 ### A — 입력 → 명령
 
@@ -180,12 +192,14 @@ class IMovementProvider {          // 플로우 필드 교체 지점
 // 첫 통합: NavMesh(UPathFollowingComponent) 구현 / 발표: 적 웨이브용 FlowField 구현
 ```
 
-- 적은 같은 클래스에 Team = Enemy, 기본 행동만 "본진으로 이동 + 도중 교전".
+- 적은 같은 클래스에 Team = Enemy, 기본 행동만 "아군 본진(`GetBase(ETeam::Ally)`)으로 이동 + 도중 교전".
+- 아군은 맵에 직접 배치하지 않고 `UProductionComponent::OnUnitProduced`로 받는다.
 - 새 병종: `ATDUnit` 파생이나 수치만 바꾼 배치로 만든다. 제안한 사람이 메시·수치·고유 행동을 맡는다.
 
 ### B — 웨이브
 
-- 첫 통합: `AWaveSpawner`(맵에 배치, 스폰 지점) + C++에 하드코딩한 웨이브 1개.
+- 웨이브는 적 본진에서 적을 내보내는 역할이다. 마지막 웨이브가 끝나도 승리가 아니다(승리는 적 본진 파괴).
+- 첫 통합: `AWaveSpawner`(적 본진 근처에 배치, 스폰 지점) + C++에 하드코딩한 웨이브 1개.
 - Lua 웨이브: **엔진에 확장 훅이 먼저 필요**하다. `FLuaBindings`에 "외부 모듈이 바인딩을 추가하는 콜백 등록" 함수 하나를 넣고, TowerDefense가 `SpawnUnit` 같은 바인딩을 등록한다. 이 엔진 수정은 게임 코드와 **별도 PR**로 올린다.
 
 ```lua
@@ -200,6 +214,7 @@ return { Delay = 3, Spawns = { { Unit = "Grunt", Count = 10, Interval = 0.5, Spa
 | `UAttackComponent::OnAttackFired` | 발사 이펙트·사운드 |
 | `UHealthComponent::OnDamaged` | 피격 이펙트 |
 | `UHealthComponent::OnDeath` | 죽음 이펙트 |
+| `UProductionComponent::OnUnitProduced` | 유닛 등장 이펙트 |
 | `UCommandableComponent::bSelected` | 선택 데칼 |
 | `UAttackComponent::Range` | 타워 선택·설치 미리보기 시 사거리 데칼 (A와 표시 시점 합의) |
 
@@ -221,12 +236,14 @@ return { Delay = 3, Spawns = { { Unit = "Grunt", Count = 10, Interval = 0.5, Spa
 - [ ] 메시 스케일·피벗, 스켈레톤 공유 여부, 에셋 이름 접두사
 - [ ] 리플렉션이 `TArray<구조체>` UPROPERTY 편집을 지원하는지 (지원하면 웨이브를 디테일 패널에서 편집 가능): **미확인**
 - [ ] Git LFS 도입 여부 (하이폴리 에셋 들어오기 전)
+- [ ] 골드 수입원: 처치 보상만인가, 시간당 기본 수입도 주는가 (유닛 생산 게임이라 초반 자금 고갈 우려)
+- [ ] 시대 업그레이드·경험치 도입 여부: 보류. 당분간 "더 비싼 상위 유닛"으로 대체
 
 ---
 
 ## 7. 스텁 위치 (Day 0 완료분)
 
-`Source/TowerDefense/Public/TowerDefense/` 아래: `Core/TowerDefenseTypes.h`, `Combat/{UHealthComponent,UAttackComponent,CombatLibrary}.h`, `Economy/ATDGameMode.h`, `Input/{UCommandableComponent,ATDPlayerController}.h`, `Units/{ATDUnit,IMovementProvider}.h`. 채울 곳은 cpp의 `TODO(A|B|C)` 주석.
+`Source/TowerDefense/Public/TowerDefense/` 아래: `Core/TowerDefenseTypes.h`, `Combat/{UHealthComponent,UAttackComponent,CombatLibrary}.h`, `Economy/{ATDGameMode,UProductionComponent}.h`, `Input/{UCommandableComponent,ATDPlayerController}.h`, `Units/{ATDUnit,IMovementProvider}.h`. 채울 곳은 cpp의 `TODO(A|B|C)` 주석.
 
 ## 8. 시작 순서
 
@@ -235,4 +252,4 @@ return { Delay = 3, Spawns = { { Unit = "Grunt", Count = 10, Interval = 0.5, Spa
 | Day 0 | Core + 각 계약 헤더를 **빈 구현**으로 커밋 (시그니처만) | 전원 |
 | Day 1~ | 각자 테스트 맵에서 가짜 상대로 개발: B는 가짜 ApplyDamage, A는 가짜 유닛, D는 더미 이벤트 | 각자 |
 | | Lua 확장 훅 엔진 PR | B |
-| 첫 통합 | 아군 1 + 적 1 + 타워 1 + 웨이브 1: 드래그 선택 → 우클릭 공격 → 타워도 공격 → 보상 → 웨이브 종료 | B가 연결 |
+| 첫 통합 | 본진 2 + 아군 1 + 적 1 + 타워 1 + 웨이브 1: 골드로 아군 생산 → 드래그 선택 → 우클릭 공격 → 타워도 공격 → 보상 → 적 본진 파괴로 승리 | B가 연결 |
