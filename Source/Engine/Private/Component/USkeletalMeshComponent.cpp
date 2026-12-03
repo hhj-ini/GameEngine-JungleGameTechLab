@@ -143,12 +143,14 @@ namespace Engine {
             if (const PhysicsRuntime::UPhysicsAsset* PhysicsAsset{LoadPhysicsAsset(GetAssignedPhysicsAssetPath())}; PhysicsAsset != nullptr) {
                 FBox Bounds{mSkeletalMesh->CalcSkinnedWorldBounds(mPose.GetSkinMatrices(), ComponentToWorld)};
 
-                for (const auto& Body : PhysicsAsset->mSkeletalBodySetups) {
+                for (Index_t BodyIndex{}; BodyIndex < PhysicsAsset->mSkeletalBodySetups.size(); ++BodyIndex) {
+                    const auto& Body{PhysicsAsset->mSkeletalBodySetups[BodyIndex]};
+
                     if (Body == nullptr) {
                         continue;
                     }
 
-                    const Index_t BoneIndex{GetBoneIndex(Body->GetBoneName())};
+                    const Index_t BoneIndex{FindBodyBoneIndex(BodyIndex, Body->GetBoneName())};
 
                     if (BoneIndex == InvalidIndex || BoneIndex >= GlobalTransforms.size()) {
                         continue;
@@ -368,6 +370,9 @@ namespace Engine {
             return true;
         }
 
+        // 직접 지정할 때는 이전에 실패한 결과를 믿지 않고 다시 읽습니다.
+        mLoadedPhysicsAssetRevision = {};
+
         if (!Path.empty() && GetWorld() != nullptr && GetWorld()->GetAssets() != nullptr && LoadPhysicsAsset(Path) == nullptr) {
             return false;
         }
@@ -396,6 +401,21 @@ namespace Engine {
         }
 
         return InvalidIndex;
+    }
+
+    Index_t USkeletalMeshComponent::FindBodyBoneIndex(Index_t BodyIndex, const Core::FString& BoneName) const {
+        if (BodyIndex >= mBodyBoneIndices.size()) {
+            mBodyBoneIndices.resize(static_cast<std::size_t>(BodyIndex) + 1, InvalidIndex);
+        }
+
+        Index_t& Known{mBodyBoneIndices[BodyIndex]};
+
+        // 물리 에셋과 스켈레톤은 바뀔 수 있으므로 기억한 번호의 이름이 같을 때만 그대로 씁니다.
+        if (mSkeleton == nullptr || Known >= mSkeleton->GetBones().size() || mSkeleton->GetBones()[Known].GetName() != BoneName) {
+            Known = GetBoneIndex(BoneName);
+        }
+
+        return Known;
     }
 
     /**
@@ -1700,12 +1720,23 @@ namespace Engine {
             return nullptr;
         }
 
+        // 경계 상자처럼 프레임마다 부르는 곳이 있으므로, 결과가 달라질 수 없으면 에셋 관리자에 다시 묻지 않습니다.
+        const Core::FRevision Revision{Assets->GetLoadPathRevision()};
+
+        if (mLoadedPhysicsAssetRevision == Revision && mLoadedPhysicsAssetPath == Path) {
+            return mLoadedPhysicsAsset.Get();
+        }
+
         Core::FString Error{};
         PhysicsRuntime::UPhysicsAsset* PhysicsAsset{Assets->LoadPhysicsAsset(Core::FilePath::FromUtf8(Path), Error)};
 
         if (PhysicsAsset == nullptr) {
             Core::ErrorHandler::Report("PhysicsAsset", "Cannot load physics asset '" + Path + "': " + Error, Core::ErrorHandler::EErrorLevel::Warning);
         }
+
+        mLoadedPhysicsAsset = CoreUObject::TObjectRef<PhysicsRuntime::UPhysicsAsset>{PhysicsAsset};
+        mLoadedPhysicsAssetPath = Path;
+        mLoadedPhysicsAssetRevision = Revision;
 
         return PhysicsAsset;
     }

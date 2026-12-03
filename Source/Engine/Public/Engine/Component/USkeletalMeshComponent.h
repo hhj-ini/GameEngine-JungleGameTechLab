@@ -9,6 +9,7 @@
 #include "CoreUObject/TObjectRef.h"
 
 #include "Core/Types.h"
+#include "Core/FRevision.h"
 #include "Engine/Component/UMeshComponent.h"
 #include "Engine/Animation/UAnimInstance.h"
 #include "Engine/FSkeletalMeshPose.h"
@@ -659,10 +660,20 @@ namespace Engine {
 
         /**
          * @brief 월드의 에셋 관리자를 통해 물리 에셋을 로드합니다.
+         * @details 경로와 관리자의 로드 개정이 그대로이면 이전 결과를 반환합니다. 실패한 결과도 개정이 바뀔 때까지 다시 시도하지 않습니다.
          * @param[in] Path Content 상대 경로입니다.
          * @return 관리자가 소유하는 물리 에셋이며 실패하면 nullptr입니다.
          */
         PhysicsRuntime::UPhysicsAsset* LoadPhysicsAsset(const Core::FString& Path) const;
+
+        /**
+         * @brief 물리 에셋 바디가 붙은 뼈의 번호를 반환합니다.
+         * @details 경계 상자를 프레임마다 구할 때 이름 검색을 반복하지 않도록 이전 번호를 이름으로 확인해 씁니다.
+         * @param[in] BodyIndex 물리 에셋에서의 바디 순번입니다.
+         * @param[in] BoneName 바디가 가리키는 뼈 이름입니다.
+         * @return 스켈레톤에 없는 이름이면 InvalidIndex입니다.
+         */
+        Index_t FindBodyBoneIndex(Index_t BodyIndex, const Core::FString& BoneName) const;
 
         /**
          * @brief 월드의 에셋 관리자를 통해 시퀀스를 로드합니다.
@@ -771,6 +782,18 @@ namespace Engine {
          * @brief 에셋 관리자가 소유하거나 미리보기 호출자가 수명을 보장하는 스켈레톤입니다.
          */
         CoreUObject::TObjectRef<Asset::USkeleton> mSkeleton{};
+
+        /**
+         * @brief 마지막으로 로드를 요청한 물리 에셋의 결과와 그때의 경로, 에셋 관리자 로드 개정입니다.
+         */
+        mutable CoreUObject::TObjectRef<PhysicsRuntime::UPhysicsAsset> mLoadedPhysicsAsset{};
+        mutable Core::FString mLoadedPhysicsAssetPath{};
+        mutable Core::FRevision mLoadedPhysicsAssetRevision{};
+
+        /**
+         * @brief 물리 에셋의 바디 순번별로 마지막에 찾은 뼈 번호입니다.
+         */
+        mutable Core::TArray<Index_t> mBodyBoneIndices{};
 
         /**
          * @brief EditorPreview 월드에서 경로 해석 대신 직접 에셋 참조를 유지하는지 여부입니다.

@@ -946,6 +946,9 @@ namespace Asset {
             return false;
         }
 
+        // 없던 파일이 생겼을 수 있으므로, 이전에 실패한 로드를 다시 시도하게 합니다.
+        InvalidateLoadPaths();
+
         if (mAssetSaved) {
             mAssetSaved(Path, Type);
         }
@@ -1205,11 +1208,34 @@ namespace Asset {
     }
 
     std::filesystem::path Asset::FAssetManager::ResolveAssetLoadPath(const std::filesystem::path& Path, Core::FString& Key, Core::FString& Error) const {
+        // 경로 정규화와 Redirector 확인은 파일을 여러 번 열기 때문에, 캐시에 있는 에셋을 요청할 때마다 반복하지 않습니다.
+        if (const auto Known{mLoadPaths.find(Path.native())}; Known != mLoadPaths.end()) {
+            Error.clear();
+            Key = Known->second.mKey;
+
+            return Known->second.mResolved;
+        }
+
         std::filesystem::path ReferencePath{};
         const auto Resolved{ResolveAssetPath(Path, ReferencePath, Error)};
         Key = CacheKey(Core::FilePath::ToGenericUtf8(ReferencePath));
 
+        // 없는 경로는 나중에 파일이나 Redirector가 생길 수 있으므로 기억하지 않습니다.
+        std::error_code Code{};
+        if (!Key.empty() && std::filesystem::is_regular_file(Resolved, Code)) {
+            mLoadPaths.emplace(Path.native(), FLoadPath{Resolved, Key});
+        }
+
         return Resolved;
+    }
+
+    void Asset::FAssetManager::InvalidateLoadPaths() {
+        mLoadPaths.clear();
+        mLoadPathRevision = Core::FRevision::Next();
+    }
+
+    Core::FRevision Asset::FAssetManager::GetLoadPathRevision() const {
+        return mLoadPathRevision;
     }
 
     std::filesystem::path Asset::FAssetManager::FindContentRedirector(const std::filesystem::path& Resolved, const std::filesystem::path& ReferencePath, std::filesystem::path& Suffix) const {
@@ -2584,6 +2610,9 @@ namespace Asset {
             }
         }
 
+        // 파일을 옮기다 중간에 실패해도 이전 해석 결과가 남지 않게 먼저 버립니다.
+        InvalidateLoadPaths();
+
         std::filesystem::rename(From, To, Code);
         if (Code) {
             Error = "Cannot rename the content: " + Code.message();
@@ -2615,6 +2644,8 @@ namespace Asset {
      * @details 각 캐시의 소유권을 mRetired로 이전하며 파일은 변경하지 않습니다.
      */
     void Asset::FAssetManager::RetireAssets(const std::filesystem::path& Path) {
+        InvalidateLoadPaths();
+
         Core::FString Error{};
         const Core::FString Relative{GetRelativePath(Path, Error)};
 
@@ -3585,6 +3616,7 @@ namespace Asset {
 		mAnimGraphs.clear();
 		mRegisteredAssets.clear();
 		mRetired.clear();
+		InvalidateLoadPaths();
 	}
 
 	Uint32 Asset::FAssetManager::PruneUnusedMeshes(const Core::TArray<const CoreUObject::UObject*>& ActiveMeshAssets) {
@@ -3610,6 +3642,10 @@ namespace Asset {
 			} else {
 				++It;
 			}
+		}
+
+		if (RemovedCount > 0) {
+			InvalidateLoadPaths();
 		}
 
 		return RemovedCount;
