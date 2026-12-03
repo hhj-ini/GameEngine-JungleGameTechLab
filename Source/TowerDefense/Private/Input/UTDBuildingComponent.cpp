@@ -1,0 +1,53 @@
+#include "TowerDefense/Input/UTDBuildingComponent.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace TowerDefense {
+
+    void UTDBuildingComponent::SetActionHandler(FActionHandler Handler) {
+        mActionHandler = std::move(Handler);
+    }
+
+    void UTDBuildingComponent::SetProductionQueue(Int32 Count, float RemainingSeconds) {
+        mQueueCount = std::max(0, Count);
+        mRemainingSeconds = mQueueCount > 0 ? std::max(0.0f, RemainingSeconds) : 0.0f;
+    }
+
+    void UTDBuildingComponent::SetUpgradeState(Int32 Level, Int32 NextCost) {
+        mLevel = Level;
+        mActionCost = NextCost;
+    }
+
+    bool UTDBuildingComponent::IsSelectable() const {
+        const auto* Health{Combat::FindHealth(GetOwner())};
+        return Health != nullptr && Health->GetTeam() == ETeam::Ally && !Health->IsDead();
+    }
+
+    bool UTDBuildingComponent::RequestAction(bool Requested) {
+        mActionResult.clear();
+        const auto* Mode{ATDGameMode::Get(GetOwner())};
+        if (!Requested || !IsSelectable() || Mode == nullptr || Mode->IsGameOver() || mActionCost < 0) {
+            return false;
+        }
+
+        if (Mode->GetGold() < mActionCost) {
+            mActionResult = "골드 부족";
+            return false;
+        }
+
+        if (!mActionHandler) {
+            mActionResult = mIsBase ? "생산 시스템 대기" : "강화 시스템 대기";
+            return false;
+        }
+
+        const bool Accepted{mActionHandler(mActionResult)};
+        if (!Accepted && mActionResult.empty()) {
+            mActionResult = mIsBase ? "생산 거절" : "강화 거절";
+        }
+        return Accepted;
+    }
+}

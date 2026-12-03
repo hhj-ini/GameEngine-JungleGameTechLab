@@ -12,6 +12,7 @@
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Input/ATDPlayerController.h"
 
 namespace TowerDefense {
@@ -49,7 +50,8 @@ namespace TowerDefense {
 
     bool UCommandableComponent::CanIssueOrder() {
         auto* World{GetWorld()};
-        if (World == nullptr || !IsSelected()) {
+        const auto* Mode{ATDGameMode::Get(GetOwner())};
+        if (World == nullptr || !IsSelected() || (Mode != nullptr && Mode->IsGameOver())) {
             return false;
         }
 

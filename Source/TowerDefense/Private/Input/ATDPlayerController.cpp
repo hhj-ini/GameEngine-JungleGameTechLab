@@ -1,10 +1,13 @@
 /**
  * @file ATDPlayerController.cpp
- * @brief 플레이어 컨트롤러의 스텁 구현입니다. 설치 상태 전환만 채웠고 클릭 판별은 A가 채웁니다.
+ * @brief 전장 Lua 입력이 조회하는 명령 상태와 타워 설치 요청을 관리합니다.
  * @ingroup TowerDefense
  */
 
 #include "TowerDefense/Input/ATDPlayerController.h"
+#include "CoreUObject/Reflection/FReflectionRegistry.h"
+#include "CoreUObject/Reflection/UClass.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 
 namespace TowerDefense {
 
@@ -16,14 +19,12 @@ namespace TowerDefense {
 
     TowerDefense::ATDPlayerController::~ATDPlayerController() = default;
 
-    void TowerDefense::ATDPlayerController::Input(const Core::FInput& Input, float DeltaTime) {
-        Engine::APlayerController::Input(Input, DeltaTime);
-        // TODO(A): 헤더의 클릭 판별 순서대로 HUD → Placing → Raycast 판별 → UCommandableComponent::IssueCommand
-    }
-
     bool ATDPlayerController::SetAttackTargeting(bool Active) {
-        if (Active && mInputState != EInputState::Default) {
-            return false;
+        if (Active) {
+            const auto* Mode{ATDGameMode::Get(this)};
+            if (mInputState != EInputState::Default || (Mode != nullptr && Mode->IsGameOver())) {
+                return false;
+            }
         }
         mAttackTargeting = Active;
         return true;
@@ -52,10 +53,50 @@ namespace TowerDefense {
         mPlacingCost = Cost;
     }
 
+    bool ATDPlayerController::IsPlacementActive() const {
+        return mInputState == EInputState::Placing;
+    }
+
+    bool ATDPlayerController::SetPlacementActive(bool Active) {
+        if (!Active) {
+            CancelPlacing();
+            return true;
+        }
+        const auto* Mode{ATDGameMode::Get(this)};
+        if (Mode == nullptr || Mode->IsGameOver() || (mTowerCost >= 0 && Mode->GetGold() < mTowerCost)) {
+            return false;
+        }
+        const auto* Class{CoreUObject::FReflectionRegistry::FindClass(mTowerClassName)};
+        BeginPlacing(Class != nullptr && Class->IsChildOf(Engine::AActor::StaticClass()) ? Class : nullptr, mTowerCost);
+        return true;
+    }
+
+    bool ATDPlayerController::UpdatePlacement(const FVector4& Cell) {
+        auto* Mode{ATDGameMode::Get(this)};
+        if (!IsPlacementActive() || Mode == nullptr || Mode->IsGameOver() || !Cell.IsFinite()) {
+            return false;
+        }
+
+        const FVector Center{Cell.x, Cell.y, Cell.z};
+        if (!Mode->CanPlaceTower(mPlacingTowerClass, mPlacingCost, Center, mPlacementReason)) {
+            return false;
+        }
+        if (Cell.w == 0.0f) {
+            return true;
+        }
+        if (Mode->TryPlaceTower(mPlacingTowerClass, mPlacingCost, Center) == nullptr) {
+            mPlacementReason = "설치 거절";
+            return false;
+        }
+        CancelPlacing();
+        return true;
+    }
+
     void TowerDefense::ATDPlayerController::CancelPlacing() {
         mInputState = TowerDefense::EInputState::Default;
         mPlacingTowerClass = nullptr;
-        mPlacingCost = 0;
+        mPlacingCost = -1;
+        mPlacementReason.clear();
     }
 
 }

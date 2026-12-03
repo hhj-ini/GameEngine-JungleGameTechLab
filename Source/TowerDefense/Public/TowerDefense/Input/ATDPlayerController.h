@@ -7,6 +7,7 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Core/Math/FVector4.h"
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "Engine/APlayerController.h"
 #include "ATDPlayerController.generated.h"
@@ -51,8 +52,6 @@ namespace TowerDefense {
         ATDPlayerController();
         ~ATDPlayerController() override;
 
-        void Input(const Core::FInput& Input, float DeltaTime) override;
-
         bool CancelPendingInput() override;
         TowerDefense::EInputState GetInputState() const;
 
@@ -65,6 +64,11 @@ namespace TowerDefense {
          * @brief 설치 모드를 끝내고 Default로 돌아갑니다.
          */
         void CancelPlacing();
+        bool IsPlacementActive() const;
+        bool SetPlacementActive(bool Active);
+
+        /** @brief 미리보기와 확정 시 같은 셀 중심을 사용합니다. W가 1이면 설치를 요청합니다. */
+        bool UpdatePlacement(const FVector4& Cell);
 
     private:
         bool SetAttackTargeting(bool Active);
@@ -74,7 +78,31 @@ namespace TowerDefense {
 
         TowerDefense::EInputState mInputState{TowerDefense::EInputState::Default};
         const CoreUObject::UClass* mPlacingTowerClass{};
-        Int32 mPlacingCost{};
+        Int32 mPlacingCost{-1};
+
+        UPROPERTY(Edit, Serialize, Category = "Construction")
+        Core::FString mTowerClassName{};
+
+        UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
+        Int32 mTowerCost{-1};
+
+        UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
+        float mGridCellSize{2.0f};
+
+        UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
+        float mGridOriginX{};
+
+        UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
+        float mGridOriginY{};
+
+        UPROPERTY(Transient, Getter = IsPlacementActive, Setter = SetPlacementActive, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        bool mPlacementActive{};
+
+        UPROPERTY(Transient, Setter = UpdatePlacement, Meta = (LuaWritable = "true"))
+        FVector4 mPlacementCell{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mPlacementReason{};
     };
 
 }
