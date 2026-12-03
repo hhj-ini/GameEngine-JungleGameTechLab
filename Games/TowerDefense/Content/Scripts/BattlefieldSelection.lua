@@ -4,10 +4,35 @@ local startX, startY, pressedTarget
 local dragging = false
 local selected = {}
 local ground, moveMarker
+local markerDuration = 0.30
+local markerRemaining = 0
 
 function BeginPlay()
     ground = World.FindActor("Training Field")
     moveMarker = World.FindActor("Move Marker")
+end
+
+local function updateMoveMarker(dt)
+    if markerRemaining <= 0 then
+        return
+    end
+
+    if not moveMarker:IsValid() then
+        markerRemaining = 0
+        return
+    end
+
+    markerRemaining = math.max(0, markerRemaining - dt)
+    if markerRemaining == 0 then
+        moveMarker:SetVisible(false)
+        return
+    end
+
+    local fraction = markerRemaining / markerDuration
+    local scale = 0.35 + 0.65 * fraction
+    local pose = moveMarker:GetActorTransform()
+    pose.Scale = Vector.new(scale, scale, 1)
+    moveMarker:SetActorTransform(pose)
 end
 
 local function moveSelection()
@@ -33,8 +58,12 @@ local function moveSelection()
     end
 
     if issued and moveMarker and moveMarker:IsValid() then
-        moveMarker:SetActorLocation(destination)
+        local pose = moveMarker:GetActorTransform()
+        pose.Location = destination
+        pose.Scale = Vector.new(1, 1, 1)
+        moveMarker:SetActorTransform(pose)
         moveMarker:SetVisible(true)
+        markerRemaining = markerDuration
     end
 end
 
@@ -69,7 +98,9 @@ local function endGesture()
     dragging = false
 end
 
-function Tick()
+function Tick(dt)
+    updateMoveMarker(dt)
+
     local x, y = Input.GetPointerPosition()
     if not x then
         -- 포커스를 잃는 등 월드 입력이 끊기면 진행 중인 선택을 취소한다.
@@ -113,4 +144,7 @@ end
 function EndPlay()
     endGesture()
     replaceSelection({})
+    if moveMarker and moveMarker:IsValid() then
+        moveMarker:SetVisible(false)
+    end
 end

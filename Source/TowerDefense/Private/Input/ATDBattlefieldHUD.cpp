@@ -7,6 +7,8 @@
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
 
+#include <algorithm>
+
 namespace TowerDefense {
 
     DEFINE_LOG_CATEGORY_STATIC(LogBattlefieldHUD, Log, All);
@@ -20,12 +22,13 @@ namespace TowerDefense {
             return;
         }
 
-        const FVector4 Edge{0.30f, 0.95f, 0.48f, 0.95f};
-        OutDrawList.AddSolidRect({X, Y, Width, Height}, {0.12f, 0.75f, 0.30f, 0.12f}, -1);
-        OutDrawList.AddSolidRect({X, Y, Width, 1.0f}, Edge, -1);
-        OutDrawList.AddSolidRect({X, Y + Height - 1.0f, Width, 1.0f}, Edge, -1);
-        OutDrawList.AddSolidRect({X, Y, 1.0f, Height}, Edge, -1);
-        OutDrawList.AddSolidRect({X + Width - 1.0f, Y, 1.0f, Height}, Edge, -1);
+        constexpr float Thickness{2.0f};
+        const FVector4 Edge{0.475f, 0.784f, 0.439f, 1.0f};
+        const float Horizontal{std::min(Thickness, Height)}, Vertical{std::min(Thickness, Width)};
+        OutDrawList.AddSolidRect({X, Y, Width, Horizontal}, Edge, -1);
+        OutDrawList.AddSolidRect({X, Y + Height - Horizontal, Width, Horizontal}, Edge, -1);
+        OutDrawList.AddSolidRect({X, Y, Vertical, Height}, Edge, -1);
+        OutDrawList.AddSolidRect({X + Width - Vertical, Y, Vertical, Height}, Edge, -1);
     }
 
     void ATDBattlefieldHUD::BeginPlay() {
