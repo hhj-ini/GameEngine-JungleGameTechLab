@@ -12,5 +12,6 @@
   "Script": { "Public": [], "Private": ["Core"] },
   "NativeIDE": { "Public": [], "Private": ["Core", "Script"] },
   "TGL": { "Public": [], "Private": [] },
+  "TowerDefense": { "Public": ["Engine"], "Private": [] },
   "Editor": { "Public": ["Engine", "Platform", "Viewer"], "Private": ["Serialization", "Renderer", "NativeIDE", "TGL"] }
 }

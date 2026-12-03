@@ -1,0 +1,100 @@
+/**
+ * @file ATDGameMode.cpp
+ * @brief 게임 모드의 스텁 구현입니다. 골드·전투 대상 목록·이벤트 통로를 채웠고 타워 스폰은 C가 채웁니다.
+ * @ingroup TowerDefense
+ */
+
+#include "TowerDefense/Economy/ATDGameMode.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Engine/UWorld.h"
+
+#include <algorithm>
+
+namespace TowerDefense {
+
+    TowerDefense::ATDGameMode::ATDGameMode() = default;
+
+    TowerDefense::ATDGameMode::~ATDGameMode() = default;
+
+    TowerDefense::ATDGameMode* TowerDefense::ATDGameMode::Get(const Engine::AActor* WorldContext) {
+        const Engine::UWorld* World{WorldContext != nullptr ? WorldContext->GetWorld() : nullptr};
+
+        return World != nullptr ? CoreUObject::Cast<TowerDefense::ATDGameMode>(World->GetAuthGameMode()) : nullptr;
+    }
+
+    Int32 TowerDefense::ATDGameMode::GetGold() const {
+        return mGold;
+    }
+
+    bool TowerDefense::ATDGameMode::TrySpendGold(Int32 Cost) {
+        if (Cost < 0 || mGold < Cost) {
+            return false;
+        }
+
+        mGold -= Cost;
+        mOnGoldChanged.Broadcast(mGold);
+
+        return true;
+    }
+
+    void TowerDefense::ATDGameMode::AddGold(Int32 Amount) {
+        mGold += Amount;
+        mOnGoldChanged.Broadcast(mGold);
+    }
+
+    Engine::AActor* TowerDefense::ATDGameMode::TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location) {
+        // TODO(C): 설치 가능 위치 검사 → TrySpendGold(Cost) → GetWorld()->SpawnActor(TowerClass) 후 Location으로 이동
+        (void)TowerClass;
+        (void)Cost;
+        (void)Location;
+        return nullptr;
+    }
+
+    void TowerDefense::ATDGameMode::NotifyWaveStarted(Int32 WaveIndex) {
+        mOnWaveStarted.Broadcast(WaveIndex);
+    }
+
+    void TowerDefense::ATDGameMode::NotifyWaveEnded(Int32 WaveIndex) {
+        mOnWaveEnded.Broadcast(WaveIndex);
+    }
+
+    void TowerDefense::ATDGameMode::EndGame(bool Victory) {
+        if (mGameOver) {
+            return;
+        }
+
+        mGameOver = true;
+        mOnGameOver.Broadcast(Victory);
+    }
+
+    void TowerDefense::ATDGameMode::RegisterCombatant(TowerDefense::UHealthComponent* Health) {
+        if (Health != nullptr && std::find(mCombatants.begin(), mCombatants.end(), Health) == mCombatants.end()) {
+            mCombatants.push_back(Health);
+        }
+    }
+
+    void TowerDefense::ATDGameMode::UnregisterCombatant(TowerDefense::UHealthComponent* Health) {
+        std::erase(mCombatants, Health);
+    }
+
+    const Core::TArray<TowerDefense::UHealthComponent*>& TowerDefense::ATDGameMode::GetCombatants() const {
+        return mCombatants;
+    }
+
+    TowerDefense::ATDGameMode::FGoldChangedDelegate& TowerDefense::ATDGameMode::GetOnGoldChanged() {
+        return mOnGoldChanged;
+    }
+
+    TowerDefense::ATDGameMode::FWaveDelegate& TowerDefense::ATDGameMode::GetOnWaveStarted() {
+        return mOnWaveStarted;
+    }
+
+    TowerDefense::ATDGameMode::FWaveDelegate& TowerDefense::ATDGameMode::GetOnWaveEnded() {
+        return mOnWaveEnded;
+    }
+
+    TowerDefense::ATDGameMode::FGameOverDelegate& TowerDefense::ATDGameMode::GetOnGameOver() {
+        return mOnGameOver;
+    }
+
+}
