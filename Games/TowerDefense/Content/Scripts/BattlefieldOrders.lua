@@ -33,9 +33,10 @@ local function showAttackMarker(target, health)
 
     attackTarget, targetHealth = target, health
     local scale = 1.5
-    local body = target:GetComponentByClass("UPrimitiveComponent")
-    if body then
-        local low, high = body:GetWorldBounds()
+    local bounds = target:GetComponentByName("Selection Bounds")
+        or target:GetComponentByClass("UPrimitiveComponent")
+    if bounds then
+        local low, high = bounds:GetWorldBounds()
         if low then
             scale = math.max(scale, high.x - low.x, high.y - low.y)
         end
