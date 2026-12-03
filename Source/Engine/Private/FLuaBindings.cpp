@@ -218,6 +218,14 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     RaycastHit["IsHit"] = sol::property([](const Engine::FWorldHit& Value) {
         return Value.mActor.Get() != nullptr;
     });
+    RaycastHit["Actor"] = sol::property([](const Engine::FWorldHit& Value) -> sol::optional<FActorRef> {
+        auto* Target{Value.mActor.Get()};
+        if (Target == nullptr || Target->IsPendingDestroy()) {
+            return sol::nullopt;
+        }
+
+        return FActorRef{Value.mActor};
+    });
     RaycastHit["Position"] = sol::readonly(&Engine::FWorldHit::mPosition);
     RaycastHit["Distance"] = sol::property([](const Engine::FWorldHit& Value) {
         return Value.mDistance.GetBase();
@@ -226,6 +234,15 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     auto Component{Lua.new_usertype<FLuaComponentRef>("Component", sol::no_constructor)};
     Component["IsValid"] = [](const FLuaComponentRef& Ref) {
         return Ref.Get() != nullptr;
+    };
+    Component["SetBoolProperty"] = [](const FLuaComponentRef& Ref, const Core::FString& Name, bool Value) {
+        auto& Target{Ref.Resolve()};
+        const auto* Property{Target.GetClass()->FindProperty(Name)};
+        if (Property == nullptr || Property->GetType() != CoreUObject::EPropertyType::Boolean || Property->GetMetaData("LuaWritable") != "true") {
+            return false;
+        }
+
+        return Property->WriteValue(&Target, Value);
     };
     Component["Name"] = sol::property([](const FLuaComponentRef& Ref) {
         return Ref.Resolve().GetName();

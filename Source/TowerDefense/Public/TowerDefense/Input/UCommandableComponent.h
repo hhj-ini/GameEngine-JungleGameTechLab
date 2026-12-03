@@ -16,7 +16,7 @@ namespace TowerDefense {
     /**
      * @brief 선택 상태와 명령 수신 이벤트를 가진 컴포넌트입니다. (소유: A)
      * @details A는 IssueCommand만 부르고, B는 OnCommand를 구독합니다. 서로 내부를 모릅니다.
-     *          D는 IsSelected를 보고 선택 데칼을 그립니다.
+     *          선택 표시는 월드 메시 링을 사용합니다.
      */
     UCLASS()
     class UCommandableComponent : public Engine::UActorComponent {
@@ -24,7 +24,7 @@ namespace TowerDefense {
 
     public:
         using FCommandDelegate = CoreUObject::TDelegate<const TowerDefense::FUnitCommand&>;
-        using FSelectionDelegate = CoreUObject::TDelegate<bool>; ///< 바뀐 뒤 선택 여부. D: 선택 데칼
+        using FSelectionDelegate = CoreUObject::TDelegate<bool>; ///< 바뀐 뒤 선택 여부입니다.
 
         UCommandableComponent();
         ~UCommandableComponent() override;
@@ -48,6 +48,10 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Selection")
         float mSelectRadius{50.0f};
 
+        /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
+        bool TrySetSelected(bool Selected);
+
+        UPROPERTY(Transient, Getter = IsSelected, Setter = TrySetSelected, Meta = (LuaWritable = "true"))
         bool mSelected{};
         FCommandDelegate mOnCommand{};
         FSelectionDelegate mOnSelectionChanged{};

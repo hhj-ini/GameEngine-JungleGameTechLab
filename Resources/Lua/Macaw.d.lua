@@ -120,6 +120,7 @@ HitResult = {}
 
 ---@class MacawRaycastHit
 ---@field IsHit boolean
+---@field Actor MacawActor? 광선에 맞은 액터
 ---@field Position MacawVector
 ---@field Distance number
 RaycastHit = {}
@@ -148,6 +149,12 @@ CameraComponent = Component
 
 ---@return boolean
 function Component:IsValid() end
+
+--- LuaWritable로 공개한 bool 프로퍼티의 세터를 호출합니다.
+---@param Name string
+---@param Value boolean
+---@return boolean
+function Component:SetBoolProperty(Name, Value) end
 
 ---@return MacawTickGroup
 function Component:GetTickGroup() end

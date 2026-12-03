@@ -5,6 +5,8 @@
  */
 
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
 
 namespace TowerDefense {
 
@@ -18,6 +20,18 @@ namespace TowerDefense {
 
     bool TowerDefense::UCommandableComponent::IsSelected() const {
         return mSelected;
+    }
+
+    bool TowerDefense::UCommandableComponent::TrySetSelected(bool Selected) {
+        if (Selected) {
+            const auto* Health{TowerDefense::Combat::FindHealth(GetOwner())};
+            if (Health == nullptr || Health->GetTeam() != TowerDefense::ETeam::Ally || Health->IsDead()) {
+                return false;
+            }
+        }
+
+        SetSelected(Selected);
+        return true;
     }
 
     void TowerDefense::UCommandableComponent::SetSelected(bool Selected) {
