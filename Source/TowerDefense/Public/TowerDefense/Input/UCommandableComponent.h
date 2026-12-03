@@ -43,10 +43,10 @@ namespace TowerDefense {
 
     private:
         /**
-         * @brief 클릭·드래그 선택 판정에 쓰는 반경입니다. 선택 데칼 크기에도 씁니다.
+         * @brief 클릭·드래그 선택 판정에 쓰는 반경(m)입니다. 선택 데칼 크기에도 씁니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Selection")
-        float mSelectRadius{50.0f};
+        float mSelectRadius{0.5f};
 
         bool mSelected{};
         FCommandDelegate mOnCommand{};
