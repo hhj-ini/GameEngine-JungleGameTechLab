@@ -55,6 +55,10 @@ namespace TowerDefense {
         return mHP <= 0.0f;
     }
 
+    bool UHealthComponent::IsLivingEnemy() const {
+        return GetTeam() == ETeam::Enemy && !IsDead();
+    }
+
     TowerDefense::UHealthComponent::FDamagedDelegate& TowerDefense::UHealthComponent::GetOnDamaged() {
         return mOnDamaged;
     }

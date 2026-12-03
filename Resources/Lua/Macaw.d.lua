@@ -419,6 +419,14 @@ function World.FindActor(Name) end
 
 function World.SpawnStaticMesh(Name, MeshPath, Transform, CollisionEnabled) end
 
+--- 피킹·충돌·그림자에서 제외되는 월드 표식 메시를 생성합니다.
+---@param Name string
+---@param MeshPath string
+---@param MaterialPath string
+---@param Transform MacawTransform
+---@return MacawActor?
+function World.SpawnMarkerMesh(Name, MeshPath, MaterialPath, Transform) end
+
 --- 화면 사각형 안에 원점이 들어온 가시 액터에서 지정한 종류의 컴포넌트를 찾습니다.
 ---@param ClassName string
 ---@param Left number

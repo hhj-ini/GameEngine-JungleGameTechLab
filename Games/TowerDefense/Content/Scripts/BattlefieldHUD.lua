@@ -229,7 +229,7 @@ local function handleInput(selected)
     show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " · 골드 부족"))
     show("BuildEnabled", affordable)
     if controller:GetProperty("AttackTargeting") then
-        show("Notice", "공격 대상 또는 지면 선택 · 우클릭/Esc 취소")
+        show("Notice", "적 또는 지면 클릭   우클릭/Esc 취소")
     else
         show("Notice", notice)
     end

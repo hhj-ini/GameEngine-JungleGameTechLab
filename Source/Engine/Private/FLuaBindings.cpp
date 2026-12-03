@@ -753,7 +753,7 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         }
         return sol::nullopt;
     };
-    World["SpawnStaticMesh"] = [this](const Core::FString& Name, const Core::FString& MeshPath, const FTransform& Transform, sol::optional<bool> CollisionEnabled) -> sol::optional<FActorRef> {
+    const auto SpawnMesh = [this](const Core::FString& Name, const Core::FString& MeshPath, const FTransform& Transform, bool CollisionEnabled, const Core::FString* MarkerMaterial) -> sol::optional<FActorRef> {
         if (MeshPath.empty() || mWorld.GetAssets() == nullptr) {
             return sol::nullopt;
         }
@@ -765,13 +765,24 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
 
         const auto Handle{CoreUObject::MakeObjectRef<Engine::AActor>(MeshActor)};
         auto* Mesh{MeshActor->GetStaticMeshComponent()};
-        Mesh->SetCollisionEnabled(CollisionEnabled.value_or(false));
-        if (!MeshActor->SetName(Name) || !MeshActor->SetActorTransform(Transform) || !Mesh->SetMeshPath(MeshPath)) {
+        Mesh->SetCollisionEnabled(CollisionEnabled);
+        if (MarkerMaterial != nullptr) {
+            Mesh->SetRaycastEnabled(false);
+            Mesh->SetCastShadow(false);
+        }
+        if (!MeshActor->SetName(Name) || !MeshActor->SetActorTransform(Transform) || !Mesh->SetMeshPath(MeshPath)
+            || (MarkerMaterial != nullptr && !Mesh->SetMaterialPath(*MarkerMaterial))) {
             mWorld.DestroyActor(Handle);
             return sol::nullopt;
         }
 
         return FActorRef{Handle};
+    };
+    World["SpawnStaticMesh"] = [SpawnMesh](const Core::FString& Name, const Core::FString& MeshPath, const FTransform& Transform, sol::optional<bool> CollisionEnabled) {
+        return SpawnMesh(Name, MeshPath, Transform, CollisionEnabled.value_or(false), nullptr);
+    };
+    World["SpawnMarkerMesh"] = [SpawnMesh](const Core::FString& Name, const Core::FString& MeshPath, const Core::FString& MaterialPath, const FTransform& Transform) {
+        return SpawnMesh(Name, MeshPath, Transform, false, &MaterialPath);
     };
     World["DestroyActor"] = [this](const FActorRef& Ref) {
         return mWorld.DestroyActor(Ref.mActor);

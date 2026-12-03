@@ -99,7 +99,7 @@ namespace TowerDefense {
         }
 
         const auto* Health{Combat::FindHealth(Actor)};
-        if (Health == nullptr || Health->GetTeam() != ETeam::Enemy || Health->IsDead()) {
+        if (Health == nullptr || !Health->IsLivingEnemy()) {
             return false;
         }
 

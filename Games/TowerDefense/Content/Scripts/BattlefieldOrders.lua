@@ -2,6 +2,11 @@ local moveMarker, attackMarker
 local markerDuration = 0.30
 local markerRemaining = 0
 local attackTarget, targetHealth
+local hoverMarker, hoverTargetID
+
+local function isLivingEnemy(health)
+    return health and health:IsValid() and health:GetProperty("LivingEnemy")
+end
 
 local function clearAttackMarker()
     attackTarget, targetHealth = nil, nil
@@ -22,6 +27,18 @@ local function showMoveMarker(position)
     end
 end
 
+local function footprintSize(target)
+    local bounds = target:GetComponentByName("Selection Bounds")
+        or target:GetComponentByClass("UPrimitiveComponent")
+    if bounds then
+        local low, high = bounds:GetWorldBounds()
+        if low then
+            return high.x - low.x, high.y - low.y
+        end
+    end
+    return 0, 0
+end
+
 local function showAttackMarker(target, health)
     if moveMarker and moveMarker:IsValid() then
         moveMarker:SetVisible(false)
@@ -32,21 +49,55 @@ local function showAttackMarker(target, health)
     end
 
     attackTarget, targetHealth = target, health
-    local scale = 1.5
-    local bounds = target:GetComponentByName("Selection Bounds")
-        or target:GetComponentByClass("UPrimitiveComponent")
-    if bounds then
-        local low, high = bounds:GetWorldBounds()
-        if low then
-            scale = math.max(scale, high.x - low.x, high.y - low.y)
-        end
-    end
+    local width, depth = footprintSize(target)
+    local scale = math.max(1.5, width, depth)
 
     local pose = attackMarker:GetActorTransform()
     pose.Location = target:GetActorLocation()
     pose.Scale = Vector.new(scale, scale, 1)
     attackMarker:SetActorTransform(pose)
     attackMarker:SetVisible(true)
+end
+
+local function updateHoverMarker()
+    local controller = World.GetPlayerController()
+    local target
+    if controller and controller:GetProperty("AttackTargeting")
+        and not Input.IsDown(Key.MouseLeft) and not Input.IsDown(Key.MouseRight) and not Input.IsDown(Key.MouseMiddle)
+        and not Input.WasPressed(Key.S) and not (World.BattlefieldHUD and World.BattlefieldHUD.isLocked()) then
+        local origin, direction = Input.GetPointerRay()
+        if origin then
+            target = World.Raycast(origin, direction).Actor
+        end
+    end
+
+    local health = target and target:GetComponentByClass("UHealthComponent")
+    if not isLivingEnemy(health) then
+        if hoverTargetID and hoverMarker and hoverMarker:IsValid() then
+            hoverMarker:SetVisible(false)
+        end
+        hoverTargetID = nil
+        return
+    end
+
+    if hoverMarker and hoverMarker:IsValid() and hoverTargetID == target.UUID then
+        hoverMarker:SetActorLocation(target:GetActorLocation())
+        return
+    end
+
+    -- 사각 본진의 모서리까지 드러나도록 원본 링 지름(2.36m)을 피킹 박스의 대각선에 맞춘다.
+    local width, depth = footprintSize(target)
+    local scale = math.max(1.5, math.sqrt(width * width + depth * depth)) * 1.12 / 2.36
+    local pose = Transform.new()
+    pose.Location = target:GetActorLocation()
+    pose.Scale = Vector.new(scale, scale, 1)
+    if hoverMarker and hoverMarker:IsValid() then
+        hoverMarker:SetActorTransform(pose)
+        hoverMarker:SetVisible(true)
+    else
+        hoverMarker = World.SpawnMarkerMesh("Attack Hover", "Meshes/SelectionRing.masset", "Materials/AttackRed.masset", pose)
+    end
+    hoverTargetID = hoverMarker and target.UUID
 end
 
 local function issuePointerOrder(selected, attackMove)
@@ -67,6 +118,9 @@ local function issuePointerOrder(selected, attackMove)
     local health = target:GetComponentByClass("UHealthComponent")
     local ground = World.BattlefieldMap and World.BattlefieldMap.ground
     local isGround = ground and ground:IsValid() and target.UUID == ground.UUID
+    if not isGround and not isLivingEnemy(health) then
+        return
+    end
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = false
     for _, unit in pairs(selected) do
@@ -149,8 +203,9 @@ function BeginPlay()
 end
 
 function Tick(dt)
+    updateHoverMarker()
     if attackTarget then
-        if attackTarget:IsValid() and targetHealth:IsValid() and targetHealth:GetProperty("HP") > 0 and attackMarker:IsValid() then
+        if attackTarget:IsValid() and isLivingEnemy(targetHealth) and attackMarker:IsValid() then
             attackMarker:SetActorLocation(attackTarget:GetActorLocation())
         else
             clearAttackMarker()
@@ -174,6 +229,9 @@ end
 
 function EndPlay()
     World.BattlefieldOrders = nil
+    if hoverMarker and hoverMarker:IsValid() then
+        World.DestroyActor(hoverMarker)
+    end
     clearAttackMarker()
     if moveMarker and moveMarker:IsValid() then
         moveMarker:SetVisible(false)

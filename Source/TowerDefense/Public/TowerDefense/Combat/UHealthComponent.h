@@ -49,6 +49,7 @@ namespace TowerDefense {
         float GetMaxHP() const;
         Int32 GetBounty() const;
         bool IsDead() const;
+        bool IsLivingEnemy() const;
 
         FDamagedDelegate& GetOnDamaged();
         FDeathDelegate& GetOnDeath();
@@ -74,6 +75,11 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mHP{};
+
+        /** @brief 명령 발행과 표식이 공유하는 생존·진영 판정입니다. */
+        UPROPERTY(Transient, ReadOnly, Getter = IsLivingEnemy, Meta = (LuaReadable = "true"))
+        bool mLivingEnemy{};
+
         FDamagedDelegate mOnDamaged{};
         FDeathDelegate mOnDeath{};
     };
