@@ -6,6 +6,7 @@
 
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "Core/Math.h"
 
 namespace TowerDefense {
 
@@ -31,8 +32,19 @@ namespace TowerDefense {
     }
 
     void TowerDefense::UHealthComponent::ReceiveDamage(const TowerDefense::FDamageInfo& Info) {
-        // TODO(C): HP 차감 → mOnDamaged.Broadcast(Info) → 0 이하가 되는 순간 한 번만 mOnDeath.Broadcast(Instigator)
-        (void)Info;
+        if (mTeam == TowerDefense::ETeam::Neutral || IsDead() || Info.Amount <= 0.0f)
+        {
+            return;
+        }
+
+
+        mHP = std::max(mHP - Info.Amount, 0.0f);
+        mOnDamaged.Broadcast(Info);
+    
+        if (IsDead())
+        {
+            mOnDeath.Broadcast(Info.Instigator.Get());
+        }
     }
 
     TowerDefense::ETeam TowerDefense::UHealthComponent::GetTeam() const {
