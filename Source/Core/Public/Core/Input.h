@@ -380,10 +380,16 @@ namespace Core {
         void ReleaseMouse();
 
         /**
+         * @brief HUD에서 처리한 마우스 입력을 현재 프레임의 게임 입력 복사본에서 제외합니다.
+         */
+        void SuppressGamePointer();
+
+        /**
          * @brief 게임 입력을 전환하고 전환 당시 눌린 키가 해제될 때까지 게임 전달을 막습니다.
          * @param[in] Enabled 해당 입력 경로 또는 스냅의 활성 여부입니다.
+         * @param[in] AcceptPointerPress 포커스를 얻은 프레임의 마우스 누름도 게임에 전달할지 지정합니다.
          */
-        void SetGameInputEnabled(bool Enabled);
+        void SetGameInputEnabled(bool Enabled, bool AcceptPointerPress = false);
 
         /**
          * @brief 애플리케이션 창의 입력 포커스 상태를 반환합니다.

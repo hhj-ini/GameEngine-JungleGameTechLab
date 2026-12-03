@@ -55,6 +55,7 @@ namespace Engine {
 		}
 
         mWorld = World;
+        mHUDOwnsPress = false;
 
         return true;
     }
@@ -99,32 +100,78 @@ namespace Engine {
 	}
 
     /**
-     * @brief 게임 뷰포트가 연결된 월드에 프레임 입력을 전달합니다.
+     * @brief 게임 뷰포트가 커서를 표시하고 UI 입력을 받는지 확인합니다.
      */
-    void Engine::FGameViewportClient::ProcessInput(const Core::FInput& Input, float DeltaTime) {
-		Engine::FWorldContext* Context{mEngine != nullptr ? mEngine->GetWorldContext(mWorld) : nullptr};
-        Engine::UWorld* World{Context != nullptr ? Context->GetWorld() : nullptr};
+    bool FGameViewportClient::UsesVisiblePointer() const {
+        const UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
+        const APlayerController* Controller{World != nullptr ? World->GetFirstPlayerController() : nullptr};
 
-        if (World != nullptr) {
-			Engine::AHUD* Hud{World->GetHUD()};
-			Engine::APlayerController* Controller{World->GetFirstPlayerController()};
-			const bool RouteUI{Hud != nullptr && mLastViewportSize.x > 0.0f && mLastViewportSize.y > 0.0f && (Controller == nullptr || Controller->ShouldShowMouseCursor() || Controller->GetInputMode() != Engine::EPlayerInputMode::GameOnly)};
+        return Controller != nullptr
+            && Controller->ShouldShowMouseCursor()
+            && Controller->GetInputMode() != EPlayerInputMode::GameOnly;
+    }
 
-			if (RouteUI) {
-				const FVector2 Pointer{Input.GetMousePosition(Core::EInputRoute::Application)};
-				Hud->HandlePointerMove(Pointer, mLastViewportSize);
+    /**
+     * @brief 창의 포인터 위치를 기준으로 뷰포트에 입력을 전달합니다.
+     */
+    void FGameViewportClient::ProcessInput(const Core::FInput& Input, float DeltaTime, const FVector2& Size) {
+        const FVector2 Pointer{Input.GetMousePosition()};
+        const bool Inside{Pointer.x >= 0 && Pointer.y >= 0 && Pointer.x < Size.x && Pointer.y < Size.y};
 
-				if (Input.WasPressed(Core::EKey::MouseLeft, Core::EInputRoute::Application)) {
-					Hud->HandlePointerDown(Pointer, mLastViewportSize);
-				}
+        ProcessInput(Input, DeltaTime, Size, Pointer, Inside);
+    }
 
-				if (Input.WasReleased(Core::EKey::MouseLeft, Core::EInputRoute::Application)) {
-					Hud->HandlePointerUp(Pointer, mLastViewportSize);
-				}
-			}
+    /** @brief 뷰포트 좌표를 기준으로 HUD와 월드에 입력을 전달합니다. */
+    void FGameViewportClient::ProcessInput(const Core::FInput& Input, float DeltaTime, const FVector2& Size, const FVector2& Pointer, bool PointerInside) {
+        UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
 
-            World->Input(Input, DeltaTime);
+        if (World == nullptr) {
+            return;
         }
+
+        AHUD* Hud{World->GetHUD()};
+        APlayerController* Controller{World->GetFirstPlayerController()};
+        const bool RouteUI{Hud != nullptr && (Controller == nullptr
+            || Controller->ShouldShowMouseCursor()
+            || Controller->GetInputMode() != EPlayerInputMode::GameOnly)};
+
+        const bool Active{Input.IsGameInputEnabled() && !Input.LostFocusThisFrame()};
+        const FVector2 Outside{-1.0e8f, -1.0e8f};
+        const FVector2 HudPoint{Active && PointerInside ? Pointer : Outside};
+
+        bool OverHUD{};
+        bool BlockPointer{!Active || !PointerInside || mHUDOwnsPress};
+
+        if (RouteUI) {
+            OverHUD = Hud->HandlePointerMove(HudPoint, Size);
+
+            if (Active && PointerInside && Input.WasPressed(Core::EKey::MouseLeft)) {
+                mHUDOwnsPress = Hud->HandlePointerDown(Pointer, Size);
+            }
+
+            BlockPointer |= mHUDOwnsPress || OverHUD;
+
+            if (mHUDOwnsPress && (!Active
+                || Input.WasReleased(Core::EKey::MouseLeft)
+                || !Input.IsDown(Core::EKey::MouseLeft))) {
+                Hud->HandlePointerUp(Input.WasReleased(Core::EKey::MouseLeft) ? HudPoint : Outside, Size);
+                mHUDOwnsPress = false;
+            }
+        }
+
+        if (!UsesVisiblePointer()) {
+            World->Input(Input, DeltaTime);
+            return;
+        }
+
+        Core::FInput Routed{Input};
+        Routed.SetMousePosition(Pointer, false);
+
+        if (BlockPointer || Controller->GetInputMode() == EPlayerInputMode::UIOnly) {
+            Routed.SuppressGamePointer();
+        }
+
+        World->Input(Routed, DeltaTime);
     }
 
     /**
@@ -143,12 +190,12 @@ namespace Engine {
 			return;
 		}
 
-		mLastViewportSize = ViewportSize;
-
 		Engine::FWorldContext* Context{mEngine->GetWorldContext(mWorld)};
 		Engine::UWorld* World{Context != nullptr ? Context->GetWorld() : nullptr};
 		Engine::FSceneView View{};
 		const bool CanRenderScene{World != nullptr && World->GetScene() != nullptr && CalcSceneView(ViewportSize, View)};
+
+		mLastViewportSize = ViewportSize;
 
 		// 씬과 카메라가 모두 유효할 때만 월드 패스를 실행하고 아니면 배경을 초기화
 		if (CanRenderScene) {

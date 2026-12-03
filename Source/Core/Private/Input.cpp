@@ -102,6 +102,22 @@ namespace Core {
     }
 
     /**
+     * @brief UI에서 처리한 포인터가 게임 키·휠 입력으로 다시 전달되지 않도록 합니다.
+     */
+    void FInput::SuppressGamePointer() {
+        for (const EKey Button : {EKey::MouseLeft, EKey::MouseRight, EKey::MouseMiddle, EKey::MouseX1, EKey::MouseX2}) {
+            const Index_t Index{static_cast<Index_t>(Button)};
+
+            mGameBlockedKeys.set(Index);
+            mGamePressed.reset(Index);
+            mGameReleased.reset(Index);
+        }
+
+        mMouseWheel = 0;
+        mMouseDelta = {};
+    }
+
+    /**
      * @brief 모든 마우스 버튼을 해제하고 위치 차이 누적을 초기화합니다.
      */
     void FInput::ReleaseMouse() {
@@ -118,7 +134,7 @@ namespace Core {
     /**
      * @brief 게임 입력을 전환하고 전환 당시 눌린 키가 해제될 때까지 게임 전달을 막습니다.
      */
-    void FInput::SetGameInputEnabled(bool Enabled) {
+    void FInput::SetGameInputEnabled(bool Enabled, bool AcceptPointerPress) {
         if (mGameEnabled == Enabled) {
             return;
         }
@@ -126,6 +142,22 @@ namespace Core {
         mGameEnabled = Enabled;
         mGameBlockedKeys = Enabled ? mDown : FKeys{};
         mGameFrameBlocked = true;
+
+        if (Enabled && AcceptPointerPress && mFocused && !mFocusLost) {
+            mGameFrameBlocked = false;
+            mGamePressed.reset();
+            mGameReleased.reset();
+
+            for (const EKey Button : {EKey::MouseLeft, EKey::MouseRight, EKey::MouseMiddle}) {
+                const Index_t Index{static_cast<Index_t>(Button)};
+
+                if (mPressed[Index]) {
+                    mGameBlockedKeys.reset(Index);
+                    mGamePressed.set(Index);
+                    mGameReleased.set(Index, mReleased[Index]);
+                }
+            }
+        }
     }
 
     /**

@@ -9,6 +9,7 @@
 #include "Editor/FEditorViewport.h"
 #include "FPlayInEditorWindow.h"
 #include "Engine/Engine.h"
+#include "Engine/FSceneViewport.h"
 #include "Engine/FProject.h"
 #include "Engine/UWorld.h"
 #include "Engine/APlayerCameraManager.h"
@@ -431,12 +432,16 @@ namespace Editor {
             }
         }
 
-        const bool Captured{Playing && (mPlayWindow != nullptr ? mPlayWindow->IsInputCaptured() : mViewport->IsPlayInputCaptured())};
+        const bool Focused{Playing && (mPlayWindow != nullptr
+            ? mPlayWindow->HasInputFocus(mGameClient.UsesVisiblePointer())
+            : mViewport->HasPlayInputFocus())};
 
-        mInput->SetGameInputEnabled(Playing && (mPlayWindow != nullptr || AllowInput) && Captured);
+        mInput->SetGameInputEnabled(Playing && (mPlayWindow != nullptr || AllowInput) && Focused, Playing && mGameClient.UsesVisiblePointer());
 
-        if (Playing) {
-            mGameClient.ProcessInput(*mInput, DeltaTime);
+        if (Playing && mPlayWindow == nullptr) {
+            mGameClient.ProcessInput(*mInput, DeltaTime, mViewport->GetSceneViewport()->GetSize(), mViewport->GetPlayPointer(), mViewport->IsPlayImageHovered());
+        } else if (Playing) {
+            mGameClient.ProcessInput(*mInput, DeltaTime, mPlayWindow->GetClientSize());
         }
     }
 
