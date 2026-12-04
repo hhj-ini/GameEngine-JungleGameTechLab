@@ -33,6 +33,12 @@ namespace TowerDefense {
          */
         TowerDefense::ATDUnit* SpawnUnit();
 
+        /**
+         * @brief 진군 목표 지점의 수평 위치를 계산합니다. 목표 액터 중심에서 스포너 쪽으로 GoalStandOff만큼 앞입니다. 높이는 목표 액터 높이입니다.
+         * @details 흐름장의 목표 칸을 정할 때도 씁니다. 예: 본진 (0,-15), 스포너 (0,13), 3m → (0,-12).
+         */
+        bool FindGoalLocation(FVector& OutGoal) const;
+
     private:
         /**
          * @brief 이름이 TemplateName인 템플릿 유닛을 찾습니다.

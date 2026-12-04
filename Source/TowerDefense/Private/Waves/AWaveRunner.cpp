@@ -7,6 +7,7 @@
 #include "TowerDefense/Waves/AWaveRunner.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Units/ATDUnit.h"
+#include "TowerDefense/Units/FFlowField.h"
 #include "TowerDefense/Waves/AWaveSpawner.h"
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -37,6 +38,22 @@ namespace TowerDefense {
             mStarted = true;
             mNextSpawnTime = mElapsed;
             UE_LOG(LogTemp, Log, "[Wave] wave {} started", mWaveIndex);
+
+            // M7 확인용: 흐름장 격자(1단계)와 거리장(2단계)을 만들어 로그로 남깁니다. (3단계까지 붙이면 이 자리에서 적 이동에 씁니다)
+            const Engine::UWorld* World{GetWorld()};
+            TowerDefense::AWaveSpawner* GoalSpawner{FindSpawner()};
+            FVector Goal{};
+
+            if (World != nullptr && GoalSpawner != nullptr && GoalSpawner->FindGoalLocation(Goal)) {
+                TowerDefense::FFlowField Field;
+
+                if (Field.BuildGrid(*World, 1.0f) && Field.BuildDistance(Goal)) {
+                    UE_LOG(LogTemp, Log, "[Flow] grid {}x{}, walkable {}, goal ({:.1f}, {:.1f})\n{}", Field.GetWidth(), Field.GetHeight(),
+                        Field.CountWalkable(), Goal.x, Goal.y, Field.DistanceToText());
+                } else {
+                    UE_LOG(LogTemp, Warning, "[Flow] build failed (no NavMesh bounds?)");
+                }
+            }
 
             if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)}) {
                 GameMode->NotifyWaveStarted(mWaveIndex);

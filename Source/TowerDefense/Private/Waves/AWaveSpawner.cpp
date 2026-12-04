@@ -81,6 +81,17 @@ namespace TowerDefense {
     }
 
     bool TowerDefense::AWaveSpawner::FindMarchGoal(const TowerDefense::ATDUnit& Unit, FVector& OutGoal) const {
+        if (!FindGoalLocation(OutGoal)) {
+            return false;
+        }
+
+        // NavMesh는 요청 지점 위아래 0.45m 안의 바닥만 찾으므로 목표를 유닛 발 높이로 내립니다.
+        const Engine::UCapsuleComponent* Capsule{Unit.GetCapsuleComponent()};
+        OutGoal.z = Unit.GetActorLocation().z - (Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f);
+        return true;
+    }
+
+    bool TowerDefense::AWaveSpawner::FindGoalLocation(FVector& OutGoal) const {
         if (GetWorld() == nullptr || GetWorld()->GetPersistentLevel() == nullptr) {
             return false;
         }
@@ -99,10 +110,6 @@ namespace TowerDefense {
             }
 
             OutGoal = Actor->GetActorLocation() + Direction.Normalized() * mGoalStandOff;
-
-            // NavMesh는 요청 지점 위아래 0.45m 안의 바닥만 찾으므로 목표를 유닛 발 높이로 내립니다.
-            const Engine::UCapsuleComponent* Capsule{Unit.GetCapsuleComponent()};
-            OutGoal.z = Unit.GetActorLocation().z - (Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f);
             return true;
         }
 
