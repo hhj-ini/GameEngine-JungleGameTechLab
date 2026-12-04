@@ -1,4 +1,5 @@
 local controller, mode, preview
+local previewModel
 local rangeMarker, rangeCenter, rangeRadius
 local selectedBuilding, selectedAttack
 local inspectedHealth, inspectedName
@@ -154,6 +155,9 @@ local function showRange(center, radius)
 end
 
 local function hideFootprint()
+    if previewModel and previewModel:IsValid() then
+        previewModel:SetVisible(false)
+    end
     if preview and preview:IsValid() then
         preview:SetVisible(false)
     end
@@ -177,6 +181,10 @@ local function showPreview(center, size, blocked)
             part:SetHiddenInGame(not blocked)
         end
         lastBlocked = blocked
+    end
+    if previewModel and previewModel:IsValid() then
+        previewModel:SetActorLocation(center)
+        previewModel:SetVisible(true)
     end
     preview:SetVisible(true)
     showRange(center, controller:GetProperty("TowerPreviewRange"))
@@ -344,6 +352,7 @@ end
 
 function BeginPlay()
     mode = World.GetGameMode()
+    previewModel = World.FindActor("Tower Model Preview")
     preview = World.FindActor("Placement Preview")
     if preview then
         for i = 1, 3 do
