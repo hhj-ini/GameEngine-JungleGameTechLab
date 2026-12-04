@@ -13,6 +13,7 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
+#include "TowerDefense/Combat/ATDProjectile.h"
 
 #include <utility>
 
@@ -79,6 +80,10 @@ namespace TowerDefense {
         Engine::AActor::BeginPlay();
 
         ApplyLevelStats();
+
+        if (TowerDefense::UAttackComponent * Attack{ GetAttackComponent() }) {
+            Attack->SetProjectileClass(TowerDefense::ATDProjectile::StaticClass());
+        }
 
         if (TowerDefense::UTDBuildingComponent * Building{ GetBuildingComponent() }) {
             // Building은 이 타워가 소유하므로 this 캡처는 타워보다 오래 살지 않습니다.

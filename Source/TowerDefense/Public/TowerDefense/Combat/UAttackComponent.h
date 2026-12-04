@@ -76,7 +76,13 @@ namespace TowerDefense {
 
         FAttackFiredDelegate& GetOnAttackFired();
 
+
     private:
+        bool LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info);
+
+        UPROPERTY(Edit, Serialize, Category = "Attack")
+        float mMuzzleHeight{ 1.5f };
+
         /**
          * @brief 공격이 닿는 거리입니다. 사거리 데칼(D)도 이 값을 씁니다.
          */
@@ -105,6 +111,15 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::AActor> mTarget{};
         float mCooldownRemaining{};
         FAttackFiredDelegate mOnAttackFired{};
+
+        FVector ComputeAimPoint(const Engine::AActor* Target, const FVector& Muzzle, float ProjectileSpeed) const;
+
+        UPROPERTY(Edit, Serialize, Category = "Attack", Meta = (LuaReadable = "true"))
+        bool mPredictiveAim{ true };
+
+        CoreUObject::TObjectRef<Engine::AActor> mTrackedTarget{};
+        FVector mTrackedLocation{};
+        FVector mTrackedVelocity{};
     };
 
 }
