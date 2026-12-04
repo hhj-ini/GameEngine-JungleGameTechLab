@@ -1542,6 +1542,9 @@ void FContentBrowserWidget::FixUpRedirectors(const std::filesystem::path& Direct
             return;
         }
 
+        // 에셋 관리자를 거치지 않고 지웠으므로 옛 경로의 해석 결과를 버립니다.
+        Assets.InvalidateLoadPaths();
+
         if (EmptyRedirectorDirectory) {
             std::filesystem::remove(Writable.parent_path(), Code);
         }

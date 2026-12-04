@@ -14,6 +14,7 @@ namespace Asset {
 
 struct FMatrix;
 struct FRay;
+struct FVector;
 
 namespace Engine {
 
@@ -32,5 +33,16 @@ namespace Engine {
      * @return 최근접 교차를 찾으면 true이며 Distance에 월드 거리를 기록합니다.
      */
     bool RaycastMesh(const Asset::FMeshData* Mesh, const FMatrix& World, const FRay& Ray, float& Distance);
+
+    /**
+     * @brief 월드 공간 광선과 캡슐 표면의 가장 가까운 교차를 검사합니다. 광선이 안에서 출발하면 나가는 면을 찾습니다.
+     * @param[in] Start 원기둥 축의 한쪽 끝이며 그 끝 반구의 중심입니다.
+     * @param[in] End 원기둥 축의 다른 쪽 끝입니다. Start와 같으면 구입니다.
+     * @param[in] Radius 캡슐 반지름입니다.
+     * @param[in] Ray 월드 공간 광선입니다.
+     * @param[in,out] Distance 검사할 최대 거리이며, 더 가까운 교차를 찾으면 그 거리로 바꿉니다.
+     * @return 더 가까운 교차를 찾으면 true입니다.
+     */
+    bool RaycastCapsule(const FVector& Start, const FVector& End, float Radius, const FRay& Ray, float& Distance);
 
 }

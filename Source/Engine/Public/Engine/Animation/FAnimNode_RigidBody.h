@@ -49,6 +49,12 @@ namespace Engine {
 
         void Evaluate(Engine::FPoseContext& Output) override;
 
+        /**
+         * @brief 물리 스텝을 Evaluate에서 돌리므로 건너뛸 수 없다고 알립니다.
+         * @return 항상 true입니다.
+         */
+        bool AdvancesStateInEvaluate() const override;
+
         const Core::FString& GetNodeType() const override;
 
         void GetPoseInputs(Core::TArray<Engine::FAnimNodePoseInput>& OutInputs) override;

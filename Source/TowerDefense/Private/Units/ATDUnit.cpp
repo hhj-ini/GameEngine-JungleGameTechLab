@@ -6,11 +6,24 @@
 
 #include "TowerDefense/Units/ATDUnit.h"
 
+#include "Engine/Component/USkeletalMeshComponent.h"
+
 namespace TowerDefense {
 
     TowerDefense::ATDUnit::ATDUnit() = default;
 
     TowerDefense::ATDUnit::~ATDUnit() = default;
+
+    bool TowerDefense::ATDUnit::InitializeDefaultComponents() {
+        if (!Engine::ACharacter::InitializeDefaultComponents()) {
+            return false;
+        }
+
+        // 유닛은 캡슐이 광선을 받습니다. 메시를 레이캐스트 대상에서 빼면 캐릭터별 변형 사본이 만들어지지 않습니다.
+        GetMesh()->SetRaycastTarget(false);
+
+        return true;
+    }
 
     void TowerDefense::ATDUnit::BeginPlay() {
         Engine::ACharacter::BeginPlay();

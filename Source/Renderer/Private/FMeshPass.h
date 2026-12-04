@@ -50,6 +50,15 @@ namespace Renderer {
         static bool IsVisible(const FMatrix& ViewProjection, const FBox& Bounds);
 
         /**
+         * @brief 프리미티브 경계가 방향광 캐스터 영역, 영역이 없으면 뷰 절두체에 들어오는지 검사합니다.
+         * @param[in] Primitive 검사할 렌더 프리미티브입니다.
+         * @param[in] ViewProjection 월드 좌표를 클립 공간으로 변환하는 행렬입니다.
+         * @param[in] DirectionalShadowCull 방향광 캐스터 영역이며 없으면 nullptr입니다.
+         * @return 들어올 수 있으면 true입니다.
+         */
+        static bool IsInView(const Renderer::FScenePrimitive& Primitive, const FMatrix& ViewProjection, const FDirectionalShadowCull* DirectionalShadowCull);
+
+        /**
          * @brief 파이프라인 조회와 메시 자원 생성에 사용할 렌더러 의존성을 보관합니다.
          * @param[in] Renderer 파이프라인과 기본 머티리얼을 조회할 렌더러입니다.
          * @param[in] Device 메시·머티리얼 GPU 자원 생성에 사용할 Direct3D 장치의 비소유 주소입니다.
@@ -91,6 +100,16 @@ namespace Renderer {
          * @return 패스에 필요한 기본 파이프라인을 준비하면 true입니다.
          */
         bool BuildCommands(const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family, const FMatrix& ViewProjection, const FLandscapeViewLods* LandscapeLods, const FDirectionalShadowCull* DirectionalShadowCull, Core::TArray<Renderer::FMeshDrawCommand>& Commands, Uint32& Primitives);
+
+        /**
+         * @brief 드로 목록을 만들지 않고 이 패스의 대상 중 뷰에 들어오는 프리미티브를 보인 것으로 기록합니다.
+         * @details 그림자 타일을 캐시에서 재사용하는 프레임에도 그 타일의 캐스터가 화면에 영향을 준다는 사실을 남깁니다.
+         * @param[in] Scene 기록할 렌더 장면입니다.
+         * @param[in] Family 표시 플래그를 가진 현재 뷰 요청입니다.
+         * @param[in] ViewProjection 프러스텀 컬링에 사용할 월드→클립 행렬입니다.
+         * @param[in] DirectionalShadowCull 방향광 캐스터 영역이며 없으면 nullptr입니다.
+         */
+        void MarkVisiblePrimitives(const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family, const FMatrix& ViewProjection, const FDirectionalShadowCull* DirectionalShadowCull) const;
 
     protected:
         /**

@@ -9,6 +9,7 @@
 #include "Core/Types.h"
 #include "CoreUObject/TDelegate.h"
 #include "Engine/AGameMode.h"
+#include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDGameMode.generated.h"
 
 namespace CoreUObject {
@@ -22,6 +23,7 @@ namespace TowerDefense {
     /**
      * @brief 한 판의 규칙을 가진 게임 모드입니다. (소유: C)
      * @details 월드에서 UWorld::GetAuthGameMode()로 얻어 Cast해서 씁니다.
+     *          승패: 적 본진이 죽으면 승리, 아군 본진이 죽으면 패배입니다. 웨이브 종료는 승패와 무관합니다.
      */
     UCLASS()
     class ATDGameMode : public Engine::AGameMode {
@@ -57,12 +59,23 @@ namespace TowerDefense {
          */
         virtual Engine::AActor* TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location);
 
-        /** @brief 웨이브 시작·종료를 알립니다. 웨이브 러너(B)가 호출합니다. */
+        /** @brief 웨이브 시작·종료를 알립니다. 웨이브 러너(B)가 호출합니다. 승패와는 무관합니다. */
         void NotifyWaveStarted(Int32 WaveIndex);
         void NotifyWaveEnded(Int32 WaveIndex);
 
-        /** @brief 본진이 파괴되면 승패를 확정합니다. */
+        /** @brief 승패를 확정합니다. 등록된 본진의 OnDeath에서 자동으로 호출됩니다. 두 번째 호출부터는 무시합니다. */
         void EndGame(bool Victory);
+
+        /**
+         * @brief 본진을 등록합니다. 본진 액터가 BeginPlay에서 자기 UHealthComponent를 넘깁니다.
+         * @details Team이 Ally면 아군 본진(사망 시 패배), Enemy면 적 본진(사망 시 승리)입니다.
+         */
+        void RegisterBase(TowerDefense::UHealthComponent* Base);
+
+        /**
+         * @brief 진영의 본진을 돌려줍니다. 없으면 nullptr입니다. B: 적 유닛의 진격 목표로 씁니다.
+         */
+        TowerDefense::UHealthComponent* GetBase(TowerDefense::ETeam Team) const;
 
         /** @brief 전투 대상 목록입니다. UHealthComponent가 BeginPlay/EndPlay에서 스스로 등록·해제합니다. */
         void RegisterCombatant(TowerDefense::UHealthComponent* Health);
@@ -81,7 +94,13 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Economy", Meta = (LuaReadable = "true"))
         Int32 mGold{200};
 
+        void HandleAllyBaseDeath(Engine::AActor* Killer);
+        void HandleEnemyBaseDeath(Engine::AActor* Killer);
+
         Core::TArray<TowerDefense::UHealthComponent*> mCombatants{};
+        TowerDefense::UHealthComponent* mAllyBase{};
+        TowerDefense::UHealthComponent* mEnemyBase{};
+
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Int32 mCurrentWave{-1};
 

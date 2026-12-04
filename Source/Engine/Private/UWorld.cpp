@@ -16,7 +16,6 @@
 #include "Engine/EngineStats.h"
 #include "Engine/Component/ULightComponentBase.h"
 
-#include "Engine/MeshPicking.h"
 #include "Engine/Component/UMeshComponent.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/Component/UBillboardComponent.h"
@@ -40,6 +39,7 @@
 #include "Engine/Subsystem/UWorldSubsystem.h"
 #include "Engine/WorldPartition/UWorldPartitionSubsystem.h"
 #include "Engine/FWorldHit.h"
+#include "Engine/MeshPicking.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FTransform.h"
@@ -1491,6 +1491,11 @@ namespace Engine {
             }
             mTime += DeltaTime;
             ++mTickCount;
+        }
+
+        // 컴포넌트는 지난 렌더에서 자신이 쓰였는지를 보고 이번 Tick의 작업을 줄이므로 먼저 기록을 넘깁니다.
+        if (mScene != nullptr) {
+            mScene->AdvanceVisibilityFrame();
         }
 
         mTickTaskManager.StartFrame(*this, DeltaTime.GetBase(), EditorTick);
