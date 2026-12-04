@@ -321,7 +321,7 @@ namespace Engine {
 
 		if (World != nullptr) {
 			if (const Engine::AHUD* Hud{World->GetHUD()}) {
-				Hud->CollectHUDDrawCommands(mWidgetDrawList, ViewportSize);
+				Hud->CollectHUDDrawCommands(mWidgetDrawList, ViewportSize, CanRenderScene ? &View : nullptr);
 			}
 		}
 

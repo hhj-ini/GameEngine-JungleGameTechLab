@@ -1,5 +1,7 @@
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "Core/Log/Log.h"
+#include "Core/Math/FRay.h"
+#include "Engine/FSceneView.h"
 #include "Engine/Component/ULuaScriptComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UI/UButton.h"
@@ -20,11 +22,14 @@ namespace TowerDefense {
 
     DEFINE_LOG_CATEGORY_STATIC(LogBattlefieldHUD, Log, All);
 
-    void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize) const {
-        Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, ViewportSize);
+    void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View) const {
+        Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, ViewportSize, View);
 
         if (!IsHUDVisible()) {
             return;
+        }
+        if (View != nullptr) {
+            DrawMinimap(OutDrawList, *View);
         }
         DrawOrderCursor(OutDrawList, ViewportSize);
 
@@ -107,6 +112,7 @@ namespace TowerDefense {
         }
 
         mRootPanel = CoreUObject::MakeObjectRef(Panel);
+        mMinimapSlot = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MinimapSlot")));
         mProductionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ProductionPanel")));
         mUpgradePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("UpgradePanel")));
         mProductionBar = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UProgressBar>(FindWidget("ProductionBar")));
@@ -424,7 +430,68 @@ namespace TowerDefense {
         return false;
     }
 
+    Engine::FWidgetRect ATDBattlefieldHUD::GetMinimapRect(const FVector2& ViewportSize) const {
+        const auto* Slot{mMinimapSlot.Get()};
+        const float SpanX{mMinimapBounds.z - mMinimapBounds.x};
+        const float SpanY{mMinimapBounds.w - mMinimapBounds.y};
+        if (!IsHUDVisible() || !Slot || !Slot->IsRendered() || SpanX <= 0 || SpanY <= 0) {
+            return {};
+        }
+
+        // 위쪽은 월드 +X, 오른쪽은 +Y입니다. 긴 전장도 슬롯 안에서 비율을 유지합니다.
+        const auto Box{Slot->ComputeRect({0, 0, ViewportSize.x, ViewportSize.y})};
+        const float Scale{std::min(Box.mWidth / SpanY, Box.mHeight / SpanX)};
+        const float Width{SpanY * Scale}, Height{SpanX * Scale};
+        return {Box.mX + (Box.mWidth - Width) / 2, Box.mY + (Box.mHeight - Height) / 2, Width, Height};
+    }
+
+    void ATDBattlefieldHUD::DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
+        const auto Rect{GetMinimapRect(View.mSize)};
+        if (Rect.mWidth <= 0 || Rect.mHeight <= 0) {
+            return;
+        }
+        const auto Depth{mMinimapSlot.Get()->GetZOrder()};
+        DrawList.AddSolidRect(Rect, {0.10f, 0.16f, 0.16f, 1}, Depth);
+
+        const FVector2 Pixels[]{{0, 0}, {View.mSize.x, 0}, View.mSize, {0, View.mSize.y}, View.mSize * 0.5f};
+        FVector2 Points[5];
+        for (int Index = 0; Index < 5; ++Index) {
+            FRay Ray;
+            if (!View.Deproject(Pixels[Index], Ray) || Ray.mDirection.z >= -0.0001f) {
+                return;
+            }
+            const float Distance{(mMinimapGroundZ - Ray.mOrigin.z) / Ray.mDirection.z};
+            if (Distance < 0) {
+                return;
+            }
+            const FVector Ground{Ray.mOrigin + Ray.mDirection * Distance};
+            const float U{(Ground.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y)};
+            const float V{(mMinimapBounds.z - Ground.x) / (mMinimapBounds.z - mMinimapBounds.x)};
+            Points[Index] = {Rect.mX + U * Rect.mWidth, Rect.mY + V * Rect.mHeight};
+        }
+
+        const FVector4 Outline{0.85f, 0.94f, 0.88f, 1};
+        for (int Edge = 0; Edge < 4; ++Edge) {
+            DrawList.AddLine(Points[Edge], Points[(Edge + 1) % 4], 1.5f, Rect, Outline, Depth);
+        }
+        // 시야가 전장보다 넓어 네 변이 모두 잘려도 카메라 중심은 남깁니다.
+        DrawList.AddLine(Points[4], Points[4], 4.0f, Rect, Outline, Depth);
+    }
+
+    void ATDBattlefieldHUD::SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect) {
+        mMinimapU = std::clamp((Position.x - Rect.mX) / Rect.mWidth, 0.0f, 1.0f);
+        mMinimapV = std::clamp((Position.y - Rect.mY) / Rect.mHeight, 0.0f, 1.0f);
+    }
+
     bool ATDBattlefieldHUD::HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) {
+        if (mDraggingMinimap) {
+            const auto Rect{GetMinimapRect(ViewportSize)};
+            // 창 밖이거나 포커스를 잃으면 마지막으로 받은 위치를 유지합니다.
+            if (Rect.mWidth > 0 && Rect.mHeight > 0 && Position.x >= 0 && Position.y >= 0 && mResultTitle.empty()) {
+                SetMinimapTarget(Position, Rect);
+            }
+            return true;
+        }
         return Engine::AGameHUD::HandlePointerMove(Position, ViewportSize) || IsOverInfoPanel(Position, ViewportSize);
     }
 
@@ -443,7 +510,21 @@ namespace TowerDefense {
             }
             return true;
         }
+        const auto Rect{GetMinimapRect(ViewportSize)};
+        if (mResultTitle.empty() && Rect.mWidth > 0 && Rect.mHeight > 0 && Rect.Contains(Position.x, Position.y)) {
+            mDraggingMinimap = true;
+            SetMinimapTarget(Position, Rect);
+            return true;
+        }
         return IsOverInfoPanel(Position, ViewportSize);
+    }
+
+    bool ATDBattlefieldHUD::HandlePointerUp(const FVector2& Position, const FVector2& ViewportSize) {
+        if (mDraggingMinimap) {
+            mDraggingMinimap = false;
+            return true;
+        }
+        return Engine::AGameHUD::HandlePointerUp(Position, ViewportSize);
     }
 
 }

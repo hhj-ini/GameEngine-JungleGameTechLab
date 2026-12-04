@@ -10,6 +10,7 @@ local orderNotice, orderTime = "", 0
 local traceEnabled = false
 local hatch = {}
 local lastBlocked
+local minimapMap
 local rejectedX, rejectedY, rejectedReason
 
 local function show(property, value)
@@ -463,6 +464,27 @@ function BeginPlay()
 end
 
 function Tick(dt)
+    local map = World.BattlefieldMap
+    if minimapMap ~= map then
+        minimapMap = map
+        if map then
+            Actor:SetVector4Property("MinimapBounds", map.min.x, map.min.y, map.max.x, map.max.y)
+            Actor:SetFloatProperty("MinimapGroundZ", map.height)
+        else
+            Actor:SetVector4Property("MinimapBounds", 0, 0, 0, 0)
+        end
+    end
+
+    local u = Actor:GetProperty("MinimapU")
+    if u >= 0 then
+        if map and World.CenterBattlefieldCamera and not isLocked() then
+            local v = Actor:GetProperty("MinimapV")
+            World.CenterBattlefieldCamera(map.max.x - v * (map.max.x - map.min.x),
+                map.min.y + u * (map.max.y - map.min.y))
+        end
+        Actor:SetFloatProperty("MinimapU", -1)
+    end
+
     if orderNotice ~= "" then
         orderTime = orderTime - dt
         if orderTime <= 0 then

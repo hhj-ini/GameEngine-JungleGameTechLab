@@ -140,6 +140,10 @@ namespace Renderer {
 			Constants.mUVRect = Command.mUVRect;
 			Constants.mColor = Command.mColor;
 			Constants.mOptions = {UseTexture ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+			if (Command.mType == Engine::EWidgetDrawCommandType::Line) {
+				Constants.mUVRect = Command.mLineEndpoints;
+				Constants.mOptions.y = Command.mLineWidth;
+			}
 
 			mConstants.Update(Context, Constants);
 			mConstants.Bind(Context, RenderCore::EShaderStage::Vertex | RenderCore::EShaderStage::Pixel, 0u);

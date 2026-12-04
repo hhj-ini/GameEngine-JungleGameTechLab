@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Math/FVector2.h"
 #include "Core/Math/FVector4.h"
 #include "Core/Types.h"
 
@@ -15,7 +16,8 @@ namespace Engine {
 	enum class EWidgetDrawCommandType : Uint8 {
 		SolidRect,
 		TexturedRect,
-		Text
+		Text,
+		Line
 	};
 
 	// 텍스트 수평 정렬 방식
@@ -54,6 +56,8 @@ namespace Engine {
 		FVector4 mUVRect{0.0f, 0.0f, 1.0f, 1.0f};
 		Asset::UTexture2D* mTexture{};
 		Core::FString mText{};
+		FVector4 mLineEndpoints{};
+		float mLineWidth{};
 		float mFontSize{24.0f};
 		Engine::EWidgetHorizontalAlignment mHorizontalAlignment{Engine::EWidgetHorizontalAlignment::Left};
 		Engine::EWidgetVerticalAlignment mVerticalAlignment{Engine::EWidgetVerticalAlignment::Center};
@@ -85,6 +89,28 @@ namespace Engine {
 			Command.mSequence = mNextSequence++;
 			Command.mRect = Rect;
 			Command.mColor = Color;
+			mCommands.push_back(std::move(Command));
+		}
+
+		// 선분을 덮는 영역 중 클립 사각형 안쪽만 그립니다.
+		void AddLine(const FVector2& Start, const FVector2& End, float Width, const FWidgetRect& Clip, const FVector4& Color, Int32 ZOrder) {
+			const float Margin{Width * 0.5f + 0.5f};
+			const float Left{std::max(Clip.mX, std::min(Start.x, End.x) - Margin)};
+			const float Top{std::max(Clip.mY, std::min(Start.y, End.y) - Margin)};
+			const float Right{std::min(Clip.mX + Clip.mWidth, std::max(Start.x, End.x) + Margin)};
+			const float Bottom{std::min(Clip.mY + Clip.mHeight, std::max(Start.y, End.y) + Margin)};
+			if (Width <= 0 || Left >= Right || Top >= Bottom) {
+				return;
+			}
+
+			FWidgetDrawCommand Command{};
+			Command.mType = EWidgetDrawCommandType::Line;
+			Command.mRect = {Left, Top, Right - Left, Bottom - Top};
+			Command.mLineEndpoints = {Start.x, Start.y, End.x, End.y};
+			Command.mLineWidth = Width;
+			Command.mColor = Color;
+			Command.mZOrder = ZOrder;
+			Command.mSequence = mNextSequence++;
 			mCommands.push_back(std::move(Command));
 		}
 

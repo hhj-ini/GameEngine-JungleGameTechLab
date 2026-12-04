@@ -4,6 +4,7 @@
 #include "ATDBattlefieldHUD.generated.h"
 
 namespace Engine {
+    struct FWidgetRect;
     class UImage;
     class UTextBlock;
     class UWidget;
@@ -20,11 +21,30 @@ namespace TowerDefense {
     public:
         bool InitializeDefaultComponents() override;
         void BeginPlay() override;
-        void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize) const override;
+        void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View = nullptr) const override;
         bool HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) override;
         bool HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) override;
+        bool HandlePointerUp(const FVector2& Position, const FVector2& ViewportSize) override;
 
     private:
+        Engine::FWidgetRect GetMinimapRect(const FVector2& ViewportSize) const;
+        void DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
+        void SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect);
+        CoreUObject::TObjectRef<Engine::UImage> mMinimapSlot{};
+        bool mDraggingMinimap{};
+
+        /** @brief 전장 지면의 최소 XY와 최대 XY입니다. */
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        FVector4 mMinimapBounds{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        float mMinimapGroundZ{};
+
+        /** @brief 미니맵에서 요청한 위치입니다. Lua가 처리하면 U를 -1로 되돌립니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        float mMinimapU{-1.0f};
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mMinimapV{};
+
         /** @brief Lua가 지정한 드래그 박스의 좌상단 픽셀 좌표와 폭·높이입니다. */
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         FVector4 mSelectionRect{};

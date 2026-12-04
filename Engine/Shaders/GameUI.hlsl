@@ -33,6 +33,14 @@ FPixelInput VertexMain(uint VertexId : SV_VertexID) {
 }
 
 float4 PixelMain(FPixelInput Input) : SV_TARGET {
+	if (Options.y > 0.0f) {
+		float2 Segment = UVRect.zw - UVRect.xy;
+		float2 Offset = Input.Position.xy - UVRect.xy;
+		float T = saturate(dot(Offset, Segment) / max(dot(Segment, Segment), 0.0001f));
+		float Coverage = saturate(Options.y * 0.5f + 0.5f - length(Offset - Segment * T));
+		return float4(Color.rgb, Color.a * Coverage);
+	}
+
 	float4 Sampled = float4(1.0f, 1.0f, 1.0f, 1.0f);
 
 	if (Options.x > 0.5f) {
