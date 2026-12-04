@@ -105,6 +105,7 @@ namespace TowerDefense {
 
         mRootPanel = CoreUObject::MakeObjectRef(Panel);
         mMinimapSlot = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MinimapSlot")));
+        mMinimapFrame = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MinimapFrame")));
         mProductionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ProductionPanel")));
         mUpgradePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("UpgradePanel")));
         mProductionBar = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UProgressBar>(FindWidget("ProductionBar")));
@@ -413,7 +414,7 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-        for (auto* Panel : {mCommandConsole.Get(), mControlsPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
+        for (auto* Panel : {mCommandConsole.Get(), mMinimapFrame.Get(), mControlsPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                 return true;
             }

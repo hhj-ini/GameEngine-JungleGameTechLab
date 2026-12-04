@@ -31,6 +31,7 @@ namespace TowerDefense {
         void DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         void SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect);
         CoreUObject::TObjectRef<Engine::UImage> mMinimapSlot{};
+        CoreUObject::TObjectRef<Engine::UImage> mMinimapFrame{};
         bool mDraggingMinimap{};
 
         /** @brief 전장 지면의 최소 XY와 최대 XY입니다. */
