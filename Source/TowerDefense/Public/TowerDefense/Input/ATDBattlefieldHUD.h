@@ -28,6 +28,7 @@ namespace TowerDefense {
         bool InitializeDefaultComponents() override;
         void BeginPlay() override;
         void Tick(float DeltaTime) override;
+        bool DrawsMouseCursor() const override;
         void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View = nullptr) const override;
         bool HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) override;
         bool HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) override;

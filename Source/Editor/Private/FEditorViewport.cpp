@@ -93,6 +93,9 @@ namespace Editor {
     void Editor::FEditorViewport::Draw() {
         if (mViewport != nullptr) {
             mViewport->Draw();
+            if (mPlayClient != nullptr && mPlayFocused && mPlayImageHovered && mPlayClient->UsesHUDCursor()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+            }
         }
     }
 

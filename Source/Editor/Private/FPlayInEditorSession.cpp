@@ -69,7 +69,7 @@ namespace Editor {
     }
 
     void FPlayInEditorSession::DrawPlayWindow() {
-        if (mPlayWindow != nullptr && !mPlayWindow->Draw()) {
+        if (mPlayWindow != nullptr && !mPlayWindow->Draw(mGameClient.UsesHUDCursor())) {
             mContext->AddLog("PIE window could not present its frame");
             mStopRequested = true;
         }

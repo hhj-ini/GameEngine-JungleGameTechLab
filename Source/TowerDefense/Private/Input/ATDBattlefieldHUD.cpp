@@ -136,14 +136,15 @@ namespace TowerDefense {
             {0.97f, 0.96f, 0.90f, 1}, Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, Layer);
     }
 
+    bool ATDBattlefieldHUD::DrawsMouseCursor() const {
+        return IsHUDVisible() && mOrderCursor.z == 2.0f && mAttackCursorIcon.Get() != nullptr;
+    }
+
     void ATDBattlefieldHUD::DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
-        if (mOrderCursor.z != 2.0f) {
+        if (!DrawsMouseCursor()) {
             return;
         }
         const auto* Icon{mAttackCursorIcon.Get()};
-        if (Icon == nullptr) {
-            return;
-        }
 
         // 조준점의 정렬 기준을 실제 피킹 좌표에 고정합니다.
         const auto Rect{Icon->ComputeRect({mOrderCursor.x, mOrderCursor.y, ViewportSize.x, ViewportSize.y})};

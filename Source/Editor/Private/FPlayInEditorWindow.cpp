@@ -91,7 +91,8 @@ namespace Editor {
         mInputCaptured = false;
     }
 
-    bool FPlayInEditorWindow::Draw() {
+    bool FPlayInEditorWindow::Draw(bool UsesHUDCursor) {
+        mPlatform.SetClientCursorHidden(UsesHUDCursor && mPlatform.GetInput().IsGameInputEnabled());
         const Uint32 Width{mPlatform.GetWidth()};
         const Uint32 Height{mPlatform.GetHeight()};
 
