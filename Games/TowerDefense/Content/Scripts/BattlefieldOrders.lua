@@ -142,9 +142,70 @@ local function reportOrder(action, count, target)
     end
 end
 
+-- M6 진형 1단계 (B): 여러 명에게 이동을 내리면 한 점에 몰리지 않게 목적지 주변에 인원수만큼 자리를 만들어 나눠 줍니다.
+-- 언리얼 엔진에는 진형 기능이 없어서 직접 만듭니다. 자리 배정은 지금은 선택 순서대로이고, 2단계에서 이동 거리가 짧아지게 바꿉니다.
+local FormationSpacing = 1.2 -- 자리 사이 간격(m). 유닛 지름 0.7m + 여유 0.5m.
+
+-- 목적지 target을 가운데로, 무리가 걸어가는 방향(facing)을 앞으로 하는 격자 자리를 count개 만듭니다.
+-- 예: 4명, 앞 = +X → 2열 2줄, 자리 = target + (앞 ±0.6, 옆 ±0.6).
+-- 예: 5명 → 3열 2줄, 앞줄 3명, 뒷줄 2명(가운데 정렬).
+local function makeFormationSlots(target, count, facingX, facingY)
+    local cols = math.ceil(math.sqrt(count))
+    local rows = math.ceil(count / cols)
+    -- 옆(오른쪽) 방향 = 앞 방향을 +90° 돌린 것입니다. 예: 앞 (1, 0) → 옆 (0, 1).
+    local rightX, rightY = -facingY, facingX
+    local slots = {}
+    for i = 0, count - 1 do
+        local row = math.floor(i / cols)
+        local col = i % cols
+        local inRow = (row == rows - 1) and (count - row * cols) or cols
+        local side = (col - (inRow - 1) / 2) * FormationSpacing     -- 가운데 0, 왼쪽 음수, 오른쪽 양수
+        local ahead = ((rows - 1) / 2 - row) * FormationSpacing     -- 앞줄 양수, 뒷줄 음수
+        local x = target.x + facingX * ahead + rightX * side
+        local y = target.y + facingY * ahead + rightY * side
+        local slot = Vector.new(x, y, target.z)
+        -- 자리가 벽이나 NavMesh 밖이면 목적지 쪽에서 닿는 가장 가까운 점으로 당깁니다. 그것도 없으면 목적지 그대로.
+        slots[#slots + 1] = World.FindReachableNavigationPoint(target, slot) or target
+    end
+    return slots
+end
+
+-- 선택된 유닛마다 자리를 하나씩 줍니다. 돌려주는 표: 유닛 id → 자리.
+local function assignFormationSlots(selected, target)
+    local ids = {}
+    local centerX, centerY = 0, 0
+    for id, unit in pairs(selected) do
+        if unit.command:IsValid() then
+            local pos = unit.command.Owner:GetActorLocation()
+            ids[#ids + 1] = id
+            centerX, centerY = centerX + pos.x, centerY + pos.y
+        end
+    end
+    if #ids <= 1 then
+        return nil -- 한 명이면 목적지 그대로
+    end
+    table.sort(ids) -- 같은 선택이면 매번 같은 순서가 되게 합니다.
+
+    -- 앞 방향 = 무리 중심 → 목적지. 예: 중심 (0, 0), 목적지 (6, 8) → (0.6, 0.8).
+    centerX, centerY = centerX / #ids, centerY / #ids
+    local dx, dy = target.x - centerX, target.y - centerY
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length < 0.01 then
+        dx, dy, length = 1, 0, 1
+    end
+    local slots = makeFormationSlots(target, #ids, dx / length, dy / length)
+
+    local result = {}
+    for i, id in ipairs(ids) do
+        result[id] = slots[i]
+    end
+    return result
+end
+
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = 0
+    local slots = kind ~= "Attack" and assignFormationSlots(selected, target) or nil
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
             if kind == "Attack" then
@@ -152,7 +213,7 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
                     focusByUnit[id] = {command = unit.command, health = unit.health, target = target, targetHealth = health}
                     issued = issued + 1
                 end
-            elseif unit.command:SetVectorProperty(destinationProperty, target) then
+            elseif unit.command:SetVectorProperty(destinationProperty, (slots and slots[id]) or target) then
                 focusByUnit[id] = nil
                 issued = issued + 1
             end
