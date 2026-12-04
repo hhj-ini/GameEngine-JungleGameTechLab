@@ -1,8 +1,14 @@
 -- 전장 설정의 초점 영역을 따라 움직인다. 좌표 단위는 미터다.
-local pitch = -50
+-- 내려다보는 각(Pitch)과 방향(Yaw)은 맵에 놓은 카메라의 회전값을 따른다.
+local pitch, yaw = -50, 0
+local forwardX, forwardY = 1, 0
 local focusX, focusY, distance = 0, 0, 26
 local moveSpeed, zoomStep = 14, 2.5
+local minDistance, maxDistance = 12, 40
+local farZoomRate = 0.2
 local edgeWidth = 32
+local followRate = 6
+local focusZ, targetZ
 local grabX, grabY
 
 local function clamp(value, low, high)
@@ -23,12 +29,42 @@ local function edgeAxis(pixel, size)
     return 0
 end
 
+local function readPlacedView()
+    local rotation = Actor:GetActorTransform():GetRotator()
+    -- 수평이거나 위를 보는 값은 지면을 비출 수 없으므로 기본 각을 쓴다.
+    if rotation.Pitch < -1 then
+        pitch = math.max(rotation.Pitch, -89)
+    end
+    yaw = rotation.Yaw
+    forwardX, forwardY = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
+end
+
 local function updateCamera()
     local angle = math.rad(pitch)
+    local back = math.cos(angle) * distance
     local pose = Actor:GetActorTransform()
-    pose:SetRotator(Rotator.new(pitch, 0, 0))
-    pose.Location = Vector.new(focusX - math.cos(angle) * distance, focusY, World.BattlefieldMap.height - math.sin(angle) * distance)
+    pose:SetRotator(Rotator.new(pitch, yaw, 0))
+    pose.Location = Vector.new(focusX - forwardX * back, focusY - forwardY * back, focusZ - math.sin(angle) * distance)
     Actor:SetActorTransform(pose)
+end
+
+local function setFocus(x, y)
+    local map = World.BattlefieldMap
+    focusX = clamp(x, map.min.x, map.max.x)
+    focusY = clamp(y, map.min.y, map.max.y)
+    targetZ = map.heightAt(focusX, focusY)
+end
+
+-- 지형 높이가 바뀌는 곳(절벽, 경사로)에서 화면이 튀지 않게 천천히 따라간다.
+local function followHeight(dt)
+    if focusZ == targetZ then
+        return
+    end
+    focusZ = focusZ + (targetZ - focusZ) * math.min(1, dt * followRate)
+    if math.abs(targetZ - focusZ) < 0.01 then
+        focusZ = targetZ
+    end
+    updateCamera()
 end
 
 local function groundUnderPointer()
@@ -38,22 +74,22 @@ local function groundUnderPointer()
     end
 
     -- 유닛 위에서 시작해도 같은 바닥 높이에서 전장을 잡는다.
-    local t = (World.BattlefieldMap.height - origin.z) / direction.z
+    local t = (focusZ - origin.z) / direction.z
     return origin.x + direction.x * t, origin.y + direction.y * t
 end
 
 function BeginPlay()
+    readPlacedView()
     World.GetBattlefieldView = function()
         return {x = focusX, y = focusY, distance = distance}
     end
     World.CenterBattlefieldCamera = function(x, y, zoom)
         grabX, grabY = nil, nil
-        local map = World.BattlefieldMap
-        if not map then
+        if not World.BattlefieldMap then
             return
         end
-        focusX = clamp(x, map.min.x, map.max.x)
-        focusY = clamp(y, map.min.y, map.max.y)
+        setFocus(x, y)
+        focusZ = targetZ
         distance = zoom or distance
         updateCamera()
     end
@@ -76,19 +112,26 @@ function Tick(dt)
     end
 
     if Input.IsDown(Key.MouseMiddle) then
-        local x, y = groundUnderPointer()
+        local x, y
+        if focusZ then
+            x, y = groundUnderPointer()
+        end
         if not x then
             grabX, grabY = nil, nil
         elseif Input.WasPressed(Key.MouseMiddle) and not Input.IsDown(Key.MouseLeft) then
             grabX, grabY = x, y
         elseif grabX then
-            focusX = clamp(focusX + grabX - x, map.min.x, map.max.x)
-            focusY = clamp(focusY + grabY - y, map.min.y, map.max.y)
+            -- 잡고 끄는 동안에는 높이를 고정해야 잡은 지점이 흔들리지 않는다.
+            setFocus(focusX + grabX - x, focusY + grabY - y)
             updateCamera()
         end
         return
     end
     grabX, grabY = nil, nil
+    if not focusZ then
+        return
+    end
+    followHeight(dt)
 
     local x, y = axis(Key.Up, Key.Down), axis(Key.Right, Key.Left)
     local dragging = Input.IsDown(Key.MouseLeft) or Input.WasReleased(Key.MouseLeft)
@@ -112,9 +155,11 @@ function Tick(dt)
         return
     end
 
-    local length = math.max(1, math.sqrt(x * x + y * y))
-    focusX = clamp(focusX + x / length * moveSpeed * dt, map.min.x, map.max.x)
-    focusY = clamp(focusY + y / length * moveSpeed * dt, map.min.y, map.max.y)
-    distance = clamp(distance - wheel * zoomStep, 12, 40)
+    -- x는 화면 위쪽, y는 화면 오른쪽 입력이다. 카메라 방향만큼 돌려 월드 이동으로 바꾼다.
+    local step = moveSpeed * dt / math.max(1, math.sqrt(x * x + y * y))
+    setFocus(focusX + (forwardX * x - forwardY * y) * step, focusY + (forwardY * x + forwardX * y) * step)
+    -- 멀리 뺀 상태에서는 휠 한 칸의 이동량을 키운다. 40m까지는 항상 zoomStep이다.
+    local notch = zoomStep + math.max(0, distance - 40) * farZoomRate
+    distance = clamp(distance - wheel * notch, minDistance, map.maxDistance or maxDistance)
     updateCamera()
 end
