@@ -356,6 +356,15 @@ namespace TowerDefense {
                 break;
 
             case TowerDefense::EUnitState::Dead:
+                // 시체 정리: 언리얼 SetLifeSpan처럼 시간이 다 되면 지웁니다. 예: 수명 5초 → 쓰러지고 5초 뒤 사라짐.
+                // Tick 도중 Destroy해도 월드가 이번 순회가 끝난 뒤에 지웁니다(UWorld::FlushPendingActors).
+                mTimeSinceDeath += DeltaTime;
+
+                if (mCorpseLifeSpan > 0.0f && mTimeSinceDeath >= mCorpseLifeSpan) {
+                    UE_LOG(LogTemp, Log, "[Ragdoll] {}: corpse removed after {:.1f}s", GetName(), mTimeSinceDeath);
+                    Destroy();
+                    return;
+                }
                 break;
         }
 
@@ -967,6 +976,7 @@ namespace TowerDefense {
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
         mDeathImpulse = Template.mDeathImpulse;
+        mCorpseLifeSpan = Template.mCorpseLifeSpan;
         mDebugShowState = Template.mDebugShowState;
 
         // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 지연 스폰이면 BeginPlay는 FinishSpawning 때 함께 돕니다.

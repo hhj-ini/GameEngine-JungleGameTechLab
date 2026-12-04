@@ -410,6 +410,17 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Ragdoll")
         float mDeathImpulse{8.0f};
 
+        /**
+         * @brief 죽은 뒤 시체가 남아 있는 시간(초)입니다. 0 이하면 지우지 않습니다.
+         * @details 언리얼 AActor::SetLifeSpan처럼 시간이 다 되면 Destroy합니다. 래그돌 바디는 매 프레임 물리 계산을 쓰고 길도 막으므로 오래 두지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        float mCorpseLifeSpan{5.0f};
+
+        /**
+         * @brief 죽은 뒤 지난 시간(초)입니다.
+         */
+        float mTimeSinceDeath{};
 
         /**
          * @brief Chase 중 마지막으로 경로를 요청한 지점입니다. 목표가 여기서 멀어지면 경로를 다시 잡습니다.
