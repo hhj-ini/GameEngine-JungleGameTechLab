@@ -80,6 +80,22 @@ namespace Engine {
 			return mCommands;
 		}
 
+		void ScaleCommandsFrom(Index_t First, float Scale) {
+			if (Scale == 1.0f) {
+				return;
+			}
+			for (Index_t Index = First; Index < mCommands.size(); ++Index) {
+				auto& Cmd{mCommands[Index]};
+				Cmd.mRect.mX *= Scale;
+				Cmd.mRect.mY *= Scale;
+				Cmd.mRect.mWidth *= Scale;
+				Cmd.mRect.mHeight *= Scale;
+				Cmd.mFontSize *= Scale;
+				Cmd.mLineEndpoints *= Scale;
+				Cmd.mLineWidth *= Scale;
+			}
+		}
+
 		void AddSolidRect(const Engine::FWidgetRect& Rect, const FVector4& Color, Int32 ZOrder) {
 			if (Rect.mWidth <= 0.0f || Rect.mHeight <= 0.0f || Color.w <= 0.0001f) {
 				return;

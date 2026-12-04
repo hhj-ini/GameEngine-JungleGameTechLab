@@ -38,18 +38,32 @@ namespace TowerDefense {
 
     DEFINE_LOG_CATEGORY_STATIC(LogBattlefieldHUD, Log, All);
 
-    void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View) const {
-        Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, ViewportSize, View);
+    static float GetHUDScale(const FVector2& Size) {
+        if (Size.x <= 0 || Size.y <= 0) {
+            return 1.0f;
+        }
+        return std::min(Size.x / 1280.0f, Size.y / 720.0f);
+    }
 
+    void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View) const {
         if (!IsHUDVisible()) {
             return;
         }
+        const float Scale{GetHUDScale(ViewportSize)};
+        const FVector2 LayoutSize{ViewportSize / Scale};
+        const auto First{OutDrawList.GetCommands().size()};
+        Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, LayoutSize, View);
         if (View != nullptr) {
-            DrawMinimap(OutDrawList, *View);
-            DrawPointerHint(OutDrawList, *View);
+            auto LayoutView{*View};
+            LayoutView.mSize = LayoutSize;
+            DrawMinimap(OutDrawList, LayoutView);
+            DrawPointerHint(OutDrawList, LayoutView);
         }
+        DrawCommandTooltip(OutDrawList, LayoutSize);
+        OutDrawList.ScaleCommandsFrom(First, Scale);
+
+        // The cursor hotspot and drag rectangle come from the viewport in physical pixels.
         DrawOrderCursor(OutDrawList, ViewportSize);
-        DrawCommandTooltip(OutDrawList, ViewportSize);
 
         const float X{mSelectionRect.x}, Y{mSelectionRect.y};
         const float Width{mSelectionRect.z}, Height{mSelectionRect.w};
@@ -947,7 +961,9 @@ namespace TowerDefense {
         }
     }
 
-    bool ATDBattlefieldHUD::HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) {
+    bool ATDBattlefieldHUD::HandlePointerMove(const FVector2& Pixel, const FVector2& PixelSize) {
+        const float Scale{GetHUDScale(PixelSize)};
+        const FVector2 Position{Pixel / Scale}, ViewportSize{PixelSize / Scale};
         if (mDraggingMinimap) {
             const auto Rect{GetMinimapRect(ViewportSize)};
             // 창 밖이거나 포커스를 잃으면 마지막으로 받은 위치를 유지합니다.
@@ -971,7 +987,9 @@ namespace TowerDefense {
         return Handled || IsOverInfoPanel(Position, ViewportSize);
     }
 
-    bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) {
+    bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Pixel, const FVector2& PixelSize) {
+        const float Scale{GetHUDScale(PixelSize)};
+        const FVector2 Position{Pixel / Scale}, ViewportSize{PixelSize / Scale};
         mPressedCardUnit.Reset();
         if (Engine::AGameHUD::HandlePointerDown(Position, ViewportSize)) {
             // 누르는 동안 칸이 재배치돼도 다른 유닛에 클릭이 전달되지 않게 합니다.
@@ -1000,7 +1018,8 @@ namespace TowerDefense {
             mDraggingMinimap = false;
             return true;
         }
-        return Engine::AGameHUD::HandlePointerUp(Position, ViewportSize);
+        const float Scale{GetHUDScale(ViewportSize)};
+        return Engine::AGameHUD::HandlePointerUp(Position / Scale, ViewportSize / Scale);
     }
 
 }
