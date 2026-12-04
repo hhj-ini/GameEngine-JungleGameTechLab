@@ -42,9 +42,6 @@ namespace TowerDefense {
         void DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         bool SetMinimapBounds(const FVector4& Bounds);
         FVector2 WorldToMap(const FVector2& WorldXY) const;
-        FVector2 MapToWorld(const FVector2& UV) const;
-        FVector2 mMapUp{1, 0};
-        FVector2 mMapSpan{};
         Core::TArray<CoreUObject::TObjectRef<Engine::ULandscapeComponent>> mMapTiles{};
         CoreUObject::TObjectRef<Asset::UTexture2D> mMinimapImage{};
         std::shared_ptr<Asset::UTexture2D> mMinimapTerrain{};
