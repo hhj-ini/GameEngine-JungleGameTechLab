@@ -8,6 +8,8 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
+#include "TowerDefense/Combat/ATDTower.h"
+#include "CoreUObject/Reflection/UClass.h"
 
 #include <algorithm>
 
@@ -43,12 +45,58 @@ namespace TowerDefense {
         mOnGoldChanged.Broadcast(mGold);
     }
 
-    Engine::AActor* TowerDefense::ATDGameMode::TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location) {
-        // TODO(C): 설치 가능 위치 검사 → TrySpendGold(Cost) → GetWorld()->SpawnActor(TowerClass) 후 Location으로 이동
-        (void)TowerClass;
-        (void)Cost;
-        (void)Location;
-        return nullptr;
+    bool ATDGameMode::CanPlaceTowerAt(const FVector& Location) const
+    {
+        // TODO? : 타워 놓을 때 유닛이 지나가고 있으면 그땐 못놓게 해야하는거 아닌가?? -> 추후 보고 검증 필요시 로직 추가해야함.
+
+        // 타워를 중심으로 한변의 길이가 mTowerSpacing인 정사각형안에는 타워를 놓을 수 없음.
+        
+        // 타워 간격 면적
+        const float SpacingSquared{ mTowerSpacing * mTowerSpacing };
+
+        for (const TowerDefense::UHealthComponent* Health : mCombatants) {
+            const Engine::AActor* Owner{ Health != nullptr ? Health->GetOwner() : nullptr };
+
+            // 전투 대상 중 타워일때만 검증
+            if (CoreUObject::Cast<TowerDefense::ATDTower>(Owner) != nullptr && Owner->GetActorLocation().DistanceSquared(Location) < SpacingSquared) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    Engine::AActor* TowerDefense::ATDGameMode::TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location) 
+    {
+        Engine::UWorld* World{ GetWorld() };
+
+        if (mGameOver || World == nullptr || TowerClass == nullptr) 
+        {
+            return nullptr;
+        }
+
+        // 클래스가 타워클래스가 아니면 설치안하게
+        if (!TowerClass->IsChildOf(TowerDefense::ATDTower::StaticClass())) 
+        {
+            return nullptr;
+        }
+
+        // 위치를 먼저 보고 골드는 나중에 빼기
+        if (!CanPlaceTowerAt(Location) || !TrySpendGold(Cost)) {
+            return nullptr;
+        }
+
+        Engine::AActor* Tower{ World->SpawnActor(TowerClass) };
+
+        if (Tower == nullptr) {
+            AddGold(Cost);
+            // 설치 안됐으면 돈 원상복구
+            return nullptr;
+        }
+
+        Tower->SetActorLocation(Location);
+
+        return Tower;
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveStarted(Int32 WaveIndex) {
