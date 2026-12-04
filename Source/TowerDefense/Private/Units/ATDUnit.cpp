@@ -6,6 +6,7 @@
 
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/FNavMeshMovementProvider.h"
+#include "TowerDefense/Units/UFormationDebugComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
@@ -398,6 +399,19 @@ namespace TowerDefense {
             if (AddComponent(std::move(PathFollowing))) {
                 mPathFollowing = Added;
             }
+        }
+
+        // M6 디버그: 진형 자리 배정의 교환 전·후 선을 그리는 컴포넌트를 붙입니다. Lua가 자리를 넣기 전까지는 아무것도 그리지 않습니다.
+        bool HasFormationDebug{};
+
+        for (const auto& Component : GetComponents()) {
+            HasFormationDebug = HasFormationDebug || CoreUObject::Cast<TowerDefense::UFormationDebugComponent>(Component.get()) != nullptr;
+        }
+
+        if (!HasFormationDebug) {
+            auto FormationDebug{CoreUObject::NewObject<TowerDefense::UFormationDebugComponent>()};
+            FormationDebug->SetName("FormationDebug");
+            AddComponent(std::move(FormationDebug));
         }
 
         // 체력: 맞으면 피격 애니, 0이 되면 Dead. 두 번 불려도 중복 구독하지 않게 먼저 뺍니다. 알림을 보내는 쪽(ReceiveDamage)은 C가 구현합니다.

@@ -143,7 +143,7 @@ local function reportOrder(action, count, target)
 end
 
 -- M6 진형 1단계 (B): 여러 명에게 이동을 내리면 한 점에 몰리지 않게 목적지 주변에 인원수만큼 자리를 만들어 나눠 줍니다.
--- 언리얼 엔진에는 진형 기능이 없어서 직접 만듭니다. 자리 배정은 지금은 선택 순서대로이고, 2단계에서 이동 거리가 짧아지게 바꿉니다.
+-- 언리얼 엔진에는 진형 기능이 없어서 직접 만듭니다. 자리 배정은 2단계(improveAssignment)에서 이동 거리 합이 짧아지게 다듬습니다.
 local FormationSpacing = 1.2 -- 자리 사이 간격(m). 유닛 지름 0.7m + 여유 0.5m.
 
 -- 목적지 target을 가운데로, 무리가 걸어가는 방향(facing)을 앞으로 하는 격자 자리를 count개 만듭니다.
@@ -170,9 +170,38 @@ local function makeFormationSlots(target, count, facingX, facingY)
     return slots
 end
 
+local function distance2D(a, b)
+    local dx, dy = a.x - b.x, a.y - b.y
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+-- M6 진형 2단계 (B): 두 유닛의 자리를 바꿨을 때 이동 거리 합이 줄면 바꿉니다. 더 줄일 쌍이 없을 때까지 반복합니다.
+-- 예: A (0,0)→자리 (10,1) 10.05m, B (0,1)→자리 (10,0) 10.05m, 합 20.1m (길이 엇갈림)
+--     바꾸면 A→(10,0) 10m, B→(10,1) 10m, 합 20m → 바꿈. 거리 합이 가장 짧으면 두 길이 엇갈리지 않습니다.
+-- 단순화: 가장 좋은 배정(헝가리안 알고리즘)은 아니고, 두 명씩 바꿔 보는 개선입니다. 10~20명이면 거의 같은 결과입니다.
+local function improveAssignment(positions, slots, order)
+    for _ = 1, 20 do -- 보통 2~3번이면 더 바꿀 쌍이 없습니다. 무한 반복을 막는 상한입니다.
+        local swapped = false
+        for i = 1, #order - 1 do
+            for k = i + 1, #order do
+                local current = distance2D(positions[i], slots[order[i]]) + distance2D(positions[k], slots[order[k]])
+                local exchanged = distance2D(positions[i], slots[order[k]]) + distance2D(positions[k], slots[order[i]])
+                if exchanged < current - 0.01 then
+                    order[i], order[k] = order[k], order[i]
+                    swapped = true
+                end
+            end
+        end
+        if not swapped then
+            break
+        end
+    end
+end
+
 -- 선택된 유닛마다 자리를 하나씩 줍니다. 돌려주는 표: 유닛 id → 자리.
 local function assignFormationSlots(selected, target)
     local ids = {}
+    local positions = {}
     local centerX, centerY = 0, 0
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
@@ -185,6 +214,9 @@ local function assignFormationSlots(selected, target)
         return nil -- 한 명이면 목적지 그대로
     end
     table.sort(ids) -- 같은 선택이면 매번 같은 순서가 되게 합니다.
+    for i, id in ipairs(ids) do
+        positions[i] = selected[id].command.Owner:GetActorLocation()
+    end
 
     -- 앞 방향 = 무리 중심 → 목적지. 예: 중심 (0, 0), 목적지 (6, 8) → (0.6, 0.8).
     centerX, centerY = centerX / #ids, centerY / #ids
@@ -195,17 +227,57 @@ local function assignFormationSlots(selected, target)
     end
     local slots = makeFormationSlots(target, #ids, dx / length, dy / length)
 
-    local result = {}
-    for i, id in ipairs(ids) do
-        result[id] = slots[i]
+    -- order[i] = i번째 유닛이 갈 자리 번호. 처음엔 순서대로 주고 교환으로 다듬습니다.
+    local order = {}
+    for i = 1, #ids do
+        order[i] = i
     end
-    return result
+    improveAssignment(positions, slots, order)
+
+    -- before: 교환 전 자리(디버그 비교용), result: 교환 후 자리(실제 목적지)
+    local result, before = {}, {}
+    local beforeTotal, afterTotal = 0, 0
+    for i, id in ipairs(ids) do
+        before[id] = slots[i]
+        result[id] = slots[order[i]]
+        beforeTotal = beforeTotal + distance2D(positions[i], slots[i])
+        afterTotal = afterTotal + distance2D(positions[i], slots[order[i]])
+    end
+    print(string.format("[Formation] %d units, total move %.1fm -> %.1fm after swaps", #ids, beforeTotal, afterTotal))
+    return result, before
+end
+
+-- M6 디버그 (B): 진형 명령마다 유닛에 교환 전(빨강)·후(초록) 자리를 넘겨 바닥에 선으로 그립니다. C 키로 켜고 끕니다.
+local function showFormationDebug(selected, slots, before)
+    for id, unit in pairs(selected) do
+        if unit.command:IsValid() then
+            local debug = unit.command.Owner:GetComponentByClass("UFormationDebugComponent")
+            if debug and debug:IsValid() then
+                if slots and slots[id] then
+                    debug:SetVectorProperty("BeforeSlot", before[id])
+                    debug:SetVectorProperty("AfterSlot", slots[id])
+                else
+                    debug:SetBoolProperty("ClearLines", true)
+                end
+            end
+        end
+    end
+end
+
+local function toggleFormationDebug()
+    for _, debug in ipairs(World.FindComponentsByClass("UFormationDebugComponent")) do
+        debug:SetBoolProperty("ShowLines", not debug:GetProperty("ShowLines"))
+    end
 end
 
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = 0
-    local slots = kind ~= "Attack" and assignFormationSlots(selected, target) or nil
+    local slots, beforeSlots = nil, nil
+    if kind ~= "Attack" then
+        slots, beforeSlots = assignFormationSlots(selected, target)
+    end
+    showFormationDebug(selected, slots, beforeSlots)
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
             if kind == "Attack" then
@@ -339,6 +411,9 @@ function BeginPlay()
 end
 
 function Tick(dt)
+    if Input.WasPressed(Key.C) then
+        toggleFormationDebug()
+    end
     updateHoverMarker()
     if markerRemaining <= 0 or not moveMarker or not moveMarker:IsValid() then
         return
