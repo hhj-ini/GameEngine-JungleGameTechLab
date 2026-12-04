@@ -583,27 +583,72 @@ namespace TowerDefense {
 
     Engine::FWidgetRect ATDBattlefieldHUD::GetMinimapRect(const FVector2& ViewportSize) const {
         const auto* Slot{mMinimapSlot.Get()};
-        const float SpanX{mMinimapBounds.z - mMinimapBounds.x};
-        const float SpanY{mMinimapBounds.w - mMinimapBounds.y};
-        if (!IsHUDVisible() || !Slot || !Slot->IsRendered() || SpanX <= 0 || SpanY <= 0) {
+        if (!IsHUDVisible() || !Slot || !Slot->IsRendered() || mMapSpan.x <= 0 || mMapSpan.y <= 0) {
             return {};
         }
 
-        // 위쪽은 월드 +X, 오른쪽은 +Y입니다. 긴 전장도 슬롯 안에서 비율을 유지합니다.
+        // 전장의 종횡비를 유지하면서 슬롯 안에 맞춥니다.
         const auto Box{Slot->ComputeRect({0, 0, ViewportSize.x, ViewportSize.y})};
-        const float Scale{std::min(Box.mWidth / SpanY, Box.mHeight / SpanX)};
-        const float Width{SpanY * Scale}, Height{SpanX * Scale};
+        const float Scale{std::min(Box.mWidth / mMapSpan.x, Box.mHeight / mMapSpan.y)};
+        const float Width{mMapSpan.x * Scale}, Height{mMapSpan.y * Scale};
         return {Box.mX + (Box.mWidth - Width) / 2, Box.mY + (Box.mHeight - Height) / 2, Width, Height};
+    }
+
+    FVector2 ATDBattlefieldHUD::WorldToMap(const FVector2& WorldXY) const {
+        const FVector2 Center{(mMinimapBounds.x + mMinimapBounds.z) * 0.5f, (mMinimapBounds.y + mMinimapBounds.w) * 0.5f};
+        const FVector2 Right{-mMapUp.y, mMapUp.x};
+        const FVector2 Offset{WorldXY - Center};
+        return {0.5f + Offset.Dot(Right) / mMapSpan.x, 0.5f - Offset.Dot(mMapUp) / mMapSpan.y};
+    }
+
+    FVector2 ATDBattlefieldHUD::MapToWorld(const FVector2& UV) const {
+        const FVector2 Center{(mMinimapBounds.x + mMinimapBounds.z) * 0.5f, (mMinimapBounds.y + mMinimapBounds.w) * 0.5f};
+        const FVector2 Right{-mMapUp.y, mMapUp.x};
+        return Center + Right * ((UV.x - 0.5f) * mMapSpan.x) + mMapUp * ((0.5f - UV.y) * mMapSpan.y);
     }
 
     bool ATDBattlefieldHUD::SetMinimapBounds(const FVector4& Bounds) {
         mMinimapBounds = Bounds;
         mMinimapTerrain.reset();
+        mMinimapImage = nullptr;
+        mFootprintView.reset();
+        mMapTiles.clear();
+        mMapSpan = {};
         const float SpanX{Bounds.z - Bounds.x}, SpanY{Bounds.w - Bounds.y};
         if (!GetWorld() || SpanX <= 0 || SpanY <= 0) {
             return true;
         }
 
+        // 정사영 배경은 오른쪽이 +X, 아래가 +Y입니다.
+        const auto Scene{Core::FilePath::FromUtf8(GetWorld()->GetScenePath())};
+        if (auto* Assets{GetWorld()->GetAssets()}; Assets && !Scene.empty()) {
+            auto Name{Scene.filename()};
+            Name.replace_extension(".png");
+            Core::FString Error;
+            mMinimapImage = Assets->LoadTexture(std::filesystem::path{"UI/Minimaps"} / Name, Error);
+        }
+        if (mMinimapImage.Get()) {
+            mMapUp = {0, -1};
+            mMapSpan = {SpanX, SpanY};
+            for (const auto* Level : GetWorld()->GetActiveLevels()) {
+                for (const auto& Actor : Level->GetActors()) {
+                    if (!Actor->IsVisible() || Actor->IsPendingDestroy()) {
+                        continue;
+                    }
+                    for (const auto& Component : Actor->GetComponents()) {
+                        auto* Tile{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())};
+                        if (Tile && !Tile->IsHiddenInGame()) {
+                            mMapTiles.push_back(CoreUObject::MakeObjectRef(Tile));
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        // 별도 배경이 없는 전장은 기존 방식으로 표시합니다.
+        mMapUp = {1, 0};
+        mMapSpan = {SpanY, SpanX};
         // 미니맵의 긴 변을 기준으로 지형을 한 번 굽고, 프레임마다 같은 텍스처를 사용합니다.
         const float Scale{128.0f / std::max(SpanX, SpanY)};
         const int Width{std::max(1, static_cast<int>(std::round(SpanY * Scale)))};
@@ -705,14 +750,13 @@ namespace TowerDefense {
         }
         const auto Depth{mMinimapSlot.Get()->GetZOrder()};
         DrawList.AddSolidRect(Rect, {0.10f, 0.16f, 0.16f, 1}, Depth);
-        if (mMinimapTerrain) {
-            DrawList.AddTexturedRect(Rect, mMinimapTerrain.get(), {0, 0, 1, 1}, {1, 1, 1, 1}, Depth);
+        if (auto* Image{mMinimapImage.Get() ? mMinimapImage.Get() : mMinimapTerrain.get()}) {
+            DrawList.AddTexturedRect(Rect, Image, {0, 0, 1, 1}, {1, 1, 1, 1}, Depth);
         }
 
         auto ToMinimap = [&](const FVector& WorldPosition) -> FVector2 {
-            const float U{(WorldPosition.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y)};
-            const float V{(mMinimapBounds.z - WorldPosition.x) / (mMinimapBounds.z - mMinimapBounds.x)};
-            return {Rect.mX + U * Rect.mWidth, Rect.mY + V * Rect.mHeight};
+            const auto UV{WorldToMap({WorldPosition.x, WorldPosition.y})};
+            return {Rect.mX + UV.x * Rect.mWidth, Rect.mY + UV.y * Rect.mHeight};
         };
 
         const auto* Mode{ATDGameMode::Get(this)};
@@ -768,16 +812,32 @@ namespace TowerDefense {
         const FVector2 Pixels[]{{0, 0}, {View.mSize.x, 0}, View.mSize, {0, View.mSize.y}};
         std::array<FVector2, 8> Footprint{};
         size_t Count{};
-        for (const auto& Pixel : Pixels) {
-            FRay Ray;
-            if (!View.Deproject(Pixel, Ray) || Ray.mDirection.z >= -0.0001f) {
-                return;
+        if (!mFootprintView || *mFootprintView != View.mViewProjection) {
+            size_t Corner{};
+            for (const auto& Pixel : Pixels) {
+                FRay Ray;
+                if (!View.Deproject(Pixel, Ray) || Ray.mDirection.z >= -0.0001f) {
+                    return;
+                }
+                float Distance{std::numeric_limits<float>::max()};
+                for (const auto& Ref : mMapTiles) {
+                    float Hit{Distance};
+                    if (const auto* Tile{Ref.Get()}; Tile && Tile->Raycast(Ray, Hit)) {
+                        Distance = std::min(Distance, Hit);
+                    }
+                }
+                if (Distance == std::numeric_limits<float>::max()) {
+                    Distance = (mMinimapGroundZ - Ray.mOrigin.z) / Ray.mDirection.z;
+                }
+                if (Distance < 0) {
+                    return;
+                }
+                const FVector Ground{Ray.mOrigin + Ray.mDirection * Distance};
+                mFootprintWorld[Corner++] = Ground;
             }
-            const float Distance{(mMinimapGroundZ - Ray.mOrigin.z) / Ray.mDirection.z};
-            if (Distance < 0) {
-                return;
-            }
-            const FVector Ground{Ray.mOrigin + Ray.mDirection * Distance};
+            mFootprintView = View.mViewProjection;
+        }
+        for (const auto& Ground : mFootprintWorld) {
             Footprint[Count++] = ToMinimap(Ground);
         }
 
@@ -816,8 +876,9 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect) {
-        mMinimapU = std::clamp((Position.x - Rect.mX) / Rect.mWidth, 0.0f, 1.0f);
-        mMinimapV = std::clamp((Position.y - Rect.mY) / Rect.mHeight, 0.0f, 1.0f);
+        const auto XY{MapToWorld({(Position.x - Rect.mX) / Rect.mWidth, (Position.y - Rect.mY) / Rect.mHeight})};
+        mMinimapU = std::clamp((XY.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y), 0.0f, 1.0f);
+        mMinimapV = std::clamp((mMinimapBounds.z - XY.x) / (mMinimapBounds.z - mMinimapBounds.x), 0.0f, 1.0f);
     }
 
     void ATDBattlefieldHUD::Tick(float DeltaTime) {

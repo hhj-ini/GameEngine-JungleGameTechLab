@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Engine/AGameHUD.h"
+#include "Core/Math/FMatrix.h"
 #include <array>
+#include <optional>
 #include "ATDBattlefieldHUD.generated.h"
 
 namespace Asset {
@@ -9,6 +11,7 @@ namespace Asset {
 }
 
 namespace Engine {
+    class ULandscapeComponent;
     struct FWidgetRect;
     class UImage;
     class UButton;
@@ -38,7 +41,15 @@ namespace TowerDefense {
         Engine::FWidgetRect GetMinimapRect(const FVector2& ViewportSize) const;
         void DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         bool SetMinimapBounds(const FVector4& Bounds);
+        FVector2 WorldToMap(const FVector2& WorldXY) const;
+        FVector2 MapToWorld(const FVector2& UV) const;
+        FVector2 mMapUp{1, 0};
+        FVector2 mMapSpan{};
+        Core::TArray<CoreUObject::TObjectRef<Engine::ULandscapeComponent>> mMapTiles{};
+        CoreUObject::TObjectRef<Asset::UTexture2D> mMinimapImage{};
         std::shared_ptr<Asset::UTexture2D> mMinimapTerrain{};
+        mutable std::optional<FMatrix> mFootprintView{};
+        mutable std::array<FVector, 4> mFootprintWorld{};
         void SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect);
         CoreUObject::TObjectRef<Engine::UImage> mMinimapSlot{};
         CoreUObject::TObjectRef<Engine::UImage> mMinimapFrame{};
