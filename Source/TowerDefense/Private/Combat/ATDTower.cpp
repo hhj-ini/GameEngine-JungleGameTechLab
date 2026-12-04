@@ -173,6 +173,16 @@ namespace TowerDefense {
             Building->SetActionHandler([this](Core::FString& Reason) { return TryUpgrade(Reason); });
             RefreshUpgradeState();
         }
+
+        if (TowerDefense::UHealthComponent * Health{ GetHealthComponent() }) {
+            Health->GetOnDeath().AddDynamic(this, &TowerDefense::ATDTower::HandleDeath);
+        }
+    }
+
+    void TowerDefense::ATDTower::HandleDeath(Engine::AActor* Killer) {
+        (void)Killer;
+        // 사망 알림을 방송하는 도중이므로 바로 지우지 않고 다음 Tick에 지웁니다.
+        mPendingRemoval = true;
     }
 
     bool TowerDefense::ATDTower::TryUpgrade(Core::FString& Reason) {
@@ -280,6 +290,13 @@ namespace TowerDefense {
     void ATDTower::Tick(float DeltaTime)
     {
         Engine::AActor::Tick(DeltaTime);
+
+        // 부서진 타워는 장애물·설치 간격·타겟 목록에 남지 않게 제거합니다.
+        if (mPendingRemoval) {
+            mPendingRemoval = false;
+            Destroy();
+            return;
+        }
 
         const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
 
