@@ -37,6 +37,8 @@ namespace TowerDefense {
         ATDGameMode();
         ~ATDGameMode() override;
 
+        void Tick(float DeltaTime) override;
+
         /**
          * @brief 월드의 게임 모드가 ATDGameMode면 돌려줍니다. 아니면 nullptr입니다.
          */
@@ -127,6 +129,12 @@ namespace TowerDefense {
         FWaveDelegate mOnWaveStarted{};
         FWaveDelegate mOnWaveEnded{};
         FGameOverDelegate mOnGameOver{};
+
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        bool mLogTargetQueryStats{ true };
+        // 단순 성능 측정용
+
+        float mStatsTimer{};
     };
 
 }

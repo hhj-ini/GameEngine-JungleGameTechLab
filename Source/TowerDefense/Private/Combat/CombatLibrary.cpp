@@ -11,7 +11,22 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 
+#include <chrono>
+
+namespace {
+    TowerDefense::Combat::FTargetQueryStats GTargetQueryStats{};
+}
+
 namespace TowerDefense::Combat {
+    const FTargetQueryStats& GetTargetQueryStats() 
+    {
+        return GTargetQueryStats;
+    }
+
+    void ResetTargetQueryStats() 
+    {
+        GTargetQueryStats = FTargetQueryStats{};
+    }
 
     TowerDefense::UHealthComponent* FindHealth(const Engine::AActor* Actor) {
         if (Actor == nullptr) {
@@ -50,7 +65,10 @@ namespace TowerDefense::Combat {
         }
     }
 
-    Core::TArray<Engine::AActor*> FindTargets(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam) {
+    Core::TArray<Engine::AActor*> FindTargets(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam) 
+    {
+        const auto Start{ std::chrono::steady_clock::now() };
+
         Core::TArray<Engine::AActor*> Targets{};
         const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(WorldContext) };
 

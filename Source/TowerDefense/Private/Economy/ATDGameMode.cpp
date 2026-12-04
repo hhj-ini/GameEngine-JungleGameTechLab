@@ -10,6 +10,8 @@
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/ATDTower.h"
 #include "CoreUObject/Reflection/UClass.h"
+#include "Core/Log/Log.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
 
 #include <algorithm>
 
@@ -23,6 +25,29 @@ namespace TowerDefense {
         const Engine::UWorld* World{WorldContext != nullptr ? WorldContext->GetWorld() : nullptr};
 
         return World != nullptr ? CoreUObject::Cast<TowerDefense::ATDGameMode>(World->GetAuthGameMode()) : nullptr;
+    }
+
+    void TowerDefense::ATDGameMode::Tick(float DeltaTime) {
+        Engine::AGameMode::Tick(DeltaTime);
+
+        if (!mLogTargetQueryStats) {
+            return;
+        }
+
+        mStatsTimer += DeltaTime;
+
+        if (mStatsTimer < 1.0f) {
+            return;
+        }
+
+        const TowerDefense::Combat::FTargetQueryStats& Stats{ TowerDefense::Combat::GetTargetQueryStats() };
+        const double AverageMicroseconds{ Stats.Calls > 0 ? Stats.Seconds * 1000000.0 / static_cast<double>(Stats.Calls) : 0.0 };
+
+        UE_LOG(LogTemp, Log, "[Combat] combatants={} FindTargets calls={} candidates={} avg={:.2f}us",
+            mCombatants.size(), Stats.Calls, Stats.Candidates, AverageMicroseconds);
+
+        TowerDefense::Combat::ResetTargetQueryStats();
+        mStatsTimer = 0.0f;
     }
 
     Int32 TowerDefense::ATDGameMode::GetGold() const {
