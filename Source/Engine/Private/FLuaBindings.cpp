@@ -610,6 +610,12 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Actor["SetStringProperty"] = [](const FActorRef& Ref, const Core::FString& Name, const Core::FString& Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::String, Value);
     };
+    // HUD 액터에서만 동작합니다. 예: World.GetHUD():SetWidgetFont("ResultTitle", "Paperlogy-Black")
+    Actor["SetWidgetFont"] = [](const FActorRef& Ref, const Core::FString& WidgetName, const Core::FString& FontName) {
+        auto* Hud{CoreUObject::Cast<Engine::AHUD>(&Ref.Resolve())};
+
+        return Hud != nullptr && Hud->SetWidgetFont(WidgetName, FontName);
+    };
     Actor["GetActorProperty"] = [](const FActorRef& Ref, const Core::FString& Name) -> sol::optional<FActorRef> {
         const auto& Owner{Ref.Resolve()};
         const auto* Property{Owner.GetClass()->FindProperty(Name)};

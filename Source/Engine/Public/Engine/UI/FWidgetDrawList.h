@@ -59,6 +59,8 @@ namespace Engine {
 		FVector4 mLineEndpoints{};
 		float mLineWidth{};
 		float mFontSize{24.0f};
+		// 글꼴 이름. Content/Fonts/<이름>.json 아틀라스를 쓰고, 비어 있거나 찾지 못하면 기본 글꼴을 씁니다.
+		Core::FString mFontName{};
 		Engine::EWidgetHorizontalAlignment mHorizontalAlignment{Engine::EWidgetHorizontalAlignment::Left};
 		Engine::EWidgetVerticalAlignment mVerticalAlignment{Engine::EWidgetVerticalAlignment::Center};
 	};
@@ -130,7 +132,7 @@ namespace Engine {
 			mCommands.push_back(std::move(Command));
 		}
 
-		void AddText(const Engine::FWidgetRect& Rect, const Core::FString& Text, float FontSize, const FVector4& Color, Engine::EWidgetHorizontalAlignment HorizontalAlignment, Engine::EWidgetVerticalAlignment VerticalAlignment, Int32 ZOrder) {
+		void AddText(const Engine::FWidgetRect& Rect, const Core::FString& Text, float FontSize, const FVector4& Color, Engine::EWidgetHorizontalAlignment HorizontalAlignment, Engine::EWidgetVerticalAlignment VerticalAlignment, Int32 ZOrder, const Core::FString& FontName = {}) {
 			if (Text.empty() || FontSize <= 0.0f || Color.w <= 0.0001f) {
 				return;
 			}
@@ -143,6 +145,7 @@ namespace Engine {
 			Command.mColor = Color;
 			Command.mText = Text;
 			Command.mFontSize = FontSize;
+			Command.mFontName = FontName;
 			Command.mHorizontalAlignment = HorizontalAlignment;
 			Command.mVerticalAlignment = VerticalAlignment;
 			mCommands.push_back(std::move(Command));

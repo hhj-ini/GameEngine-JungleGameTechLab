@@ -3,6 +3,9 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/APlayerController.h"
 #include "Engine/UI/FWidgetDrawList.h"
+#include "Engine/UI/UButton.h"
+#include "Engine/UI/UPanelWidget.h"
+#include "Engine/UI/UTextBlock.h"
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UI/UWidgetAsset.h"
 #include "Engine/UI/WidgetAssets.h"
@@ -138,6 +141,50 @@ namespace Engine {
 
 	const Core::TArray<std::unique_ptr<Engine::UUserWidget>>& AHUD::GetWidgets() const {
 		return mWidgets;
+	}
+
+	namespace {
+
+		// 위젯 트리를 돌며 이름이 같은 텍스트 위젯의 글꼴을 바꾸고 바꾼 수를 돌려줍니다.
+		Index_t SetFontInTree(Engine::UWidget* Widget, const Core::FString& WidgetName, const Core::FString& FontName, bool Matched) {
+			if (Widget == nullptr) {
+				return 0;
+			}
+
+			Matched = Matched || Widget->GetName() == WidgetName;
+			Index_t Changed{};
+
+			if (auto* Text{CoreUObject::Cast<Engine::UTextBlock>(Widget)}; Text != nullptr && Matched && Text->SetFontName(FontName)) {
+				++Changed;
+			}
+
+			if (const auto* Button{CoreUObject::Cast<Engine::UButton>(Widget)}) {
+				Changed += SetFontInTree(Button->GetContent(), WidgetName, FontName, Matched);
+			}
+
+			if (const auto* Panel{CoreUObject::Cast<Engine::UPanelWidget>(Widget)}) {
+				for (const auto& Child : Panel->GetChildren()) {
+					Changed += SetFontInTree(Child.get(), WidgetName, FontName, false);
+				}
+			}
+
+			if (const auto* User{CoreUObject::Cast<Engine::UUserWidget>(Widget)}) {
+				Changed += SetFontInTree(User->GetRootWidget(), WidgetName, FontName, false);
+			}
+
+			return Changed;
+		}
+
+	}
+
+	bool AHUD::SetWidgetFont(const Core::FString& WidgetName, const Core::FString& FontName) {
+		Index_t Changed{};
+
+		for (const auto& Widget : mWidgets) {
+			Changed += SetFontInTree(Widget.get(), WidgetName, FontName, false);
+		}
+
+		return Changed > 0;
 	}
 
 	void AHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const FSceneView*) const {

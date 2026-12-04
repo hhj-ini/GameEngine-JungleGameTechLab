@@ -67,6 +67,8 @@ namespace Engine {
 
 		Core::FString mText{"Label"};
 		float mFontSize{24.0f};
+		// Content/Fonts/<이름>.json 글꼴 이름입니다. 비우면 기본 글꼴입니다.
+		Core::FString mFontName{};
 		Engine::EWidgetHorizontalAlignment mHorizontalAlignment{Engine::EWidgetHorizontalAlignment::Left};
 		Engine::EWidgetVerticalAlignment mVerticalAlignment{Engine::EWidgetVerticalAlignment::Center};
 

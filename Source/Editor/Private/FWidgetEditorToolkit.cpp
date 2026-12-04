@@ -27,6 +27,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <utility>
 
@@ -794,6 +795,33 @@ void FWidgetEditorToolkit::DrawDetails() {
 			if (FEditorSliderWidget::EditValue("##FontSize", Node->mFontSize, 8.0f, 96.0f, "%.3f", 0.5f)) {
 				MarkDirty();
 			}
+
+			// 프로젝트 Content/Fonts에 구운 아틀라스(<이름>.json + .png)를 고릅니다. 미리보기는 기본 글꼴로 그립니다.
+			BeginWidgetProperty("Font");
+			FEditorComboWidget::DrawPopup("##Font", Node->mFontName.empty() ? "Default" : Node->mFontName.c_str(), [&]() {
+				if (FEditorButtonWidget::Press("Default", EEditorButtonStyle::Selectable, Node->mFontName.empty())) {
+					Node->mFontName.clear();
+					MarkDirty();
+				}
+
+				std::error_code FontError{};
+
+				for (const auto& Entry : std::filesystem::directory_iterator{mAssets.GetContentRoot() / "Fonts", FontError}) {
+					std::filesystem::path Image{Entry.path()};
+					Image.replace_extension(L".png");
+
+					if (Entry.path().extension() != L".json" || !std::filesystem::is_regular_file(Image, FontError)) {
+						continue;
+					}
+
+					const Core::FString FontName{Core::FilePath::ToUtf8(Entry.path().stem())};
+
+					if (FEditorButtonWidget::Press(FontName.c_str(), EEditorButtonStyle::Selectable, Node->mFontName == FontName)) {
+						Node->mFontName = FontName;
+						MarkDirty();
+					}
+				}
+			});
 		}
 
 		if (Node->mType == Engine::EWidgetNodeType::TextBlock) {

@@ -45,6 +45,9 @@ namespace Engine {
 
 		const Core::TArray<std::unique_ptr<Engine::UUserWidget>>& GetWidgets() const;
 
+		// 이름이 같은 텍스트 위젯(버튼 안의 글자 포함)에 Content/Fonts/<FontName>.json 글꼴을 씁니다. 빈 이름은 기본 글꼴입니다.
+		bool SetWidgetFont(const Core::FString& WidgetName, const Core::FString& FontName);
+
 		// 현재 HUD에 등록된 가시 위젯을 드로우 리스트에 수집
 		virtual void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const FSceneView* View = nullptr) const;
 
