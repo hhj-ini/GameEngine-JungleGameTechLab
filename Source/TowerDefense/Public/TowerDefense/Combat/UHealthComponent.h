@@ -50,6 +50,7 @@ namespace TowerDefense {
         float GetMaxHP() const;
         Int32 GetBounty() const;
         bool IsDead() const;
+        bool IsLivingEnemy() const;
 
         // 타격 판정
         float GetHitRadius() const;
@@ -68,7 +69,7 @@ namespace TowerDefense {
         /**
          * @brief 최대 HP입니다. BeginPlay에서 현재 HP를 이 값으로 채웁니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Health")
+        UPROPERTY(Edit, Serialize, Category = "Health", Meta = (LuaReadable = "true"))
         float mMaxHP{100.0f};
 
         /**
@@ -77,7 +78,13 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Health")
         Int32 mBounty{};
 
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mHP{};
+
+        /** @brief 명령 발행과 표식이 공유하는 생존·진영 판정입니다. */
+        UPROPERTY(Transient, ReadOnly, Getter = IsLivingEnemy, Meta = (LuaReadable = "true"))
+        bool mLivingEnemy{};
+
         FDamagedDelegate mOnDamaged{};
         FDeathDelegate mOnDeath{};
 

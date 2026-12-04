@@ -128,6 +128,11 @@ namespace Editor {
          */
         void BeginFrame();
 
+        /** @brief PIE에 사용하는 첫 번째 뷰포트가 이번 프레임에 표시되는지 반환합니다. */
+        bool IsPlayViewportVisible() const {
+            return mVisible[0];
+        }
+
         /**
          * @brief 레이아웃의 표시 중인 뷰포트와 입력을 처리합니다.
          * @param[in] Input 이번 프레임의 키·마우스 입력 상태입니다.

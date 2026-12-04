@@ -1,16 +1,30 @@
 /**
  * @file UCommandableComponent.cpp
- * @brief 명령 수신 컴포넌트의 구현입니다. 이벤트를 넘겨 주는 통로라서 스텁 단계에서 완성입니다.
+ * @brief 유닛의 명령 수신, 선택 상태와 발밑 링 표시를 처리합니다.
  * @ingroup TowerDefense
  */
 
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "CoreUObject/Reflection/NewObject.h"
+#include "Engine/AActor.h"
+#include "Engine/Component/UStaticMeshComponent.h"
+#include "Engine/UWorld.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Input/ATDPlayerController.h"
 
 namespace TowerDefense {
 
     TowerDefense::UCommandableComponent::UCommandableComponent() = default;
 
     TowerDefense::UCommandableComponent::~UCommandableComponent() = default;
+
+    void UCommandableComponent::EndPlay() {
+        SetSelected(false);
+        Engine::UActorComponent::EndPlay();
+    }
 
     void TowerDefense::UCommandableComponent::IssueCommand(const TowerDefense::FUnitCommand& Command) {
         mOnCommand.Broadcast(Command);
@@ -20,17 +34,129 @@ namespace TowerDefense {
         return mSelected;
     }
 
+    bool UCommandableComponent::IsLivingAlly() const {
+        const auto* Health{TowerDefense::Combat::FindHealth(GetOwner())};
+        return Health != nullptr && Health->GetTeam() == TowerDefense::ETeam::Ally && !Health->IsDead();
+    }
+
+    bool TowerDefense::UCommandableComponent::TrySetSelected(bool Selected) {
+        if (Selected && !IsLivingAlly()) {
+            return false;
+        }
+
+        SetSelected(Selected);
+        return true;
+    }
+
+    bool UCommandableComponent::CanIssueOrder() {
+        auto* World{GetWorld()};
+        const auto* Mode{ATDGameMode::Get(GetOwner())};
+        if (World == nullptr || !IsSelected() || (Mode != nullptr && Mode->IsGameOver())) {
+            return false;
+        }
+
+        if (!IsLivingAlly()) {
+            SetSelected(false);
+            return false;
+        }
+
+        const auto* Controller{CoreUObject::Cast<ATDPlayerController>(World->GetFirstPlayerController())};
+        return Controller != nullptr && Controller->GetInputState() == EInputState::Default;
+    }
+
+    bool UCommandableComponent::TryIssueMove(const FVector& Destination) {
+        if (!Destination.IsFinite() || !CanIssueOrder()) {
+            return false;
+        }
+
+        mMoveDestination = Destination;
+        IssueCommand({ECommandType::Move, Destination, {}});
+        return true;
+    }
+
+    bool UCommandableComponent::TryIssueAttackMove(const FVector& Destination) {
+        if (!Destination.IsFinite() || !CanIssueOrder()) {
+            return false;
+        }
+
+        IssueCommand({ECommandType::AttackMove, Destination, {}});
+        return true;
+    }
+
+    bool UCommandableComponent::TryIssueStop(bool Requested) {
+        if (!Requested || !CanIssueOrder()) {
+            return false;
+        }
+
+        IssueCommand({ECommandType::Stop, {}, {}});
+        return true;
+    }
+
+    bool UCommandableComponent::TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
+        const auto* Actor{Target.Get()};
+        if (Actor == nullptr || Actor->IsPendingDestroy() || Actor->GetWorld() != GetWorld() || !CanIssueOrder()) {
+            return false;
+        }
+
+        const auto* Health{Combat::FindHealth(Actor)};
+        if (Health == nullptr || !Health->IsLivingEnemy()) {
+            return false;
+        }
+
+        IssueCommand({ECommandType::Attack, {}, Target});
+        return true;
+    }
+
     void TowerDefense::UCommandableComponent::SetSelected(bool Selected) {
         if (mSelected == Selected) {
             return;
         }
 
         mSelected = Selected;
+        auto* Ring{mSelectionRing.Get()};
+        if (Selected && Ring == nullptr) {
+            Ring = CreateSelectionRing();
+            mSelectionRing = CoreUObject::MakeObjectRef(Ring);
+        }
+
+        if (Ring != nullptr) {
+            Ring->SetHiddenInGame(!Selected);
+        }
+
         mOnSelectionChanged.Broadcast(mSelected);
+    }
+
+    Engine::UStaticMeshComponent* UCommandableComponent::CreateSelectionRing() {
+        auto* Owner{GetOwner()};
+        if (Owner == nullptr || Owner->GetRootComponent() == nullptr) {
+            return nullptr;
+        }
+
+        auto Mesh{CoreUObject::NewObject<Engine::UStaticMeshComponent>()};
+        Mesh->SetName("Selection Ring");
+        Mesh->SetCollisionEnabled(false);
+        Mesh->SetRaycastEnabled(false);
+        Mesh->SetCastShadow(false);
+        Mesh->SetMeshPath("Meshes/SelectionRing.masset");
+        Mesh->SetMaterialPath("Materials/SelectionRingGreen.masset");
+
+        // 원본 메시의 바깥 반경은 1.18m입니다.
+        const float Scale{mSelectRadius / 1.18f};
+        FTransform Pose{};
+        Pose.mLocation = Owner->GetActorLocation();
+        Pose.mScale = {Scale, Scale, 1.0f};
+        Mesh->SetTransform(Pose);
+
+        auto* Ring{Mesh.get()};
+        return Owner->AddComponent(std::move(Mesh)) ? Ring : nullptr;
     }
 
     float TowerDefense::UCommandableComponent::GetSelectRadius() const {
         return mSelectRadius;
+    }
+
+    const Core::FString& UCommandableComponent::GetUnitName() const {
+        return mUnitName;
     }
 
     TowerDefense::UCommandableComponent::FCommandDelegate& TowerDefense::UCommandableComponent::GetOnCommand() {

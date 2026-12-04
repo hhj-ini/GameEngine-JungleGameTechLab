@@ -76,13 +76,13 @@ namespace TowerDefense {
         /**
          * @brief 공격이 닿는 거리입니다. 사거리 데칼(D)도 이 값을 씁니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Attack")
+        UPROPERTY(Edit, Serialize, Category = "Attack", Meta = (LuaReadable = "true"))
         float mRange{150.0f};
 
         /**
          * @brief 한 번 공격의 피해량입니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Attack")
+        UPROPERTY(Edit, Serialize, Category = "Attack", Meta = (LuaReadable = "true"))
         float mDamage{10.0f};
 
         /**

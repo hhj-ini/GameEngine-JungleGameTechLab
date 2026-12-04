@@ -144,12 +144,16 @@ void FLuaRuntime::ReloadChangedScripts() {
     }
 }
 
-void FLuaRuntime::SetFrameInput(const Core::FInput& Input) {
+void FLuaRuntime::SetFrameInput(const Core::FInput& Input, const FRay* PointerRay, const FSceneView* PointerView) {
     mFrameInput = Input;
+    mPointerRay = PointerRay != nullptr ? std::optional<FRay>{*PointerRay} : std::nullopt;
+    mPointerView = PointerView != nullptr ? std::optional<FSceneView>{*PointerView} : std::nullopt;
 }
 
 void FLuaRuntime::ClearFrameInput() {
     mFrameInput = {};
+    mPointerRay.reset();
+    mPointerView.reset();
 }
 
 sol::protected_function FLuaRuntime::LoadChunk(const std::filesystem::path& Path) {

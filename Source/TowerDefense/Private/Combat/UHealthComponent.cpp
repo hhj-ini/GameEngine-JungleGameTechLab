@@ -72,6 +72,7 @@ namespace TowerDefense {
         return mHP <= 0.0f;
     }
 
+
     float UHealthComponent::GetHitRadius() const
     {
         return mHitRadius;
@@ -80,6 +81,12 @@ namespace TowerDefense {
     void UHealthComponent::SetHitRadius(float InHitRadius)
     {
         mHitRadius = InHitRadius;
+
+    }
+
+    bool UHealthComponent::IsLivingEnemy() const {
+        return GetTeam() == ETeam::Enemy && !IsDead();
+
     }
 
     TowerDefense::UHealthComponent::FDamagedDelegate& TowerDefense::UHealthComponent::GetOnDamaged() {
