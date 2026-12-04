@@ -7,6 +7,7 @@
 #pragma once
 
 #include "Core/ReflectionMacros.h"
+#include "Core/Math/FBox.h"
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FVector4.h"
 #include "Core/Types.h"
@@ -23,12 +24,47 @@ namespace Renderer {
     public:
         bool Intersects(const FBox& Bounds, bool CastFarShadow) const;
 
+        /**
+         * @brief 캐스터를 광원 방향으로 옮겼을 때 캐스케이드 절두체 안의 수신 영역에 닿을 수 있는지 검사합니다.
+         * @details 절두체는 바닥 아래의 빈 공간까지 뻗으므로, 화면에 보이는 수신 물체가 있는 범위로 제한해야 먼 캐스터가 걸러집니다.
+         * 실제로 닿는 캐스터를 버리지 않는 보수적 판정입니다.
+         * @param[in] Center mOrigin 기준 캐스터 경계의 중심입니다.
+         * @param[in] Extent 필터 여유를 더한 캐스터 경계의 반 크기입니다.
+         * @return 닿을 수 있으면 true입니다.
+         */
+        bool CanReachReceivers(const FVector& Center, const FVector& Extent) const;
+
     public:
         Core::TStaticArray<FVector4, 19> mPlanes{};
         Index_t mPlaneCount{};
         FVector mOrigin{};
         float mMinimumScreenRadiusSquared{};
         bool mFarCascade{};
+
+        /**
+         * @brief mOrigin 기준 캐스케이드 절두체의 여섯 면이며 법선이 안쪽을 향합니다.
+         */
+        Core::TStaticArray<FVector4, 6> mViewPlanes{};
+
+        /**
+         * @brief 광원이 비추는 월드 방향입니다.
+         */
+        FVector mDirection{};
+
+        /**
+         * @brief mOrigin 기준으로 화면에 보이는 그림자 수신 물체를 모두 감싸는 상자입니다.
+         */
+        FBox mReceivers{};
+
+        /**
+         * @brief 그림자 필터가 이웃 텍셀을 읽는 폭만큼 캐스터를 넓히는 거리입니다.
+         */
+        float mFilterMargin{};
+
+        /**
+         * @brief mReceivers가 유효한지 여부이며 false면 절두체만으로 판정합니다.
+         */
+        bool mHasReceivers{};
     };
 
     /**
