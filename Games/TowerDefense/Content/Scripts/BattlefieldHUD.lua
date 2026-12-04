@@ -1,5 +1,6 @@
 local controller, mode, preview
 local selectedBuilding
+local inspectedHealth, inspectedName
 local labels = {}
 local notice = ""
 local hatch = {}
@@ -27,6 +28,7 @@ end
 
 local function clearBuilding()
     selectedBuilding = nil
+    inspectedHealth, inspectedName = nil, nil
     notice = ""
     show("BuildingInfo", "")
     show("ActionInfo", "")
@@ -40,6 +42,14 @@ local function selectBuilding(target)
             selectedBuilding = building
         end
     end
+end
+
+local function inspectEnemy(target, health)
+    local building = target:GetComponentByClass("UTDBuildingComponent")
+    local command = target:GetComponentByClass("UCommandableComponent")
+    inspectedHealth = health
+    inspectedName = building and building:GetProperty("DisplayName")
+        or command and command:GetProperty("UnitName") or target:GetName()
 end
 
 local function updateBuilding(gold, placing)
@@ -188,6 +198,19 @@ local function handleInput(selected, handleCardAction)
     end
 
     local placing = controller:GetProperty("PlacementActive")
+    if inspectedHealth then
+        if inspectedHealth:IsValid() and inspectedHealth:GetProperty("LivingEnemy") then
+            show("BuildingInfo", string.format("%s   HP %.0f / %.0f", inspectedName,
+                math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP"))))
+            show("BuildInfo", "")
+            show("ActionInfo", "")
+            show("UnitActionsVisible", false)
+            show("Notice", "")
+            -- 전장 클릭과 부대 호출은 계속 받아 열람을 끝낼 수 있게 한다.
+            return pending ~= ""
+        end
+        clearBuilding()
+    end
     if not placing and labels.BuildInfo == "좌클릭 설치 · 우클릭 취소" then
         notice = ""
     end
@@ -254,6 +277,7 @@ function BeginPlay()
         handleInput = handleInput,
         clearBuilding = clearBuilding,
         selectBuilding = selectBuilding,
+        inspectEnemy = inspectEnemy,
         isLocked = isLocked
     }
 end

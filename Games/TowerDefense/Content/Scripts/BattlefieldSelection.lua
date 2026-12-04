@@ -391,9 +391,17 @@ local function handleInput(dt)
         elseif additive then
             applySelection({pressedTarget}, true)
         else
-            selectClickedUnit(x, y)
-            if World.BattlefieldHUD and not pressedTarget then
-                World.BattlefieldHUD.selectBuilding(pressedActor)
+            local target = pressedActor and pressedActor:IsValid() and pressedActor
+            local health = target and target:GetComponentByClass("UHealthComponent")
+            if health and health:GetProperty("LivingEnemy") then
+                clickRemaining = 0
+                applySelection({})
+                World.BattlefieldHUD.inspectEnemy(target, health)
+            else
+                selectClickedUnit(x, y)
+                if World.BattlefieldHUD and not pressedTarget then
+                    World.BattlefieldHUD.selectBuilding(target)
+                end
             end
         end
         updateSelectionInfo(true)
