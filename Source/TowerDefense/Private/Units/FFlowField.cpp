@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <limits>
 
 namespace TowerDefense {
@@ -29,6 +30,21 @@ namespace TowerDefense {
          * @brief 바닥 높이를 찾을 때 위에서 아래로 이 간격(m)으로 내려가며 시험합니다. 엔진이 위아래 0.45m까지 찾아 주므로 그보다 작게 둡니다.
          */
         constexpr float HeightProbeStep{0.4f};
+
+        /**
+         * @brief 8방향 표입니다. 칸 좌표로 (X칸 변화, Y칸 변화)이고, 곧은 방향 4개를 먼저 둡니다(같은 거리면 곧은 쪽을 고르려고).
+         *        그림(위 = +X, 오른쪽 = +Y)에서 보이는 화살표도 같이 적습니다.
+         */
+        struct FStep {
+            Int32 X;
+            Int32 Y;
+            const char* Arrow;
+        };
+
+        constexpr FStep Steps[8]{
+            {1, 0, "↑"}, {0, 1, "→"}, {-1, 0, "↓"}, {0, -1, "←"},
+            {1, 1, "↗"}, {-1, 1, "↘"}, {-1, -1, "↙"}, {1, -1, "↖"},
+        };
     }
 
     bool TowerDefense::FFlowField::BuildGrid(const Engine::UWorld& World, float CellSize) {
@@ -179,6 +195,110 @@ namespace TowerDefense {
         return true;
     }
 
+    bool TowerDefense::FFlowField::BuildDirection() {
+        if (mDistance.size() != mCost.size()) {
+            return false;
+        }
+
+        mDirection.assign(mCost.size(), NoDirection);
+
+        // (X, Y) 칸이 격자 안이고 걸을 수 있는지입니다.
+        const auto IsOpen{[this](Int32 X, Int32 Y) {
+            return X >= 0 && X < mWidth && Y >= 0 && Y < mHeight && mCost[static_cast<size_t>(Y) * mWidth + X] != WallCost;
+        }};
+
+        for (Int32 Index{}; Index < static_cast<Int32>(mCost.size()); ++Index) {
+            // 벽, 목표에서 닿지 않은 칸, 목표 칸(거리 0)은 화살표가 없습니다.
+            if (mDistance[Index] == Unreached || mDistance[Index] == 0) {
+                continue;
+            }
+
+            const Int32 CellX{Index % mWidth};
+            const Int32 CellY{Index / mWidth};
+            std::uint16_t Best{mDistance[Index]};
+
+            for (Uint8 Step{}; Step < 8; ++Step) {
+                const Int32 NextX{CellX + Steps[Step].X};
+                const Int32 NextY{CellY + Steps[Step].Y};
+
+                if (!IsOpen(NextX, NextY)) {
+                    continue;
+                }
+
+                // 대각선이면 옆의 곧은 두 칸이 모두 열려 있어야 합니다. 예: ↗로 가려면 ↑칸과 →칸이 둘 다 벽이 아니어야 함.
+                const bool IsDiagonal{Steps[Step].X != 0 && Steps[Step].Y != 0};
+
+                if (IsDiagonal && (!IsOpen(CellX + Steps[Step].X, CellY) || !IsOpen(CellX, CellY + Steps[Step].Y))) {
+                    continue;
+                }
+
+                // 더 작을 때만 바꿉니다(같으면 앞에 있는 곧은 방향 유지).
+                const std::uint16_t NextDistance{mDistance[static_cast<size_t>(NextY) * mWidth + NextX]};
+
+                if (NextDistance < Best) {
+                    Best = NextDistance;
+                    mDirection[Index] = Step;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    FVector TowerDefense::FFlowField::GetDirection(const FVector& Location) const {
+        if (mDirection.empty()) {
+            return {};
+        }
+
+        const Uint8 Step{mDirection[WorldToIndex(Location)]};
+
+        if (Step == NoDirection) {
+            return {};
+        }
+
+        // 칸 좌표 변화가 곧 월드 X·Y 방향입니다. 대각선은 길이가 √2라서 1로 맞춥니다.
+        return FVector{static_cast<float>(Steps[Step].X), static_cast<float>(Steps[Step].Y), 0.0f}.Normalized();
+    }
+
+    std::string TowerDefense::FFlowField::DirectionToText() const {
+        // 칸마다 같은 폭의 기호만 씁니다(화살표·■·★·· 모두 같은 종류라 글꼴이 넓게 그려도 줄이 안 어긋남). 칸 사이에 한 칸씩 띄웁니다.
+        return FormatGrid("방향장", "■ 벽   ★ 목표   · 못 감   화살표 = 가야 할 쪽", [this](size_t Index) -> std::string {
+            if (mCost[Index] == WallCost) {
+                return "■ ";
+            }
+            if (static_cast<Int32>(Index) == mGoalIndex) {
+                return "★ ";
+            }
+            if (mDirection.empty() || mDirection[Index] == NoDirection) {
+                return "· ";
+            }
+            return std::string{Steps[mDirection[Index]].Arrow} + " ";
+        });
+    }
+
+    std::string TowerDefense::FFlowField::FormatGrid(const char* Title, const char* Legend, const std::function<std::string(size_t)>& Cell) const {
+        char Line[160]{};
+        std::snprintf(Line, sizeof(Line), "\n%s %dx%d칸 (1칸 = %.1fm)   위 = +X, 오른쪽 = +Y (왼쪽 끝 Y = %.0f, 오른쪽 끝 Y = %.0f)\n", Title, mWidth, mHeight,
+            mCellSize, mOrigin.y, mOrigin.y + mHeight * mCellSize);
+        std::string Text{Line};
+
+        // 줄 앞에 그 줄의 X(칸 아래쪽 경계, m)를 붙입니다. 예: " -2 | → → ★ ← ←"
+        for (Int32 CellX{mWidth - 1}; CellX >= 0; --CellX) {
+            std::snprintf(Line, sizeof(Line), "X%4.0f | ", mOrigin.x + CellX * mCellSize);
+            Text += Line;
+
+            for (Int32 CellY{}; CellY < mHeight; ++CellY) {
+                Text += Cell(static_cast<size_t>(CellY) * mWidth + CellX);
+            }
+            Text += '\n';
+        }
+
+        Text += "        ";
+        Text += Legend;
+        Text += '\n';
+        return Text;
+    }
+
     Int32 TowerDefense::FFlowField::WorldToIndex(const FVector& Location) const {
         const Int32 CellX{std::clamp(static_cast<Int32>(std::floor((Location.x - mOrigin.x) / mCellSize)), 0, mWidth - 1)};
         const Int32 CellY{std::clamp(static_cast<Int32>(std::floor((Location.y - mOrigin.y) / mCellSize)), 0, mHeight - 1)};
@@ -186,25 +306,18 @@ namespace TowerDefense {
     }
 
     std::string TowerDefense::FFlowField::DistanceToText() const {
-        std::string Text;
+        return FormatGrid("거리장", "숫자 = 목표까지 칸 수   # 벽   ? 못 감", [this](size_t Index) -> std::string {
+            char Buffer[8]{};
 
-        for (Int32 CellX{mWidth - 1}; CellX >= 0; --CellX) {
-            for (Int32 CellY{}; CellY < mHeight; ++CellY) {
-                const size_t Index{static_cast<size_t>(CellY) * mWidth + CellX};
-                char Buffer[8]{};
-
-                if (mCost[Index] == WallCost) {
-                    std::snprintf(Buffer, sizeof(Buffer), "  #");
-                } else if (mDistance.empty() || mDistance[Index] == Unreached) {
-                    std::snprintf(Buffer, sizeof(Buffer), "  ?");
-                } else {
-                    std::snprintf(Buffer, sizeof(Buffer), "%3u", static_cast<unsigned>(mDistance[Index]));
-                }
-                Text += Buffer;
+            if (mCost[Index] == WallCost) {
+                std::snprintf(Buffer, sizeof(Buffer), "  #");
+            } else if (mDistance.empty() || mDistance[Index] == Unreached) {
+                std::snprintf(Buffer, sizeof(Buffer), "  ?");
+            } else {
+                std::snprintf(Buffer, sizeof(Buffer), "%3u", static_cast<unsigned>(mDistance[Index]));
             }
-            Text += '\n';
-        }
-        return Text;
+            return Buffer;
+        });
     }
 
     FVector TowerDefense::FFlowField::GetCellCenter(Int32 CellX, Int32 CellY) const {
@@ -216,16 +329,9 @@ namespace TowerDefense {
     }
 
     std::string TowerDefense::FFlowField::ToAscii() const {
-        std::string Text;
-
-        // 위에서 내려다본 그림: 윗줄이 X가 가장 큰 줄(앞), 왼쪽 열이 Y가 가장 작은 쪽입니다.
-        for (Int32 CellX{mWidth - 1}; CellX >= 0; --CellX) {
-            for (Int32 CellY{}; CellY < mHeight; ++CellY) {
-                Text += mCost[static_cast<size_t>(CellY) * mWidth + CellX] == WallCost ? '#' : '.';
-            }
-            Text += '\n';
-        }
-        return Text;
+        return FormatGrid("격자", ". 걸을 수 있음   # 벽", [this](size_t Index) -> std::string {
+            return mCost[Index] == WallCost ? "# " : ". ";
+        });
     }
 
 }

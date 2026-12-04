@@ -39,7 +39,7 @@ namespace TowerDefense {
             mNextSpawnTime = mElapsed;
             UE_LOG(LogTemp, Log, "[Wave] wave {} started", mWaveIndex);
 
-            // M7 확인용: 흐름장 격자(1단계)와 거리장(2단계)을 만들어 로그로 남깁니다. (3단계까지 붙이면 이 자리에서 적 이동에 씁니다)
+            // M7 확인용: 흐름장 격자(1단계) → 거리장(2단계) → 방향장(3단계)을 만들고 화살표 그림을 로그로 남깁니다. (4단계에서 이 자리를 적 이동에 씁니다)
             const Engine::UWorld* World{GetWorld()};
             TowerDefense::AWaveSpawner* GoalSpawner{FindSpawner()};
             FVector Goal{};
@@ -47,9 +47,9 @@ namespace TowerDefense {
             if (World != nullptr && GoalSpawner != nullptr && GoalSpawner->FindGoalLocation(Goal)) {
                 TowerDefense::FFlowField Field;
 
-                if (Field.BuildGrid(*World, 1.0f) && Field.BuildDistance(Goal)) {
-                    UE_LOG(LogTemp, Log, "[Flow] grid {}x{}, walkable {}, goal ({:.1f}, {:.1f})\n{}", Field.GetWidth(), Field.GetHeight(),
-                        Field.CountWalkable(), Goal.x, Goal.y, Field.DistanceToText());
+                if (Field.BuildGrid(*World, 1.0f) && Field.BuildDistance(Goal) && Field.BuildDirection()) {
+                    UE_LOG(LogTemp, Log, "[Flow] walkable {}/{} cells, goal ({:.1f}, {:.1f}){}", Field.CountWalkable(), Field.GetWidth() * Field.GetHeight(),
+                        Goal.x, Goal.y, Field.DirectionToText());
                 } else {
                     UE_LOG(LogTemp, Warning, "[Flow] build failed (no NavMesh bounds?)");
                 }

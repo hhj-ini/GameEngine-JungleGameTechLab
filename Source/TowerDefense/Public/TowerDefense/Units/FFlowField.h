@@ -10,6 +10,7 @@
 #include "Core/Types.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,29 @@ namespace TowerDefense {
         std::string DistanceToText() const;
 
         /**
+         * @brief 화살표가 없는 칸(목표 칸, 벽, 닿지 않은 칸)의 방향 값입니다.
+         */
+        static constexpr Uint8 NoDirection{255};
+
+        /**
+         * @brief 3단계: 칸마다 8방향 이웃 중 거리가 가장 작은 쪽을 화살표로 저장합니다.
+         * @details 예: 내 거리 5, 위 4, 오른쪽위 3이면 오른쪽위(대각선)를 고릅니다. 같으면 곧은 방향을 먼저 씁니다.
+         *          대각선은 옆의 두 곧은 칸이 모두 걸을 수 있을 때만 씁니다. 하나라도 벽이면 화살표가 벽 모서리를 가로질러 유닛이 벽에 비비기 때문입니다.
+         * @return 거리장이 없으면 false입니다.
+         */
+        bool BuildDirection();
+
+        /**
+         * @brief 월드 위치가 있는 칸의 화살표를 길이 1 수평 벡터로 돌려줍니다. 화살표가 없으면 (0,0,0)입니다. 4단계 이동에서 씁니다.
+         */
+        FVector GetDirection(const FVector& Location) const;
+
+        /**
+         * @brief 방향장을 화살표 그림으로 돌려줍니다. ToAscii와 같은 방향(위 = +X, 오른쪽 = +Y)입니다. 목표 칸은 'G', 벽은 '#', 닿지 않은 칸은 '?'입니다.
+         */
+        std::string DirectionToText() const;
+
+        /**
          * @brief 격자를 글자 그림으로 돌려줍니다. 윗줄이 +X(앞), 오른쪽이 +Y입니다. '.'은 걸을 수 있는 칸, '#'은 벽입니다.
          */
         std::string ToAscii() const;
@@ -82,6 +106,11 @@ namespace TowerDefense {
         Int32 WorldToIndex(const FVector& Location) const;
 
         /**
+         * @brief 격자 그림 공통 틀입니다. 제목·좌표 안내 한 줄, 줄마다 앞에 X 눈금, 맨 아래 범례를 붙입니다. 칸 글자는 Cell이 정합니다.
+         */
+        std::string FormatGrid(const char* Title, const char* Legend, const std::function<std::string(size_t)>& Cell) const;
+
+        /**
          * @brief 칸 중심이 NavMesh 위인지 봅니다. 위라면 OutZ에 그 바닥 높이를 넣습니다.
          */
         static bool IsWalkable(const Engine::UWorld& World, const FVector& Center, float MinZ, float MaxZ, float& OutZ);
@@ -94,6 +123,7 @@ namespace TowerDefense {
         std::vector<float> mGroundZ{}; ///< 걸을 수 있는 칸의 바닥 높이(m)입니다.
         std::vector<std::uint16_t> mDistance{}; ///< 2단계 결과: 목표까지 칸 수입니다. 닿지 않으면 Unreached.
         Int32 mGoalIndex{-1};          ///< 목표 칸의 인덱스입니다.
+        std::vector<Uint8> mDirection{}; ///< 3단계 결과: 칸마다 8방향 중 하나(0~7) 또는 NoDirection.
     };
 
 }
