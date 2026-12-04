@@ -56,12 +56,12 @@ namespace TowerDefense {
             Unit->SetMovementProvider(Provider);
         }
 
-        // 도중 교전(Idle 자동 탐색)은 C의 FindClosestTarget 구현 후 붙습니다.
+        // AttackMove로 진군합니다. 가는 길에 6m 안의 아군·타워·본진을 만나면 싸우고, 이기면 다시 본진 쪽으로 걷습니다.
         FVector Goal{};
 
         if (FindMarchGoal(*Unit, Goal)) {
             TowerDefense::FUnitCommand Command{};
-            Command.Type = TowerDefense::ECommandType::Move;
+            Command.Type = TowerDefense::ECommandType::AttackMove;
             Command.Location = Goal;
             Unit->HandleCommand(Command);
         } else {

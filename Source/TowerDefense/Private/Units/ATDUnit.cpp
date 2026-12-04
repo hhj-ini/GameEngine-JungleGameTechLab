@@ -346,7 +346,8 @@ namespace TowerDefense {
                 break;
 
             case TowerDefense::EUnitState::Idle:
-                // TODO(B, M2): Combat::FindClosestTarget로 적을 찾으면 Chase (C의 FindTargets 구현 후)
+                // 서 있는 유닛도 AcquireRadius(6m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다.
+                TryAcquireTarget();
                 break;
 
             case TowerDefense::EUnitState::Dead:
@@ -1236,8 +1237,12 @@ namespace TowerDefense {
         Engine::AActor* Target{GetValidTarget()};
 
         if (Target == nullptr) {
-            // TODO(B, M2): AttackMove가 아닐 때도 Idle에서 다음 적을 다시 찾습니다 (C의 FindClosestTarget 구현 후)
-            ResumeAttackMoveOrIdle();
+            // 목표가 죽으면 근처의 다음 적부터 찾고, 없을 때만 원래 걸음(AttackMove)이나 Idle로 돌아갑니다.
+            mTarget = {};
+
+            if (!TryAcquireTarget()) {
+                ResumeAttackMoveOrIdle();
+            }
             return;
         }
 
