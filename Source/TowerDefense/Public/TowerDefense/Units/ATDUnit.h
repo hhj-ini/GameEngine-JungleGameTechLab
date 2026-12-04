@@ -145,7 +145,7 @@ namespace TowerDefense {
         Engine::AActor* GetValidTarget() const;
 
         /**
-         * @brief 목표까지 수평 거리(m)입니다. 높이 차이는 무시합니다.
+         * @brief 목표 가장자리까지 수평 거리(m)입니다. 중심 거리에서 목표 반지름(캡슐 또는 상자 반폭)을 뺍니다. 높이 차이는 무시합니다.
          */
         float GetDistanceTo(const Engine::AActor& Target) const;
 

@@ -14,6 +14,7 @@
 #include "Asset/Animation/UAnimSequence.h"
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
+#include "Core/Math/FBox.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/FProperty.h"
 #include "CoreUObject/Reflection/UClass.h"
@@ -26,6 +27,7 @@
 #include "Engine/UWorld.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "Engine/Component/USkeletalMeshComponent.h"
 
@@ -109,9 +111,54 @@ namespace TowerDefense {
          * @brief 목표 액터의 발밑 지점입니다. 액터 위치는 캡슐 중심(바닥 위 0.95m)이라,
          *        NavMesh가 위아래 0.45m까지만 찾아 주는 경로 요청에는 발 높이를 넘겨야 합니다.
          */
+        /**
+         * @brief 목표의 수평 반지름(m)입니다. 캐릭터면 캡슐 반지름, 아니면 스켈레탈 메시를 뺀 프리미티브들의 월드 경계 중 가장 큰 수평 반폭입니다.
+         * @details 언리얼 이동 요청의 도착 판정이 목표의 충돌 반지름을 포함하는 것(bReachTestIncludesGoalRadius)을 단순화했습니다.
+         *          예: 3m 상자 본진이면 1.5, 캡슐 유닛이면 0.35.
+         */
+        float GetTargetRadius(const Engine::AActor& Target) {
+            if (const auto* Character{CoreUObject::Cast<Engine::ACharacter>(&Target)}) {
+                if (const Engine::UCapsuleComponent* Capsule{Character->GetCapsuleComponent()}) {
+                    return Capsule->GetScaledCapsuleRadius().GetBase();
+                }
+            }
+
+            float Radius{};
+            for (const auto& Component : Target.GetComponents()) {
+                const auto* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
+
+                if (Primitive == nullptr || CoreUObject::Cast<Engine::USkeletalMeshComponent>(Primitive) != nullptr) {
+                    continue;
+                }
+
+                const FBox Bounds{Primitive->GetWorldBounds()};
+                const FVector Center{Target.GetActorLocation()};
+                Radius = std::max({Radius, std::abs(Bounds.mMaximum.x - Center.x), std::abs(Bounds.mMinimum.x - Center.x),
+                    std::abs(Bounds.mMaximum.y - Center.y), std::abs(Bounds.mMinimum.y - Center.y)});
+            }
+            return Radius;
+        }
+
+        /**
+         * @brief 목표 쪽으로 걸어갈 발밑 지점입니다. 목표 중심이 아니라 "나를 향한 목표 가장자리 바로 바깥"입니다.
+         * @details 목표 중심은 장애물이 NavMesh에 낸 구멍 안이라 길이 안 나옵니다. 예: 본진(반폭 1.5) 중심 (10,7), 내가 (0,7)이면
+         *          (10,7) + (−1,0) × (1.5 + 내 반지름 0.35 + 0.1) = (8.05, 7).
+         *          높이는 내 발 높이입니다. NavMesh가 위아래 0.45m까지만 찾아 주기 때문입니다.
+         */
         FVector GetFeetPoint(const Engine::AActor& Target, const Engine::ACharacter& Self) {
-            FVector Point{Target.GetActorLocation()};
+            const FVector Center{Target.GetActorLocation()};
+            FVector ToSelf{Self.GetActorLocation() - Center};
+            ToSelf.z = 0.0f;
+
             const Engine::UCapsuleComponent* Capsule{Self.GetCapsuleComponent()};
+            const float SelfRadius{Capsule != nullptr ? Capsule->GetScaledCapsuleRadius().GetBase() : 0.0f};
+            const float Length{ToSelf.Length()};
+
+            FVector Point{Center};
+            if (Length > 0.0001f) {
+                Point += ToSelf * ((GetTargetRadius(Target) + SelfRadius + 0.1f) / Length);
+            }
+
             Point.z = Self.GetActorLocation().z - (Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f);
             return Point;
         }
@@ -642,8 +689,8 @@ namespace TowerDefense {
 
         const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
 
-        // 경로는 요청한 순간의 "점"으로 가는 길입니다. 목표가 그 점에서 멀어졌거나 길이 끝났으면 다시 요청합니다.
-        FVector Moved{Target->GetActorLocation() - mChaseGoal};
+        // 경로는 요청한 순간의 "점"(목표 가장자리)으로 가는 길입니다. 지금 다시 구한 가장자리 점이 그 점에서 멀어졌거나 길이 끝났으면 다시 요청합니다.
+        FVector Moved{GetFeetPoint(*Target, *this) - mChaseGoal};
         Moved.z = 0.0f;
 
         if (Moved.Length() > RepathDistance || Status != Engine::EPathFollowingStatus::Moving) {
@@ -745,7 +792,9 @@ namespace TowerDefense {
     float TowerDefense::ATDUnit::GetDistanceTo(const Engine::AActor& Target) const {
         FVector Offset{Target.GetActorLocation() - GetActorLocation()};
         Offset.z = 0.0f;
-        return Offset.Length();
+
+        // 중심 사이 거리에서 목표 반지름을 뺍니다. 예: 3m 본진 중심까지 2.6m면 가장자리까지 1.1m → 사거리 1.5 안.
+        return std::max(0.0f, Offset.Length() - GetTargetRadius(Target));
     }
 
     float TowerDefense::ATDUnit::GetAttackRange() const {
