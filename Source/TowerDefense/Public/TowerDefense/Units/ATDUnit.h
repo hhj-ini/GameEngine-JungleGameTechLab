@@ -135,6 +135,15 @@ namespace TowerDefense {
         void ResumeAttackMoveOrIdle();
 
         /**
+         * @brief M6 3단계 밀어내기: 너무 가까운 유닛에게서 멀어지는 방향을 이번 프레임 이동 입력에 더합니다.
+         * @details 이동 방식(흐름장·NavMesh)이 넣은 방향과 합쳐지고, 합의 길이가 1을 넘으면 엔진이 1로 줄입니다.
+         *          예: 간격 1m, 옆 유닛과 0.6m → 겹침 0.4 → 세기 0.4 × 1.5 = 0.6만큼 옆 유닛 반대쪽으로.
+         *          Move·Chase·Idle에서만 씁니다. 공격 중에는 자리를 지키고, 대신 다른 유닛이 비켜 갑니다.
+         *          단순화: 언리얼 RVO처럼 상대 속도를 보지 않고 지금 위치만 봅니다. 주변 유닛 찾기도 격자 없이 전체를 훑습니다(수십 명 기준).
+         */
+        void ApplySeparation();
+
+        /**
          * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
          */
         void UpdateAttack(float DeltaTime);

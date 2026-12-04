@@ -288,6 +288,55 @@ namespace TowerDefense {
             case TowerDefense::EUnitState::Dead:
                 break;
         }
+
+        // 걷는 방향이 정해진 뒤에 밀어내기를 더합니다.
+        if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
+            ApplySeparation();
+        }
+    }
+
+    void TowerDefense::ATDUnit::ApplySeparation() {
+        // 유지하고 싶은 중심 사이 거리(m)와 밀기 세기입니다. 캡슐 반지름 0.35 × 2 = 0.7m에 여유 0.3m.
+        constexpr float Spacing{1.0f};
+        constexpr float Weight{1.5f};
+
+        const Engine::UWorld* World{GetWorld()};
+
+        if (World == nullptr || World->GetPersistentLevel() == nullptr) {
+            return;
+        }
+
+        const FVector Self{GetActorLocation()};
+        FVector Push{};
+
+        for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
+            const auto* Other{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
+
+            if (Other == nullptr || Other == this || Other->mIsSpawnTemplate || Other->IsPendingDestroy() || Other->mState == TowerDefense::EUnitState::Dead) {
+                continue;
+            }
+
+            FVector Away{Self - Other->GetActorLocation()};
+            Away.z = 0.0f;
+            const float Gap{Away.Length()};
+
+            if (Gap >= Spacing) {
+                continue;
+            }
+
+            // 정확히 같은 자리면 방향이 없으므로, 주소 크기로 한쪽은 +X, 다른 쪽은 −X로 정해 갈라섭니다.
+            if (Gap < 0.001f) {
+                Push += FVector{this < Other ? 1.0f : -1.0f, 0.0f, 0.0f};
+                continue;
+            }
+
+            // 방향(길이 1) × 겹친 비율. 예: 0.6m → (1 − 0.6) / 1 = 0.4. 가까울수록 세게 밉니다.
+            Push += Away / Gap * ((Spacing - Gap) / Spacing);
+        }
+
+        if (Push.LengthSquared() > 0.0001f) {
+            AddMovementInput(Push, Weight);
+        }
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
