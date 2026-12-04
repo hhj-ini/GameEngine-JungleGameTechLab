@@ -39,6 +39,9 @@ namespace TowerDefense {
         /** @brief Lua에서 만든 선택 요약을 하단 위젯에 표시합니다. */
         bool SetSelectionInfo(const Core::FString& Text);
         bool SetCardPage(const Core::FString& Text);
+        bool SetTypeFilter1(const Core::FString& Text);
+        bool SetTypeFilter2(const Core::FString& Text);
+        bool SetTypeFilter3(const Core::FString& Text);
         bool RefreshUnitCard(const Core::FString& Name, const CoreUObject::TObjectRef<Engine::AActor>& Unit);
         bool SetUnitCard1(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
         bool SetUnitCard2(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
@@ -68,6 +71,13 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::AActor> mUnitCard3{};
         UPROPERTY(Transient, Setter = SetCardPage, Meta = (LuaWritable = "true"))
         Core::FString mCardPage{};
+
+        UPROPERTY(Transient, Setter = SetTypeFilter1, Meta = (LuaWritable = "true"))
+        Core::FString mTypeFilter1{};
+        UPROPERTY(Transient, Setter = SetTypeFilter2, Meta = (LuaWritable = "true"))
+        Core::FString mTypeFilter2{};
+        UPROPERTY(Transient, Setter = SetTypeFilter3, Meta = (LuaWritable = "true"))
+        Core::FString mTypeFilter3{};
 
         CoreUObject::TObjectRef<Engine::AActor> mPressedCardUnit{};
 

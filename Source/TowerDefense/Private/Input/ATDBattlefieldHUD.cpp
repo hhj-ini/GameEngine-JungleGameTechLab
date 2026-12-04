@@ -140,11 +140,12 @@ namespace TowerDefense {
                 });
             }
         }
-        for (const auto* Name : {"UnitCard1", "UnitCard2", "UnitCard3"}) {
+        for (const auto* Name : {"UnitCard1", "UnitCard2", "UnitCard3", "TypeFilter1", "TypeFilter2", "TypeFilter3"}) {
             if (auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Name))}) {
-                Button->GetOnClicked().Add([this]() {
+                Button->GetOnClicked().Add([this, Name]() {
                     if (mPressedCardUnit.IsValid()) {
-                        mPendingAction = "SelectUnit/" + mPressedCardUnit.GetGuid().ToString();
+                        const auto* Action{Name[0] == 'T' ? "SelectType/" : "SelectUnit/"};
+                        mPendingAction = Action + mPressedCardUnit.GetGuid().ToString();
                     }
                 });
             }
@@ -252,6 +253,25 @@ namespace TowerDefense {
         return true;
     }
 
+    bool ATDBattlefieldHUD::SetTypeFilter1(const Core::FString& Text) {
+        mTypeFilter1 = Text;
+        SetWidgetText("TypeFilter1", Text);
+        RefreshSelection();
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetTypeFilter2(const Core::FString& Text) {
+        mTypeFilter2 = Text;
+        SetWidgetText("TypeFilter2", Text);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetTypeFilter3(const Core::FString& Text) {
+        mTypeFilter3 = Text;
+        SetWidgetText("TypeFilter3", Text);
+        return true;
+    }
+
     bool ATDBattlefieldHUD::SetUnitCard1(const CoreUObject::TObjectRef<Engine::AActor>& Unit) {
         mUnitCard1 = Unit;
         return RefreshUnitCard("UnitCard1", Unit);
@@ -306,13 +326,13 @@ namespace TowerDefense {
         const auto Visibility{Text.empty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible};
         if (auto* Label{mSelectionLabel.Get()}) {
             Label->SetText(Text);
-            Label->SetVisibility(Visibility);
+            Label->SetVisibility(mTypeFilter1.empty() ? Visibility : ESlateVisibility::Collapsed);
         }
         if (auto* Panel{mSelectionPanel.Get()}) {
             Panel->SetVisibility(Visibility);
         }
         if (auto* Icon{mSelectionIcon.Get()}) {
-            Icon->SetVisibility(Icon->GetTexture() != nullptr ? Visibility : ESlateVisibility::Collapsed);
+            Icon->SetVisibility(mTypeFilter1.empty() && Icon->GetTexture() != nullptr ? Visibility : ESlateVisibility::Collapsed);
         }
     }
 
@@ -339,7 +359,8 @@ namespace TowerDefense {
         if (Engine::AGameHUD::HandlePointerDown(Position, ViewportSize)) {
             // 누르는 동안 칸이 재배치돼도 다른 유닛에 클릭이 전달되지 않게 합니다.
             const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-            for (const auto& [Name, Unit] : {std::pair{"UnitCard1", &mUnitCard1}, {"UnitCard2", &mUnitCard2}, {"UnitCard3", &mUnitCard3}}) {
+            for (const auto& [Name, Unit] : {std::pair{"UnitCard1", &mUnitCard1}, {"UnitCard2", &mUnitCard2}, {"UnitCard3", &mUnitCard3},
+                                              {"TypeFilter1", &mUnitCard1}, {"TypeFilter2", &mUnitCard2}, {"TypeFilter3", &mUnitCard3}}) {
                 auto* Button{FindWidget(Name)};
                 if (Button && Button->IsRendered() && Button->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                     mPressedCardUnit = *Unit;

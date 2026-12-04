@@ -191,7 +191,7 @@ local function handleInput(selected, handleCardAction)
     if not placing and labels.BuildInfo == "좌클릭 설치 · 우클릭 취소" then
         notice = ""
     end
-    if not placing and (pending == "CardPage" or pending:match("^SelectUnit/")) then
+    if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
         controller:SetBoolProperty("AttackTargeting", false)
         handleCardAction(pending)
     elseif pending == "Build" then
