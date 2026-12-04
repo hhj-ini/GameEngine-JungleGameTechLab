@@ -240,7 +240,7 @@ local function endGesture()
     dragging = false
 end
 
-function Tick(dt)
+local function handleInput(dt)
     local handled, hideCards
     if World.BattlefieldHUD then
         handled, hideCards = World.BattlefieldHUD.handleInput(selected, handleCardAction)
@@ -282,9 +282,8 @@ function Tick(dt)
     if not startX then
         if Input.WasPressed(Key.MouseRight) then
             clickRemaining = 0
-            World.BattlefieldOrders.issuePointerOrder(selected)
         end
-        return
+        return World.BattlefieldOrders.handlePointer(selected), x, y
     end
 
     local dx, dy = x - startX, y - startY
@@ -316,6 +315,11 @@ function Tick(dt)
     elseif dragging then
         showBox(left, top, math.max(1, right - left), math.max(1, bottom - top))
     end
+end
+
+function Tick(dt)
+    local kind, x, y = handleInput(dt)
+    World.BattlefieldOrders.showCursor(kind, x, y)
 end
 
 function EndPlay()

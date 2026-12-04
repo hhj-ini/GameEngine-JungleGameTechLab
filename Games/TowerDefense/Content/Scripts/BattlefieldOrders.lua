@@ -3,6 +3,7 @@ local markerDuration = 0.30
 local markerRemaining = 0
 local attackTarget, targetHealth
 local hoverMarker, hoverTargetID
+local cursorKind, cursorX, cursorY
 
 local function isLivingEnemy(health)
     return health and health:IsValid() and health:GetProperty("LivingEnemy")
@@ -100,11 +101,7 @@ local function updateHoverMarker()
     hoverTargetID = hoverMarker and target.UUID
 end
 
-local function issuePointerOrder(selected, attackMove)
-    if not next(selected) then
-        return
-    end
-
+local function pickOrderTarget()
     local origin, direction = Input.GetPointerRay()
     if not origin then
         return
@@ -116,31 +113,61 @@ local function issuePointerOrder(selected, attackMove)
     end
 
     local health = target:GetComponentByClass("UHealthComponent")
-    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
-    local isGround = ground and ground:IsValid() and target.UUID == ground.UUID
-    if not isGround and not isLivingEnemy(health) then
-        return
+    if isLivingEnemy(health) then
+        return "Attack", target, health
     end
+    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
+    if ground and ground:IsValid() and target.UUID == ground.UUID then
+        return "Move", hit.Position
+    end
+end
+
+local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = false
     for _, unit in pairs(selected) do
         if unit.command:IsValid() then
-            if health then
+            if kind == "Attack" then
                 if unit.command:SetActorProperty("AttackTarget", target) then
                     issued = true
                 end
-            elseif isGround and unit.command:SetVectorProperty(destinationProperty, hit.Position) then
+            elseif unit.command:SetVectorProperty(destinationProperty, target) then
                 issued = true
             end
         end
     end
 
     if issued then
-        if health then
+        if kind == "Attack" then
             showAttackMarker(target, health)
         else
-            showMoveMarker(hit.Position)
+            showMoveMarker(target)
         end
+    end
+end
+
+local function handlePointer(selected)
+    if next(selected) then
+        local kind, target, health = pickOrderTarget()
+        if kind and Input.WasPressed(Key.MouseRight) then
+            issuePointerOrder(selected, false, kind, target, health)
+        end
+        return kind
+    end
+end
+
+local function showCursor(kind, x, y)
+    if not kind then
+        x, y = nil, nil
+    end
+    if cursorKind == kind and cursorX == x and cursorY == y then
+        return
+    end
+
+    local hud = World.GetHUD()
+    local style = kind == "Move" and 1 or kind == "Attack" and 2 or 0
+    if hud and hud:SetVector4Property("OrderCursor", x or 0, y or 0, style, 0) then
+        cursorKind, cursorX, cursorY = kind, x, y
     end
 end
 
@@ -189,7 +216,10 @@ local function handleTargeting(selected, command)
         if Input.WasPressed(Key.MouseRight) then
             controller:SetBoolProperty("AttackTargeting", false)
         elseif Input.WasPressed(Key.MouseLeft) then
-            issuePointerOrder(selected, true)
+            local kind, target, health = pickOrderTarget()
+            if kind then
+                issuePointerOrder(selected, true, kind, target, health)
+            end
             controller:SetBoolProperty("AttackTargeting", false)
         end
     end
@@ -199,7 +229,7 @@ end
 function BeginPlay()
     moveMarker = World.FindActor("Move Marker")
     attackMarker = World.FindActor("Attack Marker")
-    World.BattlefieldOrders = {issuePointerOrder = issuePointerOrder, handleTargeting = handleTargeting}
+    World.BattlefieldOrders = {handlePointer = handlePointer, showCursor = showCursor, handleTargeting = handleTargeting}
 end
 
 function Tick(dt)
@@ -228,6 +258,7 @@ function Tick(dt)
 end
 
 function EndPlay()
+    showCursor(nil)
     World.BattlefieldOrders = nil
     if hoverMarker and hoverMarker:IsValid() then
         World.DestroyActor(hoverMarker)

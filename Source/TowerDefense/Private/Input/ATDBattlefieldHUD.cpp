@@ -23,9 +23,14 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize) const {
         Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, ViewportSize);
 
+        if (!IsHUDVisible()) {
+            return;
+        }
+        DrawOrderCursor(OutDrawList, ViewportSize);
+
         const float X{mSelectionRect.x}, Y{mSelectionRect.y};
         const float Width{mSelectionRect.z}, Height{mSelectionRect.w};
-        if (!IsHUDVisible() || Width <= 0.0f || Height <= 0.0f) {
+        if (Width <= 0.0f || Height <= 0.0f) {
             return;
         }
 
@@ -36,6 +41,48 @@ namespace TowerDefense {
         OutDrawList.AddSolidRect({X, Y + Height - Horizontal, Width, Horizontal}, Edge, -1);
         OutDrawList.AddSolidRect({X, Y, Vertical, Height}, Edge, -1);
         OutDrawList.AddSolidRect({X + Width - Vertical, Y, Vertical, Height}, Edge, -1);
+    }
+
+    void ATDBattlefieldHUD::DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
+        if (mOrderCursor.z == 0.0f) {
+            return;
+        }
+        const bool Attack{mOrderCursor.z == 2.0f};
+        const auto* Icon{Attack ? mAttackCursorIcon.Get() : mMoveCursorIcon.Get()};
+        if (Icon == nullptr) {
+            return;
+        }
+
+        // 가장자리에서는 표시를 포인터 반대편으로 옮겨 모양 전체가 보이게 합니다.
+        auto Rect{Icon->ComputeRect({0, 0, ViewportSize.x, ViewportSize.y})};
+        const float Right{mOrderCursor.x + Rect.mX}, Bottom{mOrderCursor.y + Rect.mY};
+        Rect.mX = Right + Rect.mWidth <= ViewportSize.x ? Right : std::max(0.0f, mOrderCursor.x - Rect.mX - Rect.mWidth);
+        Rect.mY = Bottom + Rect.mHeight <= ViewportSize.y ? Bottom : std::max(0.0f, mOrderCursor.y - Rect.mY - Rect.mHeight);
+
+        const auto& Color{Icon->GetColorAndOpacity()};
+        const auto Depth{Icon->GetZOrder()};
+        if (auto* Texture{Icon->GetTexture()}) {
+            DrawList.AddTexturedRect(Rect, Texture, Icon->GetUVRect(), Color, Depth);
+            return;
+        }
+
+        // 커서 텍스처가 비어 있으면 14칸 기준으로 화살표와 열린 조준점을 그립니다.
+        auto Stroke = [&](float X, float Y, float Width, float Height) {
+            const float SX{Rect.mWidth / 14.0f}, SY{Rect.mHeight / 14.0f};
+            DrawList.AddSolidRect({Rect.mX + X * SX, Rect.mY + Y * SY, Width * SX, Height * SY}, Color, Depth);
+        };
+        if (Attack) {
+            Stroke(6, 0, 2, 4);
+            Stroke(6, 10, 2, 4);
+            Stroke(0, 6, 4, 2);
+            Stroke(10, 6, 4, 2);
+        } else {
+            Stroke(0, 6, 12, 2);
+            for (int Step = 0; Step < 4; ++Step) {
+                Stroke(6.0f + 2 * Step, 2.0f + Step, 2, 2);
+                Stroke(6.0f + 2 * Step, 10.0f - Step, 2, 2);
+            }
+        }
     }
 
     bool ATDBattlefieldHUD::InitializeDefaultComponents() {
@@ -60,6 +107,8 @@ namespace TowerDefense {
         }
 
         mRootPanel = CoreUObject::MakeObjectRef(Panel);
+        mMoveCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MoveCursor")));
+        mAttackCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("AttackCursor")));
         mSelectionLabel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UTextBlock>(FindWidget("SelectionInfo")));
         mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPanel")));
         mSelectionIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionIcon")));
