@@ -42,6 +42,7 @@ namespace TowerDefense {
         bool IsSelected() const;
         void SetSelected(bool Selected);
         float GetSelectRadius() const;
+        const Core::FString& GetUnitName() const;
 
         FCommandDelegate& GetOnCommand();
         FSelectionDelegate& GetOnSelectionChanged();

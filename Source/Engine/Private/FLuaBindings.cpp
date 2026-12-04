@@ -610,6 +610,13 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Actor["SetStringProperty"] = [](const FActorRef& Ref, const Core::FString& Name, const Core::FString& Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::String, Value);
     };
+    Actor["SetActorProperty"] = [](const FActorRef& Ref, const Core::FString& Name, sol::optional<FActorRef> Target) {
+        CoreUObject::FObjectReference Value{};
+        if (Target) {
+            Value = CoreUObject::FObjectReference{Target->mActor};
+        }
+        return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::ObjectReference, Value);
+    };
     Actor["SetVector4Property"] = [](const FActorRef& Ref, const Core::FString& Name, float X, float Y, float Z, float W) {
         const FVector4 Value{X, Y, Z, W};
         return Value.IsFinite() && WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::Vector4, Value);

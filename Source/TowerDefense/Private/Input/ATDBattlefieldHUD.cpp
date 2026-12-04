@@ -4,11 +4,15 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UI/UButton.h"
 #include "Engine/UI/UImage.h"
+#include "Engine/UI/UProgressBar.h"
 #include "Engine/UI/UTextBlock.h"
 #include "Engine/UI/FWidgetDrawList.h"
 #include "Engine/UI/UPanelWidget.h"
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Input/UCommandableComponent.h"
 
 #include <algorithm>
 
@@ -86,6 +90,18 @@ namespace TowerDefense {
                     }
                 });
             }
+        }
+        for (const auto* Name : {"UnitCard1", "UnitCard2", "UnitCard3"}) {
+            if (auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Name))}) {
+                Button->GetOnClicked().Add([this]() {
+                    if (mPressedCardUnit.IsValid()) {
+                        mPendingAction = "SelectUnit/" + mPressedCardUnit.GetGuid().ToString();
+                    }
+                });
+            }
+        }
+        if (auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget("CardPage"))}) {
+            Button->GetOnClicked().Add([this]() { mPendingAction = "CardPage"; });
         }
         RefreshSelection();
     }
@@ -181,6 +197,60 @@ namespace TowerDefense {
         return true;
     }
 
+    bool ATDBattlefieldHUD::SetCardPage(const Core::FString& Text) {
+        mCardPage = Text;
+        SetWidgetText("CardPage", Text);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetUnitCard1(const CoreUObject::TObjectRef<Engine::AActor>& Unit) {
+        mUnitCard1 = Unit;
+        return RefreshUnitCard("UnitCard1", Unit);
+    }
+
+    bool ATDBattlefieldHUD::SetUnitCard2(const CoreUObject::TObjectRef<Engine::AActor>& Unit) {
+        mUnitCard2 = Unit;
+        return RefreshUnitCard("UnitCard2", Unit);
+    }
+
+    bool ATDBattlefieldHUD::SetUnitCard3(const CoreUObject::TObjectRef<Engine::AActor>& Unit) {
+        mUnitCard3 = Unit;
+        return RefreshUnitCard("UnitCard3", Unit);
+    }
+
+    bool ATDBattlefieldHUD::RefreshUnitCard(const Core::FString& Name, const CoreUObject::TObjectRef<Engine::AActor>& Unit) {
+        using Engine::ESlateVisibility;
+        auto* Button{FindWidget(Name)};
+        auto* Bar{CoreUObject::Cast<Engine::UProgressBar>(FindWidget(Name + "Health"))};
+        if (!Button || !Bar) {
+            return false;
+        }
+
+        auto* Actor{Unit.Get()};
+        const auto* Health{Combat::FindHealth(Actor)};
+        const UCommandableComponent* Command{};
+        if (Actor != nullptr && Health != nullptr) {
+            for (const auto& Component : Actor->GetComponents()) {
+                Command = CoreUObject::Cast<UCommandableComponent>(Component.get());
+                if (Command != nullptr) {
+                    break;
+                }
+            }
+        }
+
+        const bool Visible{Command != nullptr && Command->IsSelected() && !Health->IsDead()};
+        Button->SetVisibility(Visible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+        SetWidgetText(Name + "Label", Visible ? Command->GetUnitName() : "");
+        Bar->SetVisibility(Visible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        if (Visible) {
+            Bar->SetPercentImmediate(Health->GetMaxHP() > 0 ? Health->GetHP() / Health->GetMaxHP() : 0.0f);
+        }
+        if (auto* Icon{CoreUObject::Cast<Engine::UImage>(FindWidget(Name + "Portrait"))}) {
+            Icon->SetVisibility(Visible && Icon->GetTexture() != nullptr ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        }
+        return true;
+    }
+
     void ATDBattlefieldHUD::RefreshSelection() {
         const auto& Text{mBuildingInfo.empty() ? mSelectionInfo : mBuildingInfo};
         using Engine::ESlateVisibility;
@@ -216,7 +286,20 @@ namespace TowerDefense {
     }
 
     bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) {
-        return Engine::AGameHUD::HandlePointerDown(Position, ViewportSize) || IsOverInfoPanel(Position, ViewportSize);
+        mPressedCardUnit.Reset();
+        if (Engine::AGameHUD::HandlePointerDown(Position, ViewportSize)) {
+            // 누르는 동안 칸이 재배치돼도 다른 유닛에 클릭이 전달되지 않게 합니다.
+            const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
+            for (const auto& [Name, Unit] : {std::pair{"UnitCard1", &mUnitCard1}, {"UnitCard2", &mUnitCard2}, {"UnitCard3", &mUnitCard3}}) {
+                auto* Button{FindWidget(Name)};
+                if (Button && Button->IsRendered() && Button->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
+                    mPressedCardUnit = *Unit;
+                    break;
+                }
+            }
+            return true;
+        }
+        return IsOverInfoPanel(Position, ViewportSize);
     }
 
 }

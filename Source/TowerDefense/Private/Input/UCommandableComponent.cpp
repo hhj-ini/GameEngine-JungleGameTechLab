@@ -155,6 +155,10 @@ namespace TowerDefense {
         return mSelectRadius;
     }
 
+    const Core::FString& UCommandableComponent::GetUnitName() const {
+        return mUnitName;
+    }
+
     TowerDefense::UCommandableComponent::FCommandDelegate& TowerDefense::UCommandableComponent::GetOnCommand() {
         return mOnCommand;
     }

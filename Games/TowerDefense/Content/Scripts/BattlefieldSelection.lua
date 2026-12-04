@@ -14,6 +14,9 @@ local controlGroups = {}
 local lastGroup, groupRemaining = nil, 0
 local selectionChanged = false
 local lastHP, lastMaxHP
+local cardOrder, visibleCards = {}, {}
+local cardPage, cardPageText = 1, ""
+local cardsPerPage = 3
 
 local function applySelection(candidates, additive)
     if World.BattlefieldHUD then
@@ -37,7 +40,34 @@ local function applySelection(candidates, additive)
         end
     end
     selected = nextSelection
+    cardPage = 1
     selectionChanged = true
+end
+
+local function removeUnit(id)
+    local unit = selected[id]
+    if unit.command:IsValid() then
+        unit.command:SetBoolProperty("Selected", false)
+    end
+    selected[id] = nil
+    selectionChanged = true
+end
+
+local function handleCardAction(action)
+    if action == "CardPage" then
+        local pages = math.max(1, math.ceil(#cardOrder / cardsPerPage))
+        cardPage = cardPage % pages + 1
+        return
+    end
+    local id = action:match("^SelectUnit/(.+)$")
+    local unit = selected[id]
+    if unit then
+        if Input.IsDown(Key.Shift) then
+            removeUnit(id)
+        else
+            applySelection({unit.command})
+        end
+    end
 end
 
 local function handleGroupKeys(dt)
@@ -108,22 +138,63 @@ local function selectClickedUnit(x, y)
     clickRemaining = clickWindow
 end
 
-local function updateSelectionInfo()
+local function updateCards(hud, visible)
+    if selectionChanged then
+        cardOrder = {}
+        for id in pairs(selected) do
+            table.insert(cardOrder, id)
+        end
+        -- 체력이 변해도 칸 순서는 유지한다. 같은 병종끼리는 고유 ID로 정렬한다.
+        table.sort(cardOrder, function(a, b)
+            if selected[a].name == selected[b].name then
+                return a < b
+            end
+            return selected[a].name < selected[b].name
+        end)
+    end
+
+    local pages = math.max(1, math.ceil(#cardOrder / cardsPerPage))
+    cardPage = math.min(cardPage, pages)
+    local pageText = visible and pages > 1 and string.format("%d/%d  ›", cardPage, pages) or ""
+    if pageText ~= cardPageText and hud:SetStringProperty("CardPage", pageText) then
+        cardPageText = pageText
+    end
+
+    for slot = 1, cardsPerPage do
+        local id = visible and cardOrder[(cardPage - 1) * cardsPerPage + slot] or nil
+        local unit = selected[id]
+        local previous = visibleCards[slot]
+        if unit then
+            local maxHP = unit.health:GetProperty("MaxHP")
+            if not previous or previous.id ~= id or previous.hp ~= unit.hp or previous.maxHP ~= maxHP then
+                if hud:SetActorProperty("UnitCard" .. slot, unit.command.Owner) then
+                    visibleCards[slot] = {id = id, hp = unit.hp, maxHP = maxHP}
+                end
+            end
+        elseif previous and hud:SetActorProperty("UnitCard" .. slot, nil) then
+            visibleCards[slot] = nil
+        end
+    end
+end
+
+local function updateSelectionInfo(cardsVisible)
     local count, single = 0, nil
     for id, unit in pairs(selected) do
         local hp = unit.health and unit.health:IsValid() and unit.health:GetProperty("HP")
         if not hp or hp <= 0 or not unit.command:IsValid() or not unit.command:GetProperty("Selected") then
-            if unit.command:IsValid() then
-                unit.command:SetBoolProperty("Selected", false)
-            end
-            selected[id] = nil
-            selectionChanged = true
+            removeUnit(id)
         else
             count = count + 1
             single = unit
             unit.hp = hp
         end
     end
+
+    local hud = World.GetHUD()
+    if not hud then
+        return
+    end
+    updateCards(hud, cardsVisible)
 
     local hp, maxHP
     if count == 1 then
@@ -148,8 +219,7 @@ local function updateSelectionInfo()
         text = table.concat(groups, "   ")
     end
 
-    local hud = World.GetHUD()
-    if hud and hud:SetStringProperty("SelectionInfo", text) then
+    if hud:SetStringProperty("SelectionInfo", text) then
         lastHP, lastMaxHP = hp, maxHP
         selectionChanged = false
     end
@@ -171,13 +241,17 @@ local function endGesture()
 end
 
 function Tick(dt)
-    if World.BattlefieldHUD and World.BattlefieldHUD.handleInput(selected) then
+    local handled, hideCards
+    if World.BattlefieldHUD then
+        handled, hideCards = World.BattlefieldHUD.handleInput(selected, handleCardAction)
+    end
+    updateSelectionInfo(not hideCards)
+    if handled then
         clickRemaining, groupRemaining = 0, 0
         endGesture()
         return
     end
     clickRemaining = math.max(0, clickRemaining - dt)
-    updateSelectionInfo()
     handleGroupKeys(dt)
 
     if not startX and not Input.IsDown(Key.MouseMiddle) and World.BattlefieldOrders.handleTargeting(selected) then
@@ -226,9 +300,7 @@ function Tick(dt)
         if dragging then
             applySelection(World.FindComponentsInScreenRect("UCommandableComponent", left, top, right, bottom), additive)
         elseif additive and pressedTarget and pressedTarget:IsValid() and selected[pressedTarget.Owner.UUID] then
-            selected[pressedTarget.Owner.UUID] = nil
-            pressedTarget:SetBoolProperty("Selected", false)
-            selectionChanged = true
+            removeUnit(pressedTarget.Owner.UUID)
         elseif additive then
             applySelection({pressedTarget}, true)
         else
@@ -237,7 +309,7 @@ function Tick(dt)
                 World.BattlefieldHUD.selectBuilding(pressedActor)
             end
         end
-        updateSelectionInfo()
+        updateSelectionInfo(true)
         endGesture()
     elseif not Input.IsDown(Key.MouseLeft) then
         endGesture()

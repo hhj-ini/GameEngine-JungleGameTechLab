@@ -30,6 +30,11 @@ namespace TowerDefense {
 
         /** @brief Lua에서 만든 선택 요약을 하단 위젯에 표시합니다. */
         bool SetSelectionInfo(const Core::FString& Text);
+        bool SetCardPage(const Core::FString& Text);
+        bool RefreshUnitCard(const Core::FString& Name, const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        bool SetUnitCard1(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        bool SetUnitCard2(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        bool SetUnitCard3(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
         void RefreshSelection();
         bool SetBuildingInfo(const Core::FString& Text);
         bool SetStatusInfo(const Core::FString& Text);
@@ -45,6 +50,19 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetSelectionInfo, Meta = (LuaWritable = "true"))
         Core::FString mSelectionInfo{};
+
+        /** @brief 현재 페이지에 보이는 유닛입니다. 빈 참조를 받으면 해당 칸을 감춥니다. */
+        UPROPERTY(Transient, Setter = SetUnitCard1, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mUnitCard1{};
+        UPROPERTY(Transient, Setter = SetUnitCard2, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mUnitCard2{};
+        UPROPERTY(Transient, Setter = SetUnitCard3, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mUnitCard3{};
+        UPROPERTY(Transient, Setter = SetCardPage, Meta = (LuaWritable = "true"))
+        Core::FString mCardPage{};
+
+        CoreUObject::TObjectRef<Engine::AActor> mPressedCardUnit{};
+
         UPROPERTY(Transient, Setter = SetBuildingInfo, Meta = (LuaWritable = "true"))
         Core::FString mBuildingInfo{};
 

@@ -150,7 +150,7 @@ local function updatePlacement()
 end
 
 -- 선택 스크립트가 먼저 호출해 건설 취소와 같은 프레임에 일반 명령이 나가는 것을 막는다.
-local function handleInput(selected)
+local function handleInput(selected, handleCardAction)
     -- HUD는 월드가 첫 컨트롤러를 등록하기 전에 시작될 수 있다.
     if not controller or not controller:IsValid() then
         controller = World.GetPlayerController()
@@ -184,14 +184,17 @@ local function handleInput(selected)
         show("BuildInfo", "")
         show("ActionInfo", "")
         show("UnitActionsVisible", false)
-        return true
+        return true, true
     end
 
     local placing = controller:GetProperty("PlacementActive")
     if not placing and labels.BuildInfo == "좌클릭 설치 · 우클릭 취소" then
         notice = ""
     end
-    if pending == "Build" then
+    if not placing and (pending == "CardPage" or pending:match("^SelectUnit/")) then
+        controller:SetBoolProperty("AttackTargeting", false)
+        handleCardAction(pending)
+    elseif pending == "Build" then
         controller:SetBoolProperty("AttackTargeting", false)
         rejectedX, rejectedY, rejectedReason = nil, nil, nil
         controller:SetBoolProperty("PlacementActive", not placing)
@@ -219,7 +222,7 @@ local function handleInput(selected)
         show("Notice", notice)
         show("BuildInfo", "좌클릭 설치 · 우클릭 취소")
         show("BuildEnabled", true)
-        return true
+        return true, true
     end
 
     hidePreview()
