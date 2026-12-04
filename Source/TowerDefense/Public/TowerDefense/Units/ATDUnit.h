@@ -124,6 +124,17 @@ namespace TowerDefense {
         void UpdateChase(float DeltaTime);
 
         /**
+         * @brief AttackMove 중 시야 반경 안의 가장 가까운 적을 찾아 Chase로 바꿉니다. 찾았으면 true입니다.
+         * @details 탐색은 C의 Combat::FindClosestTarget에 맡깁니다. 그 함수가 아직 nullptr만 돌려주면 AttackMove는 Move와 똑같이 움직입니다.
+         */
+        bool TryAcquireTarget();
+
+        /**
+         * @brief 목표를 잃었을 때 부릅니다. AttackMove 중이었으면 원래 목적지로 다시 걷고, 아니면 Idle로 섭니다.
+         */
+        void ResumeAttackMoveOrIdle();
+
+        /**
          * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
          */
         void UpdateAttack(float DeltaTime);
@@ -300,6 +311,11 @@ namespace TowerDefense {
         Core::FString mDebugAttackTargetName{};
         CoreUObject::TObjectRef<Engine::AActor> mTarget{};
         FVector mMoveGoal{};
+
+        /**
+         * @brief AttackMove 명령으로 걷는 중이면 true입니다. 교전이 끝나면 mMoveGoal로 다시 걷습니다. 다른 명령이 오면 false가 됩니다.
+         */
+        bool mAttackMoving{};
     };
 
 }

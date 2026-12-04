@@ -43,6 +43,11 @@ namespace TowerDefense {
         constexpr float LeaveRangeMargin{0.3f};
 
         /**
+         * @brief AttackMove 중 이 반경(m) 안의 적을 발견하면 교전합니다. 임시 값이며 나중에 유닛별 시야로 옮길 수 있습니다.
+         */
+        constexpr float AcquireRadius{6.0f};
+
+        /**
          * @brief 상태 글자를 머리(캡슐 위끝)보다 이만큼(m) 위에 띄웁니다.
          */
         constexpr float StateTextGap{0.6f};
@@ -204,6 +209,11 @@ namespace TowerDefense {
 
         switch (mState) {
             case TowerDefense::EUnitState::Move:
+                // AttackMove 중이면 걷기 전에 주변 적부터 봅니다. 찾으면 Chase로 바뀌었으니 이번 프레임 걸음은 건너뜁니다.
+                if (mAttackMoving && TryAcquireTarget()) {
+                    break;
+                }
+
                 if (mMovementProvider != nullptr) {
                     // 한 프레임 걸음을 넣고, 도착했거나 막혔으면 멈춰 섭니다.
                     const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
@@ -253,7 +263,14 @@ namespace TowerDefense {
             return;
         }
 
+        // 새 명령은 이전 AttackMove를 끝냅니다. AttackMove 자신만 아래에서 다시 켭니다.
+        mAttackMoving = false;
+
         switch (Command.Type) {
+            case TowerDefense::ECommandType::AttackMove:
+                mAttackMoving = true;
+                [[fallthrough]];  // 걷기 시작은 Move와 같습니다. 적 발견은 Tick의 Move 상태에서 합니다.
+
             case TowerDefense::ECommandType::Move:
                 mTarget = {};
                 mMoveGoal = Command.Location;
@@ -598,8 +615,7 @@ namespace TowerDefense {
                 mMovementProvider->Stop(*this);
             }
 
-            mTarget = {};
-            SetState(TowerDefense::EUnitState::Idle);
+            ResumeAttackMoveOrIdle();
             return;
         }
 
@@ -631,9 +647,8 @@ namespace TowerDefense {
         Engine::AActor* Target{GetValidTarget()};
 
         if (Target == nullptr) {
-            // TODO(B, M2): 목표가 죽으면 Idle에서 다음 적을 다시 찾습니다 (C의 FindClosestTarget 구현 후)
-            mTarget = {};
-            SetState(TowerDefense::EUnitState::Idle);
+            // TODO(B, M2): AttackMove가 아닐 때도 Idle에서 다음 적을 다시 찾습니다 (C의 FindClosestTarget 구현 후)
+            ResumeAttackMoveOrIdle();
             return;
         }
 
@@ -659,6 +674,46 @@ namespace TowerDefense {
             Attack->BeginAttack(Target);
             PlayOneShot(mAttackAnimation);
         }
+    }
+
+    bool TowerDefense::ATDUnit::TryAcquireTarget() {
+        const TowerDefense::UHealthComponent* Health{mHealth.Get()};
+
+        if (Health == nullptr || mAttack.Get() == nullptr || mMovementProvider == nullptr) {
+            return false;
+        }
+
+        // 아군이면 적 팀을, 적이면 아군 팀을 찾습니다.
+        const TowerDefense::ETeam HitTeam{Health->GetTeam() == TowerDefense::ETeam::Ally ? TowerDefense::ETeam::Enemy : TowerDefense::ETeam::Ally};
+        Engine::AActor* Found{TowerDefense::Combat::FindClosestTarget(this, GetActorLocation(), AcquireRadius, HitTeam)};
+
+        if (Found == nullptr || Found == this) {
+            return false;
+        }
+
+        // Attack 명령과 같은 시작: 목표의 발밑 점으로 첫 경로를 잡고 Chase로 바꿉니다.
+        mChaseGoal = GetFeetPoint(*Found, *this);
+
+        if (!mMovementProvider->RequestMove(*this, mChaseGoal)) {
+            return false;
+        }
+
+        mTarget = Found;
+        SetState(TowerDefense::EUnitState::Chase);
+        return true;
+    }
+
+    void TowerDefense::ATDUnit::ResumeAttackMoveOrIdle() {
+        mTarget = {};
+
+        // AttackMove 중이었으면 원래 목적지로 다시 걷습니다. 걷는 동안 Tick이 다음 적을 또 찾습니다.
+        if (mAttackMoving && mMovementProvider != nullptr && mMovementProvider->RequestMove(*this, mMoveGoal)) {
+            SetState(TowerDefense::EUnitState::Move);
+            return;
+        }
+
+        mAttackMoving = false;
+        SetState(TowerDefense::EUnitState::Idle);
     }
 
     Engine::AActor* TowerDefense::ATDUnit::GetValidTarget() const {
