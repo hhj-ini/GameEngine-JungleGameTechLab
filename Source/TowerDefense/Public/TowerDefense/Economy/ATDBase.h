@@ -47,6 +47,11 @@ namespace TowerDefense {
             TowerDefense::ETeam mBaseTeam{ TowerDefense::ETeam::Ally };
 
             bool TryProduceInfantry(Core::FString& Reason);
+
+            /**
+             * @brief 진영에 맞는 성 메시(아군 파랑, 적 빨강)로 조각을 바꿉니다.
+             */
+            void ApplyTeamVisual();
     };
 
 }
