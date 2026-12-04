@@ -155,8 +155,10 @@ namespace TowerDefense {
          * @details 언리얼과 같은 후보 각도(±23°, ±40°, ±55°, ±85°)와 점수(후보 · 원래 속도)를 씁니다.
          *          다른 점: 언리얼은 막히지 않은 후보가 없으면 멈추지만, 여기서는 가장 늦게 부딪히는 후보를 고릅니다.
          *          멈추면 흐름장 이동이 1초 뒤 "막힘"으로 끝나 버리기 때문입니다.
+         *          3단계: 꺾은 방향은 0.2초 동안 고정하고 그동안 후보 검사를 건너뜁니다(언리얼 AvoidanceLockTimer).
+         *          고정이 없으면 매 프레임 +85°와 −85°를 번갈아 골라 제자리에서 떨립니다.
          */
-        void ApplyAvoidance();
+        void ApplyAvoidance(float DeltaTime);
 
         /**
          * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
@@ -254,6 +256,12 @@ namespace TowerDefense {
          * @brief RVO 로그용: 지난 프레임에 고른 회피 각도(도)입니다. 0이면 피하지 않음. 바뀔 때만 로그를 남깁니다.
          */
         float mAvoidTurn{};
+
+        /**
+         * @brief RVO 3단계: 마지막으로 꺾은 방향(길이 1, 월드 기준)과 남은 고정 시간(초)입니다. 타이머가 0보다 크면 이 방향을 그대로 씁니다.
+         */
+        FVector mAvoidLockDirection{};
+        float mAvoidLockTimer{};
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
         CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};

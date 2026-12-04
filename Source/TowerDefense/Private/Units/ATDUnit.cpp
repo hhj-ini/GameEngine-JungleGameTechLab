@@ -327,7 +327,7 @@ namespace TowerDefense {
 
         // 걷는 방향이 정해진 뒤, 그 방향으로 0.5초 안에 부딪히면 옆으로 꺾고(RVO), 마지막으로 밀어내기를 더합니다.
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
-            ApplyAvoidance();
+            ApplyAvoidance(DeltaTime);
         }
 
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
@@ -419,7 +419,11 @@ namespace TowerDefense {
         return Soonest;
     }
 
-    void TowerDefense::ATDUnit::ApplyAvoidance() {
+    void TowerDefense::ATDUnit::ApplyAvoidance(float DeltaTime) {
+        // 3단계: 한 번 꺾으면 그 방향을 0.2초 붙잡습니다. 언리얼 LockTimeAfterAvoid와 같은 값입니다.
+        constexpr float LockTime{0.2f};
+
+        mAvoidLockTimer -= DeltaTime;
         const Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()};
 
         if (Movement == nullptr) {
@@ -438,6 +442,13 @@ namespace TowerDefense {
         const float Scale{std::min(InputLength, 1.0f)};
         const FVector Direction{Input / InputLength};
         const float Speed{Scale * Movement->GetMaxWalkSpeed()};
+
+        // 고정 중이면 후보 검사를 건너뛰고 지난번에 고른 방향 그대로 갑니다. 예: +85°를 고른 뒤 0.2초 동안은 −85°로 뒤집지 않습니다.
+        if (mAvoidLockTimer > 0.0f) {
+            ConsumeMovementInputVector();
+            AddMovementInput(mAvoidLockDirection, Scale);
+            return;
+        }
 
         const TowerDefense::ATDUnit* Hit{};
         const float HitTime{FindSoonestCollision(Direction * Speed, Hit)};
@@ -506,6 +517,9 @@ namespace TowerDefense {
         const FVector Chosen{Direction.x * Cos - Direction.y * Sin, Direction.x * Sin + Direction.y * Cos, 0.0f};
         ConsumeMovementInputVector();
         AddMovementInput(Chosen, Scale);
+
+        mAvoidLockDirection = Chosen;
+        mAvoidLockTimer = LockTime;
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
