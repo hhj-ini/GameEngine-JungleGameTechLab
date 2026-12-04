@@ -39,6 +39,12 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         float mMinimapGroundZ{};
 
+        /** @brief 게임모드에 본진이 등록되기 전 표시할 전장 배치 액터입니다. */
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mMinimapAllyBase{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mMinimapEnemyBase{};
+
         /** @brief 미니맵에서 요청한 위치입니다. Lua가 처리하면 U를 -1로 되돌립니다. */
         UPROPERTY(Transient, Meta = (LuaReadable = "true", LuaWritable = "true"))
         float mMinimapU{-1.0f};

@@ -14,6 +14,7 @@
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 
 #include <algorithm>
@@ -453,6 +454,34 @@ namespace TowerDefense {
         const auto Depth{mMinimapSlot.Get()->GetZOrder()};
         DrawList.AddSolidRect(Rect, {0.10f, 0.16f, 0.16f, 1}, Depth);
 
+        auto ToMinimap = [&](const FVector& WorldPosition) -> FVector2 {
+            const float U{(WorldPosition.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y)};
+            const float V{(mMinimapBounds.z - WorldPosition.x) / (mMinimapBounds.z - mMinimapBounds.x)};
+            return {Rect.mX + U * Rect.mWidth, Rect.mY + V * Rect.mHeight};
+        };
+
+        const auto* Mode{ATDGameMode::Get(this)};
+        for (const ETeam Team : {ETeam::Ally, ETeam::Enemy}) {
+            const bool Allied{Team == ETeam::Ally};
+            const auto* Health{Mode ? Mode->GetBase(Team) : nullptr};
+            if (!Health) {
+                Health = Combat::FindHealth(Allied ? mMinimapAllyBase.Get() : mMinimapEnemyBase.Get());
+            }
+            const auto* Base{Health ? Health->GetOwner() : nullptr};
+            if (!Base || Base->IsPendingDestroy() || Health->IsDead()) {
+                continue;
+            }
+
+            const FVector2 Center{ToMinimap(Base->GetActorLocation())};
+            const FVector4 Color{Allied ? FVector4{0.49f, 0.87f, 0.58f, 1} : FVector4{1.0f, 0.48f, 0.40f, 1}};
+            const FVector2 Square[]{{-4, -4}, {4, -4}, {4, 4}, {-4, 4}};
+            const FVector2 Diamond[]{{0, -5}, {5, 0}, {0, 5}, {-5, 0}};
+            const auto& Corners{Allied ? Square : Diamond};
+            for (int Edge = 0; Edge < 4; ++Edge) {
+                DrawList.AddLine(Center + Corners[Edge], Center + Corners[(Edge + 1) % 4], 2, Rect, Color, Depth);
+            }
+        }
+
         const FVector2 Pixels[]{{0, 0}, {View.mSize.x, 0}, View.mSize, {0, View.mSize.y}, View.mSize * 0.5f};
         FVector2 Points[5];
         for (int Index = 0; Index < 5; ++Index) {
@@ -465,9 +494,7 @@ namespace TowerDefense {
                 return;
             }
             const FVector Ground{Ray.mOrigin + Ray.mDirection * Distance};
-            const float U{(Ground.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y)};
-            const float V{(mMinimapBounds.z - Ground.x) / (mMinimapBounds.z - mMinimapBounds.x)};
-            Points[Index] = {Rect.mX + U * Rect.mWidth, Rect.mY + V * Rect.mHeight};
+            Points[Index] = ToMinimap(Ground);
         }
 
         const FVector4 Outline{0.85f, 0.94f, 0.88f, 1};
