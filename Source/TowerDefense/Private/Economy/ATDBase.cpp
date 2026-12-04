@@ -7,7 +7,11 @@
 #include "TowerDefense/Input/UTDBuildingComponent.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Units/ATDUnit.h"
+#include "Core/Math/FTransform.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Engine/Component/USceneComponent.h"
 
+#include <array>
 #include <utility>
 
 namespace {
@@ -15,9 +19,42 @@ namespace {
     constexpr const char* HealthComponentName{ "Health" };
     constexpr const char* ProductionComponentName{ "Production" };
     constexpr const char* BuildingComponentName{ "Building" };
+    constexpr const char* FeetComponentName{ "Feet" };
 
     constexpr float BaseMaxHP{ 2000.0f };
-    constexpr float BaseHitRadius{ 3.0f };
+    // 성 폭(약 2.7m)에 맞춘 몸집입니다.
+    constexpr float BaseHitRadius{ 1.5f };
+
+    struct FKeepPiece {
+        const char* ComponentName;
+        const char* MeshFile;
+        float Height; // 원본 1배 기준 바닥에서의 높이(m)
+    };
+
+    // 아래부터 쌓는 본진 조각입니다. 첫 칸은 기존 이름(BaseMesh)을 그대로 씁니다.
+    constexpr std::array<FKeepPiece, 4> KeepPieces{ {
+        { MeshComponentName, "SM_KeepBase.masset", 0.0f },
+        { "KeepMid", "SM_KeepMid.masset", 1.31f },
+        { "KeepRoof", "SM_KeepRoof.masset", 1.77f },
+        { "Flag", "SM_Flag.masset", 2.55f },
+    } };
+
+    constexpr float KeepScale{ 3.0f };
+    constexpr const char* AllyMeshFolder{ "Meshes/Castle/Ally/" };
+    constexpr const char* EnemyMeshFolder{ "Meshes/Castle/Enemy/" };
+
+    // FindDefaultComponent는 이름이 없으면 첫 메시를 돌려주므로, 이름이 정확히 맞는 것만 찾습니다.
+    Engine::UStaticMeshComponent* FindMeshByName(const Engine::AActor& Actor, const char* Name) {
+        const Core::FName Wanted{ Name };
+
+        for (const auto& Component : Actor.GetComponents()) {
+            if (Component->GetFName() == Wanted) {
+                return CoreUObject::Cast<Engine::UStaticMeshComponent>(Component.get());
+            }
+        }
+
+        return nullptr;
+    }
 }
 
 namespace TowerDefense {
@@ -31,11 +68,25 @@ namespace TowerDefense {
             return false;
         }
 
-        auto Mesh{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
-        Mesh->SetName(MeshComponentName);
+        auto Feet{ CoreUObject::NewObject<Engine::USceneComponent>() };
+        Feet->SetName(FeetComponentName);
 
-        if (!AddComponent(std::move(Mesh))) {
+        if (!AddComponent(std::move(Feet))) {
             return false;
+        }
+
+        for (const FKeepPiece& Info : KeepPieces) {
+            auto Piece{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
+            Piece->SetName(Info.ComponentName);
+            Piece->SetMeshPath(Core::FString{ AllyMeshFolder } + Info.MeshFile);
+            Piece->SetTransform(FTransform{
+                FVector{ 0.0f, 0.0f, Info.Height * KeepScale },
+                FQuat{},
+                FVector{ KeepScale, KeepScale, KeepScale } });
+
+            if (!AddComponent(std::move(Piece))) {
+                return false;
+            }
         }
 
         auto Health{ CoreUObject::NewObject<TowerDefense::UHealthComponent>() };
@@ -64,6 +115,8 @@ namespace TowerDefense {
     {
         Engine::AActor::BeginPlay();
 
+        ApplyTeamVisual();
+
         if (TowerDefense::UHealthComponent * Health{ GetHealthComponent() }) {
             Health->SetTeam(mBaseTeam);
 
@@ -78,8 +131,11 @@ namespace TowerDefense {
         }
 
         if (TowerDefense::UTDBuildingComponent * Building{ GetBuildingComponent() }) {
-            Building->SetActionHandler([this](Core::FString& Reason) { return TryProduceInfantry(Reason); });
+            Building->SetActionHandler([this](Core::FString& Reason) { return TryProduceUnit(Reason); });
+            Building->SetCycleHandler([this] { SelectNextUnit(); });
         }
+
+        ApplyProductionOption();
     }
 
     void ATDBase::Tick(float DeltaTime)
@@ -96,9 +152,43 @@ namespace TowerDefense {
         // HUD가 매 프레임 남은 시간을 읽으므로 매 Tick 갱신합니다.
         const Core::TArray<TowerDefense::FProductionOrder>& Queue{ Production->GetQueue() };
         Building->SetProductionQueue(static_cast<Int32>(Queue.size()), Queue.empty() ? 0.0f : Queue.front().Remaining);
+
+        if (Queue.empty()) {
+            Building->SetProductionFront({}, 0.0f);
+            return;
+        }
+
+        // 대기열 맨 앞 병종의 이름을 수치표에서 찾습니다. 템플릿 이름이 곧 병종 구분입니다.
+        const TowerDefense::FProductionOrder& Front{ Queue.front() };
+        Core::FString FrontName{ Front.TemplateName };
+
+        for (const TowerDefense::Balance::FUnitStats& Stats : TowerDefense::Balance::ProducibleUnits) {
+            if (Front.TemplateName == Stats.TemplateName) {
+                FrontName = Stats.DisplayName;
+                break;
+            }
+        }
+
+        Building->SetProductionFront(FrontName, Front.BuildTime);
     }
 
-    bool TowerDefense::ATDBase::TryProduceInfantry(Core::FString& Reason) {
+    void TowerDefense::ATDBase::SelectNextUnit() {
+        mUnitIndex = (mUnitIndex + 1) % TowerDefense::Balance::ProducibleUnitCount;
+        ApplyProductionOption();
+    }
+
+    void TowerDefense::ATDBase::ApplyProductionOption() {
+        const TowerDefense::Balance::FUnitStats* Stats{ TowerDefense::Balance::FindProducibleUnit(mUnitIndex) };
+        TowerDefense::UTDBuildingComponent* Building{ GetBuildingComponent() };
+
+        if (Stats == nullptr || Building == nullptr || mBaseTeam != TowerDefense::ETeam::Ally) {
+            return;
+        }
+
+        Building->SetProductionOption(Stats->DisplayName, Stats->Cost, Stats->BuildTime);
+    }
+
+    bool TowerDefense::ATDBase::TryProduceUnit(Core::FString& Reason) {
         Reason.clear();
 
         TowerDefense::UProductionComponent* Production{ GetProductionComponent() };
@@ -113,14 +203,25 @@ namespace TowerDefense {
             return false;
         }
 
-        const TowerDefense::Balance::FUnitStats& Stats{ TowerDefense::Balance::Infantry };
+        const TowerDefense::Balance::FUnitStats* Stats{ TowerDefense::Balance::FindProducibleUnit(mUnitIndex) };
 
-        if (!Production->TryQueueUnit(TowerDefense::ATDUnit::StaticClass(), Stats.Cost, Stats.BuildTime)) {
+        if (Stats == nullptr || !Production->TryQueueUnit(TowerDefense::ATDUnit::StaticClass(), Stats->Cost, Stats->BuildTime, Stats->TemplateName)) {
             Reason = "생산 불가";
             return false;
         }
 
         return true;
+    }
+
+    void TowerDefense::ATDBase::ApplyTeamVisual() {
+        const char* Folder{ mBaseTeam == TowerDefense::ETeam::Enemy ? EnemyMeshFolder : AllyMeshFolder };
+
+        for (const FKeepPiece& Info : KeepPieces) {
+            // 조각 칸이 없는 예전 맵 본진(Body 하나)은 건드리지 않습니다.
+            if (Engine::UStaticMeshComponent * Piece{ FindMeshByName(*this, Info.ComponentName) }) {
+                Piece->SetMeshPath(Core::FString{ Folder } + Info.MeshFile);
+            }
+        }
     }
 
     TowerDefense::ETeam TowerDefense::ATDBase::GetBaseTeam() const {

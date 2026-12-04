@@ -42,6 +42,11 @@ namespace TowerDefense {
          * @brief 남은 생산 시간(초)입니다. 대기열 맨 앞 항목만 줄어듭니다.
          */
         float Remaining{};
+
+        /**
+         * @brief 본뜰 템플릿 유닛 이름입니다. 비어 있으면 컴포넌트의 UnitTemplateName을 씁니다.
+         */
+        Core::FString TemplateName{};
     };
 
     /**
@@ -67,7 +72,7 @@ namespace TowerDefense {
          * @brief 골드를 내고 대기열 끝에 유닛을 넣습니다.
          * @return 대기열이 가득 찼거나 골드가 모자라면 false입니다.
          */
-        bool TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime);
+        bool TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime, const Core::FString& TemplateName = {});
 
         /**
          * @brief 대기열 Index번째 항목을 빼고 비용을 돌려줍니다.
@@ -109,9 +114,9 @@ namespace TowerDefense {
         Engine::AActor* SpawnUnit(const TowerDefense::FProductionOrder& Order);
 
         /**
-         * @brief 맵에서 mUnitTemplateName 이름의 템플릿 유닛을 찾습니다. 없으면 nullptr입니다.
+         * @brief 맵에서 Name 이름의 템플릿 유닛을 찾습니다. 없으면 nullptr입니다.
          */
-        const TowerDefense::ATDUnit* FindUnitTemplate() const;
+        const TowerDefense::ATDUnit* FindUnitTemplate(const Core::FString& Name) const;
     };
 
 }

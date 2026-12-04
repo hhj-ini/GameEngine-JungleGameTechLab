@@ -1,6 +1,6 @@
 /**
  * @file CombatLibrary.cpp
- * @brief 전투 공용 함수의 스텁 구현입니다. FindHealth와 ApplyDamage 연결만 채웠고 범위 판정·탐색은 C가 채웁니다.
+ * @brief 전투 공용 함수 구현입니다. 피해·범위 피해·타겟 탐색·예측 조준·탐색 비용 측정을 담습니다.
  * @ingroup TowerDefense
  */
 
@@ -11,7 +11,22 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 
+#include <chrono>
+
+namespace {
+    TowerDefense::Combat::FTargetQueryStats GTargetQueryStats{};
+}
+
 namespace TowerDefense::Combat {
+    const FTargetQueryStats& GetTargetQueryStats() 
+    {
+        return GTargetQueryStats;
+    }
+
+    void ResetTargetQueryStats() 
+    {
+        GTargetQueryStats = FTargetQueryStats{};
+    }
 
     TowerDefense::UHealthComponent* FindHealth(const Engine::AActor* Actor) {
         if (Actor == nullptr) {
@@ -50,7 +65,10 @@ namespace TowerDefense::Combat {
         }
     }
 
-    Core::TArray<Engine::AActor*> FindTargets(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam) {
+    Core::TArray<Engine::AActor*> FindTargets(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam) 
+    {
+        const auto Start{ std::chrono::steady_clock::now() };
+
         Core::TArray<Engine::AActor*> Targets{};
         const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(WorldContext) };
 
@@ -76,6 +94,11 @@ namespace TowerDefense::Combat {
             }
         }
 
+        // 격자 분할 전후 비교용 비용 누계입니다. GameMode가 1초마다 로그로 남기고 비웁니다.
+        ++GTargetQueryStats.Calls;
+        GTargetQueryStats.Candidates += GameMode->GetCombatants().size();
+        GTargetQueryStats.Seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - Start).count();
+
         return Targets;
     }
 
@@ -93,6 +116,64 @@ namespace TowerDefense::Combat {
         }
 
         return Closest;
+    }
+
+    bool PredictInterceptPoint(const FVector& Origin, const FVector& TargetLocation, const FVector& TargetVelocity, float Speed, FVector& OutPoint)
+    {
+        constexpr float Epsilon{ 1.0e-4f };
+
+        if (Speed <= 0.0f) 
+        {
+            return false;
+        }
+
+        const FVector ToTarget{ TargetLocation - Origin };
+        const float A{ TargetVelocity.Dot(TargetVelocity) - Speed * Speed };
+        const float B{ 2.0f * ToTarget.Dot(TargetVelocity) };
+        const float C{ ToTarget.Dot(ToTarget) };
+
+        float Time{ -1.0f };
+
+        if (std::abs(A) < Epsilon) 
+        {
+            // 대상 속력 = 발사체 속력이면 1차식 B·t + C = 0 입니다.
+            if (std::abs(B) > Epsilon) 
+            {
+                Time = -C / B;
+            }
+        }
+        else 
+        {
+            const float Discriminant{ B * B - 4.0f * A * C };
+
+            if (Discriminant < 0.0f) 
+            {
+                return false;
+            }
+
+            const float Root{ std::sqrt(Discriminant) };
+            const float T1{ (-B - Root) / (2.0f * A) };
+            const float T2{ (-B + Root) / (2.0f * A) };
+
+            // 두 해 중 가장 작은 양수 해를 씁니다.
+            if (T1 > 0.0f && (T2 <= 0.0f || T1 < T2)) 
+            {
+                Time = T1;
+            }
+            else if (T2 > 0.0f) 
+            {
+                Time = T2;
+            }
+        }
+
+        if (Time <= 0.0f) 
+        {
+            return false;
+        }
+
+        OutPoint = TargetLocation + TargetVelocity * Time;
+        return true;
+
     }
 
 }
