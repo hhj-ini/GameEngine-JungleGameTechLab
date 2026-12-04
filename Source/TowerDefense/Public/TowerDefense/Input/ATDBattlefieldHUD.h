@@ -53,6 +53,7 @@ namespace TowerDefense {
         void RefreshSelection();
         bool SetBuildingInfo(const Core::FString& Text);
         bool SetUpgradeInfo(const Core::FString& Text);
+        bool SetInputTrace(const Core::FString& Text);
         bool SetResultTitle(const Core::FString& Text);
         bool SetResultReason(const Core::FString& Text);
         bool SetStatusInfo(const Core::FString& Text);
@@ -107,6 +108,9 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetResultTitle, Meta = (LuaWritable = "true"))
         Core::FString mResultTitle{};
+
+        UPROPERTY(Transient, Setter = SetInputTrace, Meta = (LuaWritable = "true"))
+        Core::FString mInputTrace{};
 
         UPROPERTY(Transient, Setter = SetResultReason, Meta = (LuaWritable = "true"))
         Core::FString mResultReason{};

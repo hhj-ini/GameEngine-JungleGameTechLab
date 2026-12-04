@@ -159,6 +159,14 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
         end
     end
 
+    local hud = World.BattlefieldHUD
+    if hud then
+        if kind == "Attack" then
+            hud.traceOrder(selected, target, "집중 공격", issued)
+        else
+            hud.traceOrder(selected, "지면", attackMove and "공격 이동" or "이동", issued)
+        end
+    end
     if issued > 0 then
         if kind == "Attack" then
             if moveMarker and moveMarker:IsValid() then
@@ -220,6 +228,9 @@ local function handleTargeting(selected, command)
                 focusByUnit[id] = nil
                 issued = issued + 1
             end
+        end
+        if World.BattlefieldHUD then
+            World.BattlefieldHUD.traceOrder(selected, command == "Stop" and "정지 버튼" or "S 키", "정지", issued)
         end
         if issued > 0 then
             if moveMarker and moveMarker:IsValid() then

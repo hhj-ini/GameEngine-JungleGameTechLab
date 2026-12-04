@@ -42,16 +42,22 @@ local function applySelection(candidates, additive)
         end
     end
     selected = nextSelection
+    if World.BattlefieldHUD then
+        World.BattlefieldHUD.selectionTrace(selected)
+    end
     cardPage = 1
     selectionChanged = true
 end
 
-local function removeUnit(id)
+local function removeUnit(id, silent)
     local unit = selected[id]
     if unit.command:IsValid() then
         unit.command:SetBoolProperty("Selected", false)
     end
     selected[id] = nil
+    if not silent and World.BattlefieldHUD then
+        World.BattlefieldHUD.selectionTrace(selected)
+    end
     selectionChanged = true
 end
 
@@ -271,7 +277,7 @@ local function updateSelectionInfo(cardsVisible)
     for id, unit in pairs(selected) do
         local hp = unit.health and unit.health:IsValid() and unit.health:GetProperty("HP")
         if not hp or hp <= 0 or not unit.command:IsValid() or not unit.command:GetProperty("Selected") then
-            removeUnit(id)
+            removeUnit(id, true)
         else
             count = count + 1
             single = unit

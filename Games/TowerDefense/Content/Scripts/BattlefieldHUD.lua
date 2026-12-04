@@ -6,6 +6,7 @@ local inspectedHealth, inspectedName
 local labels = {}
 local notice = ""
 local orderNotice, orderTime = "", 0
+local traceEnabled = false
 local hatch = {}
 local lastBlocked
 local rejectedX, rejectedY, rejectedReason
@@ -24,6 +25,20 @@ local function show(property, value)
     end
     if applied then
         labels[property] = value
+    end
+end
+
+local function unitCount(selected)
+    local count = 0
+    for _ in pairs(selected) do
+        count = count + 1
+    end
+    return count
+end
+
+local function selectionTrace(selected)
+    if traceEnabled then
+        show("InputTrace", string.format("아군 %d기 선택", unitCount(selected)))
     end
 end
 
@@ -66,6 +81,13 @@ local function targetName(target)
     local command = target:GetComponentByClass("UCommandableComponent")
     return building and building:GetProperty("DisplayName")
         or command and command:GetProperty("UnitName") or target:GetName()
+end
+
+local function traceOrder(selected, pick, action, issued)
+    if traceEnabled then
+        local source = type(pick) == "string" and pick or targetName(pick) .. " 피킹"
+        show("InputTrace", string.format("아군 %d기 선택 → %s → %s %d건", unitCount(selected), source, action, issued))
+    end
 end
 
 local function inspectEnemy(target, health)
@@ -273,6 +295,15 @@ local function handleInput(selected, handleCardAction, applySelection)
         return false
     end
 
+    if Input.WasPressed(Key.K) then
+        traceEnabled = not traceEnabled
+        if traceEnabled then
+            selectionTrace(selected)
+        else
+            show("InputTrace", "")
+        end
+    end
+
     local pending = Actor:GetProperty("PendingAction")
     if pending ~= "" then
         Actor:SetStringProperty("PendingAction", "")
@@ -348,6 +379,9 @@ local function handleInput(selected, handleCardAction, applySelection)
     if placing then
         if Input.GetPointerPosition() and Input.WasPressed(Key.MouseRight) then
             controller:SetBoolProperty("PlacementActive", false)
+            if traceEnabled then
+                show("InputTrace", "건설 취소 · 부대 명령 0건")
+            end
             hidePreview()
             notice = ""
         else
@@ -397,6 +431,8 @@ function BeginPlay()
         selectBuilding = selectBuilding,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
+        selectionTrace = selectionTrace,
+        traceOrder = traceOrder,
         isLocked = isLocked
     }
 end
