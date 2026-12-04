@@ -91,6 +91,17 @@ local function visitBase()
     end
 end
 
+local function centerSelection()
+    local x, y, count = 0, 0, 0
+    for _, unit in pairs(selected) do
+        local pos = unit.command.Owner:GetActorLocation()
+        x, y, count = x + pos.x, y + pos.y, count + 1
+    end
+    if count > 0 then
+        World.CenterBattlefieldCamera(x / count, y / count)
+    end
+end
+
 local function handleGroupKeys(dt)
     groupRemaining = math.max(0, groupRemaining - dt)
     if startX or Input.IsDown(Key.MouseLeft) or Input.IsDown(Key.MouseMiddle) then
@@ -110,6 +121,12 @@ local function handleGroupKeys(dt)
         return true
     end
 
+    if Input.WasPressed(Key.F) then
+        centerSelection()
+        groupRemaining = 0
+        return true
+    end
+
     for slot, key in ipairs(groupKeys) do
         if Input.WasPressed(key) then
             clickRemaining = 0
@@ -126,16 +143,14 @@ local function handleGroupKeys(dt)
             local members = controlGroups[slot]
             if members and #members > 0 then
                 applySelection(members)
-                local living, x, y = {}, 0, 0
+                local living = {}
                 for _, unit in pairs(selected) do
-                    local pos = unit.command.Owner:GetActorLocation()
-                    x, y = x + pos.x, y + pos.y
                     table.insert(living, unit.command)
                 end
                 controlGroups[slot] = living
 
                 if slot == lastGroup and groupRemaining > 0 and #living > 0 then
-                    World.CenterBattlefieldCamera(x / #living, y / #living)
+                    centerSelection()
                     groupRemaining = 0
                     return
                 end
