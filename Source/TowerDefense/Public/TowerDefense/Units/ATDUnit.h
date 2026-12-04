@@ -273,6 +273,12 @@ namespace TowerDefense {
         void HandleDeath(Engine::AActor* Killer);
 
         /**
+         * @brief 죽은 몸을 래그돌로 바꿉니다. 캡슐 충돌과 이동을 끄고, 물리 에셋의 뼈별 바디를 모두 시뮬레이션합니다.
+         * @return 시뮬레이션할 바디가 있어 래그돌이 켜졌으면 true. 물리 에셋이 없으면 false라 죽음 애니로 쓰러집니다.
+         */
+        bool EnableRagdoll();
+
+        /**
          * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
          */
         void FaceTarget(const Engine::AActor& Target);

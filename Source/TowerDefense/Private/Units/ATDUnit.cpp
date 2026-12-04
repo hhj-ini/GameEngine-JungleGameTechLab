@@ -26,6 +26,8 @@
 #include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
+#include "Engine/Component/UCapsuleComponent.h"
+#include "PhysicsRuntime/CollisionTypes.h"
 #include "Engine/ULevel.h"
 #include "Engine/Navigation/NavigationPath.h"
 #include "Engine/Navigation/UNavigationSystem.h"
@@ -1143,6 +1145,40 @@ namespace TowerDefense {
 
         mTarget = {};
         SetState(TowerDefense::EUnitState::Dead);
+
+        // M8: 죽는 순간 래그돌로 넘깁니다. 시뮬레이션하는 뼈는 물리 포즈가 애니 포즈를 덮으므로 죽음 애니는 보이지 않습니다.
+        EnableRagdoll();
+    }
+
+    bool TowerDefense::ATDUnit::EnableRagdoll() {
+        Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+
+        if (Mesh == nullptr) {
+            return false;
+        }
+
+        // 1) 캡슐은 서 있을 때 몸 대신 부딪히는 기둥입니다. 남겨 두면 쓰러지는 뼈 바디가 기둥에 걸리고, 다른 유닛도 빈 자리에 막힙니다.
+        if (Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}) {
+            Capsule->SetCollisionEnabled(PhysicsRuntime::ECollisionEnabled::NoCollision);
+        }
+
+        // 2) 이동 컴포넌트가 캡슐을 계속 바닥에 붙이거나 밀지 않게 멈추고 끕니다.
+        if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
+            Movement->StopMovementImmediately();
+            Movement->SetMovementMode(Engine::EMovementMode::None);
+        }
+
+        // 3) 서 있을 때 메시는 NoCollision입니다(부딪힘은 캡슐 몫). 뼈 바디는 만들 때 이 설정을 복사하므로 그대로면 바닥을 뚫고 떨어집니다.
+        //    언리얼도 래그돌을 켤 때 메시 충돌을 "Ragdoll" 프로필(QueryAndPhysics)로 바꿉니다. 우리 엔진엔 그 프로필이 없어 BlockAll을 쓰고,
+        //    바디가 새 설정을 복사하도록 물리 상태를 다시 만듭니다. 예: 골반 z가 0.5 → -37m로 떨어지던 것이 바닥(0)에서 멈춥니다.
+        Mesh->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::BlockAll);
+        Mesh->RecreatePhysicsState();
+
+        // 4) 뼈별 바디를 키네마틱(애니를 따라감) → 시뮬레이션(중력·충돌을 따름)으로 바꿉니다. 바꾸는 순간 지금 애니 포즈에서 시작합니다.
+        Mesh->SetAllBodiesSimulatePhysics(true);
+        const bool Simulating{Mesh->IsBodySimulatingPhysics("pelvis")};
+        UE_LOG(LogTemp, Log, "[Ragdoll] {}: {}", GetName(), Simulating ? "on" : "no physics bodies, death animation only");
+        return Simulating;
     }
 
     void TowerDefense::ATDUnit::FaceTarget(const Engine::AActor& Target) {
