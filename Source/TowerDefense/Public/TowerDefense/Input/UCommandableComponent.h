@@ -69,6 +69,8 @@ namespace TowerDefense {
         /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
         bool TrySetSelected(bool Selected);
         bool IsLivingAlly() const;
+        bool SetSelectionPreview(bool Preview);
+        void UpdateSelectionRing();
         bool CanIssueOrder();
 
         /** @brief Lua에서 받은 목적지를 Move 명령으로 전달합니다. 같은 지점도 클릭마다 다시 보냅니다. */
@@ -93,6 +95,10 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Getter = IsSelected, Setter = TrySetSelected, Meta = (LuaWritable = "true", LuaReadable = "true"))
         bool mSelected{};
+        UPROPERTY(Transient, ReadOnly, Getter = IsLivingAlly, Meta = (LuaReadable = "true"))
+        bool mSelectable{};
+        UPROPERTY(Transient, Setter = SetSelectionPreview, Meta = (LuaWritable = "true"))
+        bool mSelectionPreview{};
         CoreUObject::TObjectRef<Engine::UStaticMeshComponent> mSelectionRing{};
         FCommandDelegate mOnCommand{};
         FSelectionDelegate mOnSelectionChanged{};

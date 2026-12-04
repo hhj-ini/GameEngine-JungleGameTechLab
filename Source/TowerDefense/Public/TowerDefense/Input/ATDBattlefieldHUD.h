@@ -69,6 +69,10 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         FVector4 mOrderCursor{};
 
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mPointerHintTarget{};
+
+        void DrawPointerHint(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         void DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         CoreUObject::TObjectRef<Engine::UImage> mAttackCursorIcon{};
 
@@ -200,7 +204,6 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UImage> mUpgradePanel{};
         CoreUObject::TObjectRef<Engine::UProgressBar> mProductionBar{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
-        CoreUObject::TObjectRef<Engine::UImage> mControlsPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mCommandConsole{};
         CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mNoticePanel{};

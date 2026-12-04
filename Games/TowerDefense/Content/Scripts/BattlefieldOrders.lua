@@ -4,7 +4,7 @@ local markerRemaining = 0
 local focusByUnit = {}
 local visibleMarkers, freeMarkers = {}, {}
 local hoverMarker, hoverTargetID
-local cursorKind, cursorX, cursorY
+local cursorKind, cursorX, cursorY, hintTargetID
 
 local function isLivingEnemy(health)
     return health and health:IsValid() and health:GetProperty("LivingEnemy")
@@ -134,6 +134,7 @@ local function pickOrderTarget()
     if ground and ground:IsValid() and target.UUID == ground.UUID then
         return "Move", hit.Position
     end
+    return nil, target
 end
 
 local function reportOrder(action, count, target)
@@ -182,26 +183,44 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
 end
 
 local function handlePointer(selected)
-    if next(selected) then
-        local kind, target, health = pickOrderTarget()
-        if kind and Input.WasPressed(Key.MouseRight) then
+    local kind, target, health = pickOrderTarget()
+    if kind then
+        if not next(selected) then
+            return
+        end
+        if Input.WasPressed(Key.MouseRight) then
             issuePointerOrder(selected, false, kind, target, health)
         end
-        return kind
+        if kind == "Attack" then
+            return kind, target
+        end
+    elseif target then
+        local selectable = target:GetComponentByClass("UCommandableComponent")
+            or target:GetComponentByClass("UTDBuildingComponent")
+        if selectable and selectable:GetProperty("Selectable") then
+            return "Select", target
+        end
     end
 end
 
-local function showCursor(kind, x, y)
+local function showCursor(kind, x, y, target)
+    local hud = World.GetHUD()
+    if not hud then
+        return
+    end
+    local id = target and target.UUID
+    if id ~= hintTargetID and hud:SetActorProperty("PointerHintTarget", target) then
+        hintTargetID = id
+    end
     if kind ~= "Attack" then
-        kind, x, y = nil, nil, nil
+        x, y = nil, nil
     end
     if cursorKind == kind and cursorX == x and cursorY == y then
         return
     end
 
-    local hud = World.GetHUD()
-    local style = kind and 2 or 0
-    if hud and hud:SetVector4Property("OrderCursor", x or 0, y or 0, style, 0) then
+    local style = kind == "Attack" and 2 or 0
+    if hud:SetVector4Property("OrderCursor", x or 0, y or 0, style, 0) then
         cursorKind, cursorX, cursorY = kind, x, y
     end
 end

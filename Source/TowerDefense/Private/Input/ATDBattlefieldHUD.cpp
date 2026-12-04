@@ -7,6 +7,7 @@
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Core/Log/Log.h"
 #include "Core/Math/FRay.h"
+#include "Core/Math/MathUtility.h"
 #include "Engine/FSceneView.h"
 #include "Engine/AStaticMeshActor.h"
 #include "Engine/Component/UStaticMeshComponent.h"
@@ -45,6 +46,7 @@ namespace TowerDefense {
         }
         if (View != nullptr) {
             DrawMinimap(OutDrawList, *View);
+            DrawPointerHint(OutDrawList, *View);
         }
         DrawOrderCursor(OutDrawList, ViewportSize);
         DrawCommandTooltip(OutDrawList, ViewportSize);
@@ -56,12 +58,60 @@ namespace TowerDefense {
         }
 
         constexpr float Thickness{2.0f};
-        const FVector4 Edge{0.475f, 0.784f, 0.439f, 1.0f};
+        const FVector4 Edge{0.48f, 0.90f, 0.32f, 0.94f};
+        OutDrawList.AddSolidRect({X, Y, Width, Height}, {0.25f, 0.73f, 0.15f, 0.17f}, -1);
         const float Horizontal{std::min(Thickness, Height)}, Vertical{std::min(Thickness, Width)};
         OutDrawList.AddSolidRect({X, Y, Width, Horizontal}, Edge, -1);
         OutDrawList.AddSolidRect({X, Y + Height - Horizontal, Width, Horizontal}, Edge, -1);
         OutDrawList.AddSolidRect({X, Y, Vertical, Height}, Edge, -1);
         OutDrawList.AddSolidRect({X + Width - Vertical, Y, Vertical, Height}, Edge, -1);
+    }
+
+    void ATDBattlefieldHUD::DrawPointerHint(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
+        const auto* Target{mPointerHintTarget.Get()};
+        FVector2 Anchor{};
+        if (!Target || Target->IsPendingDestroy() || !Target->IsVisible()
+            || !Core::Math::Project(Target->GetActorLocation(), View.mViewProjection, View.mSize, Anchor)) {
+            return;
+        }
+
+        // 선택 영역 바닥의 화면상 끝을 구해 큰 건물에도 안내가 겹치지 않게 합니다.
+        for (const auto& Item : Target->GetComponents()) {
+            if (Item->GetName() != "Selection Bounds") {
+                continue;
+            }
+            if (const auto* Bounds{CoreUObject::Cast<Engine::UPrimitiveComponent>(Item.get())}) {
+                const auto Box{Bounds->GetWorldBounds()};
+                for (const float X : {Box.mMinimum.x, Box.mMaximum.x}) {
+                    for (const float Y : {Box.mMinimum.y, Box.mMaximum.y}) {
+                        FVector2 Pixel{};
+                        if (Core::Math::Project({X, Y, Box.mMinimum.z}, View.mViewProjection, View.mSize, Pixel)) {
+                            Anchor.y = std::max(Anchor.y, Pixel.y);
+                        }
+                    }
+                }
+            }
+            break;
+        }
+
+        const bool Attack{mOrderCursor.z == 2.0f};
+        const float Width{Attack ? 91.0f : 64.0f};
+        constexpr float Height{24.0f};
+        const float X{Anchor.x - Width * 0.5f}, Y{Anchor.y + 5.0f};
+        if (X < 0 || Y < 0 || X + Width > View.mSize.x || Y + Height > View.mSize.y
+            || IsOverInfoPanel({X, Y}, View.mSize) || IsOverInfoPanel({X + Width, Y + Height}, View.mSize)) {
+            return;
+        }
+
+        constexpr int Layer{-1};
+        const FVector4 Accent{Attack ? FVector4{1.0f, 0.67f, 0.50f, 1} : FVector4{0.91f, 0.84f, 0.61f, 1}};
+        DrawList.AddSolidRect({X, Y, Width, Height}, {0.09f, 0.12f, 0.12f, 0.95f}, Layer);
+        // 마우스 윤곽 안에서 해당 버튼 쪽만 채웁니다.
+        DrawList.AddSolidRect({X + 8, Y + 4, 12, 16}, Accent, Layer);
+        DrawList.AddSolidRect({X + 9, Y + 5, 10, 14}, {0.14f, 0.17f, 0.17f, 1}, Layer);
+        DrawList.AddSolidRect({X + (Attack ? 15 : 9), Y + 5, 4, 6}, Accent, Layer);
+        DrawList.AddText({X + 26, Y, Width - 30, Height}, Attack ? "집중 공격" : "선택", 14,
+            {0.97f, 0.96f, 0.90f, 1}, Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, Layer);
     }
 
     void ATDBattlefieldHUD::DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
@@ -126,7 +176,6 @@ namespace TowerDefense {
         mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPanel")));
         mSelectionIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionIcon")));
 
-        mControlsPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ControlsPanel")));
         mCommandConsole = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("CommandConsole")));
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
@@ -500,7 +549,7 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-        for (auto* Panel : {mCommandConsole.Get(), mMinimapFrame.Get(), mControlsPanel.Get(),
+        for (auto* Panel : {mCommandConsole.Get(), mMinimapFrame.Get(),
                             mStatusPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                 return true;
