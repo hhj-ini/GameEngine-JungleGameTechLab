@@ -489,6 +489,38 @@ bool FMatrix::TryInverse(FMatrix& Result) const {
 }
 
 /**
+ * @brief 방향 벡터용 법선 변환인 왼쪽 위 3×3의 역전치를 구합니다.
+ */
+bool FMatrix::TryNormalMatrix(FMatrix& Result) const {
+    // 3×3의 역전치는 여인수 행렬을 행렬식으로 나눈 것이고, 여인수의 각 행은 나머지 두 행의 외적입니다.
+    const __m128 First{Core::Math::Simd::Cross3(mRows[1], mRows[2])};
+    const __m128 Second{Core::Math::Simd::Cross3(mRows[2], mRows[0])};
+    const __m128 Third{Core::Math::Simd::Cross3(mRows[0], mRows[1])};
+    const __m128 Determinant{Core::Math::Simd::Dot<3>(mRows[0], First)};
+
+    if (_mm_cvtss_f32(Determinant) == 0.0f) {
+        return false;
+    }
+
+    // 외적의 w는 0이지만 입력의 w가 무한대이면 NaN이 될 수 있으므로 xyz만 남기고 검사합니다.
+    const __m128 Mask{_mm_castsi128_ps(_mm_set_epi32(0, -1, -1, -1))};
+    const __m128 Row0{_mm_and_ps(_mm_div_ps(First, Determinant), Mask)};
+    const __m128 Row1{_mm_and_ps(_mm_div_ps(Second, Determinant), Mask)};
+    const __m128 Row2{_mm_and_ps(_mm_div_ps(Third, Determinant), Mask)};
+
+    if (!Core::Math::Simd::IsFinite<3>(Determinant) || !Core::Math::Simd::IsFinite<3>(Row0) || !Core::Math::Simd::IsFinite<3>(Row1) || !Core::Math::Simd::IsFinite<3>(Row2)) {
+        return false;
+    }
+
+    Result.mRows[0] = Row0;
+    Result.mRows[1] = Row1;
+    Result.mRows[2] = Row2;
+    Result.mRows[3] = _mm_set_ps(1.0f, 0.0f, 0.0f, 0.0f);
+
+    return true;
+}
+
+/**
  * @brief 행과 열을 교환한 전치행렬을 반환합니다.
  */
 FMatrix FMatrix::Transposed() const {

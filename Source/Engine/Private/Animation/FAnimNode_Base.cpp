@@ -73,6 +73,10 @@ namespace Engine {
     void FAnimNode_Base::Evaluate(Engine::FPoseContext&) {
     }
 
+    bool FAnimNode_Base::AdvancesStateInEvaluate() const {
+        return false;
+    }
+
     FTransform FAnimNode_Base::GetRootMotionDelta() const {
         return {};
     }

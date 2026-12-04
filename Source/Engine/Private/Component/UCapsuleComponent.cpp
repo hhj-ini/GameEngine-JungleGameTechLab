@@ -6,6 +6,8 @@
 
 #include "Engine/Component/UCapsuleComponent.h"
 #include "Engine/FPrimitiveDrawInterface.h"
+#include "Engine/MeshPicking.h"
+#include "Core/Math/FRay.h"
 #include "PhysicsRuntime/FKAggregateGeom.h"
 #include "Core/Archive.h"
 #include "Core/Literals.h"
@@ -47,6 +49,17 @@ namespace Engine {
         DrawInterface.DrawArc(B, Rt, Up, Radius, 0_rad, 0.5_turn, Color, true, 1.0f, Opacity);
         DrawInterface.DrawArc(A, F, -Up, Radius, 0_rad, 0.5_turn, Color, true, 1.0f, Opacity);
         DrawInterface.DrawArc(A, Rt, -Up, Radius, 0_rad, 0.5_turn, Color, true, 1.0f, Opacity);
+    }
+
+    /**
+     * @brief 원통 옆면과 양 끝 구로 이루어진 캡슐 표면과 광선의 교차를 검사합니다.
+     */
+    bool Engine::UCapsuleComponent::TraceRay(const FRay& Ray, float& Distance) const {
+        const FVector Center{GetTransform().mLocation};
+        const FVector Up{GetTransform().mRotation.UpVector()};
+        const FVector HalfAxis{Up * std::max(0_m, GetScaledCapsuleHalfHeightWithoutHemisphere()).GetBase()};
+
+        return Engine::RaycastCapsule(Center - HalfAxis, Center + HalfAxis, GetScaledCapsuleRadius().GetBase(), Ray, Distance);
     }
 
     /**

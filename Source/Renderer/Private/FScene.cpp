@@ -245,12 +245,15 @@ namespace Renderer {
             Primitive.mProxy = std::move(Proxy);
             Primitive.mLandscapeHeightmapConstants = std::move(LandscapeHeightmapConstants);
             Primitive.mLandscapeHoleMask = std::move(LandscapeHoleMask);
+            Primitive.mVisibleFrame = mVisibilityFrame;
 
             Upload(Primitive);
         } else {
             Renderer::FScenePrimitive Primitive{std::move(Proxy)};
             Primitive.mLandscapeHeightmapConstants = std::move(LandscapeHeightmapConstants);
             Primitive.mLandscapeHoleMask = std::move(LandscapeHoleMask);
+            // 아직 그린 적이 없는 프리미티브는 보이는 것으로 시작합니다.
+            Primitive.mVisibleFrame = mVisibilityFrame;
 
             Upload(Primitive);
 
@@ -287,6 +290,58 @@ namespace Renderer {
         if (IsShadowCaster(*Primitive.mProxy)) {
             mCasterRevision = Core::FRevision::Next();
         }
+    }
+
+    /**
+     * @brief 스켈레탈 프리미티브의 포즈, 월드 행렬, 경계 상자, 천 결과만 교체하고 GPU에 올립니다.
+     */
+    bool Renderer::FScene::UpdatePrimitivePose(const Core::FGuid& Id, Engine::FPrimitivePoseUpdate Update) {
+        const auto Position{mIndices.find(Id)};
+
+        if (Position == mIndices.end()) {
+            return false;
+        }
+
+        Renderer::FScenePrimitive& Primitive{mPrimitives[Position->second]};
+        const auto* Skinned{Engine::FSkeletalMeshSceneProxy::FindSkinnedProxy(*Primitive.mProxy)};
+
+        // 이미 스키닝 경로로 등록된 프록시가 아니거나 본 행렬이 모자라면 AddPrimitive의 검증과 리소스 준비를 거치도록 전체 재생성을 요청합니다.
+        if (Skinned == nullptr || Skinned->GetSkeletalMesh() == nullptr || !Update.mPoseRevision.IsValid() || Update.mSkinMatrices.size() < Skinned->GetSkeletalMesh()->GetSkinMatrixCount()) {
+            return false;
+        }
+
+        static_cast<Engine::FSkeletalMeshSceneProxy&>(*Primitive.mProxy).ApplyPoseUpdate(std::move(Update));
+
+        Upload(Primitive);
+
+        // 포즈가 바뀌면 그림자 깊이 결과가 달라지므로 캐스터 개정을 올립니다.
+        if (IsShadowCaster(*Primitive.mProxy)) {
+            mCasterRevision = Core::FRevision::Next();
+        }
+
+        return true;
+    }
+
+    void Renderer::FScene::AdvanceVisibilityFrame() {
+        if (mViewDrawn) {
+            ++mVisibilityFrame;
+            mViewDrawn = false;
+        }
+    }
+
+    bool Renderer::FScene::WasPrimitiveRecentlyVisible(const Core::FGuid& Id) const {
+        const auto Position{mIndices.find(Id)};
+
+        // 프레임을 넘긴 직후에는 지난 렌더의 기록이 한 프레임 전 번호이므로 그것까지 보인 것으로 봅니다.
+        return Position == mIndices.end() || mPrimitives[Position->second].mVisibleFrame + 1 >= mVisibilityFrame;
+    }
+
+    void Renderer::FScene::MarkViewDrawn() const {
+        mViewDrawn = true;
+    }
+
+    void Renderer::FScene::MarkVisible(const Renderer::FScenePrimitive& Primitive) const {
+        Primitive.mVisibleFrame = mVisibilityFrame;
     }
 
     /**
@@ -445,13 +500,14 @@ namespace Renderer {
         Bones.reserve(Skinned->GetSkinMatrices().size());
 
         for (const FMatrix& Skin : Skinned->GetSkinMatrices()) {
-            FMatrix Inverse{};
+            FMatrix NormalTransform{};
 
-            if (!Skin.IsFinite() || !Skin.TryInverse(Inverse) || !Inverse.IsFinite()) {
+            // 셰이더는 법선 변환의 3×3만 쓰므로 4×4 역행렬 대신 3×3 역전치만 구합니다.
+            if (!Skin.IsFinite() || !Skin.TryNormalMatrix(NormalTransform)) {
                 return false;
             }
 
-            Bones.push_back({Skin, Inverse.Transposed()});
+            Bones.push_back({Skin, NormalTransform});
         }
 
         if (Bones.empty() || Bones.size() > 100000) {

@@ -46,7 +46,7 @@ namespace Engine {
         }
     }
 
-    void UAnimInstance::UpdateAnimation(float DeltaSeconds) {
+    void UAnimInstance::UpdateAnimation(float DeltaSeconds, bool Evaluate) {
         DeltaSeconds = std::isfinite(DeltaSeconds) ? std::max(DeltaSeconds, 0.0f) : 0.0f;
         mRootMotionDelta = {};
         mAnimNotifies.clear();
@@ -79,16 +79,33 @@ namespace Engine {
             return;
         }
 
-        // 트랙이 없는 본은 스켈레톤의 레퍼런스 포즈를 그대로 씁니다.
-        GetReferencePose(mPose);
-        NativeEvaluateAnimation(mPose);
+        if (Evaluate) {
+            EvaluateAnimation();
+        }
 
+        // 루트 모션은 노드 갱신에서 구하므로 포즈 계산을 건너뛴 프레임에도 쌓입니다.
         if (mRootMotionMode == Engine::ERootMotionMode::RootMotionFromEverything && mRootNode != nullptr) {
             mRootMotionDelta = mRootNode->GetRootMotionDelta();
             mExtractedRootMotion = Engine::FAnimationRuntime::AccumulateRootMotion(mExtractedRootMotion, mRootMotionDelta);
         } else {
             mExtractedRootMotion = {};
         }
+    }
+
+    void UAnimInstance::EvaluateAnimation() {
+        if (GetSkeleton() == nullptr) {
+            mPose.clear();
+
+            return;
+        }
+
+        // 트랙이 없는 본은 스켈레톤의 레퍼런스 포즈를 그대로 씁니다.
+        GetReferencePose(mPose);
+        NativeEvaluateAnimation(mPose);
+    }
+
+    bool UAnimInstance::CanSkipEvaluation() const {
+        return false;
     }
 
     void UAnimInstance::UpdateNode(Engine::FAnimNode_Base& Node, const Engine::FAnimationUpdateContext& Context) {

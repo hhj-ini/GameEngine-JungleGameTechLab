@@ -87,6 +87,12 @@ namespace Engine {
          */
         double GetPosition() const;
 
+        /**
+         * @brief 시퀀스 평가는 상태를 바꾸지 않으므로 건너뛸 수 있습니다.
+         * @return 항상 true입니다.
+         */
+        bool CanSkipEvaluation() const override;
+
     protected:
         void NativeInitializeAnimation() override;
 

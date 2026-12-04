@@ -85,6 +85,22 @@ namespace Renderer {
         return SectionData->mCorrespondClothAssetIndex;
     }
 
+    bool Renderer::FMeshPass::IsInView(const Renderer::FScenePrimitive& Primitive, const FMatrix& ViewProjection, const FDirectionalShadowCull* DirectionalShadowCull) {
+        const FBox& Bounds{Primitive.mProxy->mBounds};
+
+        return DirectionalShadowCull != nullptr ? DirectionalShadowCull->Intersects(Bounds, Primitive.mProxy->mCastFarShadow) : IsVisible(ViewProjection, Bounds);
+    }
+
+    void Renderer::FMeshPass::MarkVisiblePrimitives(const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family, const FMatrix& ViewProjection, const FDirectionalShadowCull* DirectionalShadowCull) const {
+        Scene.MarkViewDrawn();
+
+        for (const Renderer::FScenePrimitive& Primitive : Scene.GetPrimitives()) {
+            if (Includes(Primitive, Family) && IsInView(Primitive, ViewProjection, DirectionalShadowCull)) {
+                Scene.MarkVisible(Primitive);
+            }
+        }
+    }
+
     /**
      * @brief 패스 정책으로 프리미티브를 선별하고 파이프라인·머티리얼·메시 순으로 정렬된 드로 목록을 만듭니다.
      */
@@ -97,6 +113,7 @@ namespace Renderer {
             return false;
         }
 
+        Scene.MarkViewDrawn();
         Commands.reserve(Scene.GetPrimitives().size());
 
         const auto AddPrimitive{[&](const Renderer::FScenePrimitive& Primitive) {
@@ -104,11 +121,11 @@ namespace Renderer {
                 return;
             }
 
-            const FBox& Bounds{Primitive.mProxy->mBounds};
-            const bool Visible{DirectionalShadowCull != nullptr ? DirectionalShadowCull->Intersects(Bounds, Primitive.mProxy->mCastFarShadow) : IsVisible(ViewProjection, Bounds)};
-            if (!Visible) {
+            if (!IsInView(Primitive, ViewProjection, DirectionalShadowCull)) {
                 return;
             }
+
+            Scene.MarkVisible(Primitive);
 
             Asset::UStaticMesh* Mesh{Primitive.mProxy->mMesh != nullptr ? Primitive.mProxy->mMesh.Get() : (*mMeshes)[static_cast<Index_t>(Primitive.mProxy->mPrimitive)].get()};
 
