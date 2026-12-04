@@ -54,6 +54,11 @@ namespace TowerDefense {
         bool TrySpendGold(Int32 Cost);
         void AddGold(Int32 Amount);
 
+        void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
+
+        // 타워가 놓아질 수 있는지 검사하는 함수
+        bool CanPlaceTowerAt(const FVector& Location) const;
+
         /**
          * @brief 비용을 확인하고 타워를 Location에 스폰합니다. 골드가 모자라면 nullptr입니다.
          */
@@ -94,10 +99,16 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Economy", Meta = (LuaReadable = "true"))
         Int32 mGold{200};
 
+        // 타워끼리 떨어져야 하는 최소 거리
+        UPROPERTY(Edit, Serialize, Category = "Economy")
+        float mTowerSpacing{ 1.0f };    
+
         void HandleAllyBaseDeath(Engine::AActor* Killer);
         void HandleEnemyBaseDeath(Engine::AActor* Killer);
 
+        // 전투 대상 배열
         Core::TArray<TowerDefense::UHealthComponent*> mCombatants{};
+
         TowerDefense::UHealthComponent* mAllyBase{};
         TowerDefense::UHealthComponent* mEnemyBase{};
 

@@ -9,6 +9,7 @@
 #include "Engine/AActor.h"
 #include "Engine/Component/UActorComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 
 namespace TowerDefense::Combat {
 
@@ -33,30 +34,65 @@ namespace TowerDefense::Combat {
     }
 
     void ApplyRadialDamage(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info) {
-        // TODO(C): FindTargets로 찾은 대상마다 ApplyDamage
-        (void)WorldContext;
-        (void)Center;
-        (void)Radius;
-        (void)HitTeam;
-        (void)Info;
+        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> Targets{};
+
+        for (Engine::AActor* Target : FindTargets(WorldContext, Center, Radius, HitTeam))
+        {
+            Targets.push_back(Target);
+        }
+
+        for (const CoreUObject::TObjectRef<Engine::AActor>& Target : Targets)
+        {
+            if (Engine::AActor * Alive{ Target.Get() })
+            {
+                ApplyDamage(Alive, Info);
+            }
+        }
     }
 
     Core::TArray<Engine::AActor*> FindTargets(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam) {
-        // TODO(C): ATDGameMode::Get(WorldContext)->GetCombatants()를 훑어 살아 있고 Team == HitTeam이며 거리 <= Radius인 소유자 액터 모으기
-        (void)WorldContext;
-        (void)Center;
-        (void)Radius;
-        (void)HitTeam;
-        return {};
+        Core::TArray<Engine::AActor*> Targets{};
+        const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(WorldContext) };
+
+        if (GameMode == nullptr || Radius < 0.0f) {
+            return Targets;
+        }
+
+
+        for (const TowerDefense::UHealthComponent* Health : GameMode->GetCombatants()) 
+        {
+            if (Health == nullptr || Health->IsDead() || Health->GetTeam() != HitTeam) 
+            {
+                continue;
+            }
+
+            Engine::AActor* Owner{ Health->GetOwner() };
+            
+            const float Reach{ Radius + Health->GetHitRadius() };
+
+            if (Owner != nullptr && Owner->GetActorLocation().DistanceSquared(Center) <= Reach * Reach) 
+            {
+                Targets.push_back(Owner);
+            }
+        }
+
+        return Targets;
     }
 
     Engine::AActor* FindClosestTarget(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam) {
-        // TODO(C): FindTargets 결과 중 Center에 가장 가까운 것
-        (void)WorldContext;
-        (void)Center;
-        (void)Radius;
-        (void)HitTeam;
-        return nullptr;
+        Engine::AActor* Closest{};
+        float ClosestDistanceSquared{};
+
+        for (Engine::AActor* Target : FindTargets(WorldContext, Center, Radius, HitTeam)) {
+            const float DistanceSquared{ Target->GetActorLocation().DistanceSquared(Center) };
+
+            if (Closest == nullptr || DistanceSquared < ClosestDistanceSquared) {
+                Closest = Target;
+                ClosestDistanceSquared = DistanceSquared;
+            }
+        }
+
+        return Closest;
     }
 
 }

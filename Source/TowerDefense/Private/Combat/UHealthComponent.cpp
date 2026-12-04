@@ -6,6 +6,7 @@
 
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "Core/Math.h"
 
 namespace TowerDefense {
 
@@ -31,12 +32,33 @@ namespace TowerDefense {
     }
 
     void TowerDefense::UHealthComponent::ReceiveDamage(const TowerDefense::FDamageInfo& Info) {
-        // TODO(C): HP 차감 → mOnDamaged.Broadcast(Info) → 0 이하가 되는 순간 한 번만 mOnDeath.Broadcast(Instigator)
-        (void)Info;
+        if (mTeam == TowerDefense::ETeam::Neutral || IsDead() || Info.Amount <= 0.0f)
+        {
+            return;
+        }
+
+
+        mHP = std::max(mHP - Info.Amount, 0.0f);
+        mOnDamaged.Broadcast(Info);
+    
+        if (IsDead())
+        {
+            // 보상 먼저
+            if (TowerDefense::ATDGameMode * GameMode{ TowerDefense::ATDGameMode::Get(GetOwner()) }) {
+                GameMode->NotifyCombatantDied(this);
+            }
+
+            mOnDeath.Broadcast(Info.Instigator.Get());
+        }
     }
 
     TowerDefense::ETeam TowerDefense::UHealthComponent::GetTeam() const {
         return mTeam;
+    }
+
+    void UHealthComponent::SetTeam(TowerDefense::ETeam Team)
+    {
+        mTeam = Team;
     }
 
     float TowerDefense::UHealthComponent::GetHP() const {
@@ -47,6 +69,11 @@ namespace TowerDefense {
         return mMaxHP;
     }
 
+    void UHealthComponent::SetMaxHP(float MaxHP)
+    {
+        mMaxHP = MaxHP;
+    }
+
     Int32 TowerDefense::UHealthComponent::GetBounty() const {
         return mBounty;
     }
@@ -55,8 +82,21 @@ namespace TowerDefense {
         return mHP <= 0.0f;
     }
 
+
+    float UHealthComponent::GetHitRadius() const
+    {
+        return mHitRadius;
+    }
+
+    void UHealthComponent::SetHitRadius(float InHitRadius)
+    {
+        mHitRadius = InHitRadius;
+
+    }
+
     bool UHealthComponent::IsLivingEnemy() const {
         return GetTeam() == ETeam::Enemy && !IsDead();
+
     }
 
     TowerDefense::UHealthComponent::FDamagedDelegate& TowerDefense::UHealthComponent::GetOnDamaged() {
