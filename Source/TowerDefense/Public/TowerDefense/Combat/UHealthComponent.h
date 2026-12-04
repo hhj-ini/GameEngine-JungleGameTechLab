@@ -48,6 +48,8 @@ namespace TowerDefense {
         void SetTeam(TowerDefense::ETeam Team);
         float GetHP() const;
         float GetMaxHP() const;
+        void SetMaxHP(float MaxHP);
+
         Int32 GetBounty() const;
         bool IsDead() const;
         bool IsLivingEnemy() const;

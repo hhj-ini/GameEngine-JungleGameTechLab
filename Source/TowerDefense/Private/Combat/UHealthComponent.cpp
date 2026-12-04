@@ -64,6 +64,11 @@ namespace TowerDefense {
         return mMaxHP;
     }
 
+    void UHealthComponent::SetMaxHP(float MaxHP)
+    {
+        mMaxHP = MaxHP;
+    }
+
     Int32 TowerDefense::UHealthComponent::GetBounty() const {
         return mBounty;
     }
