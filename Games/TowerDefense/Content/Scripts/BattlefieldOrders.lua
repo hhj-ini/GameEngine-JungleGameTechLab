@@ -1,7 +1,8 @@
 local moveMarker, attackMarker
 local markerDuration = 0.30
 local markerRemaining = 0
-local attackTarget, targetHealth
+local focusByUnit = {}
+local visibleMarkers, freeMarkers = {}, {}
 local hoverMarker, hoverTargetID
 local cursorKind, cursorX, cursorY
 
@@ -9,15 +10,7 @@ local function isLivingEnemy(health)
     return health and health:IsValid() and health:GetProperty("LivingEnemy")
 end
 
-local function clearAttackMarker()
-    attackTarget, targetHealth = nil, nil
-    if attackMarker and attackMarker:IsValid() then
-        attackMarker:SetVisible(false)
-    end
-end
-
 local function showMoveMarker(position)
-    clearAttackMarker()
     if moveMarker and moveMarker:IsValid() then
         local pose = moveMarker:GetActorTransform()
         pose.Location = position
@@ -40,24 +33,45 @@ local function footprintSize(target)
     return 0, 0
 end
 
-local function showAttackMarker(target, health)
-    if moveMarker and moveMarker:IsValid() then
-        moveMarker:SetVisible(false)
-    end
-    markerRemaining = 0
-    if not attackMarker or not attackMarker:IsValid() then
-        return
+local function updateFocusMarkers(selected)
+    local wanted = {}
+    for id, order in pairs(focusByUnit) do
+        if not order.command:IsValid() or not order.health:IsValid() or order.health:GetProperty("HP") <= 0
+            or not order.target:IsValid() or not isLivingEnemy(order.targetHealth) then
+            focusByUnit[id] = nil
+        elseif selected[id] then
+            wanted[order.target.UUID] = order.target
+        end
     end
 
-    attackTarget, targetHealth = target, health
-    local width, depth = footprintSize(target)
-    local scale = math.max(1.5, width, depth)
-
-    local pose = attackMarker:GetActorTransform()
-    pose.Location = target:GetActorLocation()
-    pose.Scale = Vector.new(scale, scale, 1)
-    attackMarker:SetActorTransform(pose)
-    attackMarker:SetVisible(true)
+    -- 먼저 사라진 표식을 회수하면 부대를 바꿔 호출할 때 같은 메시를 재사용할 수 있다.
+    for id, marker in pairs(visibleMarkers) do
+        if not wanted[id] then
+            marker:SetVisible(false)
+            table.insert(freeMarkers, marker)
+            visibleMarkers[id] = nil
+        end
+    end
+    for id, target in pairs(wanted) do
+        local marker = visibleMarkers[id]
+        if marker then
+            marker:SetActorLocation(target:GetActorLocation())
+        else
+            local width, depth = footprintSize(target)
+            local scale = math.max(1.5, width, depth)
+            local pose = Transform.new()
+            pose.Location = target:GetActorLocation()
+            pose.Scale = Vector.new(scale, scale, 1)
+            marker = table.remove(freeMarkers)
+            if marker then
+                marker:SetActorTransform(pose)
+                marker:SetVisible(true)
+            else
+                marker = World.SpawnMarkerMesh("Focus Marker", "Meshes/FocusTarget.masset", "Materials/AttackRed.masset", pose)
+            end
+            visibleMarkers[id] = marker
+        end
+    end
 end
 
 local function updateHoverMarker()
@@ -125,13 +139,15 @@ end
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = false
-    for _, unit in pairs(selected) do
+    for id, unit in pairs(selected) do
         if unit.command:IsValid() then
             if kind == "Attack" then
                 if unit.command:SetActorProperty("AttackTarget", target) then
+                    focusByUnit[id] = {command = unit.command, health = unit.health, target = target, targetHealth = health}
                     issued = true
                 end
             elseif unit.command:SetVectorProperty(destinationProperty, target) then
+                focusByUnit[id] = nil
                 issued = true
             end
         end
@@ -139,7 +155,10 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
 
     if issued then
         if kind == "Attack" then
-            showAttackMarker(target, health)
+            if moveMarker and moveMarker:IsValid() then
+                moveMarker:SetVisible(false)
+            end
+            markerRemaining = 0
         else
             showMoveMarker(target)
         end
@@ -188,13 +207,13 @@ local function handleTargeting(selected, command)
     if command == "Stop" or Input.WasPressed(Key.S) then
         controller:SetBoolProperty("AttackTargeting", false)
         local issued = false
-        for _, unit in pairs(selected) do
+        for id, unit in pairs(selected) do
             if unit.command:IsValid() and unit.command:SetBoolProperty("StopRequested", true) then
+                focusByUnit[id] = nil
                 issued = true
             end
         end
         if issued then
-            clearAttackMarker()
             if moveMarker and moveMarker:IsValid() then
                 moveMarker:SetVisible(false)
             end
@@ -229,19 +248,17 @@ end
 function BeginPlay()
     moveMarker = World.FindActor("Move Marker")
     attackMarker = World.FindActor("Attack Marker")
-    World.BattlefieldOrders = {handlePointer = handlePointer, showCursor = showCursor, handleTargeting = handleTargeting}
+    if attackMarker then
+        table.insert(freeMarkers, attackMarker)
+    end
+    World.BattlefieldOrders = {
+        handlePointer = handlePointer, showCursor = showCursor,
+        handleTargeting = handleTargeting, updateFocusMarkers = updateFocusMarkers
+    }
 end
 
 function Tick(dt)
     updateHoverMarker()
-    if attackTarget then
-        if attackTarget:IsValid() and isLivingEnemy(targetHealth) and attackMarker:IsValid() then
-            attackMarker:SetActorLocation(attackTarget:GetActorLocation())
-        else
-            clearAttackMarker()
-        end
-    end
-
     if markerRemaining <= 0 or not moveMarker:IsValid() then
         return
     end
@@ -263,7 +280,18 @@ function EndPlay()
     if hoverMarker and hoverMarker:IsValid() then
         World.DestroyActor(hoverMarker)
     end
-    clearAttackMarker()
+    for _, marker in pairs(visibleMarkers) do
+        table.insert(freeMarkers, marker)
+    end
+    for _, marker in ipairs(freeMarkers) do
+        if marker:IsValid() then
+            if attackMarker and marker.UUID == attackMarker.UUID then
+                marker:SetVisible(false)
+            else
+                World.DestroyActor(marker)
+            end
+        end
+    end
     if moveMarker and moveMarker:IsValid() then
         moveMarker:SetVisible(false)
     end

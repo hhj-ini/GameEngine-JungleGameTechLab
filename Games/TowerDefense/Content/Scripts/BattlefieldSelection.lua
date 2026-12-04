@@ -416,6 +416,7 @@ end
 function Tick(dt)
     local kind, x, y = handleInput(dt)
     World.BattlefieldOrders.showCursor(kind, x, y)
+    World.BattlefieldOrders.updateFocusMarkers(selected)
 end
 
 function EndPlay()
