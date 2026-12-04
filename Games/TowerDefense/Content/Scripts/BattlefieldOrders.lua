@@ -130,8 +130,8 @@ local function pickOrderTarget()
     if isLivingEnemy(health) then
         return "Attack", target, health
     end
-    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
-    if ground and ground:IsValid() and target.UUID == ground.UUID then
+    local map = World.BattlefieldMap
+    if map and map.ground:IsValid() and map.isGround(target) then
         return "Move", hit.Position
     end
 end

@@ -45,11 +45,18 @@ namespace TowerDefense {
         void ReceiveDamage(const TowerDefense::FDamageInfo& Info);
 
         TowerDefense::ETeam GetTeam() const;
+        void SetTeam(TowerDefense::ETeam Team);
         float GetHP() const;
         float GetMaxHP() const;
+        void SetMaxHP(float MaxHP);
+
         Int32 GetBounty() const;
         bool IsDead() const;
         bool IsLivingEnemy() const;
+
+        // 타격 판정
+        float GetHitRadius() const;
+        void SetHitRadius(float HitRadius);
 
         FDamagedDelegate& GetOnDamaged();
         FDeathDelegate& GetOnDeath();
@@ -82,6 +89,10 @@ namespace TowerDefense {
 
         FDamagedDelegate mOnDamaged{};
         FDeathDelegate mOnDeath{};
+
+        // 타격 판정 범위. 단순 액터간의 거리 판정 안하게 함
+        UPROPERTY(Edit, Serialize, Category = "Health")
+        float mHitRadius{};
     };
 
 }

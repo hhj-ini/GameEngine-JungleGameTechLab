@@ -64,6 +64,10 @@ namespace TowerDefense {
         float GetSplashRadius() const;
         Engine::AActor* GetTarget() const;
 
+        void SetRange(float Range);
+        void SetDamage(float Damage);
+        void SetCooldown(float Cooldown);
+
         /**
          * @brief 발사체 클래스를 정합니다. nullptr이면 즉시 판정입니다.
          * @note 리플렉션이 클래스 참조 UPROPERTY를 지원하는지 확인 전이라 코드로만 설정합니다.

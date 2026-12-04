@@ -8,6 +8,8 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
+#include "TowerDefense/Combat/ATDTower.h"
+#include "CoreUObject/Reflection/UClass.h"
 
 #include <algorithm>
 
@@ -47,27 +49,80 @@ namespace TowerDefense {
         mOnGoldChanged.Broadcast(mGold);
     }
 
+    void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead) 
+    {
+        if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy || Dead->GetBounty() <= 0) 
+        {
+            return;
+        }
+
+        AddGold(Dead->GetBounty());
+    }
+
     bool ATDGameMode::CanPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location, Core::FString& Reason) const {
         Reason.clear();
-        if (mGameOver || !Location.IsFinite()) {
+
+        if (mGameOver || GetWorld() == nullptr || !Location.IsFinite()) {
             Reason = "설치 불가";
-        } else if (TowerClass == nullptr || Cost < 0) {
+        } else if (TowerClass == nullptr || Cost < 0 || !TowerClass->IsChildOf(TowerDefense::ATDTower::StaticClass())) {
+            // 클래스가 타워클래스가 아니면 설치안하게
             Reason = "타워 정보 대기";
         } else if (Cost > mGold) {
             Reason = "골드 부족";
-        } else {
-            // C가 제공하는 설치 규칙과 실제 스폰을 함께 연결합니다.
-            Reason = "설치 시스템 대기";
+        } else if (!CanPlaceTowerAt(Location)) {
+            Reason = "다른 타워와 너무 가까움";
         }
-        return false;
+
+        return Reason.empty();
+    }
+
+    bool ATDGameMode::CanPlaceTowerAt(const FVector& Location) const
+    {
+        // TODO? : 타워 놓을 때 유닛이 지나가고 있으면 그땐 못놓게 해야하는거 아닌가?? -> 추후 보고 검증 필요시 로직 추가해야함.
+
+        // 다른 타워와의 거리가 mTowerSpacing보다 가까우면 타워를 놓을 수 없음.
+
+        // 거리 제곱끼리 비교
+        const float SpacingSquared{ mTowerSpacing * mTowerSpacing };
+
+        for (const TowerDefense::UHealthComponent* Health : mCombatants) {
+            const Engine::AActor* Owner{ Health != nullptr ? Health->GetOwner() : nullptr };
+
+            // 전투 대상 중 타워일때만 검증
+            if (CoreUObject::Cast<TowerDefense::ATDTower>(Owner) != nullptr && Owner->GetActorLocation().DistanceSquared(Location) < SpacingSquared) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     Engine::AActor* TowerDefense::ATDGameMode::TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location) {
         // TODO(C): 설치 가능 위치 검사 → TrySpendGold(Cost) → GetWorld()->SpawnActor(TowerClass) 후 Location으로 이동
-        (void)TowerClass;
-        (void)Cost;
-        (void)Location;
-        return nullptr;
+
+        // 1) 설치 가능 위치 검사: 미리보기(UpdatePlacement)와 같은 규칙을 씁니다.
+        Core::FString Reason{};
+        if (!CanPlaceTower(TowerClass, Cost, Location, Reason)) {
+            return nullptr;
+        }
+
+        // 2) 위치를 먼저 보고 골드는 나중에 빼기
+        if (!TrySpendGold(Cost)) {
+            return nullptr;
+        }
+
+        // 3) 스폰 후 Location으로 이동
+        Engine::AActor* Tower{ GetWorld()->SpawnActor(TowerClass) };
+
+        if (Tower == nullptr) {
+            // 설치 안됐으면 돈 원상복구
+            AddGold(Cost);
+            return nullptr;
+        }
+
+        Tower->SetActorLocation(Location);
+
+        return Tower;
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveStarted(Int32 WaveIndex) {
