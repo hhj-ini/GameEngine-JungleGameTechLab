@@ -1,6 +1,6 @@
 /**
  * @file ATDGameMode.cpp
- * @brief 게임 모드의 스텁 구현입니다. 골드·전투 대상 목록·본진 승패·이벤트 통로를 채웠고 타워 스폰은 C가 채웁니다.
+ * @brief 게임 모드 구현입니다. 골드·전투 대상 목록·타워 설치·본진 승패·탐색 비용 로그를 담습니다.
  * @ingroup TowerDefense
  */
 
@@ -119,8 +119,6 @@ namespace TowerDefense {
     }
 
     Engine::AActor* TowerDefense::ATDGameMode::TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location) {
-        // TODO(C): 설치 가능 위치 검사 → TrySpendGold(Cost) → GetWorld()->SpawnActor(TowerClass) 후 Location으로 이동
-
         // 1) 설치 가능 위치 검사: 미리보기(UpdatePlacement)와 같은 규칙을 씁니다.
         Core::FString Reason{};
         if (!CanPlaceTower(TowerClass, Cost, Location, Reason)) {

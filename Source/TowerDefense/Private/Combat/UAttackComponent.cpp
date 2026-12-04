@@ -1,6 +1,6 @@
 /**
  * @file UAttackComponent.cpp
- * @brief 공격 컴포넌트의 스텁 구현입니다. 접근자만 채웠고 쿨다운·발사는 C가 채웁니다.
+ * @brief 공격 컴포넌트 구현입니다. 쿨다운·사거리·발사(즉시 판정 또는 발사체)·예측 조준을 담습니다.
  * @ingroup TowerDefense
  */
 

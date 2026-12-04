@@ -1,6 +1,6 @@
 /**
  * @file CombatLibrary.cpp
- * @brief 전투 공용 함수의 스텁 구현입니다. FindHealth와 ApplyDamage 연결만 채웠고 범위 판정·탐색은 C가 채웁니다.
+ * @brief 전투 공용 함수 구현입니다. 피해·범위 피해·타겟 탐색·예측 조준·탐색 비용 측정을 담습니다.
  * @ingroup TowerDefense
  */
 

@@ -1,6 +1,6 @@
 /**
  * @file UProductionComponent.cpp
- * @brief 생산 대기열의 스텁 구현입니다. 대기열 추가·취소와 골드 처리를 채웠고 생산 진행·스폰은 C가 채웁니다.
+ * @brief 생산 대기열 구현입니다. 골드 처리, 생산 진행, 유닛 스폰과 실패 시 환불을 담습니다.
  * @ingroup TowerDefense
  */
 
