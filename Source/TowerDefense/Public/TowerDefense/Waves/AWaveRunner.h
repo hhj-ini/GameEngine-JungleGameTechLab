@@ -86,7 +86,7 @@ namespace TowerDefense {
          * @brief 웨이브 시작 때 흐름장 화살표를 바로 보일지 정합니다(M7 5단계 확인·발표용). 게임 중에는 V 키로 켜고 끕니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Wave")
-        bool mShowFlowField{true};
+        bool mShowFlowField{false}; // 기본 꺼짐: V 키로 켭니다.
 
         /**
          * @brief 웨이브 번호입니다. UI(A)가 "Wave 1"처럼 표시합니다.

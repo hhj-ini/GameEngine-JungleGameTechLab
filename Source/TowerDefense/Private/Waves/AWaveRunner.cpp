@@ -11,6 +11,7 @@
 #include "TowerDefense/Units/FFlowFieldMovementProvider.h"
 #include "TowerDefense/Units/FNavMeshMovementProvider.h"
 #include "TowerDefense/Units/UFlowFieldDebugComponent.h"
+#include "TowerDefense/TowerDefenseDebug.h"
 #include "TowerDefense/Waves/AWaveSpawner.h"
 #include "Core/Log/Log.h"
 #include "Engine/Component/ULuaScriptComponent.h"
@@ -122,7 +123,8 @@ namespace TowerDefense {
         mFlowField = std::move(Field);
         mFlowProvider = std::make_unique<TowerDefense::FFlowFieldMovementProvider>(*mFlowField);
 
-        // 5단계: 화살표를 화면에 그리는 컴포넌트와, V 키로 그것을 켜고 끄는 Lua 스크립트를 러너에 붙입니다.
+#if TD_ENABLE_DEBUG_DRAW
+        // 5단계: 화살표를 화면에 그리는 컴포넌트와, V 키로 그것을 켜고 끄는 Lua 스크립트를 러너에 붙입니다. Debug 빌드에서만 붙입니다.
         // 키 입력은 Lua 스크립트만 받으므로 스크립트가 필요합니다. 맵 파일을 고치지 않으려고 여기서 붙입니다.
         auto Debug{CoreUObject::NewObject<TowerDefense::UFlowFieldDebugComponent>()};
         Debug->SetName("FlowFieldDebug");
@@ -138,6 +140,7 @@ namespace TowerDefense {
         Toggle->SetName("FlowFieldDebugToggle");
         Toggle->SetScriptPath("Scripts/FlowFieldDebug.lua");
         AddComponent(std::move(Toggle));
+#endif
     }
 
     TowerDefense::AWaveSpawner* TowerDefense::AWaveRunner::FindSpawner() const {

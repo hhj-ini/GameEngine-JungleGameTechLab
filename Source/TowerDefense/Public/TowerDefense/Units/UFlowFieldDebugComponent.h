@@ -50,7 +50,7 @@ namespace TowerDefense {
          * @brief 화살표를 그릴지 여부입니다. 꺼도 흐름장과 적 이동은 그대로입니다.
          */
         UPROPERTY(Edit, Category = "Flow", Meta = (LuaReadable = "true", LuaWritable = "true"))
-        bool mShowArrows{true};
+        bool mShowArrows{false}; // 기본 꺼짐: V 키로 켭니다.
     };
 
 }

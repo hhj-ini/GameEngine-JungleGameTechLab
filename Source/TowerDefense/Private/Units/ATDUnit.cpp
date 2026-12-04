@@ -5,6 +5,7 @@
  */
 
 #include "TowerDefense/Units/ATDUnit.h"
+#include "TowerDefense/TowerDefenseDebug.h"
 #include "TowerDefense/Units/FNavMeshMovementProvider.h"
 #include "TowerDefense/Units/UAvoidanceDebugComponent.h"
 #include "TowerDefense/Units/UFormationDebugComponent.h"
@@ -253,7 +254,9 @@ namespace TowerDefense {
 
         RefreshComponents();
         ApplyMeshYawOffset();
-        CreateStateText();
+#if TD_ENABLE_DEBUG_DRAW
+        CreateStateText(); // 머리 위 상태 글자는 Debug 빌드에서만 만듭니다. H 키로 켭니다.
+#endif
 
         // 메시가 애니 노티파이(예: "AttackHit")를 보내면 HandleAnimNotify가 받습니다.
         GetOnAnimNotify().AddDynamic(this, &TowerDefense::ATDUnit::HandleAnimNotify);
@@ -911,6 +914,8 @@ namespace TowerDefense {
             }
         }
 
+#if TD_ENABLE_DEBUG_DRAW
+        // 디버그 표시 컴포넌트는 Debug 빌드에서만 붙입니다. Release에서는 없으므로 Lua의 C·R 키는 찾을 컴포넌트가 없어 아무 일도 하지 않습니다.
         // M6 디버그: 진형 자리 배정의 교환 전·후 선을 그리는 컴포넌트를 붙입니다. Lua가 자리를 넣기 전까지는 아무것도 그리지 않습니다.
         bool HasFormationDebug{};
 
@@ -942,6 +947,9 @@ namespace TowerDefense {
                 mAvoidanceDebug = Added;
             }
         }
+#else
+        mAvoidanceDebug = nullptr;
+#endif
 
         // 체력: 맞으면 피격 애니, 0이 되면 Dead. 두 번 불려도 중복 구독하지 않게 먼저 뺍니다. 알림을 보내는 쪽(ReceiveDamage)은 C가 구현합니다.
         if (TowerDefense::UHealthComponent* Health{mHealth.Get()}) {
@@ -1273,12 +1281,11 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::CreateStateText() {
-        if (!mDebugShowState) {
-            return;
-        }
-
         auto Text{CoreUObject::NewObject<Engine::UBillboardTextComponent>()};
         Text->SetName("StateText");
+
+        // 디버그 표시라 기본은 숨깁니다. H 키(BattlefieldOrders.lua)로 켜고 끕니다.
+        Text->SetHiddenInGame(!mDebugShowState);
 
         // 글자는 충돌이 필요 없습니다. 기본값(충돌 있음)이면 유닛 이동이 글자에 막힐 수 있습니다.
         Text->SetCollisionEnabled(PhysicsRuntime::ECollisionEnabled::NoCollision);

@@ -439,10 +439,11 @@ namespace TowerDefense {
         bool mIsSpawnTemplate{};
 
         /**
-         * @brief 켜면 머리 위에 현재 상태를 글자로 띄웁니다.
+         * @brief 머리 위 상태 글자("Move", "Attack" 등)를 처음부터 보일지 정합니다.
+         * @details 글자는 항상 붙이되 기본은 숨깁니다. 게임 중에는 Lua가 H 키로 "StateText" 컴포넌트를 모두 보이거나 숨깁니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Debug")
-        bool mDebugShowState{true};
+        bool mDebugShowState{false};
 
         /**
          * @brief 켜면 시작할 때 mDebugMoveGoal로 Move 명령을 스스로 보냅니다. 클릭 입력(A)이 없을 때 이동 확인용입니다.

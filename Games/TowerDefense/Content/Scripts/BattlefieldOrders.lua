@@ -277,6 +277,17 @@ local function toggleAvoidanceDebug()
     end
 end
 
+-- 유닛 머리 위 상태 글자(Move, Attack, Dead ...)를 H 키(Head)로 켜고 끕니다. 기본은 숨김입니다. (B)
+local stateTextVisible = false
+local function toggleStateText()
+    stateTextVisible = not stateTextVisible
+    for _, text in ipairs(World.FindComponentsByClass("UBillboardTextComponent")) do
+        if text.Name == "StateText" then
+            text:SetHiddenInGame(not stateTextVisible)
+        end
+    end
+end
+
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = 0
@@ -423,6 +434,9 @@ function Tick(dt)
     end
     if Input.WasPressed(Key.R) then
         toggleAvoidanceDebug()
+    end
+    if Input.WasPressed(Key.H) then
+        toggleStateText()
     end
     updateHoverMarker()
     if markerRemaining <= 0 or not moveMarker or not moveMarker:IsValid() then

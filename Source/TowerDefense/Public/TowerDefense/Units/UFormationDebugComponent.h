@@ -61,7 +61,7 @@ namespace TowerDefense {
          * @brief 선을 보일지 여부입니다. Lua는 C 키로 모든 유닛의 값을 뒤집습니다.
          */
         UPROPERTY(Edit, Category = "Formation", Meta = (LuaReadable = "true", LuaWritable = "true"))
-        bool mShowLines{true};
+        bool mShowLines{false}; // 기본 꺼짐: C 키로 켭니다.
 
         FVector mStart{};  ///< 명령 순간의 유닛 발 위치입니다.
         bool mHasLines{};

@@ -50,7 +50,7 @@ namespace TowerDefense {
          * @brief 선을 보일지 여부입니다. Lua는 R 키로 모든 유닛의 값을 뒤집습니다.
          */
         UPROPERTY(Edit, Category = "Avoidance", Meta = (LuaReadable = "true", LuaWritable = "true"))
-        bool mShowLines{true};
+        bool mShowLines{false}; // 기본 꺼짐: 게임 화면에는 안 보이고, 발표·디버깅 때 R 키로 켭니다.
 
         FVector mDesired{};
         FVector mChosen{};
