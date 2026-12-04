@@ -186,12 +186,17 @@ namespace Renderer {
             const float MinimumScreenRadius{0.01f / std::max(std::abs(View.mProjection(0, 0)), std::abs(View.mProjection(1, 1)))};
             Cull.mMinimumScreenRadiusSquared = View.mOrthographic ? 0.0f : MinimumScreenRadius * MinimumScreenRadius;
 
-            for (const auto& Face : Faces) {
+            Cull.mDirection = Direction;
+
+            for (Index_t FaceIndex{}; FaceIndex < Faces.size(); ++FaceIndex) {
+                const auto& Face{Faces[FaceIndex]};
                 const FVector& A{Corners[Face[0]]};
                 FVector Normal{(Corners[Face[1]] - A).Cross(Corners[Face[2]] - A).Normalized()};
                 if (Normal.Dot(InteriorPoint - A) < 0.0f) {
                     Normal = -Normal;
                 }
+
+                Cull.mViewPlanes[FaceIndex] = {Normal, -Normal.Dot(A)};
 
                 if (Normal.Dot(Direction) <= 0.0f) {
                     Cull.mPlanes[Cull.mPlaneCount++] = {Normal, -Normal.Dot(A)};
@@ -222,7 +227,40 @@ namespace Renderer {
             return Cull;
         }
 
-        void SetupDirectionalCascade(const Engine::FSceneView& View, const Engine::FLightSceneProxy& Light, const RenderCore::FShadowSettings& Settings, float NearDistance, float FarDistance, Uint32 Resolution, bool FarCascade, FGpuShadow& Map, FDirectionalShadowCull& Cull, Core::TStaticArray<FVector4, 2>& DepthConstants) {
+        /**
+         * @brief 방향광 그림자를 샘플링할 때 수신 지점에서 가장 멀리 읽는 거리를 텍셀 수로 반환합니다.
+         */
+        float GetDirectionalFilterTexels(const RenderCore::FShadowSettings& Settings) {
+            // 이중 선형 보간과 투영 중심의 텍셀 맞춤을 위한 여유입니다.
+            constexpr float ExtraTexels{2.0f};
+
+            if (Settings.mFilter == RenderCore::EShadowFilter::PCSS) {
+                // 셰이더의 차폐물 탐색 반경 상한이 필터 반경 상한의 1.5배입니다.
+                return Settings.mPCSSMaxFilterTexels * 1.5f + ExtraTexels;
+            }
+
+            if (Settings.mFilter == RenderCore::EShadowFilter::PCF) {
+                return static_cast<float>(Settings.mPCFSize / 2) + ExtraTexels;
+            }
+
+            return ExtraTexels;
+        }
+
+        /**
+         * @brief 상자를 다른 상자까지 감싸도록 넓힙니다.
+         */
+        void Grow(std::optional<FBox>& Box, const FBox& Added) {
+            if (!Box.has_value()) {
+                Box = Added;
+
+                return;
+            }
+
+            Box->mMinimum = {std::min(Box->mMinimum.x, Added.mMinimum.x), std::min(Box->mMinimum.y, Added.mMinimum.y), std::min(Box->mMinimum.z, Added.mMinimum.z)};
+            Box->mMaximum = {std::max(Box->mMaximum.x, Added.mMaximum.x), std::max(Box->mMaximum.y, Added.mMaximum.y), std::max(Box->mMaximum.z, Added.mMaximum.z)};
+        }
+
+        void SetupDirectionalCascade(const Engine::FSceneView& View, const Engine::FLightSceneProxy& Light, const RenderCore::FShadowSettings& Settings, float NearDistance, float FarDistance, Uint32 Resolution, bool FarCascade, const std::optional<FBox>& VisibleReceivers, FGpuShadow& Map, FDirectionalShadowCull& Cull, Core::TStaticArray<FVector4, 2>& DepthConstants) {
             const FVector Direction{Light.mDirection.Normalized()};
             const FVector Forward{View.mForward.Normalized()};
             const auto Corners{GetCascadeCorners(View, NearDistance, FarDistance)};
@@ -264,6 +302,13 @@ namespace Renderer {
             DepthConstants = {{{Direction, 1.0f}, {ConstantBias, SlopeBias, 1.0f, 0.0f}}};
             const float MinimumLightDepth{Center.Dot(Direction) - std::max(Radius, (10485.76_m).GetBase())};
             Cull = MakeDirectionalCasterVolume(View, Corners, Direction, MinimumLightDepth, FarCascade);
+
+            if (VisibleReceivers.has_value()) {
+                const float TexelSize{2.0f * Extent / static_cast<float>(Resolution)};
+                Cull.mReceivers = {VisibleReceivers->mMinimum - View.mLocation, VisibleReceivers->mMaximum - View.mLocation};
+                Cull.mFilterMargin = TexelSize * GetDirectionalFilterTexels(Settings) + (0.05_m).GetBase();
+                Cull.mHasReceivers = true;
+            }
         }
     }
 
@@ -287,7 +332,46 @@ namespace Renderer {
             }
         }
 
-        return true;
+        return !mHasReceivers || CanReachReceivers(Center, {Extent.x + mFilterMargin, Extent.y + mFilterMargin, Extent.z + mFilterMargin});
+    }
+
+    bool FDirectionalShadowCull::CanReachReceivers(const FVector& Center, const FVector& Extent) const {
+        // 캐스터를 광원 방향으로 Travel만큼 옮겼을 때, 모든 조건을 함께 만족하는 Travel의 구간을 좁혀 갑니다.
+        float Enter{};
+        float Exit{std::numeric_limits<float>::max()};
+
+        // Distance + Travel * Rate >= 0을 만족하는 구간만 남깁니다.
+        const auto Narrow{[&Enter, &Exit](float Distance, float Rate) {
+            if (std::abs(Rate) < 1.0e-6f) {
+                return Distance >= 0.0f;
+            }
+
+            const float Limit{-Distance / Rate};
+
+            if (Rate > 0.0f) {
+                Enter = std::max(Enter, Limit);
+            } else {
+                Exit = std::min(Exit, Limit);
+            }
+
+            return Enter <= Exit;
+        }};
+
+        for (const FVector4& Plane : mViewPlanes) {
+            const float Distance{Plane.x * Center.x + Plane.y * Center.y + Plane.z * Center.z + Plane.w};
+            const float Radius{std::abs(Plane.x) * Extent.x + std::abs(Plane.y) * Extent.y + std::abs(Plane.z) * Extent.z};
+
+            if (!Narrow(Distance + Radius, Plane.x * mDirection.x + Plane.y * mDirection.y + Plane.z * mDirection.z)) {
+                return false;
+            }
+        }
+
+        const FVector Low{Center - Extent};
+        const FVector High{Center + Extent};
+
+        return Narrow(High.x - mReceivers.mMinimum.x, mDirection.x) && Narrow(mReceivers.mMaximum.x - Low.x, -mDirection.x)
+            && Narrow(High.y - mReceivers.mMinimum.y, mDirection.y) && Narrow(mReceivers.mMaximum.y - Low.y, -mDirection.y)
+            && Narrow(High.z - mReceivers.mMinimum.z, mDirection.z) && Narrow(mReceivers.mMaximum.z - Low.z, -mDirection.z);
     }
 
     /**
@@ -387,7 +471,17 @@ namespace Renderer {
         Core::TArray<FBox> CasterBounds{};
         Core::TArray<FBox> ReceiverBounds{};
 
+        // 방향광 캐스터를 거를 때 쓰는, 화면에서 그림자를 샘플링할 수 있는 모든 물체의 범위입니다.
+        std::optional<FBox> VisibleReceivers{};
+
         for (const Renderer::FScenePrimitive& Primitive : Scene.GetPrimitives()) {
+            // 파티클은 수신 설정과 관계없이 그림자를 받습니다.
+            const bool VisibleReceiver{(Primitive.mProxy->mReceiveShadow || Primitive.mProxy->mParticles != nullptr) && Renderer::FMeshPass::IsVisible(Family.mView.mViewProjection, Primitive.mProxy->mBounds)};
+
+            if (VisibleReceiver) {
+                Grow(VisibleReceivers, Primitive.mProxy->mBounds);
+            }
+
             if (Primitive.mProxy->mSprite.has_value() || Primitive.mProxy->mText.has_value()) {
                 continue;
             }
@@ -396,7 +490,7 @@ namespace Renderer {
                 CasterBounds.push_back(Primitive.mProxy->mBounds);
             }
 
-            if (Primitive.mProxy->mReceiveShadow && Renderer::FMeshPass::IsVisible(Family.mView.mViewProjection, Primitive.mProxy->mBounds)) {
+            if (VisibleReceiver && Primitive.mProxy->mReceiveShadow) {
                 ReceiverBounds.push_back(Primitive.mProxy->mBounds);
             }
         }
@@ -522,7 +616,7 @@ namespace Renderer {
 
                     Tile.mBiasPreset = Engine::EShadowBiasPreset::Level0;
                     Tile.mSlopeBiasPreset = Engine::EShadowBiasPreset::Level0;
-                    SetupDirectionalCascade(View, Light, mSettings, SplitNear, std::max(SplitNear + MinimumCascadeSpan, ProjectionFar), Resolution, FarCascade, Map, Tile.mDirectionalCull.emplace(), Tile.mDepthConstants);
+                    SetupDirectionalCascade(View, Light, mSettings, SplitNear, std::max(SplitNear + MinimumCascadeSpan, ProjectionFar), Resolution, FarCascade, VisibleReceivers, Map, Tile.mDirectionalCull.emplace(), Tile.mDepthConstants);
                     Map.mCascade = {SplitNear, ProjectionFar, SplitFar, FadeStart};
                 } else {
                     const Core::TStaticArray<FVector, 6> Directions{{{1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, -1.0f}}};

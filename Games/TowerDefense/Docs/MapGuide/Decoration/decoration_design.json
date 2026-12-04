@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "note": "사람과 AI가 고치는 설계 원본입니다. 고친 뒤 make_decoration.py를 다시 실행합니다. pixels 좌표는 ../map_reference.webp의 픽셀(왼쪽 위 원점)입니다.",
+
+  "slots": {
+    "MOUNTAIN_LARGE": {"label": "외곽 큰 바위산", "group": "backdrop", "tier": 1, "height": [16, 28], "radius": [9, 14], "variants": 3, "castShadow": false, "color": "#4d5560", "maxTriangles": 4000, "find": "회색 바위산/절벽 덩어리. 아래가 평평하지 않아도 됨", "meshes": [{"path": "Meshes/Decoration/SM_Mountain_A.masset", "stretch": [0.8, 1.6]}, {"path": "Meshes/Decoration/SM_Mountain_B.masset", "stretch": [0.8, 1.6]}, {"path": "Meshes/Decoration/SM_Mountain_C.masset", "stretch": [0.8, 1.6]}]},
+    "MOUNTAIN_SMALL": {"label": "외곽 작은 바위산", "group": "backdrop", "tier": 1, "height": [8, 15], "radius": [4.5, 8], "variants": 3, "castShadow": false, "color": "#6f7985", "maxTriangles": 2500, "find": "뾰족한 바위 봉우리, 큰 바위 덩어리", "meshes": [{"path": "Meshes/Decoration/SM_Mountain_B.masset", "stretch": [0.8, 1.6]}, {"path": "Meshes/Decoration/SM_Mountain_C.masset", "stretch": [0.8, 1.6]}, {"path": "Meshes/Decoration/SM_Mountain_A.masset", "stretch": [0.8, 1.6]}]},
+    "TREE_VOID_LARGE": {"label": "외곽 숲 큰 나무", "group": "vegetation", "tier": 1, "height": [7, 10], "radius": [3.0, 4.2], "variants": 3, "castShadow": false, "color": "#d9707e", "maxTriangles": 7000, "find": "잎이 풍성한 활엽수(원본 그림은 분홍·붉은 잎). 원본 분위기를 안 따를 거면 아무 활엽수", "meshes": [{"path": "Meshes/Decoration/SM_OakFar.masset", "origin": true}, {"path": "Meshes/Decoration/SM_PoplarFar.masset", "origin": true}, {"path": "Meshes/Decoration/SM_OakFar.masset", "origin": true, "yawOffset": 137.0}]},
+    "TREE_VOID_SMALL": {"label": "외곽 숲 작은 나무", "group": "vegetation", "tier": 1, "height": [4.5, 6.5], "radius": [2.0, 2.9], "variants": 3, "castShadow": false, "color": "#eda0a4", "maxTriangles": 7000, "find": "작은 나무, 큰 관목", "meshes": [{"path": "Meshes/Decoration/SM_OakFar.masset", "origin": true, "yawOffset": 61.0}, {"path": "Meshes/Decoration/SM_PoplarFar.masset", "origin": true, "yawOffset": 180.0}, {"path": "Meshes/Decoration/SM_OakFar.masset", "origin": true, "yawOffset": 233.0}]},
+    "VOID_ROCK": {"label": "바깥 바닥의 바위", "group": "rock", "tier": 2, "height": [1.5, 4], "radius": [1.2, 3], "variants": 3, "castShadow": false, "color": "#8c8f8f", "maxTriangles": 800, "find": "중간 크기 바위", "meshes": [{"path": "Meshes/Decoration/SM_RockMedium_700.masset", "stretch": [0.8, 2.2]}, {"path": "Meshes/Decoration/SM_RockFlat_800.masset", "stretch": [0.8, 2.2]}, {"path": "Meshes/Decoration/SM_Cluster_800.masset", "stretch": [0.8, 2.2]}]},
+
+    "CLIFF_ROCK_LARGE": {"label": "절벽 면 큰 바위", "group": "rock", "tier": 1, "height": [2.8, 8], "radius": [1.7, 2.6], "variants": 3, "castShadow": true, "color": "#7a6652", "maxTriangles": 1200, "find": "세로로 선 절벽 바위. 늘어난 지형 텍스처를 가리는 용도", "meshes": [{"path": "Meshes/Decoration/SM_RockLarge_1200.masset", "stretch": [1.0, 2.4]}, {"path": "Meshes/Decoration/SM_RockFlat_1000.masset", "stretch": [1.0, 2.4]}, {"path": "Meshes/Decoration/SM_RockMedium_700.masset", "stretch": [1.0, 2.4]}]},
+    "CLIFF_ROCK_MEDIUM": {"label": "절벽 면 중간 바위", "group": "rock", "tier": 1, "height": [1.8, 4.5], "radius": [1.1, 1.7], "variants": 3, "castShadow": true, "color": "#9c8267", "maxTriangles": 700, "find": "절벽 바위(작은 것)", "meshes": [{"path": "Meshes/Decoration/SM_RockLarge_700.masset", "stretch": [1.0, 2.4]}, {"path": "Meshes/Decoration/SM_RockMedium_700.masset", "stretch": [1.0, 2.4]}, {"path": "Meshes/Decoration/SM_Cluster_800.masset", "stretch": [1.0, 2.4]}]},
+    "CLIFF_RUBBLE": {"label": "절벽 밑 돌 부스러기", "group": "rock", "tier": 2, "height": [0.3, 0.8], "radius": [0.4, 1.0], "variants": 3, "castShadow": false, "color": "#b8a68e", "maxTriangles": 200, "find": "자갈 무더기, 작은 돌 몇 개 묶음", "meshes": ["Meshes/Decoration/SM_Rubble_A.masset", "Meshes/Decoration/SM_Rubble_B.masset", "Meshes/Decoration/SM_Cluster_200.masset"]},
+    "CLIFF_SPIRE": {"label": "절벽 위 돌기둥", "group": "rock", "tier": 2, "height": [3.5, 6], "radius": [1.0, 1.6], "variants": 2, "castShadow": true, "color": "#33291f", "maxTriangles": 1000, "find": "가느다란 돌기둥, 부러진 석주", "meshes": [{"path": "Meshes/Decoration/SM_Spire_A.masset", "stretch": [0.8, 1.4]}, {"path": "Meshes/Decoration/SM_Spire_B.masset", "stretch": [0.8, 1.4]}]},
+    "CLIFF_LIP": {"label": "절벽 윗단 끝의 돌", "group": "rock", "tier": 2, "height": [0.35, 0.8], "radius": [0.4, 0.95], "variants": 3, "castShadow": true, "color": "#d0b090", "maxTriangles": 800, "find": "낮은 바위. 절벽 위 모서리를 울퉁불퉁하게 함", "meshes": [{"path": "Meshes/Decoration/SM_Cluster_200.masset", "stretch": [0.5, 1.5]}, {"path": "Meshes/Decoration/SM_RockLarge_200.masset", "stretch": [0.5, 1.5]}, {"path": "Meshes/Decoration/SM_RockMedium_200.masset", "stretch": [0.5, 1.5]}]},
+
+    "TREE_GROVE": {"label": "풀밭·본진의 큰 나무", "group": "vegetation", "tier": 1, "height": [7.0, 9.6], "radius": [3.6, 5.0], "variants": 3, "castShadow": true, "color": "#ff7a3c", "maxTriangles": 37000, "find": "잎과 가지를 살린 큰 활엽수. 충돌은 줄기만", "trunk": 0.7, "hideAllowed": 6.5, "minScale": 0.85, "meshes": [{"path": "Meshes/Decoration/SM_OakHero.masset", "origin": true}, {"path": "Meshes/Decoration/SM_PoplarHero.masset", "origin": true}, {"path": "Meshes/Decoration/SM_OakHero.masset", "origin": true, "yawOffset": 113.0}]},
+    "TREE_CLIFF": {"label": "절벽 가장자리 나무", "group": "vegetation", "tier": 2, "height": [3.0, 5.4], "radius": [1.6, 2.6], "variants": 3, "castShadow": true, "color": "#c2364f", "maxTriangles": 14000, "find": "키 작은 나무(원본은 붉은 잎)", "meshes": [{"path": "Meshes/Decoration/SM_OakMid.masset", "origin": true}, {"path": "Meshes/Decoration/SM_PoplarFar.masset", "origin": true, "yawOffset": 90.0}, {"path": "Meshes/Decoration/SM_OakFar.masset", "origin": true, "yawOffset": 200.0}]},
+    "BUSH": {"label": "관목", "group": "vegetation", "tier": 2, "height": [0.8, 1.6], "radius": [0.6, 1.2], "variants": 3, "castShadow": true, "color": "#3f7d3a", "maxTriangles": 300, "find": "둥근 덤불, 고사리", "meshes": [{"path": "Meshes/Decoration/SM_Bush_A.masset", "stretch": [0.8, 1.3]}, {"path": "Meshes/Decoration/SM_Bush_B.masset", "stretch": [0.8, 1.3]}, {"path": "Meshes/Decoration/SM_Bush_C.masset", "stretch": [0.8, 1.3]}]},
+    "REED_TALL": {"label": "갈대 덤불 띠", "group": "vegetation", "tier": 2, "height": [1.45, 2.25], "radius": [0.95, 1.35], "variants": 3, "castShadow": false, "color": "#e0182d", "maxTriangles": 900, "find": "키 큰 풀, 갈대. 덤불처럼 빽빽하게 심음. 모래에서는 A·C(누런색), 풀밭에서는 B·C", "meshes": ["Meshes/Decoration/SM_ReedBush_A.masset", "Meshes/Decoration/SM_ReedBush_B.masset", "Meshes/Decoration/SM_ReedBush_C.masset"]},
+    "CACTUS": {"label": "모래밭 선인장", "group": "vegetation", "tier": 2, "height": [1.3, 3.0], "radius": [0.4, 0.75], "variants": 3, "castShadow": true, "color": "#1f9e6e", "maxTriangles": 700, "find": "선인장. 모래 바닥에만 놓음", "meshes": ["Meshes/Decoration/SM_CactusTall.masset", "Meshes/Decoration/SM_CactusBarrel.masset", "Meshes/Decoration/SM_CactusStones.masset"]},
+
+    "GRASS_TUFT": {"label": "풀 무더기", "group": "ground", "tier": 3, "height": [0.24, 0.5], "radius": [0.38, 0.68], "variants": 3, "castShadow": false, "color": "#8fd14f", "maxTriangles": 60, "find": "낮은 풀 다발", "meshes": ["Meshes/Decoration/SM_GrassTuft_A.masset", "Meshes/Decoration/SM_GrassTuft_B.masset", "Meshes/Decoration/SM_GrassTuft_C.masset"]},
+    "GRASS_PATCH": {"label": "풀밭 패치", "group": "ground", "tier": 3, "height": [0.48, 0.62], "radius": [2.0, 2.4], "variants": 4, "castShadow": false, "color": "#5fae3c", "maxTriangles": 950, "find": "지름 4~5m의 낮은 풀밭 덩어리. 평평한 풀 바닥에만 놓음", "meshes": ["Meshes/Decoration/SM_Meadow_A.masset", "Meshes/Decoration/SM_Meadow_B.masset", "Meshes/Decoration/SM_Meadow_C.masset", "Meshes/Decoration/SM_Meadow_D.masset"]},
+    "ROCK_GRASS": {"label": "바위틈·바위 밑의 풀", "group": "ground", "tier": 2, "height": [0.38, 0.85], "radius": [0.55, 1.05], "variants": 5, "castShadow": false, "color": "#b6ff6a", "maxTriangles": 250, "find": "바위 틈에서 뻗는 풀, 낮은 덩굴. 0~1 푸른 풀, 2 마른 풀, 3~4 덩굴", "meshes": ["Meshes/Decoration/SM_CreviceGrass_A.masset", "Meshes/Decoration/SM_CreviceGrass_B.masset", "Meshes/Decoration/SM_CreviceGrass_C.masset", "Meshes/Decoration/SM_Creeper_A.masset", "Meshes/Decoration/SM_Creeper_B.masset"]},
+    "LIP_GRASS": {"label": "절벽 끝에 늘어진 풀", "group": "ground", "tier": 2, "height": [0.45, 0.75], "radius": [0.9, 1.25], "variants": 2, "castShadow": false, "color": "#2fd08a", "maxTriangles": 400, "find": "+X 쪽으로 늘어지는 풀 띠. 원점이 절벽 끝", "meshes": [{"path": "Meshes/Decoration/SM_LipGrass_A.masset", "origin": true}, {"path": "Meshes/Decoration/SM_LipGrass_B.masset", "origin": true}]},
+    "DRY_GRASS": {"label": "저지대 마른 풀", "group": "ground", "tier": 3, "height": [0.2, 0.4], "radius": [0.3, 0.55], "variants": 2, "castShadow": false, "color": "#b9a15a", "maxTriangles": 60, "find": "누렇게 마른 풀, 가시풀", "meshes": ["Meshes/Decoration/SM_DryGrass_A.masset", "Meshes/Decoration/SM_DryGrass_B.masset"]},
+    "FLOWER_PATCH": {"label": "들꽃", "group": "ground", "tier": 3, "height": [0.38, 0.6], "radius": [0.4, 0.68], "variants": 2, "castShadow": false, "color": "#f2d33c", "maxTriangles": 80, "find": "작은 꽃 무리", "meshes": ["Meshes/Decoration/SM_Flower_A.masset", "Meshes/Decoration/SM_Flower_B.masset"]},
+    "PEBBLES": {"label": "자갈", "group": "ground", "tier": 3, "height": [0.08, 0.25], "radius": [0.3, 0.7], "variants": 3, "castShadow": false, "color": "#e6ddc8", "maxTriangles": 80, "find": "납작한 자갈 묶음", "meshes": ["Meshes/Decoration/SM_Pebbles_A.masset", "Meshes/Decoration/SM_Pebbles_B.masset", {"path": "Meshes/Decoration/SM_Pebbles_A.masset", "yawOffset": 180.0}]},
+    "DEADWOOD": {"label": "쓰러진 나무·그루터기", "group": "ground", "tier": 3, "height": [0.3, 0.7], "radius": [0.7, 1.4], "variants": 3, "castShadow": true, "color": "#5b3a1a", "maxTriangles": 400, "find": "통나무, 그루터기, 마른 가지", "meshes": ["Meshes/Decoration/SM_Stump.masset", "Meshes/Decoration/SM_DeadRoot.masset", "Meshes/Decoration/SM_AnimalSkull.masset"]},
+    "ROCK_SMALL": {"label": "평지에 듬성듬성한 돌", "group": "rock", "tier": 2, "height": [0.4, 0.8], "radius": [0.4, 0.9], "variants": 3, "castShadow": true, "color": "#a9a9b8", "maxTriangles": 200, "find": "무릎보다 낮은 돌", "meshes": [{"path": "Meshes/Decoration/SM_RockLarge_200.masset", "stretch": [0.6, 1.4]}, {"path": "Meshes/Decoration/SM_RockMedium_200.masset", "stretch": [0.6, 1.4]}, {"path": "Meshes/Decoration/SM_Pebble_200.masset", "stretch": [0.6, 1.4]}]},
+
+    "BOULDER_OBSTACLE": {"label": "넓은 평지의 큰 바위(길 막음)", "group": "obstacle", "tier": 1, "height": [1.8, 2.6], "radius": [1.4, 2.0], "variants": 2, "castShadow": true, "color": "#111111", "maxTriangles": 1000, "find": "사람 키만 한 바위. 충돌 형상이 있어야 함", "meshes": [{"path": "Meshes/Decoration/SM_Boulder_A.masset", "stretch": [0.8, 2.2]}, {"path": "Meshes/Decoration/SM_Boulder_B.masset", "stretch": [0.8, 2.2]}]},
+    "ROCK_PILE": {"label": "바위 무더기(원본 위치)", "group": "landmark", "tier": 1, "height": [2.4, 3.2], "radius": [2.4, 3.0], "variants": 2, "castShadow": true, "color": "#221a14", "maxTriangles": 2000, "find": "큰 바위 여러 개가 쌓인 덩어리", "meshes": [{"path": "Meshes/Decoration/SM_Pile_A.masset", "stretch": [0.8, 2.0]}, {"path": "Meshes/Decoration/SM_Pile_B.masset", "stretch": [0.8, 2.0]}]},
+    "LANDMARK_TREE": {"label": "고원 중앙 랜드마크", "group": "landmark", "tier": 1, "height": [8.0, 9.0], "radius": [4.2, 5.2], "variants": 1, "castShadow": true, "color": "#ff2fd0", "maxTriangles": 37000, "find": "눈에 띄는 거목이나 석상. 두 고원에 하나씩", "meshes": [{"path": "Meshes/Decoration/SM_OakHero.masset", "origin": true}], "trunk": 0.8, "hideAllowed": 8.0},
+
+    "RUIN_BACKDROP": {"label": "외곽 폐허 구조물", "group": "prop", "tier": 2, "height": [6, 10], "radius": [3.5, 6], "variants": 2, "castShadow": false, "color": "#2b4c7e", "maxTriangles": 3000, "find": "무너진 다리, 탑, 신전 잔해", "meshes": [{"path": "Meshes/Decoration/SM_RuinPillars.masset", "stretch": [0.8, 1.6]}, {"path": "Meshes/Decoration/SM_RuinSkull.masset", "stretch": [0.8, 1.6]}]},
+    "RAMP_MARKER": {"label": "경사로 입구 표식", "group": "prop", "tier": 2, "height": [1.2, 1.8], "radius": [0.4, 0.6], "variants": 1, "castShadow": true, "color": "#ffa500", "maxTriangles": 500, "find": "횃불, 표석, 작은 등대. 경사로 위아래 양옆에 놓임", "meshes": ["Meshes/Decoration/SM_Marker.masset"]},
+    "BASE_PROP": {"label": "본진 가장자리 소품", "group": "prop", "tier": 2, "height": [0.8, 1.6], "radius": [0.5, 0.9], "variants": 2, "castShadow": true, "color": "#00c8e6", "maxTriangles": 500, "find": "상자, 통, 발전기, 난간 조각", "meshes": ["Meshes/Decoration/SM_Crystal.masset", "Meshes/Decoration/SM_SkullStone.masset"]},
+    "BASE_LAMP": {"label": "본진 가장자리 등", "group": "prop", "tier": 2, "height": [2.8, 3.4], "radius": [0.3, 0.45], "variants": 1, "castShadow": true, "color": "#ffffff", "maxTriangles": 400, "find": "가로등, 깃대, 안테나", "meshes": ["Meshes/Decoration/SM_Beacon.masset"]}
+  },
+
+  "reservedExpansions": {
+    "note": "원본 그림의 확장 기지 자리입니다. 자원 지점은 아직 정하지 않았으므로(ScalePolicy.md 6절) 비워 두고 자원 위치만 기록합니다. 원본의 E04, E10, E11 자리는 현재 지형에서 본진 출구 경사면이 되어 뺐습니다.",
+    "radius": 11,
+    "spots": [
+      {"id": "E01", "townhall": [270, 297], "resource": [232, 268]},
+      {"id": "E02", "townhall": [700, 293], "resource": [738, 265]},
+      {"id": "E03", "townhall": [228, 540], "resource": [175, 540]},
+      {"id": "E05", "townhall": [1240, 380], "resource": [1278, 355]},
+      {"id": "E06", "townhall": [1255, 640], "resource": [1318, 640]},
+      {"id": "E07", "townhall": [1045, 643], "resource": [1098, 620]},
+      {"id": "E08", "townhall": [230, 765], "resource": [175, 760]},
+      {"id": "E09", "townhall": [445, 785], "resource": [390, 805]},
+      {"id": "E12", "townhall": [1310, 893], "resource": [1370, 900]},
+      {"id": "E13", "townhall": [808, 1212], "resource": [750, 1245]},
+      {"id": "E14", "townhall": [1310, 1198], "resource": [1372, 1230]}
+    ]
+  },
+
+  "landmarks": [
+    {"id": "PILE_NE", "slot": "ROCK_PILE", "pixel": [1012, 550]},
+    {"id": "PILE_W", "slot": "ROCK_PILE", "pixel": [470, 875]},
+    {"id": "PILE_S", "slot": "ROCK_PILE", "pixel": [768, 990]},
+    {"id": "PILE_C", "slot": "ROCK_PILE", "pixel": [772, 740]},
+    {"id": "CENTER_N", "slot": "LANDMARK_TREE", "pixel": [922, 650]},
+    {"id": "CENTER_S", "slot": "LANDMARK_TREE", "pixel": [575, 765]},
+    {"id": "SPIRE_1", "slot": "CLIFF_SPIRE", "pixel": [574, 236]},
+    {"id": "SPIRE_2", "slot": "CLIFF_SPIRE", "pixel": [270, 678]},
+    {"id": "SPIRE_3", "slot": "CLIFF_SPIRE", "pixel": [600, 583]},
+    {"id": "SPIRE_4", "slot": "CLIFF_SPIRE", "pixel": [1128, 556]},
+    {"id": "SPIRE_5", "slot": "CLIFF_SPIRE", "pixel": [722, 447]},
+    {"id": "SPIRE_6", "slot": "CLIFF_SPIRE", "pixel": [372, 505]},
+    {"id": "SPIRE_7", "slot": "CLIFF_SPIRE", "pixel": [1240, 712]},
+    {"id": "RUIN_N", "slot": "RUIN_BACKDROP", "pixel": [860, 120]},
+    {"id": "RUIN_N2", "slot": "RUIN_BACKDROP", "pixel": [940, 135]},
+    {"id": "RUIN_W", "slot": "RUIN_BACKDROP", "pixel": [30, 590]},
+    {"id": "RUIN_S", "slot": "RUIN_BACKDROP", "pixel": [300, 1420]},
+    {"id": "RUIN_S2", "slot": "RUIN_BACKDROP", "pixel": [470, 1430]}
+  ],
+
+  "reedStrips": {
+    "note": "원본의 대각선 붉은 수풀 띠입니다. 길을 막는지 정해지지 않아 지금은 통과할 수 있는 장식(blocking=false)입니다.",
+    "blocking": false,
+    "width": 5.0,
+    "strips": [
+      {"id": "REED_1", "pixels": [[566, 244], [532, 278], [496, 306]]},
+      {"id": "REED_2", "pixels": [[444, 498], [498, 478], [560, 454]]},
+      {"id": "REED_3", "pixels": [[694, 674], [740, 708], [792, 744]]},
+      {"id": "REED_4", "pixels": [[964, 968], [1020, 944], [1082, 918]]},
+      {"id": "REED_5", "pixels": [[974, 1264], [1010, 1220], [1052, 1172]]}
+    ]
+  },
+
+  "groves": {
+    "note": "원본에서 식생이 뭉친 곳입니다. 가까운 절벽 가장자리에 나무와 관목을 심습니다.",
+    "treeRadius": 5,
+    "trees": 6,
+    "bushes": 10,
+    "pixels": [
+      [465, 308], [340, 365], [385, 535], [635, 398], [510, 648], [592, 622], [662, 626], [800, 525], [962, 496], [1052, 578],
+      [1132, 642], [1000, 425], [1070, 428], [1135, 425], [872, 310], [248, 652], [362, 778], [515, 942], [682, 905], [712, 955],
+      [905, 1040], [942, 1058], [1128, 872], [1135, 915], [1228, 1092], [1076, 1166], [1112, 1182], [388, 1016], [436, 1032], [330, 1018],
+      [566, 1140], [992, 770], [905, 790], [380, 740], [525, 935], [1215, 780], [160, 665], [255, 905], [1240, 1000], [452, 300]
+    ]
+  }
+}
