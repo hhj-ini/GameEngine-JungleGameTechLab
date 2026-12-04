@@ -47,6 +47,21 @@ namespace TowerDefense {
         mOnGoldChanged.Broadcast(mGold);
     }
 
+    bool ATDGameMode::CanPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location, Core::FString& Reason) const {
+        Reason.clear();
+        if (mGameOver || !Location.IsFinite()) {
+            Reason = "설치 불가";
+        } else if (TowerClass == nullptr || Cost < 0) {
+            Reason = "타워 정보 대기";
+        } else if (Cost > mGold) {
+            Reason = "골드 부족";
+        } else {
+            // C가 제공하는 설치 규칙과 실제 스폰을 함께 연결합니다.
+            Reason = "설치 시스템 대기";
+        }
+        return false;
+    }
+
     Engine::AActor* TowerDefense::ATDGameMode::TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location) {
         // TODO(C): 설치 가능 위치 검사 → TrySpendGold(Cost) → GetWorld()->SpawnActor(TowerClass) 후 Location으로 이동
         (void)TowerClass;
@@ -56,10 +71,15 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveStarted(Int32 WaveIndex) {
+        mCurrentWave = WaveIndex;
+        mWaveActive = true;
         mOnWaveStarted.Broadcast(WaveIndex);
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveEnded(Int32 WaveIndex) {
+        if (mCurrentWave == WaveIndex) {
+            mWaveActive = false;
+        }
         mOnWaveEnded.Broadcast(WaveIndex);
     }
 
@@ -69,6 +89,7 @@ namespace TowerDefense {
         }
 
         mGameOver = true;
+        mVictory = Victory;
         mOnGameOver.Broadcast(Victory);
     }
 

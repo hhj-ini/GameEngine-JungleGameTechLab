@@ -53,7 +53,9 @@ namespace TowerDefense {
         /**
          * @brief 하던 일을 멈추고 대기합니다.
          */
-        Stop
+        Stop,
+        /** @brief 지정 위치로 이동하며 도중에 만나는 적과 교전합니다. */
+        AttackMove
     };
 
     /**
@@ -86,7 +88,7 @@ namespace TowerDefense {
         TowerDefense::ECommandType Type{TowerDefense::ECommandType::Stop};
 
         /**
-         * @brief Move 명령의 목적지입니다.
+         * @brief Move 또는 AttackMove 명령의 목적지입니다.
          */
         FVector Location{};
 

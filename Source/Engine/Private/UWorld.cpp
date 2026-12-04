@@ -39,6 +39,7 @@
 #include "Engine/Subsystem/UWorldSubsystem.h"
 #include "Engine/WorldPartition/UWorldPartitionSubsystem.h"
 #include "Engine/FWorldHit.h"
+#include "Engine/MeshPicking.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FTransform.h"
@@ -948,13 +949,8 @@ namespace Engine {
 					continue;
 				}
 
-				for (const auto& Component : Actor->GetComponents()) {
-					Engine::UPrimitiveComponent* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
-
-					if (Primitive != nullptr && Primitive->IsRaycastTarget() && Primitive->TraceRay(NormalizedRay, Closest)) {
-						Hit = {CoreUObject::MakeObjectRef(Actor), CoreUObject::MakeObjectRef(Primitive), NormalizedRay.mOrigin + NormalizedRay.mDirection * Closest, Core::FLength::FromBase(Closest)};
-						Found = true;
-					}
+				if (Engine::RaycastActor(*Actor, NormalizedRay, Closest, Hit)) {
+					Found = true;
 				}
 			}
 		}
@@ -1445,13 +1441,13 @@ namespace Engine {
     /**
      * @brief 뷰포트 입력을 받아 프레임 시간에 따라 액터의 동작을 갱신합니다.
      */
-    bool Engine::UWorld::Input(const Core::FInput& Input, float DeltaTime) {
+    bool Engine::UWorld::Input(const Core::FInput& Input, float DeltaTime, const FRay* PointerRay, const Engine::FSceneView* PointerView) {
         if ((mWorldType != Engine::EWorldType::Game && mWorldType != Engine::EWorldType::PIE) || mPlayState != Engine::EWorldPlayState::Playing || IsDispatching() || !CanBeginActor() || !std::isfinite(DeltaTime) || DeltaTime < 0.0f) {
             return false;
         }
 
         if (mLuaRuntime != nullptr) {
-            mLuaRuntime->SetFrameInput(Input);
+            mLuaRuntime->SetFrameInput(Input, PointerRay, PointerView);
         }
 
 		if (Engine::APlayerController* Controller{GetFirstPlayerController()}) {

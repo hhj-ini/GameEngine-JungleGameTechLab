@@ -43,6 +43,10 @@ namespace TowerDefense {
         static TowerDefense::ATDGameMode* Get(const Engine::AActor* WorldContext);
 
         Int32 GetGold() const;
+        bool IsGameOver() const { return mGameOver; }
+
+        /** @brief 미리보기와 설치 직전에 같은 위치의 설치 조건을 조회합니다. */
+        virtual bool CanPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location, Core::FString& Reason) const;
 
         /**
          * @brief 골드가 Cost 이상이면 차감하고 true를 돌려줍니다.
@@ -53,7 +57,7 @@ namespace TowerDefense {
         /**
          * @brief 비용을 확인하고 타워를 Location에 스폰합니다. 골드가 모자라면 nullptr입니다.
          */
-        Engine::AActor* TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location);
+        virtual Engine::AActor* TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location);
 
         /** @brief 웨이브 시작·종료를 알립니다. 웨이브 러너(B)가 호출합니다. 승패와는 무관합니다. */
         void NotifyWaveStarted(Int32 WaveIndex);
@@ -87,7 +91,7 @@ namespace TowerDefense {
         /**
          * @brief 시작 골드입니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Economy")
+        UPROPERTY(Edit, Serialize, Category = "Economy", Meta = (LuaReadable = "true"))
         Int32 mGold{200};
 
         void HandleAllyBaseDeath(Engine::AActor* Killer);
@@ -96,7 +100,18 @@ namespace TowerDefense {
         Core::TArray<TowerDefense::UHealthComponent*> mCombatants{};
         TowerDefense::UHealthComponent* mAllyBase{};
         TowerDefense::UHealthComponent* mEnemyBase{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mCurrentWave{-1};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        bool mWaveActive{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mGameOver{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        bool mVictory{};
         FGoldChangedDelegate mOnGoldChanged{};
         FWaveDelegate mOnWaveStarted{};
         FWaveDelegate mOnWaveEnded{};

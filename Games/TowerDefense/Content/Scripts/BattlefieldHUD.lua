@@ -1,0 +1,480 @@
+local controller, mode, preview
+local previewModel
+local rangeMarker, rangeCenter, rangeRadius
+local selectedBuilding, selectedAttack
+local inspectedHealth, inspectedName
+local labels = {}
+local notice = ""
+local restartError = ""
+local orderNotice, orderTime = "", 0
+local traceEnabled = false
+local hatch = {}
+local lastBlocked
+local rejectedX, rejectedY, rejectedReason
+
+local function show(property, value)
+    if labels[property] == value then
+        return
+    end
+    local applied
+    if type(value) == "boolean" then
+        applied = Actor:SetBoolProperty(property, value)
+    elseif type(value) == "number" then
+        applied = Actor:SetFloatProperty(property, value)
+    else
+        applied = Actor:SetStringProperty(property, value)
+    end
+    if applied then
+        labels[property] = value
+    end
+end
+
+local function unitCount(selected)
+    local count = 0
+    for _ in pairs(selected) do
+        count = count + 1
+    end
+    return count
+end
+
+local function selectionTrace(selected)
+    if traceEnabled then
+        show("InputTrace", string.format("아군 %d기 선택", unitCount(selected)))
+    end
+end
+
+local function isLocked()
+    return mode and mode:IsValid() and mode:GetProperty("GameOver") == true
+end
+
+local function hideProduction()
+    show("ProductionInfo", "")
+    show("WaitingInfo", "")
+    show("ProductionProgress", -1)
+end
+
+local function clearBuilding()
+    selectedBuilding, selectedAttack = nil, nil
+    inspectedHealth, inspectedName = nil, nil
+    notice = ""
+    orderNotice = ""
+    show("BuildingInfo", "")
+    show("UpgradeInfo", "")
+    show("ActionInfo", "")
+    hideProduction()
+end
+
+local function selectBuilding(target)
+    clearBuilding()
+    if target and target:IsValid() then
+        local building = target:GetComponentByClass("UTDBuildingComponent")
+        if building and building:SetBoolProperty("SelectionRequested", true) then
+            selectedBuilding = building
+            if not building:GetProperty("IsBase") then
+                selectedAttack = target:GetComponentByClass("UAttackComponent")
+            end
+        end
+    end
+end
+
+local function targetName(target)
+    local building = target:GetComponentByClass("UTDBuildingComponent")
+    local command = target:GetComponentByClass("UCommandableComponent")
+    return building and building:GetProperty("DisplayName")
+        or command and command:GetProperty("UnitName") or target:GetName()
+end
+
+local function traceOrder(selected, pick, action, issued)
+    if traceEnabled then
+        local source = type(pick) == "string" and pick or targetName(pick) .. " 피킹"
+        show("InputTrace", string.format("아군 %d기 선택 -> %s -> %s %d건", unitCount(selected), source, action, issued))
+    end
+end
+
+local function inspectEnemy(target, health)
+    inspectedHealth = health
+    inspectedName = targetName(target)
+end
+
+local function focusSelection(x, y)
+    local target = selectedBuilding or inspectedHealth
+    if not x and target and target:IsValid() then
+        local pos = target.Owner:GetActorLocation()
+        x, y = pos.x, pos.y
+    end
+
+    if x then
+        World.CenterBattlefieldCamera(x, y)
+        orderNotice = "선택 중심 보기"
+    else
+        orderNotice = "먼저 유닛이나 건물을 선택하세요"
+    end
+    orderTime = 1.25
+    show("Notice", orderNotice)
+end
+
+local function showOrderResult(action, count, target)
+    orderNotice = string.format("%s / %d기", action, count)
+    if target and target:IsValid() then
+        orderNotice = orderNotice .. " -> " .. targetName(target)
+    end
+    orderTime = 1.25
+    show("Notice", orderNotice)
+end
+
+local function upgradeStats(building, attack)
+    local parts = {}
+    local function compare(label, current, upcoming)
+        if upcoming >= 0 and current ~= upcoming then
+            table.insert(parts, string.format("%s %g -> %g", label, current, upcoming))
+        end
+    end
+    if attack and attack:IsValid() then
+        compare("사거리", attack:GetProperty("Range"), building:GetProperty("NextRange"))
+        compare("공격력", attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
+    end
+    return table.concat(parts, "   ")
+end
+
+local function updateBuilding(gold, placing)
+    local building = selectedBuilding
+    if not building then
+        return
+    end
+    if not building:IsValid() or not building:SetBoolProperty("SelectionRequested", true) then
+        clearBuilding()
+        return
+    end
+
+    local title = building:GetProperty("DisplayName")
+    local action = building:GetProperty("ActionName")
+    local cost = building:GetProperty("ActionCost")
+    if building:GetProperty("IsBase") then
+        local count = building:GetProperty("QueueCount")
+        local remaining = building:GetProperty("RemainingSeconds")
+        local duration = building:GetProperty("ProductionSeconds")
+        if count > 0 then
+            show("ProductionInfo", string.format("%s 생산 중 / %d초", action, math.ceil(remaining)))
+        else
+            show("ProductionInfo", "대기열 비어 있음")
+        end
+        -- 대기 수량에서 현재 생산 중인 한 기를 뺀다.
+        show("WaitingInfo", count > 1 and string.format("대기 %d기", count - 1) or "")
+        show("ProductionProgress", count > 0 and duration > 0 and math.max(0, 1 - remaining / duration) or -1)
+        action = string.format("%s 생산 / %d초", action, math.ceil(duration))
+    else
+        local level = building:GetProperty("Level")
+        title = string.format("%s   Lv.%d", title, level)
+        if cost >= 0 then
+            action = string.format("%s Lv.%d -> %d", action, level, level + 1)
+        end
+        show("UpgradeInfo", not placing and cost >= 0 and upgradeStats(building, selectedAttack) or "")
+    end
+    show("BuildingInfo", title)
+    if placing or cost < 0 then
+        show("ActionInfo", "")
+        return
+    end
+    local affordable = gold >= cost
+    show("ActionInfo", string.format("%s\n%dG%s", action, cost, affordable and "" or " / 골드 부족"))
+    show("ActionEnabled", affordable)
+end
+
+local function hideRange()
+    if rangeCenter and rangeMarker and rangeMarker:IsValid() then
+        rangeMarker:SetVisible(false)
+        rangeCenter, rangeRadius = nil, nil
+    end
+end
+
+local function showRange(center, radius)
+    if not radius or radius <= 0 then
+        hideRange()
+        return
+    end
+
+    if rangeCenter and rangeCenter.x == center.x and rangeCenter.y == center.y
+        and rangeCenter.z == center.z and rangeRadius == radius then
+        return
+    end
+
+    -- 링 원본의 바깥 반지름은 1.18m다. 지면과의 높이 차는 유지한다.
+    local pose = Transform.new()
+    pose.Location = center
+    pose.Scale = Vector.new(radius / 1.18, radius / 1.18, 1)
+    if rangeMarker and rangeMarker:IsValid() then
+        rangeMarker:SetActorTransform(pose)
+        rangeMarker:SetVisible(true)
+    else
+        rangeMarker = World.SpawnMarkerMesh("Tower Range", "Meshes/SelectionRing.masset",
+            "Materials/SelectionRingGreen.masset", pose)
+    end
+    if rangeMarker then
+        rangeCenter, rangeRadius = center, radius
+    end
+end
+
+local function hideFootprint()
+    if previewModel and previewModel:IsValid() then
+        previewModel:SetVisible(false)
+    end
+    if preview and preview:IsValid() then
+        preview:SetVisible(false)
+    end
+end
+
+local function hidePreview()
+    hideFootprint()
+    hideRange()
+end
+
+local function showPreview(center, size, blocked)
+    if not preview or not preview:IsValid() then
+        return
+    end
+    local pose = preview:GetActorTransform()
+    pose.Location = center
+    pose.Scale = Vector.new(size, size, 1)
+    preview:SetActorTransform(pose)
+    if lastBlocked ~= blocked then
+        for _, part in ipairs(hatch) do
+            part:SetHiddenInGame(not blocked)
+        end
+        lastBlocked = blocked
+    end
+    if previewModel and previewModel:IsValid() then
+        previewModel:SetActorLocation(center)
+        previewModel:SetVisible(true)
+    end
+    preview:SetVisible(true)
+    showRange(center, controller:GetProperty("TowerPreviewRange"))
+end
+
+local function updatePlacement(applySelection)
+    local origin, direction = Input.GetPointerRay()
+    if not origin then
+        hidePreview()
+        return ""
+    end
+    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
+    local hit = ground and ground:IsValid() and ground:Raycast(origin, direction)
+    if not hit or not hit.IsHit then
+        hidePreview()
+        return "전장 밖"
+    end
+
+    local size = controller:GetProperty("GridCellSize")
+    if size <= 0 then
+        hidePreview()
+        return "격자 정보 대기"
+    end
+    local ox, oy = controller:GetProperty("GridOriginX"), controller:GetProperty("GridOriginY")
+    local x = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
+    local y = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
+    -- 커서가 셀 가장자리에 있어도 미리보기와 요청은 셀 중심의 지면 높이를 쓴다.
+    local center = ground:Raycast(Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
+    if not center.IsHit then
+        hidePreview()
+        return "전장 밖"
+    end
+    local z = center.Position.z
+    if x ~= rejectedX or y ~= rejectedY then
+        rejectedX, rejectedY, rejectedReason = nil, nil, nil
+    end
+
+    local valid = controller:SetVector4Property("PlacementCell", x, y, z, 0)
+    showPreview(Vector.new(x, y, z), size, not valid)
+    if not valid then
+        return controller:GetProperty("PlacementReason")
+    end
+    if Input.WasPressed(Key.MouseLeft) then
+        if controller:SetVector4Property("PlacementCell", x, y, z, 1) then
+            hidePreview()
+            local tower = controller:GetActorProperty("PlacedTower")
+            if tower then
+                applySelection({})
+                selectBuilding(tower)
+            end
+            return ""
+        end
+        rejectedX, rejectedY = x, y
+        rejectedReason = controller:GetProperty("PlacementReason")
+    end
+    return rejectedReason or ""
+end
+
+-- 선택 스크립트가 먼저 호출해 건설 취소와 같은 프레임에 일반 명령이 나가는 것을 막는다.
+local function handleInput(selected, handleCardAction, applySelection)
+    -- HUD는 월드가 첫 컨트롤러를 등록하기 전에 시작될 수 있다.
+    if not controller or not controller:IsValid() then
+        controller = World.GetPlayerController()
+    end
+    if not controller or not controller:IsValid() or not mode or not mode:IsValid() then
+        return false
+    end
+
+    local pending = Actor:GetProperty("PendingAction")
+    if pending ~= "" then
+        Actor:SetStringProperty("PendingAction", "")
+    end
+
+    local gold = mode:GetProperty("Gold")
+    local wave = mode:GetProperty("CurrentWave")
+    local waveText = "웨이브 대기"
+    if wave >= 0 then
+        waveText = string.format("웨이브 %d%s", wave, mode:GetProperty("WaveActive") and "" or " 완료")
+    end
+    show("StatusInfo", string.format("골드 %d   %s", gold, waveText))
+
+    if isLocked() then
+        if not labels.ResultTitle then
+            traceEnabled = false
+            show("InputTrace", "")
+            applySelection({})
+        end
+        if controller:GetProperty("AttackTargeting") then
+            controller:SetBoolProperty("AttackTargeting", false)
+        end
+        if controller:GetProperty("PlacementActive") then
+            controller:SetBoolProperty("PlacementActive", false)
+        end
+        hidePreview()
+        local victory = mode:GetProperty("Victory")
+        if pending == "Restart" then
+            restartError = World.OpenScene("Maps/Main.masset") and "" or "전장을 다시 열 수 없습니다"
+        end
+        show("Notice", restartError)
+        show("ResultTitle", victory and "승리" or "패배")
+        show("ResultReason", victory and "적 본진 파괴" or "아군 본진 파괴")
+        show("BuildInfo", "")
+        show("ActionInfo", "")
+        show("UnitActionsVisible", false)
+        return true, true
+    end
+
+    if Input.WasPressed(Key.K) then
+        traceEnabled = not traceEnabled
+        if traceEnabled then
+            selectionTrace(selected)
+        else
+            show("InputTrace", "")
+        end
+    end
+
+    local placing = controller:GetProperty("PlacementActive")
+    if inspectedHealth then
+        hidePreview()
+        if inspectedHealth:IsValid() and inspectedHealth:GetProperty("LivingEnemy") then
+            show("BuildingInfo", string.format("%s   HP %.0f / %.0f", inspectedName,
+                math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP"))))
+            show("BuildInfo", "")
+            show("ActionInfo", "")
+            show("UnitActionsVisible", false)
+            show("Notice", orderNotice)
+            -- 전장 클릭과 부대 호출은 계속 받아 열람을 끝낼 수 있게 한다.
+            return pending ~= ""
+        end
+        clearBuilding()
+    end
+    if not placing and labels.BuildInfo == "좌클릭 설치 / 우클릭 취소" then
+        notice = ""
+    end
+    if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
+        controller:SetBoolProperty("AttackTargeting", false)
+        handleCardAction(pending)
+    elseif pending == "Build" then
+        orderNotice = ""
+        controller:SetBoolProperty("AttackTargeting", false)
+        rejectedX, rejectedY, rejectedReason = nil, nil, nil
+        controller:SetBoolProperty("PlacementActive", not placing)
+        placing = controller:GetProperty("PlacementActive")
+        notice = ""
+    elseif pending == "Building" and not placing and selectedBuilding and selectedBuilding:IsValid() then
+        selectedBuilding:SetBoolProperty("ActionRequested", true)
+        notice = selectedBuilding:GetProperty("ActionResult")
+    end
+
+    updateBuilding(gold, placing)
+    local unitActions = not placing and not selectedBuilding and next(selected) ~= nil
+    show("UnitActionsVisible", unitActions)
+    if unitActions and (pending == "AttackMove" or pending == "Stop") then
+        World.BattlefieldOrders.handleTargeting(selected, pending)
+    end
+    if placing then
+        if Input.GetPointerPosition() and Input.WasPressed(Key.MouseRight) then
+            controller:SetBoolProperty("PlacementActive", false)
+            if traceEnabled then
+                show("InputTrace", "건설 취소 / 부대 명령 0건")
+            end
+            hidePreview()
+            notice = ""
+        else
+            notice = updatePlacement(applySelection)
+        end
+        show("Notice", notice)
+        show("BuildInfo", "좌클릭 설치 / 우클릭 취소")
+        show("BuildEnabled", true)
+        return true, true
+    end
+
+    hideFootprint()
+    if selectedAttack and selectedAttack:IsValid() then
+        showRange(selectedAttack.Owner:GetActorLocation(), selectedAttack:GetProperty("Range"))
+    else
+        hideRange()
+    end
+    local cost = controller:GetProperty("TowerCost")
+    local affordable = cost < 0 or gold >= cost
+    local price = cost < 0 and "" or string.format(" / %dG", cost)
+    show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " / 골드 부족"))
+    show("BuildEnabled", affordable)
+    if controller:GetProperty("AttackTargeting") then
+        orderNotice = ""
+        show("Notice", "적 또는 지면 클릭   우클릭/Esc 취소")
+    else
+        show("Notice", orderNotice ~= "" and orderNotice or notice)
+    end
+    return pending ~= ""
+end
+
+function BeginPlay()
+    mode = World.GetGameMode()
+    previewModel = World.FindActor("Tower Model Preview")
+    preview = World.FindActor("Placement Preview")
+    if preview then
+        for i = 1, 3 do
+            local part = preview:GetComponentByName("Hatch " .. i)
+            if part then
+                table.insert(hatch, part)
+            end
+        end
+    end
+    World.BattlefieldHUD = {
+        handleInput = handleInput,
+        clearBuilding = clearBuilding,
+        selectBuilding = selectBuilding,
+        focusSelection = focusSelection,
+        inspectEnemy = inspectEnemy,
+        showOrderResult = showOrderResult,
+        selectionTrace = selectionTrace,
+        traceOrder = traceOrder,
+        isLocked = isLocked
+    }
+end
+
+function Tick(dt)
+    if orderNotice ~= "" then
+        orderTime = orderTime - dt
+        if orderTime <= 0 then
+            orderNotice = ""
+        end
+    end
+end
+
+function EndPlay()
+    hidePreview()
+    if rangeMarker and rangeMarker:IsValid() then
+        World.DestroyActor(rangeMarker)
+    end
+    World.BattlefieldHUD = nil
+end

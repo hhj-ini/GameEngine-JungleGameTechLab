@@ -28,8 +28,16 @@ namespace Engine {
 		}
 	}
 
+	bool APlayerController::CancelPendingInput() {
+		return false;
+	}
+
 	void APlayerController::Input(const Core::FInput& Input, float DeltaTime) {
 		Engine::AActor::Input(Input, DeltaTime);
+
+		if (GetWorld() != nullptr && GetWorld()->GetWorldType() == EWorldType::Game && Input.WasPressed(Core::EKey::Escape, Core::EInputRoute::Game)) {
+			CancelPendingInput();
+		}
 
 		if (mInputMode == Engine::EPlayerInputMode::UIOnly) {
 			return;
