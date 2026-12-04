@@ -17,9 +17,11 @@ namespace TowerDefense {
         mRemainingSeconds = mQueueCount > 0 ? std::max(0.0f, RemainingSeconds) : 0.0f;
     }
 
-    void UTDBuildingComponent::SetUpgradeState(Int32 Level, Int32 NextCost) {
+    void UTDBuildingComponent::SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange, float NextDamage) {
         mLevel = Level;
         mActionCost = NextCost;
+        mNextRange = NextRange;
+        mNextDamage = NextDamage;
     }
 
     bool UTDBuildingComponent::IsSelectable() const {

@@ -82,7 +82,7 @@ namespace TowerDefense {
         /**
          * @brief 한 번 공격의 피해량입니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Attack")
+        UPROPERTY(Edit, Serialize, Category = "Attack", Meta = (LuaReadable = "true"))
         float mDamage{10.0f};
 
         /**

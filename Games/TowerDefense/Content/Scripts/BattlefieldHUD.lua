@@ -43,6 +43,7 @@ local function clearBuilding()
     notice = ""
     orderNotice = ""
     show("BuildingInfo", "")
+    show("UpgradeInfo", "")
     show("ActionInfo", "")
     hideProduction()
 end
@@ -81,6 +82,20 @@ local function showOrderResult(action, count, target)
     show("Notice", orderNotice)
 end
 
+local function upgradeStats(building, attack)
+    local parts = {}
+    local function compare(label, current, upcoming)
+        if upcoming >= 0 and current ~= upcoming then
+            table.insert(parts, string.format("%s %g→%g", label, current, upcoming))
+        end
+    end
+    if attack and attack:IsValid() then
+        compare("사거리", attack:GetProperty("Range"), building:GetProperty("NextRange"))
+        compare("공격력", attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
+    end
+    return table.concat(parts, "   ")
+end
+
 local function updateBuilding(gold, placing)
     local building = selectedBuilding
     if not building then
@@ -108,7 +123,12 @@ local function updateBuilding(gold, placing)
         show("ProductionProgress", count > 0 and duration > 0 and math.max(0, 1 - remaining / duration) or -1)
         action = string.format("%s 생산 · %d초", action, math.ceil(duration))
     else
-        title = string.format("%s   Lv.%d", title, building:GetProperty("Level"))
+        local level = building:GetProperty("Level")
+        title = string.format("%s   Lv.%d", title, level)
+        if cost >= 0 then
+            action = string.format("%s Lv.%d→%d", action, level, level + 1)
+        end
+        show("UpgradeInfo", not placing and cost >= 0 and upgradeStats(building, selectedAttack) or "")
     end
     show("BuildingInfo", title)
     if placing or cost < 0 then
@@ -267,6 +287,7 @@ local function handleInput(selected, handleCardAction, applySelection)
     show("StatusInfo", string.format("골드 %d   %s", gold, waveText))
 
     if isLocked() then
+        show("UpgradeInfo", "")
         hideProduction()
         if controller:GetProperty("AttackTargeting") then
             controller:SetBoolProperty("AttackTargeting", false)

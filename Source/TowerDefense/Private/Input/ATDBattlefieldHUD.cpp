@@ -108,6 +108,7 @@ namespace TowerDefense {
 
         mRootPanel = CoreUObject::MakeObjectRef(Panel);
         mProductionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ProductionPanel")));
+        mUpgradePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("UpgradePanel")));
         mProductionBar = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UProgressBar>(FindWidget("ProductionBar")));
         mMoveCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MoveCursor")));
         mAttackCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("AttackCursor")));
@@ -181,6 +182,15 @@ namespace TowerDefense {
         using Engine::ESlateVisibility;
         Widget->SetVisibility(Text.empty() ? ESlateVisibility::Collapsed
             : (Button != nullptr ? ESlateVisibility::Visible : ESlateVisibility::HitTestInvisible));
+    }
+
+    bool ATDBattlefieldHUD::SetUpgradeInfo(const Core::FString& Text) {
+        mUpgradeInfo = Text;
+        SetWidgetText("UpgradeInfo", Text);
+        if (auto* Panel{mUpgradePanel.Get()}) {
+            Panel->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
+        }
+        return true;
     }
 
     bool ATDBattlefieldHUD::SetStatusInfo(const Core::FString& Text) {
@@ -369,7 +379,7 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-        for (auto* Panel : {mSelectionPanel.Get(), mProductionPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
+        for (auto* Panel : {mSelectionPanel.Get(), mProductionPanel.Get(), mUpgradePanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                 return true;
             }

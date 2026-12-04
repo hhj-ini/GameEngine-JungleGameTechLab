@@ -52,6 +52,7 @@ namespace TowerDefense {
         bool SetUnitCard3(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
         void RefreshSelection();
         bool SetBuildingInfo(const Core::FString& Text);
+        bool SetUpgradeInfo(const Core::FString& Text);
         bool SetStatusInfo(const Core::FString& Text);
         bool SetNotice(const Core::FString& Text);
         bool SetBuildInfo(const Core::FString& Text);
@@ -87,6 +88,9 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetBuildingInfo, Meta = (LuaWritable = "true"))
         Core::FString mBuildingInfo{};
+
+        UPROPERTY(Transient, Setter = SetUpgradeInfo, Meta = (LuaWritable = "true"))
+        Core::FString mUpgradeInfo{};
 
         UPROPERTY(Transient, Setter = SetProductionInfo, Meta = (LuaWritable = "true"))
         Core::FString mProductionInfo{};
@@ -125,6 +129,7 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UTextBlock> mSelectionLabel{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mProductionPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mUpgradePanel{};
         CoreUObject::TObjectRef<Engine::UProgressBar> mProductionBar{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
         CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};

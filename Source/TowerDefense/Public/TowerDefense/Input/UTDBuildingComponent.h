@@ -18,7 +18,8 @@ namespace TowerDefense {
         void SetActionHandler(FActionHandler Handler);
         /** @brief 현재 생산 중인 한 기를 포함한 전체 수량과 그 한 기의 남은 시간을 HUD에 전달합니다. */
         void SetProductionQueue(Int32 Count, float RemainingSeconds);
-        void SetUpgradeState(Int32 Level, Int32 NextCost);
+        /** @brief 다음 단계에서 제공하는 수치만 표시합니다. 음수인 항목은 비교에서 빠집니다. */
+        void SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange = -1.0f, float NextDamage = -1.0f);
         bool IsSelectable() const;
         bool TrySelect(bool Selected) { return Selected && IsSelectable(); }
         bool RequestAction(bool Requested);
@@ -40,6 +41,12 @@ namespace TowerDefense {
 
         UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
         Int32 mLevel{1};
+
+        UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
+        float mNextRange{-1.0f};
+
+        UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
+        float mNextDamage{-1.0f};
 
         UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
         float mProductionSeconds{};
