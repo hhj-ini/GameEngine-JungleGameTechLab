@@ -136,31 +136,39 @@ local function pickOrderTarget()
     end
 end
 
+local function reportOrder(action, count, target)
+    if World.BattlefieldHUD then
+        World.BattlefieldHUD.showOrderResult(action, count, target)
+    end
+end
+
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
-    local issued = false
+    local issued = 0
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
             if kind == "Attack" then
                 if unit.command:SetActorProperty("AttackTarget", target) then
                     focusByUnit[id] = {command = unit.command, health = unit.health, target = target, targetHealth = health}
-                    issued = true
+                    issued = issued + 1
                 end
             elseif unit.command:SetVectorProperty(destinationProperty, target) then
                 focusByUnit[id] = nil
-                issued = true
+                issued = issued + 1
             end
         end
     end
 
-    if issued then
+    if issued > 0 then
         if kind == "Attack" then
             if moveMarker and moveMarker:IsValid() then
                 moveMarker:SetVisible(false)
             end
             markerRemaining = 0
+            reportOrder("집중 공격", issued, target)
         else
             showMoveMarker(target)
+            reportOrder(attackMove and "공격 이동 명령" or "이동 명령", issued)
         end
     end
 end
@@ -206,18 +214,19 @@ local function handleTargeting(selected, command)
 
     if command == "Stop" or Input.WasPressed(Key.S) then
         controller:SetBoolProperty("AttackTargeting", false)
-        local issued = false
+        local issued = 0
         for id, unit in pairs(selected) do
             if unit.command:IsValid() and unit.command:SetBoolProperty("StopRequested", true) then
                 focusByUnit[id] = nil
-                issued = true
+                issued = issued + 1
             end
         end
-        if issued then
+        if issued > 0 then
             if moveMarker and moveMarker:IsValid() then
                 moveMarker:SetVisible(false)
             end
             markerRemaining = 0
+            reportOrder("정지 명령", issued)
         end
         return true
     end

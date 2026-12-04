@@ -3,6 +3,7 @@ local selectedBuilding
 local inspectedHealth, inspectedName
 local labels = {}
 local notice = ""
+local orderNotice, orderTime = "", 0
 local hatch = {}
 local lastBlocked
 local rejectedX, rejectedY, rejectedReason
@@ -30,6 +31,7 @@ local function clearBuilding()
     selectedBuilding = nil
     inspectedHealth, inspectedName = nil, nil
     notice = ""
+    orderNotice = ""
     show("BuildingInfo", "")
     show("ActionInfo", "")
 end
@@ -44,12 +46,25 @@ local function selectBuilding(target)
     end
 end
 
-local function inspectEnemy(target, health)
+local function targetName(target)
     local building = target:GetComponentByClass("UTDBuildingComponent")
     local command = target:GetComponentByClass("UCommandableComponent")
-    inspectedHealth = health
-    inspectedName = building and building:GetProperty("DisplayName")
+    return building and building:GetProperty("DisplayName")
         or command and command:GetProperty("UnitName") or target:GetName()
+end
+
+local function inspectEnemy(target, health)
+    inspectedHealth = health
+    inspectedName = targetName(target)
+end
+
+local function showOrderResult(action, count, target)
+    orderNotice = string.format("%s · %d기", action, count)
+    if target and target:IsValid() then
+        orderNotice = orderNotice .. " → " .. targetName(target)
+    end
+    orderTime = 1.25
+    show("Notice", orderNotice)
 end
 
 local function updateBuilding(gold, placing)
@@ -218,6 +233,7 @@ local function handleInput(selected, handleCardAction)
         controller:SetBoolProperty("AttackTargeting", false)
         handleCardAction(pending)
     elseif pending == "Build" then
+        orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         rejectedX, rejectedY, rejectedReason = nil, nil, nil
         controller:SetBoolProperty("PlacementActive", not placing)
@@ -255,9 +271,10 @@ local function handleInput(selected, handleCardAction)
     show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " · 골드 부족"))
     show("BuildEnabled", affordable)
     if controller:GetProperty("AttackTargeting") then
+        orderNotice = ""
         show("Notice", "적 또는 지면 클릭   우클릭/Esc 취소")
     else
-        show("Notice", notice)
+        show("Notice", orderNotice ~= "" and orderNotice or notice)
     end
     return pending ~= ""
 end
@@ -278,8 +295,18 @@ function BeginPlay()
         clearBuilding = clearBuilding,
         selectBuilding = selectBuilding,
         inspectEnemy = inspectEnemy,
+        showOrderResult = showOrderResult,
         isLocked = isLocked
     }
+end
+
+function Tick(dt)
+    if orderNotice ~= "" then
+        orderTime = orderTime - dt
+        if orderTime <= 0 then
+            orderNotice = ""
+        end
+    end
 end
 
 function EndPlay()
