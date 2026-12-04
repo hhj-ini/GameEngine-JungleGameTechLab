@@ -18,6 +18,7 @@
 #include "Engine/UI/UWidget.h"
 #include "Engine/UI/UWidgetAsset.h"
 #include "Engine/UI/WidgetAssets.h"
+#include "Engine/UI/WidgetImageSlices.h"
 #include "RenderCore/IRendererModule.h"
 
 #include <d3d11.h>
@@ -503,10 +504,11 @@ void FWidgetEditorToolkit::DrawCanvasPreview() {
 
 		if (Node.mType == Engine::EWidgetNodeType::Image) {
 			ID3D11ShaderResourceView* SRV{};
+			Asset::UTexture2D* Texture{};
 
 			if (!Node.mTexturePath.empty()) {
 				Core::FString TextureError{};
-				Asset::UTexture2D* Texture{mAssets.LoadTexture(Core::FilePath::FromUtf8(Node.mTexturePath), TextureError)};
+				Texture = mAssets.LoadTexture(Core::FilePath::FromUtf8(Node.mTexturePath), TextureError);
 
 				if (Texture != nullptr) {
 					if (Texture->GetShaderResourceView() == nullptr && mContext.GetRenderer() != nullptr) {
@@ -518,7 +520,11 @@ void FWidgetEditorToolkit::DrawCanvasPreview() {
 			}
 
 			if (SRV != nullptr) {
-				DrawList->AddImage(reinterpret_cast<ImTextureID>(SRV), MinPt, MaxPt, ImVec2{0.0f, 0.0f}, ImVec2{1.0f, 1.0f}, ToImColor(Node.mColor));
+				Engine::DrawWidgetImageSlices(Rect, {0, 0, 1, 1}, static_cast<float>(Texture->GetSizeX()), static_cast<float>(Texture->GetSizeY()),
+				                              Node.mSliceMargin, ScaleFactor, [&](const Engine::FWidgetRect& Part, const FVector4& UV) {
+					DrawList->AddImage(reinterpret_cast<ImTextureID>(SRV), {Part.mX, Part.mY}, {Part.mX + Part.mWidth, Part.mY + Part.mHeight},
+					                   {UV.x, UV.y}, {UV.z, UV.w}, ToImColor(Node.mColor));
+				});
 			} else {
 				DrawList->AddRectFilled(MinPt, MaxPt, ToImColor(Node.mColor));
 			}
@@ -777,6 +783,12 @@ void FWidgetEditorToolkit::DrawDetails() {
 					}
 				}
 			});
+			if (!Node->mTexturePath.empty()) {
+				BeginWidgetProperty("Slice Margin (px)");
+				if (FEditorSliderWidget::EditValue("##SliceMargin", Node->mSliceMargin, 0.0f, 128.0f, "%.0f", 1.0f)) {
+					MarkDirty();
+				}
+			}
 		}
 
 		if (Node->mType == Engine::EWidgetNodeType::TextBlock || Node->mType == Engine::EWidgetNodeType::Button) {

@@ -159,6 +159,9 @@ namespace Engine {
 			if (!Archive.IsLoading() || Archive.HasField("TexturePath")) {
 				Archive.Serialize("TexturePath", Node.mTexturePath);
 			}
+			if (Archive.IsLoading() ? Archive.HasField("SliceMargin") : Node.mSliceMargin > 0) {
+				Archive.Serialize("SliceMargin", Node.mSliceMargin);
+			}
 		}
 	}
 
@@ -321,6 +324,7 @@ namespace Engine {
 			if (Node.mType == Engine::EWidgetNodeType::Image) {
 				std::unique_ptr<Engine::UImage> Image{CoreUObject::NewObject<Engine::UImage>()};
 				Image->SetColorAndOpacity(Node.mColor);
+				Image->SetSliceMargin(Node.mSliceMargin);
 
 				if (Assets != nullptr && !Node.mTexturePath.empty()) {
 					Core::FString TextureError{};

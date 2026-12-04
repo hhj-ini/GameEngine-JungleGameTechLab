@@ -73,6 +73,7 @@ namespace Engine {
 		Engine::EWidgetVerticalAlignment mVerticalAlignment{Engine::EWidgetVerticalAlignment::Center};
 
 		Core::FString mTexturePath{};
+		float mSliceMargin{};
 	};
 
 	// 위젯 에셋 인스턴스화 시 바인딩 역할별로 추출되는 런타임 위젯 참조 모음
