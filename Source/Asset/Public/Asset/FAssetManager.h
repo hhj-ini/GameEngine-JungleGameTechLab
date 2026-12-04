@@ -10,6 +10,7 @@
 #include "Asset/Import/FAssetImportOption.h"
 #include "Core/Types.h"
 #include "Core/GuidHash.h"
+#include "Core/FRevision.h"
 #include "CoreUObject/UObject.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Core/ReflectionMacros.h"
@@ -522,7 +523,28 @@ namespace Asset {
         void RetireAssets(const std::filesystem::path& Path);
         bool RenameContentPath(const std::filesystem::path& Path, const std::filesystem::path& Destination, Core::FString& Error);
 
+        /**
+         * @brief 기억해 둔 로드 경로 해석 결과를 모두 버립니다.
+         * @details 로드는 한 번 해석한 경로를 다시 확인하지 않으므로, 이 관리자를 거치지 않고 Content 파일이나 Redirector를 옮기거나 지운 쪽이 호출해야 합니다.
+         */
+        void InvalidateLoadPaths();
+
+        /**
+         * @brief 로드 결과가 달라질 수 있을 때마다 바뀌는 개정을 반환합니다.
+         * @details 에셋 주소를 보관하는 쪽은 이 값이 그대로인 동안 다시 로드하지 않아도 됩니다. 값은 관리자마다 겹치지 않습니다.
+         * @return 마지막으로 로드 경로를 버린 시점의 개정입니다.
+         */
+        Core::FRevision GetLoadPathRevision() const;
+
     private:
+
+        /**
+         * @brief 요청 경로 하나를 해석한 결과입니다.
+         */
+        struct FLoadPath {
+            std::filesystem::path mResolved{}; ///< Redirector까지 따라간 파일의 절대 경로입니다.
+            Core::FString mKey{}; ///< 에셋 캐시에서 쓰는 키입니다.
+        };
 
         std::filesystem::path ResolveContentPath(const std::filesystem::path& Path, std::filesystem::path& ReferencePath, Core::FString& Error) const;
         std::filesystem::path ResolveAssetPath(const std::filesystem::path& Path, std::filesystem::path& ReferencePath, Core::FString& Error, Core::TArray<std::filesystem::path>* Redirectors = nullptr) const;
@@ -559,6 +581,12 @@ namespace Asset {
         std::filesystem::path mEngineContentRoot{};
         std::filesystem::path mEngineShaderRoot{};
         std::function<void(const std::filesystem::path&, Asset::EAssetType)> mAssetSaved{};
+
+        /**
+         * @brief 요청 경로 문자열별 해석 결과입니다. 캐시에 있는 에셋을 다시 요청할 때 파일 시스템에 접근하지 않게 합니다.
+         */
+        mutable Core::TMap<std::filesystem::path::string_type, FLoadPath> mLoadPaths{};
+        Core::FRevision mLoadPathRevision{Core::FRevision::Next()};
 
         /**
          * @brief 메시 임포트 때 볼록 충돌 형상을 계산하는 PhysX 런타임이며, 엔진이 주입하지 않으면 nullptr입니다.

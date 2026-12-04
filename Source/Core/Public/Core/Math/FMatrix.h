@@ -278,6 +278,15 @@ public:
     bool TryInverse(FMatrix& Result) const;
 
     /**
+     * @brief 방향 벡터용 법선 변환인 왼쪽 위 3×3의 역전치를 구합니다.
+     * @details 아핀 행렬에서는 TryInverse 결과를 전치한 행렬의 3×3과 같으며, 여인수로 바로 계산하므로 4×4 역행렬보다 훨씬 쌉니다.
+     * 이동과 투영 성분은 무시하고 결과의 네 번째 행과 열은 단위행렬로 둡니다. 거울·비균일 스케일과 전단을 처리합니다.
+     * @param[out] Result 법선 변환을 받을 출력 값이며 실패하면 바꾸지 않습니다.
+     * @return 3×3이 가역이고 결과가 유한하면 true입니다.
+     */
+    bool TryNormalMatrix(FMatrix& Result) const;
+
+    /**
      * @brief 행과 열을 교환한 전치행렬을 반환합니다.
      * @return 연산을 적용한 새 값입니다.
      */

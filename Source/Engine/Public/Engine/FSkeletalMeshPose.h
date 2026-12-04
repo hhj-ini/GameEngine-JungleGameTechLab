@@ -11,6 +11,8 @@
 #include "Core/FRevision.h"
 #include "Core/Math/FMatrix.h"
 
+#include <memory>
+
 namespace Asset {
     class USkeletalMesh;
     class USkeleton;
@@ -38,7 +40,7 @@ namespace Engine {
         bool Reset(const Asset::USkeletalMesh& Mesh, const Asset::USkeleton& Skeleton);
 
         /**
-         * @brief 로컬 포즈와 스켈레톤으로 스킨 행렬·변형 정점·경계를 다시 계산합니다.
+         * @brief 로컬 포즈와 스켈레톤으로 전역 행렬과 스킨 행렬을 다시 계산합니다.
          * @param[in] Mesh 조회·저장·포즈 계산에 사용할 메시입니다.
          * @param Skeleton 본 계층과 역바인드 행렬을 제공하는 스켈레톤입니다.
          * @return 현재 메시를 사용해 포즈를 재계산했으면 true입니다.
@@ -51,7 +53,7 @@ namespace Engine {
         void Invalidate();
 
         /**
-         * @brief 로컬 포즈를 검증하고 변형 형상을 계산하여 반영합니다.
+         * @brief 로컬 포즈를 검증하고 전역 행렬과 스킨 행렬을 계산하여 반영합니다.
          * @param Mesh 포즈와 연결된 에셋입니다.
          * @param LocalTransforms 부모 본 기준 행렬입니다.
          * @param Skeleton 로컬 포즈를 검증하고 스키닝 행렬을 계산할 스켈레톤입니다.
@@ -68,7 +70,7 @@ namespace Engine {
 
         /**
          * @brief 애니메이션이 만든 로컬 포즈로 전역 행렬과 스키닝 행렬만 다시 계산합니다.
-         * @details 매 프레임 호출하므로 행렬 검증과 CPU 변형 형상·경계 갱신을 생략합니다. 피킹 형상과 경계는 마지막으로 계산한 값을 유지합니다.
+         * @details 매 프레임 호출하므로 행렬 검증을 생략합니다.
          * @param[in] Mesh 스키닝 행렬 수를 정하는 메시입니다.
          * @param[in] Skeleton 부모 인덱스와 역바인드 행렬을 제공하는 스켈레톤입니다.
          * @param[in] LocalTransforms 본 인덱스 순서의 부모 본 기준 변환입니다.
@@ -105,10 +107,24 @@ namespace Engine {
         const Core::TArray<FMatrix>& GetSkinMatrices() const;
 
         /**
-         * @brief 현재 포즈로 변형된 CPU 형상을 반환합니다.
-         * @return 피킹과 경계 계산용 형상입니다.
+         * @brief 현재 스킨 행렬로 변형한 CPU 형상을 반환합니다. 삼각형 단위 피킹에만 필요합니다.
+         * @details 정점 전체의 사본이라 객체마다 들고 있지 않고 처음 요청할 때 만듭니다. 최근에 쓴 DeformedMeshLimit개만 보관하며,
+         * 보관 중이고 포즈가 그대로이면 다시 계산하지 않습니다. 메인 스레드에서만 호출합니다.
+         * @param[in] Mesh 이 포즈를 계산한 메시입니다.
+         * @return 포즈가 없으면 메시의 바인드 형상입니다. 참조는 다른 포즈의 형상을 요청하기 전까지만 유효합니다.
          */
-        const Asset::FMeshData& GetMeshData() const;
+        const Asset::FMeshData& GetMeshData(const Asset::USkeletalMesh& Mesh) const;
+
+        /**
+         * @brief 변형 형상이 지금 메모리에 남아 있는지 검사합니다.
+         * @return 현재 포즈의 사본을 보관 중이면 true입니다.
+         */
+        bool HasMeshData() const;
+
+        /**
+         * @brief 전체 포즈를 통틀어 동시에 보관하는 변형 형상의 최대 개수입니다.
+         */
+        static constexpr std::size_t DeformedMeshLimit{8};
 
         /**
          * @brief 포즈의 변경 식별자를 반환합니다.
@@ -133,9 +149,14 @@ namespace Engine {
         Core::TArray<FMatrix> mSkinMatrices{};
 
         /**
-         * @brief CPU 피킹을 위해 현재 위치를 반영한 형상입니다.
+         * @brief 마지막으로 만든 변형 형상입니다. 소유는 최근 사용 목록이 하므로 밀려나면 만료합니다.
          */
-        Asset::FMeshData mMeshData{};
+        mutable std::weak_ptr<const Asset::FMeshData> mDeformed{};
+
+        /**
+         * @brief mDeformed를 계산한 포즈의 개정입니다.
+         */
+        mutable Core::FRevision mDeformedRevision{};
 
         /**
          * @brief 포즈 변경 개정입니다.

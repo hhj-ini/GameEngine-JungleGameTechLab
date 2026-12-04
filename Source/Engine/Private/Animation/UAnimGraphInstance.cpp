@@ -417,6 +417,12 @@ namespace Engine {
         return Root;
     }
 
+    bool UAnimGraphInstance::CanSkipEvaluation() const {
+        return std::none_of(mNodes.begin(), mNodes.end(), [](const std::unique_ptr<Engine::FAnimNode_Base>& Node) {
+            return Node != nullptr && Node->AdvancesStateInEvaluate();
+        });
+    }
+
     void UAnimGraphInstance::NativeUpdateAnimation(float) {
         Engine::USkeletalMeshComponent* Owner{GetOwningComponent()};
         const Engine::UWorld* World{Owner != nullptr ? Owner->GetWorld() : nullptr};

@@ -94,6 +94,11 @@ namespace Renderer {
          * @brief 마지막으로 GPU에 업로드한 천 결과 개정입니다.
          */
         Core::FRevision mUploadedClothRevision{};
+
+        /**
+         * @brief 마지막으로 카메라 뷰나 그림자 맵의 대상이 된 가시성 프레임입니다. 드로 목록을 만드는 const 경로에서 기록합니다.
+         */
+        mutable Uint64 mVisibleFrame{};
     };
 
 }

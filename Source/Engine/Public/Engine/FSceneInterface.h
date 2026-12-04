@@ -16,6 +16,7 @@ struct FBox;
 namespace Engine {
 
     struct FPrimitiveSceneProxy;
+    struct FPrimitivePoseUpdate;
     struct FLightSceneProxy;
     struct FHeightFogSceneProxy;
     struct FSkyAtmosphereSceneProxy;
@@ -91,6 +92,27 @@ namespace Engine {
          * @param[in] Bounds 프리미티브의 새 월드 경계 상자입니다.
          */
         virtual void UpdatePrimitiveTransform(const Core::FGuid& Id, const FMatrix& World, const FBox& Bounds) = 0;
+
+        /**
+         * @brief 스켈레탈 프리미티브의 프록시를 다시 만들지 않고 포즈, 월드 행렬, 경계 상자, 천 결과만 교체합니다.
+         * @param[in] Id 장면 프리미티브의 식별자입니다.
+         * @param[in] Update 새 포즈와 변환입니다.
+         * @return 갱신했으면 true이며, 장면에 없거나 스키닝 프록시가 아니거나 본 행렬이 모자라서 전체 재생성이 필요하면 false입니다.
+         */
+        virtual bool UpdatePrimitivePose(const Core::FGuid& Id, Engine::FPrimitivePoseUpdate Update);
+
+        /**
+         * @brief 가시성 기록의 프레임을 넘깁니다. 월드는 컴포넌트 Tick 전에 호출합니다.
+         * @details 지난 호출 뒤에 장면을 그린 적이 없으면 넘기지 않으므로, 렌더링 없이 이어지는 Tick은 가시성을 바꾸지 않습니다.
+         */
+        virtual void AdvanceVisibilityFrame();
+
+        /**
+         * @brief 프리미티브가 마지막으로 그린 프레임에 카메라 뷰나 그림자 맵의 대상이었는지 반환합니다.
+         * @param[in] Id 장면 프리미티브의 식별자입니다.
+         * @return 대상이었거나 아직 판단할 수 없으면 true입니다.
+         */
+        virtual bool WasPrimitiveRecentlyVisible(const Core::FGuid& Id) const;
 
         /**
          * @brief 식별자에 해당하는 프리미티브와 관련 GPU 리소스를 제거합니다.

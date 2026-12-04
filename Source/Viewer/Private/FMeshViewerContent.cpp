@@ -256,7 +256,7 @@ void FMeshViewerContent::Synchronize() {
 
     Proxy->mId = mPrimitiveId;
     Proxy->mMesh = mMesh;
-    Proxy->mBounds = mPose.GetRevision().IsValid() ? mPose.GetMeshData().GetBounds() : mMesh->GetBounds();
+    Proxy->mBounds = mSkeletalMesh != nullptr && mPose.GetRevision().IsValid() ? mSkeletalMesh->CalcSkinnedWorldBounds(mPose.GetSkinMatrices(), FMatrix::Identity()) : mMesh->GetBounds();
     Proxy->mMaterial = mMaterial;
     Proxy->mMaterials = mMaterials;
 

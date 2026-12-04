@@ -30,6 +30,14 @@ namespace Engine {
         FBox CalcLocalBounds() const override;
 
         /**
+         * @brief 월드 공간 광선과 배율을 적용한 캡슐 표면의 교차를 검사합니다.
+         * @param[in] Ray 월드 공간 광선입니다.
+         * @param[in,out] Distance 검사할 최대 거리이며, 더 가까운 교차를 찾으면 그 거리로 바꿉니다.
+         * @return 더 가까운 교차를 찾으면 true입니다.
+         */
+        bool TraceRay(const FRay& Ray, float& Distance) const override;
+
+        /**
          * @brief 아카이브 모드에 따라 값을 읽거나 저장합니다.
          * @param[in,out] Archive 모드에 따라 값을 읽거나 쓸 아카이브입니다.
          */
