@@ -325,6 +325,19 @@ namespace TowerDefense {
         });
     }
 
+    bool TowerDefense::FFlowField::GetArrow(Int32 Index, FVector& OutStart, FVector& OutDirection) const {
+        if (Index < 0 || Index >= GetCellCount() || mDirection.empty() || mDirection[Index] == NoDirection) {
+            return false;
+        }
+
+        // 인덱스 = Y × 가로칸수 + X 이므로 거꾸로 X = 나머지, Y = 몫입니다. 예: 가로 20칸, 인덱스 45 → X 5, Y 2.
+        const FStep& Step{Steps[mDirection[Index]]};
+        OutStart = GetCellCenter(Index % mWidth, Index / mWidth);
+        OutStart.z = mGroundZ[Index];
+        OutDirection = FVector{static_cast<float>(Step.X), static_cast<float>(Step.Y), 0.0f}.Normalized();
+        return true;
+    }
+
     FVector TowerDefense::FFlowField::GetCellCenter(Int32 CellX, Int32 CellY) const {
         return {mOrigin.x + (CellX + 0.5f) * mCellSize, mOrigin.y + (CellY + 0.5f) * mCellSize, 0.0f};
     }

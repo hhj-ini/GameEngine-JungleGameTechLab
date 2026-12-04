@@ -19,6 +19,7 @@ namespace TowerDefense {
     class AWaveSpawner;
     class FFlowField;
     class FFlowFieldMovementProvider;
+    class UFlowFieldDebugComponent;
 
     /**
      * @brief 웨이브 하나를 돌리는 러너입니다. (소유: B)
@@ -82,6 +83,12 @@ namespace TowerDefense {
         Core::FString mSpawnerName{"Gate1"};
 
         /**
+         * @brief 웨이브 시작 때 흐름장 화살표를 바로 보일지 정합니다(M7 5단계 확인·발표용). 게임 중에는 V 키로 켜고 끕니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        bool mShowFlowField{true};
+
+        /**
          * @brief 웨이브 번호입니다. UI(A)가 "Wave 1"처럼 표시합니다.
          */
         Int32 mWaveIndex{1};
@@ -98,6 +105,11 @@ namespace TowerDefense {
          */
         std::unique_ptr<TowerDefense::FFlowField> mFlowField{};
         std::unique_ptr<TowerDefense::FFlowFieldMovementProvider> mFlowProvider{};
+
+        /**
+         * @brief 화살표 그리기 컴포넌트입니다. 흐름장을 빌려 그리므로 흐름장보다 먼저 끊어 줍니다(EndPlay).
+         */
+        CoreUObject::TObjectRef<TowerDefense::UFlowFieldDebugComponent> mFlowDebug{};
     };
 
 }

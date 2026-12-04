@@ -100,6 +100,16 @@ namespace TowerDefense {
          */
         std::string ToAscii() const;
 
+        /**
+         * @brief Index 칸의 화살표를 월드 기준으로 돌려줍니다. 5단계 화면 그리기에서 씁니다.
+         * @param[out] OutStart 칸 중심입니다. 높이는 그 칸의 바닥 높이입니다.
+         * @param[out] OutDirection 길이 1 수평 방향입니다. 예: '↗'이면 (0.707, 0.707, 0).
+         * @return 화살표가 없는 칸(목표, 벽, 닿지 않은 칸)이면 false입니다.
+         */
+        bool GetArrow(Int32 Index, FVector& OutStart, FVector& OutDirection) const;
+
+        Int32 GetCellCount() const { return mWidth * mHeight; }
+        float GetCellSize() const { return mCellSize; }
         Int32 GetWidth() const { return mWidth; }
         Int32 GetHeight() const { return mHeight; }
         Int32 CountWalkable() const;
