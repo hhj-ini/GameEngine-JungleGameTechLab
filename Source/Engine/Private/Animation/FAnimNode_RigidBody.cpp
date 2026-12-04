@@ -117,6 +117,10 @@ namespace Engine {
         return true;
     }
 
+    bool FAnimNode_RigidBody::AdvancesStateInEvaluate() const {
+        return true;
+    }
+
     void FAnimNode_RigidBody::Evaluate(Engine::FPoseContext& Output) {
         mInput.Evaluate(Output);
 

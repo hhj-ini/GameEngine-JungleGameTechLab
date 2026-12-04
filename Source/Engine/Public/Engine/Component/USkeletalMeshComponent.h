@@ -9,9 +9,11 @@
 #include "CoreUObject/TObjectRef.h"
 
 #include "Core/Types.h"
+#include "Core/FRevision.h"
 #include "Engine/Component/UMeshComponent.h"
 #include "Engine/Animation/UAnimInstance.h"
 #include "Engine/FSkeletalMeshPose.h"
+#include "Core/Math/FBox.h"
 #include "PhysicsRuntime/FClothSimulData.h"
 #include "PhysicsRuntime/FClothingSimulationContextCommon.h"
 #include "PhysicsRuntime/IClothingSimulation.h"
@@ -204,10 +206,41 @@ namespace Engine {
         bool AddImpulseAtLocationToBody(const Core::FString& BoneName, const FVector& Impulse, const FVector& Location);
 
         /**
-         * @brief 현재 본 포즈를 반환합니다.
+         * @brief 현재 본 포즈를 반환합니다. 화면 밖이라 계산을 미룬 포즈가 있으면 먼저 계산합니다.
          * @return 컴포넌트가 소유한 포즈입니다.
          */
         const Engine::FSkeletalMeshPose& GetPose() const;
+
+        /**
+         * @copydoc Engine::UPrimitiveComponent::IsRaycastTarget
+         */
+        bool IsRaycastTarget() const override;
+
+        /**
+         * @brief 게임 코드의 레이캐스트가 이 메시를 검사할지 설정합니다.
+         * @param[in] Target false이면 UWorld::Raycast가 건너뛰므로 캐릭터별 변형 사본이 만들어지지 않습니다. 캡슐 같은 다른 컴포넌트가 광선을 받습니다.
+         */
+        void SetRaycastTarget(bool Target);
+
+        /**
+         * @brief 본 상자로 구한 현재 포즈의 경계를 먼저 검사하고, 맞으면 변형 형상의 삼각형을 검사합니다.
+         * @param[in] Ray 월드 공간 광선입니다.
+         * @param[in,out] Distance 검사할 최대 거리이며, 더 가까운 교차를 찾으면 그 거리로 바꿉니다.
+         * @return 더 가까운 교차를 찾으면 true입니다.
+         */
+        bool TraceRay(const FRay& Ray, float& Distance) const override;
+
+        /**
+         * @brief 화면 밖에서도 매 프레임 포즈를 계산하도록 설정했는지 반환합니다.
+         * @return 항상 계산하면 true입니다.
+         */
+        bool IsAlwaysUpdatePose() const;
+
+        /**
+         * @brief 화면 밖에서도 매 프레임 포즈를 계산할지 설정합니다.
+         * @param[in] Always false이면 카메라와 그림자에 쓰이지 않는 동안 포즈 계산을 건너뜁니다.
+         */
+        void SetAlwaysUpdatePose(bool Always);
 
         /**
          * @brief 천 시뮬레이션을 준비하고 섹션에 연결된 천 에셋마다 천을 다시 만듭니다.
@@ -348,6 +381,13 @@ namespace Engine {
         std::unique_ptr<Engine::FPrimitiveSceneProxy> CreateSceneProxy() const override;
 
         /**
+         * @brief 프록시 재생성 없이 스키닝 행렬과 천 결과를 갱신하는 데이터를 만듭니다.
+         * @param[out] OutUpdate 갱신 데이터를 받습니다.
+         * @return 유효한 포즈가 있어 데이터를 채웠으면 true입니다.
+         */
+        bool CreatePoseUpdate(Engine::FPrimitivePoseUpdate& OutUpdate) const override;
+
+        /**
          * @brief 에셋과 포즈가 준비되었는지 검사합니다.
          * @return 표시 가능한 경우 true입니다.
          */
@@ -409,6 +449,29 @@ namespace Engine {
          * @param DeltaTime 프레임 경과 시간입니다.
          */
         void TickAnimation(float DeltaTime);
+
+    private:
+
+        /**
+         * @brief 이번 프레임에 포즈를 계산해야 하는지 정합니다.
+         * @details 렌더러가 지난 프레임에 쓰지 않았고 포즈를 읽는 물리·천이 없으면 건너뜁니다.
+         * 경계는 마지막으로 계산한 포즈를 따르므로, 화면 밖에서도 PoseRefreshInterval 프레임마다 한 번은 계산합니다.
+         * @return 계산해야 하면 true입니다.
+         */
+        bool ShouldEvaluatePose();
+
+        /**
+         * @brief 애니메이션 인스턴스의 포즈를 스키닝 행렬에 반영합니다.
+         * @return 반영했으면 true입니다.
+         */
+        bool ApplyAnimationPose();
+
+        /**
+         * @brief 계산을 건너뛴 포즈를 읽거나 일부만 바꾸기 전에 지금 시점의 값으로 계산합니다.
+         */
+        void FlushSkippedPose() const;
+
+    public:
 
         /**
          * @brief 시뮬레이션한 바디 위치를 읽어 뼈 포즈에 씁니다.
@@ -652,10 +715,20 @@ namespace Engine {
 
         /**
          * @brief 월드의 에셋 관리자를 통해 물리 에셋을 로드합니다.
+         * @details 경로와 관리자의 로드 개정이 그대로이면 이전 결과를 반환합니다. 실패한 결과도 개정이 바뀔 때까지 다시 시도하지 않습니다.
          * @param[in] Path Content 상대 경로입니다.
          * @return 관리자가 소유하는 물리 에셋이며 실패하면 nullptr입니다.
          */
         PhysicsRuntime::UPhysicsAsset* LoadPhysicsAsset(const Core::FString& Path) const;
+
+        /**
+         * @brief 물리 에셋 바디가 붙은 뼈의 번호를 반환합니다.
+         * @details 경계 상자를 프레임마다 구할 때 이름 검색을 반복하지 않도록 이전 번호를 이름으로 확인해 씁니다.
+         * @param[in] BodyIndex 물리 에셋에서의 바디 순번입니다.
+         * @param[in] BoneName 바디가 가리키는 뼈 이름입니다.
+         * @return 스켈레톤에 없는 이름이면 InvalidIndex입니다.
+         */
+        Index_t FindBodyBoneIndex(Index_t BodyIndex, const Core::FString& BoneName) const;
 
         /**
          * @brief 월드의 에셋 관리자를 통해 시퀀스를 로드합니다.
@@ -750,6 +823,35 @@ namespace Engine {
         bool mApplyRootMotionToActor{true};
 
         /**
+         * @brief 게임 코드의 레이캐스트가 이 메시를 검사할지 여부입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Collision", Name = "RaycastTarget", Getter = IsRaycastTarget, Setter = SetRaycastTarget)
+        bool mRaycastTarget{true};
+
+        /**
+         * @brief 광선의 사전 검사에 쓰는 컴포넌트 공간 경계와 그 경계를 구한 포즈의 개정입니다.
+         */
+        mutable FBox mTraceBounds{};
+        mutable Core::FRevision mTraceBoundsRevision{};
+
+        /**
+         * @brief 화면 밖에서도 매 프레임 포즈를 계산할지 여부입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Name = "AlwaysUpdatePose", Getter = IsAlwaysUpdatePose, Setter = SetAlwaysUpdatePose)
+        bool mAlwaysUpdatePose{false};
+
+        /**
+         * @brief 애니메이션 시간은 진행했지만 포즈는 아직 계산하지 않았는지 여부입니다.
+         */
+        bool mPoseEvaluationPending{};
+
+        /**
+         * @brief 화면 밖에서 연속으로 건너뛴 프레임 수입니다. 보이는 동안에는 컴포넌트마다 다른 시작값을 두어 주기 갱신이 한 프레임에 몰리지 않게 합니다.
+         */
+        Uint32 mSkippedPoseFrames{};
+        Uint32 mPoseRefreshPhase{};
+
+        /**
          * @brief 애니메이션 인스턴스입니다. AnimClass가 있으면 항상 존재하고, 없으면 플레이 중 단일 노드 인스턴스만 존재합니다.
          * @details Outer는 이 컴포넌트이므로 에디터는 인스턴스를 월드 객체로 편집할 수 있습니다.
          */
@@ -764,6 +866,18 @@ namespace Engine {
          * @brief 에셋 관리자가 소유하거나 미리보기 호출자가 수명을 보장하는 스켈레톤입니다.
          */
         CoreUObject::TObjectRef<Asset::USkeleton> mSkeleton{};
+
+        /**
+         * @brief 마지막으로 로드를 요청한 물리 에셋의 결과와 그때의 경로, 에셋 관리자 로드 개정입니다.
+         */
+        mutable CoreUObject::TObjectRef<PhysicsRuntime::UPhysicsAsset> mLoadedPhysicsAsset{};
+        mutable Core::FString mLoadedPhysicsAssetPath{};
+        mutable Core::FRevision mLoadedPhysicsAssetRevision{};
+
+        /**
+         * @brief 물리 에셋의 바디 순번별로 마지막에 찾은 뼈 번호입니다.
+         */
+        mutable Core::TArray<Index_t> mBodyBoneIndices{};
 
         /**
          * @brief EditorPreview 월드에서 경로 해석 대신 직접 에셋 참조를 유지하는지 여부입니다.

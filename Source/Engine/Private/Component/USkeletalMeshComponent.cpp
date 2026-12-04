@@ -14,7 +14,9 @@
 #include "Core/Literals/AngleFunctions.h"
 #include "Core/Base/ErrorHandler.h"
 #include "Engine/EPrimitiveType.h"
+#include "Engine/FSceneInterface.h"
 #include "Engine/FSkeletalMeshSceneProxy.h"
+#include "Core/Math/FRay.h"
 #include "Engine/UWorld.h"
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Animation/UAnimGraphInstance.h"
@@ -37,6 +39,7 @@
 #include "PhysicsRuntime/UPhysicsAsset.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <optional>
@@ -48,6 +51,16 @@ namespace Engine {
      * @brief 공유 바인드 형상을 객체별 포즈로 변형하여 표시하는 컴포넌트의 파일 내부 보조 구현입니다.
      */
     namespace {
+
+        /**
+         * @brief 화면 밖 캐릭터도 이 프레임 수마다 한 번은 포즈를 계산해 경계가 오래 어긋나지 않게 합니다.
+         */
+        constexpr Uint32 PoseRefreshInterval{30};
+
+        /**
+         * @brief 컴포넌트마다 주기 갱신의 시작 위치를 다르게 나눠 줍니다.
+         */
+        std::atomic<Uint32> NextPoseRefreshPhase{};
 
         /**
          * @brief 저장 가능한 상대 에셋 경로 형식인지 검사합니다.
@@ -74,7 +87,9 @@ namespace Engine {
     /**
      * @brief 에디터에서도 에셋 변경을 감지하는 컴포넌트를 생성합니다.
      */
-    USkeletalMeshComponent::USkeletalMeshComponent() {
+    USkeletalMeshComponent::USkeletalMeshComponent()
+        : mPoseRefreshPhase{NextPoseRefreshPhase++ % PoseRefreshInterval} {
+        mSkippedPoseFrames = mPoseRefreshPhase;
         SetEditorTickable(true);
         mPostPhysicsTick.AddPrerequisite(GetPrimaryComponentTick());
     }
@@ -127,8 +142,57 @@ namespace Engine {
      * @brief 현재 변형 위치와 경계를 가진 CPU 형상을 반환합니다.
      */
     const Asset::FMeshData& USkeletalMeshComponent::GetMeshData() const {
+        if (mSkeletalMesh == nullptr) {
+            static const Asset::FMeshData Empty{};
+
+            return Empty;
+        }
+
+        FlushSkippedPose();
+
         // 피킹이 실제 보이는 표면과 일치하도록 에셋의 바인드 형상이 아니라 현재 포즈로 변형한 형상을 반환합니다.
-        return mSkeletalMesh != nullptr && !mPose.GetRevision().IsValid() ? mSkeletalMesh->GetMeshData() : mPose.GetMeshData();
+        return mPose.GetMeshData(*mSkeletalMesh);
+    }
+
+    bool USkeletalMeshComponent::IsRaycastTarget() const {
+        return mRaycastTarget;
+    }
+
+    void USkeletalMeshComponent::SetRaycastTarget(bool Target) {
+        mRaycastTarget = Target;
+    }
+
+    bool USkeletalMeshComponent::TraceRay(const FRay& Ray, float& Distance) const {
+        if (mSkeletalMesh != nullptr && mPose.GetRevision().IsValid()) {
+            const FMatrix ComponentToWorld{GetWorldMatrix()};
+            const auto LocalBounds{[this]() -> const FBox& {
+                if (mTraceBoundsRevision != mPose.GetRevision()) {
+                    mTraceBounds = mSkeletalMesh->CalcSkinnedWorldBounds(mPose.GetSkinMatrices(), FMatrix::Identity());
+                    mTraceBoundsRevision = mPose.GetRevision();
+                }
+
+                return mTraceBounds;
+            }};
+
+            // 화면 밖이라 포즈 계산을 미룬 상태이면, 지난 경계를 넉넉히 키워 광선이 근처를 지날 때만 지금 포즈를 계산합니다.
+            if (mPoseEvaluationPending) {
+                const FBox& Stale{LocalBounds()};
+                const FVector Margin{(Stale.mMaximum - Stale.mMinimum) * 0.5f};
+
+                if (!FBox{Stale.mMinimum - Margin, Stale.mMaximum + Margin}.Transformed(ComponentToWorld).Intersects(Ray, Distance)) {
+                    return false;
+                }
+
+                FlushSkippedPose();
+            }
+
+            // 변형 사본은 만드는 비용이 크므로, 본 상자를 합친 경계에 맞은 광선만 삼각형까지 검사합니다.
+            if (!LocalBounds().Transformed(ComponentToWorld).Intersects(Ray, Distance)) {
+                return false;
+            }
+        }
+
+        return Engine::UMeshComponent::TraceRay(Ray, Distance);
     }
 
     FBox USkeletalMeshComponent::GetWorldBounds() const {
@@ -143,12 +207,14 @@ namespace Engine {
             if (const PhysicsRuntime::UPhysicsAsset* PhysicsAsset{LoadPhysicsAsset(GetAssignedPhysicsAssetPath())}; PhysicsAsset != nullptr) {
                 FBox Bounds{mSkeletalMesh->CalcSkinnedWorldBounds(mPose.GetSkinMatrices(), ComponentToWorld)};
 
-                for (const auto& Body : PhysicsAsset->mSkeletalBodySetups) {
+                for (Index_t BodyIndex{}; BodyIndex < PhysicsAsset->mSkeletalBodySetups.size(); ++BodyIndex) {
+                    const auto& Body{PhysicsAsset->mSkeletalBodySetups[BodyIndex]};
+
                     if (Body == nullptr) {
                         continue;
                     }
 
-                    const Index_t BoneIndex{GetBoneIndex(Body->GetBoneName())};
+                    const Index_t BoneIndex{FindBodyBoneIndex(BodyIndex, Body->GetBoneName())};
 
                     if (BoneIndex == InvalidIndex || BoneIndex >= GlobalTransforms.size()) {
                         continue;
@@ -368,6 +434,9 @@ namespace Engine {
             return true;
         }
 
+        // 직접 지정할 때는 이전에 실패한 결과를 믿지 않고 다시 읽습니다.
+        mLoadedPhysicsAssetRevision = {};
+
         if (!Path.empty() && GetWorld() != nullptr && GetWorld()->GetAssets() != nullptr && LoadPhysicsAsset(Path) == nullptr) {
             return false;
         }
@@ -398,10 +467,27 @@ namespace Engine {
         return InvalidIndex;
     }
 
+    Index_t USkeletalMeshComponent::FindBodyBoneIndex(Index_t BodyIndex, const Core::FString& BoneName) const {
+        if (BodyIndex >= mBodyBoneIndices.size()) {
+            mBodyBoneIndices.resize(static_cast<std::size_t>(BodyIndex) + 1, InvalidIndex);
+        }
+
+        Index_t& Known{mBodyBoneIndices[BodyIndex]};
+
+        // 물리 에셋과 스켈레톤은 바뀔 수 있으므로 기억한 번호의 이름이 같을 때만 그대로 씁니다.
+        if (mSkeleton == nullptr || Known >= mSkeleton->GetBones().size() || mSkeleton->GetBones()[Known].GetName() != BoneName) {
+            Known = GetBoneIndex(BoneName);
+        }
+
+        return Known;
+    }
+
     /**
      * @brief 뼈의 현재 월드 변환을 구합니다.
      */
     bool USkeletalMeshComponent::GetBoneWorldTransform(Index_t BoneIndex, FTransform& OutTransform) const {
+        FlushSkippedPose();
+
         const Core::TArray<FMatrix>& GlobalTransforms{mPose.GetGlobalTransforms()};
 
         if (BoneIndex >= GlobalTransforms.size()) {
@@ -828,7 +914,7 @@ namespace Engine {
         }
         if (mPose.SetAnimatedLocalTransforms(*mSkeletalMesh, *mSkeleton, std::move(Locals))) {
             PhysicsRuntime::PhysicsStats::BlendedBones.Add(static_cast<double>(BlendedBones));
-            MarkRenderStateDirty();
+            MarkRenderPoseDirty();
         }
     }
 
@@ -858,6 +944,8 @@ namespace Engine {
      * @brief 현재 본 포즈를 반환합니다.
      */
     const Engine::FSkeletalMeshPose& USkeletalMeshComponent::GetPose() const {
+        FlushSkippedPose();
+
         return mPose;
     }
 
@@ -865,12 +953,15 @@ namespace Engine {
      * @brief 본 하나의 부모 기준 변환을 변경합니다.
      */
     bool USkeletalMeshComponent::SetBoneLocalTransform(Index_t Bone, const FMatrix& Transform) {
+        // 나머지 본이 이번 프레임의 애니메이션 값이어야 하므로, 미룬 계산을 먼저 마친 뒤 덮어씁니다.
+        FlushSkippedPose();
+
         if (mSkeletalMesh == nullptr || mSkeleton == nullptr || !mPose.SetLocalTransform(*mSkeletalMesh, *mSkeleton, Bone, Transform)) {
             return false;
         }
 
-        // 포즈 변경은 월드 변환이 그대로여도 프록시와 그림자 캐시를 갱신해야 합니다.
-        MarkRenderStateDirty();
+        // 포즈 변경은 월드 변환이 그대로여도 스키닝 행렬과 그림자 캐시를 갱신해야 합니다.
+        MarkRenderPoseDirty();
 
         return true;
     }
@@ -885,8 +976,9 @@ namespace Engine {
             return false;
         }
 
+        mPoseEvaluationPending = false;
         mUnblendedLocalPose.clear();
-        MarkRenderStateDirty();
+        MarkRenderPoseDirty();
 
         return true;
     }
@@ -899,8 +991,9 @@ namespace Engine {
             return false;
         }
 
+        mPoseEvaluationPending = false;
         mUnblendedLocalPose.clear();
-        MarkRenderStateDirty();
+        MarkRenderPoseDirty();
 
         return true;
     }
@@ -913,6 +1006,7 @@ namespace Engine {
             return false;
         }
 
+        mPoseEvaluationPending = false;
         mUnblendedLocalPose.clear();
         MarkRenderStateDirty();
 
@@ -1041,8 +1135,8 @@ namespace Engine {
         mClothingSimulation->Simulate(mClothingSimulationContext);
         WritebackClothingSimulationData();
 
-        // 렌더러가 새 입자 위치로 천 섹션을 그리도록 프록시를 다시 만듭니다.
-        MarkRenderStateDirty();
+        // 렌더러가 새 입자 위치로 천 섹션을 그리도록 천 결과를 장면에 다시 보냅니다.
+        MarkRenderPoseDirty();
     }
 
     /**
@@ -1376,6 +1470,8 @@ namespace Engine {
             mAnimInstance->ResetRootMotion();
         }
 
+        mPoseEvaluationPending = false;
+
         // AnimClass 인스턴스는 설정 값을 담고 있으므로 남겨 둡니다.
         if (mAnimClass.empty()) {
             mAnimInstance.reset();
@@ -1556,20 +1652,17 @@ namespace Engine {
             return;
         }
 
-        mAnimInstance->UpdateAnimation(DeltaTime);
+        // 화면 밖에서는 시간, 상태 전이, 노티파이, 루트 모션만 진행하고 포즈 계산을 미룹니다.
+        const bool Evaluate{ShouldEvaluatePose()};
+
+        mAnimInstance->UpdateAnimation(DeltaTime, Evaluate);
         const auto Notifies{ mAnimInstance->TakeAnimNotifies() };
 
-        const Core::TArray<FTransform>& Pose{mAnimInstance->GetPose()};
-        Core::TArray<FMatrix> Locals{};
-
-        Locals.reserve(Pose.size());
-
-        for (const FTransform& Transform : Pose) {
-            Locals.push_back(Transform.ToMatrix());
+        if (!Evaluate) {
+            mPoseEvaluationPending = true;
         }
 
-        // 스키닝 행렬만 다시 계산하고 피킹 형상과 경계는 갱신하지 않습니다. 프록시를 다시 만들어 새 스키닝 행렬을 렌더러에 넘깁니다.
-        if (SetAnimatedLocalPose(std::move(Locals))) {
+        if (!Evaluate || ApplyAnimationPose()) {
             if (mApplyRootMotionToActor) {
                 // 시뮬레이션 중에는 물리가 트랜스폼을 결정하므로, 루트 모션이 쌓이지 않도록 소비만 하고 적용하지 않습니다.
                 const FTransform RootMotion{mAnimInstance->ConsumeExtractedRootMotion()};
@@ -1589,6 +1682,67 @@ namespace Engine {
         } else {
             mAnimInstance->ResetRootMotion();
         }
+    }
+
+    bool USkeletalMeshComponent::ShouldEvaluatePose() {
+        // 물리 바디와 천은 포즈를 매 프레임 읽고, 처음 포즈가 없으면 그릴 것이 없습니다.
+        if (mAlwaysUpdatePose || !mBodies.empty() || mClothingSimulation != nullptr || !mPose.GetRevision().IsValid() || !mAnimInstance->CanSkipEvaluation()) {
+            return true;
+        }
+
+        const Engine::UWorld* World{GetWorld()};
+        const Engine::FSceneInterface* Scene{World != nullptr ? World->GetScene() : nullptr};
+
+        if (Scene == nullptr || Scene->WasPrimitiveRecentlyVisible(GetGuid())) {
+            mSkippedPoseFrames = mPoseRefreshPhase;
+
+            return true;
+        }
+
+        if (++mSkippedPoseFrames >= PoseRefreshInterval) {
+            mSkippedPoseFrames = 0;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    bool USkeletalMeshComponent::ApplyAnimationPose() {
+        const Core::TArray<FTransform>& Pose{mAnimInstance->GetPose()};
+        Core::TArray<FMatrix> Locals{};
+
+        Locals.reserve(Pose.size());
+
+        for (const FTransform& Transform : Pose) {
+            Locals.push_back(Transform.ToMatrix());
+        }
+
+        // 스키닝 행렬만 다시 계산하고 피킹 형상과 경계는 갱신하지 않습니다. 프록시를 다시 만들어 새 스키닝 행렬을 렌더러에 넘깁니다.
+        return SetAnimatedLocalPose(std::move(Locals));
+    }
+
+    void USkeletalMeshComponent::FlushSkippedPose() const {
+        if (!mPoseEvaluationPending) {
+            return;
+        }
+
+        // 미룬 계산을 마치는 것은 관찰되는 상태를 바꾸지 않으므로 읽기 함수에서도 수행합니다.
+        auto& Self{const_cast<Engine::USkeletalMeshComponent&>(*this)};
+        Self.mPoseEvaluationPending = false;
+
+        if (Self.mAnimInstance != nullptr && Self.mSkeletalMesh != nullptr && Self.mSkeleton != nullptr) {
+            Self.mAnimInstance->EvaluateAnimation();
+            Self.ApplyAnimationPose();
+        }
+    }
+
+    bool USkeletalMeshComponent::IsAlwaysUpdatePose() const {
+        return mAlwaysUpdatePose;
+    }
+
+    void USkeletalMeshComponent::SetAlwaysUpdatePose(bool Always) {
+        mAlwaysUpdatePose = Always;
     }
 
     Engine::ERootMotionMode USkeletalMeshComponent::GetSingleNodeRootMotionMode() const {
@@ -1700,12 +1854,23 @@ namespace Engine {
             return nullptr;
         }
 
+        // 경계 상자처럼 프레임마다 부르는 곳이 있으므로, 결과가 달라질 수 없으면 에셋 관리자에 다시 묻지 않습니다.
+        const Core::FRevision Revision{Assets->GetLoadPathRevision()};
+
+        if (mLoadedPhysicsAssetRevision == Revision && mLoadedPhysicsAssetPath == Path) {
+            return mLoadedPhysicsAsset.Get();
+        }
+
         Core::FString Error{};
         PhysicsRuntime::UPhysicsAsset* PhysicsAsset{Assets->LoadPhysicsAsset(Core::FilePath::FromUtf8(Path), Error)};
 
         if (PhysicsAsset == nullptr) {
             Core::ErrorHandler::Report("PhysicsAsset", "Cannot load physics asset '" + Path + "': " + Error, Core::ErrorHandler::EErrorLevel::Warning);
         }
+
+        mLoadedPhysicsAsset = CoreUObject::TObjectRef<PhysicsRuntime::UPhysicsAsset>{PhysicsAsset};
+        mLoadedPhysicsAssetPath = Path;
+        mLoadedPhysicsAssetRevision = Revision;
 
         return PhysicsAsset;
     }
@@ -1745,6 +1910,29 @@ namespace Engine {
         }
 
         return Proxy;
+    }
+
+    /**
+     * @brief 프록시 재생성 없이 장면에 보낼 스키닝 행렬, 천 결과, 월드 행렬과 경계를 만듭니다.
+     */
+    bool Engine::USkeletalMeshComponent::CreatePoseUpdate(Engine::FPrimitivePoseUpdate& OutUpdate) const {
+        if (!mPose.GetRevision().IsValid()) {
+            return false;
+        }
+
+        OutUpdate.mWorld = GetWorldMatrix();
+        OutUpdate.mBounds = GetWorldBounds();
+        OutUpdate.mSkinMatrices = mPose.GetSkinMatrices();
+        OutUpdate.mPoseRevision = mPose.GetRevision();
+
+        // CreateSceneProxy와 같은 조건으로 천 결과를 복사합니다.
+        if (mClothingSimulation != nullptr && !mCurrentSimulationData.empty()) {
+            OutUpdate.mClothSimData = mCurrentSimulationData;
+            OutUpdate.mClothBlendWeight = mClothBlendWeight;
+            OutUpdate.mClothRevision = mClothRevision;
+        }
+
+        return true;
     }
 
     /**

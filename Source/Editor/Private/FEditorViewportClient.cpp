@@ -1318,7 +1318,7 @@ namespace Editor {
 
                 if (Text == nullptr) {
                     const auto* Landscape{CoreUObject::Cast<Engine::ULandscapeComponent>(Primitive)};
-                    const bool Hit{Landscape != nullptr ? Landscape->Raycast(Ray, Closest) : Engine::RaycastMesh(&Primitive->GetMeshData(), Primitive->GetWorldMatrix(), Ray, Closest)};
+                    const bool Hit{Landscape != nullptr ? Landscape->Raycast(Ray, Closest) : Primitive->TraceRay(Ray, Closest)};
 
                     if (Hit) {
                         Result = {Engine::EHitProxyType::Object, CoreUObject::MakeObjectRef(Primitive)};

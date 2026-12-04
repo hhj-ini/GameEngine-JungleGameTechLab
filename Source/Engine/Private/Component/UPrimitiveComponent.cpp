@@ -16,6 +16,8 @@
 #include "Core/Math/FBox.h"
 #include "Engine/FPrimitiveSceneProxy.h"
 #include "Engine/FSceneInterface.h"
+#include "Engine/FSkeletalMeshSceneProxy.h"
+#include "Engine/MeshPicking.h"
 #include "Engine/PrimitiveMesh.h"
 #include "CoreUObject/FObjectRegistry.h"
 #include "Engine/PhysicsBodyDrawing.h"
@@ -125,6 +127,22 @@ namespace Engine {
     }
 
     /**
+     * @brief 포즈 업로드가 필요함을 표시하고 프레임 말 갱신을 예약합니다.
+     */
+    void Engine::UPrimitiveComponent::MarkRenderPoseDirty() {
+        mRenderPoseDirty = true;
+
+        QueueUpdate();
+    }
+
+    /**
+     * @brief 포즈 전용 갱신을 지원하지 않는 컴포넌트는 false를 반환해 프록시 전체 재생성으로 돌아가게 합니다.
+     */
+    bool Engine::UPrimitiveComponent::CreatePoseUpdate(Engine::FPrimitivePoseUpdate&) const {
+        return false;
+    }
+
+    /**
      * @brief 같은 컴포넌트를 중복 예약하지 않고 월드의 갱신 큐에 넣습니다.
      */
     void Engine::UPrimitiveComponent::QueueUpdate() {
@@ -157,6 +175,7 @@ namespace Engine {
 
             mRenderStateDirty = false;
             mRenderTransformDirty = false;
+            mRenderPoseDirty = false;
 
             return;
         }
@@ -168,6 +187,13 @@ namespace Engine {
             Scene->AddPrimitive(CreateSceneProxy());
 
             mRenderStateCreated = true;
+        } else if (mRenderPoseDirty) {
+            // 포즈 갱신은 월드 행렬과 경계도 함께 보내므로 변환 갱신을 겸합니다. 지원하지 않거나 장면이 거절하면 프록시 전체를 다시 만듭니다.
+            Engine::FPrimitivePoseUpdate Update{};
+
+            if (!CreatePoseUpdate(Update) || !Scene->UpdatePrimitivePose(GetGuid(), std::move(Update))) {
+                Scene->AddPrimitive(CreateSceneProxy());
+            }
         } else if (mRenderTransformDirty) {
             // 변환만 바뀌면 기존 프록시의 리소스를 재사용하고 월드 행렬과 경계만 갱신합니다.
             Scene->UpdatePrimitiveTransform(GetGuid(), GetWorldMatrix(), GetWorldBounds());
@@ -175,6 +201,7 @@ namespace Engine {
 
         mRenderStateDirty = false;
         mRenderTransformDirty = false;
+        mRenderPoseDirty = false;
     }
 
     /**
@@ -213,6 +240,14 @@ namespace Engine {
      */
     const Asset::FMeshData& Engine::UPrimitiveComponent::GetMeshData() const {
         return Engine::GetPrimitiveMesh(GetPrimitiveType());
+    }
+
+    bool Engine::UPrimitiveComponent::IsRaycastTarget() const {
+        return true;
+    }
+
+    bool Engine::UPrimitiveComponent::TraceRay(const FRay& Ray, float& Distance) const {
+        return Engine::RaycastMesh(&GetMeshData(), GetWorldMatrix(), Ray, Distance);
     }
 
     /**

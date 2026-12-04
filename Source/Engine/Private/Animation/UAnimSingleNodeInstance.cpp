@@ -64,6 +64,10 @@ namespace Engine {
         mRootNode = &mPlayer;
     }
 
+    bool UAnimSingleNodeInstance::CanSkipEvaluation() const {
+        return true;
+    }
+
     void UAnimSingleNodeInstance::NativeUpdateAnimation(float) {
         // 반복하지 않는 재생은 플레이어가 끝에서 멈추면 재생 상태도 끝냅니다.
         if (mPlayer.IsFinished()) {

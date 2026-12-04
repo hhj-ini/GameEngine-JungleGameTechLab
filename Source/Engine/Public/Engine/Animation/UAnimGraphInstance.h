@@ -167,6 +167,12 @@ namespace Engine {
         Asset::EAnimGraphVariableSource GetVariableSource(const Core::FString& Name) const;
 
         /**
+         * @brief 평가 중에 상태를 진행하는 노드가 없으면 포즈 계산을 건너뛸 수 있습니다.
+         * @return 건너뛸 수 있으면 true입니다.
+         */
+        bool CanSkipEvaluation() const override;
+
+        /**
          * @brief 실행 그래프에서 이름에 대응하는 에셋 플레이어를 찾습니다.
          * @param Name 실행 그래프에서 찾을 에셋 플레이어 이름입니다.
          * @return 인스턴스 소유 플레이어의 비소유 포인터이며 없으면 nullptr입니다.

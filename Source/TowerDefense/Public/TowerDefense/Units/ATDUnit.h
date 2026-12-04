@@ -68,6 +68,11 @@ namespace TowerDefense {
         ATDUnit();
         ~ATDUnit() override;
 
+        /**
+         * @brief 캐릭터 컴포넌트를 만든 뒤, 광선은 캡슐이 받도록 메시를 레이캐스트 대상에서 뺍니다.
+         */
+        bool InitializeDefaultComponents() override;
+
         void BeginPlay() override;
         void Tick(float DeltaTime) override;
         void EndPlay() override;

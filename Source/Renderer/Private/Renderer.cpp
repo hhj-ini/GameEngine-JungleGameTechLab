@@ -1977,6 +1977,7 @@ namespace Renderer {
 
             if (mShadowResources->IsTileCurrent(Index, Stamp)) {
                 ++mStats.mShadowCachedTiles;
+                mShadowDepthPass->MarkVisiblePrimitives(Scene, Family, Maps[Index].mViewProjection, mShadowResources->GetDirectionalShadowCull(Index));
 
                 continue;
             }

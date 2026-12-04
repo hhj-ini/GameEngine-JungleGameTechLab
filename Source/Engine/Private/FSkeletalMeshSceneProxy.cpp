@@ -49,3 +49,13 @@ float FSkeletalMeshSceneProxy::GetClothBlendWeight() const {
 Core::FRevision FSkeletalMeshSceneProxy::GetClothRevision() const {
     return mClothRevision;
 }
+
+void FSkeletalMeshSceneProxy::ApplyPoseUpdate(Engine::FPrimitivePoseUpdate Update) {
+    mWorld = Update.mWorld;
+    mBounds = Update.mBounds;
+    mSkinMatrices = std::move(Update.mSkinMatrices);
+    mPoseRevision = Update.mPoseRevision;
+    mClothSimData = std::move(Update.mClothSimData);
+    mClothBlendWeight = Update.mClothBlendWeight;
+    mClothRevision = Update.mClothRevision;
+}
