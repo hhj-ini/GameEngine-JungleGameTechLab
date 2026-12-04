@@ -193,6 +193,21 @@ namespace TowerDefense {
         return true;
     }
 
+    bool ATDBattlefieldHUD::SetResultTitle(const Core::FString& Text) {
+        mResultTitle = Text;
+        SetWidgetText("ResultTitle", Text);
+        if (auto* Panel{FindWidget("ResultPanel")}) {
+            Panel->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetResultReason(const Core::FString& Text) {
+        mResultReason = Text;
+        SetWidgetText("ResultReason", Text);
+        return true;
+    }
+
     bool ATDBattlefieldHUD::SetStatusInfo(const Core::FString& Text) {
         mStatusInfo = Text;
         SetWidgetText("BattleStatus", Text);
