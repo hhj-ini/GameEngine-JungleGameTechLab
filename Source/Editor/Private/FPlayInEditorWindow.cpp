@@ -96,6 +96,7 @@ namespace Editor {
         const Uint32 Height{mPlatform.GetHeight()};
 
         mPlatform.GetInput().BeginFrame();
+        mPlatform.RefreshOutsidePointer();
 
         if (!IsOpen() || mViewport == nullptr || mSwapChain == nullptr) {
             return false;
@@ -144,7 +145,13 @@ namespace Editor {
         return mPlatform.IsRunning() && !mCloseRequested;
     }
 
-    bool FPlayInEditorWindow::IsInputCaptured() {
+    bool FPlayInEditorWindow::HasInputFocus(bool VisiblePointer) {
+        if (VisiblePointer) {
+            ReleaseInput();
+
+            return mPlatform.GetInput().IsFocused();
+        }
+
         const Core::FInput& Input{mPlatform.GetInput()};
 
         if (!Input.IsFocused() || (Input.IsDown(Core::EKey::Shift) && Input.WasPressed(Core::EKey::F1))) {

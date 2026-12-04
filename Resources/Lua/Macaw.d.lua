@@ -120,6 +120,7 @@ HitResult = {}
 
 ---@class MacawRaycastHit
 ---@field IsHit boolean
+---@field Actor MacawActor? 광선에 맞은 액터
 ---@field Position MacawVector
 ---@field Distance number
 RaycastHit = {}
@@ -148,6 +149,18 @@ CameraComponent = Component
 
 ---@return boolean
 function Component:IsValid() end
+
+--- LuaWritable로 공개한 bool 프로퍼티의 세터를 호출합니다.
+---@param Name string
+---@param Value boolean
+---@return boolean
+function Component:SetBoolProperty(Name, Value) end
+
+--- LuaWritable로 공개한 벡터 프로퍼티의 세터를 호출합니다.
+---@param Name string
+---@param Value MacawVector
+---@return boolean
+function Component:SetVectorProperty(Name, Value) end
 
 ---@return MacawTickGroup
 function Component:GetTickGroup() end
@@ -320,6 +333,18 @@ Script = {}
 ---@return boolean
 function Actor:IsValid() end
 
+--- LuaWritable로 공개한 4차원 벡터 프로퍼티를 변경합니다.
+---@param Name string
+---@param X number
+---@param Y number
+---@param Z number
+---@param W number
+---@return boolean
+function Actor:SetVector4Property(Name, X, Y, Z, W) end
+
+---@param Visible boolean 액터를 화면에 표시할지 지정합니다.
+function Actor:SetVisible(Visible) end
+
 ---@return string
 function Actor:GetName() end
 
@@ -394,6 +419,23 @@ function World.FindActor(Name) end
 
 function World.SpawnStaticMesh(Name, MeshPath, Transform, CollisionEnabled) end
 
+--- 피킹·충돌·그림자에서 제외되는 월드 표식 메시를 생성합니다.
+---@param Name string
+---@param MeshPath string
+---@param MaterialPath string
+---@param Transform MacawTransform
+---@return MacawActor?
+function World.SpawnMarkerMesh(Name, MeshPath, MaterialPath, Transform) end
+
+--- 화면 사각형 안에 원점이 들어온 가시 액터에서 지정한 종류의 컴포넌트를 찾습니다.
+---@param ClassName string
+---@param Left number
+---@param Top number
+---@param Right number
+---@param Bottom number
+---@return MacawComponent[]
+function World.FindComponentsInScreenRect(ClassName, Left, Top, Right, Bottom) end
+
 function World.DestroyActor(Value) end
 
 function World.FindReachableNavigationPoint(Start, Goal) end
@@ -457,6 +499,22 @@ function Input.IsDown(KeyCode) end
 ---@param KeyCode integer
 ---@return boolean
 function Input.WasPressed(KeyCode) end
+
+---@param KeyCode integer
+---@return boolean
+function Input.WasReleased(KeyCode) end
+
+--- 월드가 포인터 입력을 받을 때 뷰포트 내부 픽셀 좌표를 반환합니다.
+---@return number? x
+---@return number? y
+function Input.GetPointerPosition() end
+
+---@return number Delta 이번 프레임의 마우스 휠 이동량
+function Input.GetMouseWheel() end
+
+---@return MacawVector? Origin 월드 입력이 가능한 포인터 광선의 시작점
+---@return MacawVector? Direction 광선의 방향. 광선이 없으면 두 값 모두 nil
+function Input.GetPointerRay() end
 
 ---@return number X
 ---@return number Y

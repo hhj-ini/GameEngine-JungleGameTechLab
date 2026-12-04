@@ -14,6 +14,7 @@
 
 namespace Engine {
     class FSceneViewport;
+    class FGameViewportClient;
     class FRenderTarget;
 }
 
@@ -139,13 +140,23 @@ namespace Editor {
          * @brief PIE에 사용할 클라이언트를 연결하거나 해제하고 입력 캡처를 초기화합니다.
          * @param[in] Client 입력과 그리기를 처리할 클라이언트의 비소유 주소입니다.
          */
-        void SetPlayClient(Engine::FViewportClient* Client);
+        void SetPlayClient(Engine::FGameViewportClient* Client);
 
         /**
-         * @brief PIE 뷰포트가 마우스와 키보드 입력을 캡처했는지 반환합니다.
-         * @return 검사 조건을 만족하면 true, 그렇지 않으면 false입니다.
+         * @brief PIE 뷰포트가 게임 입력을 받을 수 있는지 반환합니다.
+         * @return 뷰포트가 커서 포커스나 마우스 캡처를 소유하면 true입니다.
          */
-        bool IsPlayInputCaptured() const;
+        bool HasPlayInputFocus() const;
+
+        /** @brief 포인터가 입력 가능한 PIE 이미지 위에 있는지 반환합니다. */
+        bool IsPlayImageHovered() const {
+            return mPlayImageHovered;
+        }
+
+        /** @brief PIE 렌더 타깃의 픽셀 좌표로 변환한 포인터 위치를 반환합니다. */
+        FVector2 GetPlayPointer() const {
+            return mPlayPointer;
+        }
 
         /**
          * @brief 뷰포트의 게임 입력 캡처를 요청합니다.
@@ -199,12 +210,15 @@ namespace Editor {
         /**
          * @brief PIE 중 입력과 뷰를 제공하는 클라이언트의 비소유 주소입니다.
          */
-        Engine::FViewportClient* mPlayClient{};
+        Engine::FGameViewportClient* mPlayClient{};
 
         /**
          * @brief PIE 뷰포트가 입력 캡처를 소유하는지 나타냅니다.
          */
         bool mPlayInputCaptured{};
+        bool mPlayFocused{};
+        bool mPlayImageHovered{};
+        FVector2 mPlayPointer{};
 
         /**
          * @brief 게임 입력 캡처를 다음 처리 시도까지 예약했는지 나타냅니다.

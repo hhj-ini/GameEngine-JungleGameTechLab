@@ -6,6 +6,11 @@
 
 #include "Core/Types.h"
 #include "Engine/MeshPicking.h"
+#include "Engine/AActor.h"
+#include "Engine/FWorldHit.h"
+#include "Engine/Component/UBoxComponent.h"
+#include "Engine/Landscape/ULandscapeComponent.h"
+#include "CoreUObject/Reflection/Cast.h"
 #include "Asset/FMeshData.h"
 #include "Core/Math.h"
 #include "Core/Math/FRay.h"
@@ -15,6 +20,39 @@
 #include <cmath>
 
 namespace Engine {
+
+    namespace {
+
+        bool RaycastPrimitive(UPrimitiveComponent& Primitive, const FRay& Ray, float& Closest) {
+            if (auto* Landscape{CoreUObject::Cast<ULandscapeComponent>(&Primitive)}) {
+                return Landscape->Raycast(Ray, Closest);
+            }
+
+            if (auto* Box{CoreUObject::Cast<UBoxComponent>(&Primitive)}) {
+                // 기본 정육면체의 한 변은 1m입니다. 에디터에서 지정한 상자의 반길이를 적용합니다.
+                const FMatrix World{FMatrix::Scale(Box->GetBoxExtent() * 2.0f) * Box->GetWorldMatrix()};
+                return RaycastMesh(&Box->GetMeshData(), World, Ray, Closest);
+            }
+            return Primitive.TraceRay(Ray, Closest);
+        }
+    }
+
+    bool RaycastActor(AActor& Actor, const FRay& Ray, float& Closest, FWorldHit& Hit) {
+        bool Found{};
+        for (const auto& Component : Actor.GetComponents()) {
+            auto* Primitive{CoreUObject::Cast<UPrimitiveComponent>(Component.get())};
+            if (Primitive == nullptr || !Primitive->IsRaycastEnabled() || !Primitive->IsRaycastTarget()) {
+                continue;
+            }
+
+            if (RaycastPrimitive(*Primitive, Ray, Closest)) {
+                Hit = {CoreUObject::MakeObjectRef(&Actor), CoreUObject::MakeObjectRef(Primitive),
+                    Ray.mOrigin + Ray.mDirection * Closest, Core::FLength::FromBase(Closest)};
+                Found = true;
+            }
+        }
+        return Found;
+    }
 
     /**
      * @brief 월드 변환을 적용한 메시의 모든 삼각형과 광선의 최근접 교차를 검사합니다.

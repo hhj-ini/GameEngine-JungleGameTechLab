@@ -69,10 +69,16 @@ namespace Editor {
         bool IsOpen() const;
 
         /**
-         * @brief PIE 창의 입력 캡처 상태를 갱신하고 조회합니다.
-         * @return 게임 입력이 캡처되어 있으면 true입니다.
+         * @brief 커서 모드에 따라 PIE 창의 포커스 또는 마우스 캡처 상태를 확인합니다.
+         * @param[in] VisiblePointer 게임에서 커서를 표시하면 true입니다.
+         * @return 이 창에서 게임 입력을 받을 수 있으면 true입니다.
          */
-        bool IsInputCaptured();
+        bool HasInputFocus(bool VisiblePointer);
+
+        /** @brief PIE 창 클라이언트 영역의 픽셀 크기를 반환합니다. */
+        FVector2 GetClientSize() const {
+            return {static_cast<float>(mPlatform.GetWidth()), static_cast<float>(mPlatform.GetHeight())};
+        }
 
         /**
          * @brief 게임의 마우스 캡처를 해제하고 입력 전달 상태를 정리합니다.

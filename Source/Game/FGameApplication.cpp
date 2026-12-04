@@ -81,7 +81,7 @@ namespace Game {
 			Engine::UWorld* InputWorld{mEngine.GetWorld()};
 
             if (InputWorld != nullptr && InputWorld->GetPlayState() == Engine::EWorldPlayState::Playing) {
-                mGameClient.ProcessInput(mPlatform.GetInput(), DeltaTime.GetBase());
+                mGameClient.ProcessInput(mPlatform.GetInput(), DeltaTime.GetBase(), mViewport->GetSize());
             }
 
             mEngine.Tick(DeltaTime, false);

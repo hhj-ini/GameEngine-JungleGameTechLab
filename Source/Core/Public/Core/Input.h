@@ -137,6 +137,18 @@ namespace Core {
          */
         Delete = 0x2E,
 
+        // 상단 숫자열. Win32 가상 키 코드는 문자 '0'부터 '9'까지 연속이다.
+        Digit0 = '0',
+        Digit1 = '1',
+        Digit2 = '2',
+        Digit3 = '3',
+        Digit4 = '4',
+        Digit5 = '5',
+        Digit6 = '6',
+        Digit7 = '7',
+        Digit8 = '8',
+        Digit9 = '9',
+
         /**
          * @brief 영문 A 키입니다.
          */
@@ -380,10 +392,21 @@ namespace Core {
         void ReleaseMouse();
 
         /**
+         * @brief HUD에서 처리한 마우스 입력을 현재 프레임의 게임 입력 복사본에서 제외합니다.
+         * @param[in] DragButton 월드에서 시작한 드래그 버튼의 상태와 해제를 유지합니다.
+         */
+        void SuppressGamePointer(EKey DragButton = EKey::None);
+
+        /** @brief 게임 뷰포트 밖의 카메라 스크롤 방향입니다. 월드 피킹에는 쓰지 않습니다. */
+        void SetOutsideViewportDirection(const FVector2& Direction) { mOutsideViewportDirection = Direction; }
+        FVector2 GetOutsideViewportDirection() const { return mOutsideViewportDirection; }
+
+        /**
          * @brief 게임 입력을 전환하고 전환 당시 눌린 키가 해제될 때까지 게임 전달을 막습니다.
          * @param[in] Enabled 해당 입력 경로 또는 스냅의 활성 여부입니다.
+         * @param[in] AcceptPointerPress 포커스를 얻은 프레임의 마우스 누름도 게임에 전달할지 지정합니다.
          */
-        void SetGameInputEnabled(bool Enabled);
+        void SetGameInputEnabled(bool Enabled, bool AcceptPointerPress = false);
 
         /**
          * @brief 애플리케이션 창의 입력 포커스 상태를 반환합니다.
@@ -500,6 +523,7 @@ namespace Core {
          * @brief 마지막 수신 마우스 좌표입니다.
          */
         FVector2 mMousePosition{};
+        FVector2 mOutsideViewportDirection{};
 
         /**
          * @brief 이번 프레임의 누적 마우스 이동량입니다.

@@ -263,7 +263,7 @@ void FLevelEditorToolkit::Draw(float DeltaTime) {
     }
 
     mMessages.Draw();
-    mPlaySession->ProcessInput(DeltaTime, !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
+    mPlaySession->ProcessInput(DeltaTime, mViewportLayout.IsPlayViewportVisible() && !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup));
 }
 
 void FLevelEditorToolkit::Render(float DeltaTime) {
