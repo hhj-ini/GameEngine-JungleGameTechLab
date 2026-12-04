@@ -1,6 +1,8 @@
-local controller, mode, preview
-local previewModel
-local rangeMarker, rangeCenter, rangeRadius
+local controller, mode, previewModel
+local outline = {name = "Building Outline", mesh = "BuildingOutline", material = "SelectionGreen"}
+local enemyOutline = {name = "Inspected Building", mesh = "BuildingOutline", material = "AttackRed"}
+local blockedCell = {name = "Blocked Cell", mesh = "BlockedCell", material = "AttackRed"}
+local range = {name = "Tower Range", mesh = "TowerRange", material = "SelectionRingGreen"}
 local selectedBuilding, selectedAttack
 local inspectedHealth, inspectedName
 local labels = {}
@@ -8,9 +10,8 @@ local notice = ""
 local restartError = ""
 local orderNotice, orderTime = "", 0
 local traceEnabled = false
-local hatch = {}
-local lastBlocked
 local minimapMap
+local placementHint
 local rejectedX, rejectedY, rejectedReason
 
 local function show(property, value)
@@ -187,6 +188,128 @@ local function getProductionBuilding()
     return base and base:GetComponentByClass("UTDBuildingComponent")
 end
 
+local function hideMark(mark)
+    if mark.center then
+        if mark.actor and mark.actor:IsValid() then
+            mark.actor:SetVisible(false)
+        end
+        mark.center = nil
+    end
+end
+
+-- 표식은 피킹에서 제외된 월드 메시다. 칸이나 선택이 바뀔 때 같은 액터를 옮겨 쓴다.
+local function showMark(mark, center, width, depth)
+    local last = mark.center
+    if last and last.x == center.x and last.y == center.y and last.z == center.z
+        and mark.width == width and mark.depth == depth and mark.actor:IsValid() then
+        return
+    end
+    local pose = Transform.new()
+    pose.Location = center
+    pose.Scale = Vector.new(width, depth, 1)
+    if mark.actor and mark.actor:IsValid() then
+        mark.actor:SetActorTransform(pose)
+        mark.actor:SetVisible(true)
+    else
+        mark.actor = World.SpawnMarkerMesh(mark.name, "Meshes/" .. mark.mesh .. ".masset",
+            "Materials/" .. mark.material .. ".masset", pose)
+    end
+    if mark.actor then
+        mark.center, mark.width, mark.depth = center, width, depth
+    end
+end
+
+local function showRange(center, radius)
+    if radius and radius > 0 then
+        showMark(range, center, 2 * radius, 2 * radius)
+    else
+        hideMark(range)
+    end
+end
+
+local function hidePreviewModel()
+    if previewModel and previewModel:IsValid() then
+        previewModel:SetVisible(false)
+    end
+end
+
+local function hidePlacementHint()
+    if placementHint then
+        Actor:SetVector4Property("PlacementHint", 0, 0, 0, 0)
+        placementHint = nil
+    end
+end
+
+local function hideMarks()
+    hidePlacementHint()
+    hidePreviewModel()
+    hideMark(outline)
+    hideMark(enemyOutline)
+    hideMark(blockedCell)
+    hideMark(range)
+end
+
+local function showBuildingSelection()
+    hidePlacementHint()
+    hidePreviewModel()
+    hideMark(blockedCell)
+    local building = selectedBuilding
+    local mark = outline
+    if inspectedHealth and inspectedHealth:IsValid() then
+        building = inspectedHealth.Owner:GetComponentByClass("UTDBuildingComponent")
+        mark = enemyOutline
+    end
+    hideMark(mark == outline and enemyOutline or outline)
+    local owner = building and building:IsValid() and building.Owner
+    local bounds = owner and (owner:GetComponentByName("Selection Bounds")
+        or owner:GetComponentByClass("UPrimitiveComponent"))
+    if not bounds then
+        hideMark(mark)
+        hideMark(range)
+        return
+    end
+
+    local low, high = bounds:GetWorldBounds()
+    if not low or low.x >= high.x or low.y >= high.y then
+        hideMark(mark)
+        hideMark(range)
+        return
+    end
+    local map = World.BattlefieldMap
+    local center = Vector.new((low.x + high.x) / 2, (low.y + high.y) / 2, math.max(low.z, map and map.height or low.z))
+    -- 외곽선을 피킹 박스 바깥으로 12cm씩 빼서 건물 바닥에 가려지지 않게 한다.
+    showMark(mark, center, high.x - low.x + 0.24, high.y - low.y + 0.24)
+    if selectedAttack and selectedAttack:IsValid() then
+        showRange(owner:GetActorLocation(), selectedAttack:GetProperty("Range"))
+    else
+        hideMark(range)
+    end
+end
+
+local function showPreview(center, size, blocked)
+    local width = blocked and -size or size
+    if not placementHint or placementHint.x ~= center.x or placementHint.y ~= center.y
+        or placementHint.z ~= center.z or placementHint.width ~= width then
+        Actor:SetVector4Property("PlacementHint", center.x, center.y, center.z, width)
+        placementHint = {x = center.x, y = center.y, z = center.z, width = width}
+    end
+    hideMark(enemyOutline)
+    if blocked then
+        hideMark(outline)
+        hideMark(range)
+        hidePreviewModel()
+        showMark(blockedCell, center, size, size)
+        return
+    end
+    hideMark(blockedCell)
+    showMark(outline, center, size, size)
+    if previewModel and previewModel:IsValid() then
+        previewModel:SetActorLocation(center)
+        previewModel:SetVisible(true)
+    end
+    showRange(center, controller:GetProperty("TowerPreviewRange"))
+end
+
 -- 선택 입력이 끝난 뒤 이번 프레임에 그릴 패널과 명령을 함께 정합니다.
 local function refreshSelectionPanel(selected)
     if not mode or not mode:IsValid() or not controller or not controller:IsValid() then
@@ -195,6 +318,11 @@ local function refreshSelectionPanel(selected)
 
     local locked = isLocked()
     local placing = controller:GetProperty("PlacementActive")
+    if locked then
+        hideMarks()
+    elseif not placing then
+        showBuildingSelection()
+    end
     local unitActions = not locked and not placing and not inspectedHealth and not selectedBuilding and next(selected) ~= nil
     local building, action
     if not locked and selectedBuilding then
@@ -236,101 +364,39 @@ local function refreshSelectionPanel(selected)
     end
 end
 
-local function hideRange()
-    if rangeCenter and rangeMarker and rangeMarker:IsValid() then
-        rangeMarker:SetVisible(false)
-        rangeCenter, rangeRadius = nil, nil
+local function hitGround(map, origin, direction)
+    if map and map.raycast then
+        return map.raycast(origin, direction)
     end
-end
-
-local function showRange(center, radius)
-    if not radius or radius <= 0 then
-        hideRange()
-        return
-    end
-
-    if rangeCenter and rangeCenter.x == center.x and rangeCenter.y == center.y
-        and rangeCenter.z == center.z and rangeRadius == radius then
-        return
-    end
-
-    -- 링 원본의 바깥 반지름은 1.18m다. 지면과의 높이 차는 유지한다.
-    local pose = Transform.new()
-    pose.Location = center
-    pose.Scale = Vector.new(radius / 1.18, radius / 1.18, 1)
-    if rangeMarker and rangeMarker:IsValid() then
-        rangeMarker:SetActorTransform(pose)
-        rangeMarker:SetVisible(true)
-    else
-        rangeMarker = World.SpawnMarkerMesh("Tower Range", "Meshes/SelectionRing.masset",
-            "Materials/SelectionRingGreen.masset", pose)
-    end
-    if rangeMarker then
-        rangeCenter, rangeRadius = center, radius
-    end
-end
-
-local function hideFootprint()
-    if previewModel and previewModel:IsValid() then
-        previewModel:SetVisible(false)
-    end
-    if preview and preview:IsValid() then
-        preview:SetVisible(false)
-    end
-end
-
-local function hidePreview()
-    hideFootprint()
-    hideRange()
-end
-
-local function showPreview(center, size, blocked)
-    if not preview or not preview:IsValid() then
-        return
-    end
-    local pose = preview:GetActorTransform()
-    pose.Location = center
-    pose.Scale = Vector.new(size, size, 1)
-    preview:SetActorTransform(pose)
-    if lastBlocked ~= blocked then
-        for _, part in ipairs(hatch) do
-            part:SetHiddenInGame(not blocked)
-        end
-        lastBlocked = blocked
-    end
-    if previewModel and previewModel:IsValid() then
-        previewModel:SetActorLocation(center)
-        previewModel:SetVisible(true)
-    end
-    preview:SetVisible(true)
-    showRange(center, controller:GetProperty("TowerPreviewRange"))
+    local ground = map and map.ground
+    return ground and ground:IsValid() and ground:Raycast(origin, direction)
 end
 
 local function updatePlacement(applySelection)
     local origin, direction = Input.GetPointerRay()
     if not origin then
-        hidePreview()
+        hideMarks()
         return ""
     end
-    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
-    local hit = ground and ground:IsValid() and ground:Raycast(origin, direction)
+    local map = World.BattlefieldMap
+    local hit = hitGround(map, origin, direction)
     if not hit or not hit.IsHit then
-        hidePreview()
+        hideMarks()
         return "전장 밖"
     end
 
     local size = controller:GetProperty("GridCellSize")
     if size <= 0 then
-        hidePreview()
+        hideMarks()
         return "격자 정보 대기"
     end
     local ox, oy = controller:GetProperty("GridOriginX"), controller:GetProperty("GridOriginY")
     local x = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
     local y = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
     -- 커서가 셀 가장자리에 있어도 미리보기와 요청은 셀 중심의 지면 높이를 쓴다.
-    local center = ground:Raycast(Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
-    if not center.IsHit then
-        hidePreview()
+    local center = hitGround(map, Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
+    if not center or not center.IsHit then
+        hideMarks()
         return "전장 밖"
     end
     local z = center.Position.z
@@ -339,13 +405,14 @@ local function updatePlacement(applySelection)
     end
 
     local valid = controller:SetVector4Property("PlacementCell", x, y, z, 0)
-    showPreview(Vector.new(x, y, z), size, not valid)
+    local position = Vector.new(x, y, z)
     if not valid then
+        showPreview(position, size, true)
         return controller:GetProperty("PlacementReason")
     end
     if Input.WasPressed(Key.MouseLeft) then
         if controller:SetVector4Property("PlacementCell", x, y, z, 1) then
-            hidePreview()
+            hideMarks()
             local tower = controller:GetActorProperty("PlacedTower")
             if tower then
                 applySelection({})
@@ -356,6 +423,7 @@ local function updatePlacement(applySelection)
         rejectedX, rejectedY = x, y
         rejectedReason = controller:GetProperty("PlacementReason")
     end
+    showPreview(position, size, rejectedReason ~= nil)
     return rejectedReason or ""
 end
 
@@ -395,7 +463,7 @@ local function handleInput(selected, handleCardAction, applySelection)
         if controller:GetProperty("PlacementActive") then
             controller:SetBoolProperty("PlacementActive", false)
         end
-        hidePreview()
+        hideMarks()
         hideProduction()
         local victory = mode:GetProperty("Victory")
         if pending == "Restart" then
@@ -420,7 +488,6 @@ local function handleInput(selected, handleCardAction, applySelection)
 
     local placing = controller:GetProperty("PlacementActive")
     if inspectedHealth then
-        hidePreview()
         if inspectedHealth:IsValid() and inspectedHealth:GetProperty("LivingEnemy") then
             show("Notice", orderNotice)
             -- 전장 클릭과 부대 호출은 계속 받아 열람을 끝낼 수 있게 한다.
@@ -464,7 +531,7 @@ local function handleInput(selected, handleCardAction, applySelection)
             if traceEnabled then
                 show("InputTrace", "건설 취소 / 부대 명령 0건")
             end
-            hidePreview()
+            hideMarks()
             notice = ""
         else
             notice = updatePlacement(applySelection)
@@ -473,12 +540,6 @@ local function handleInput(selected, handleCardAction, applySelection)
         return true, true
     end
 
-    hideFootprint()
-    if selectedAttack and selectedAttack:IsValid() then
-        showRange(selectedAttack.Owner:GetActorLocation(), selectedAttack:GetProperty("Range"))
-    else
-        hideRange()
-    end
     if controller:GetProperty("AttackTargeting") then
         orderNotice = ""
         show("Notice", "적 또는 지면 클릭   우클릭/Esc 취소")
@@ -491,15 +552,6 @@ end
 function BeginPlay()
     mode = World.GetGameMode()
     previewModel = World.FindActor("Tower Model Preview")
-    preview = World.FindActor("Placement Preview")
-    if preview then
-        for i = 1, 3 do
-            local part = preview:GetComponentByName("Hatch " .. i)
-            if part then
-                table.insert(hatch, part)
-            end
-        end
-    end
     World.BattlefieldHUD = {
         handleInput = handleInput,
         refreshSelectionPanel = refreshSelectionPanel,
@@ -585,9 +637,11 @@ function Tick(dt)
 end
 
 function EndPlay()
-    hidePreview()
-    if rangeMarker and rangeMarker:IsValid() then
-        World.DestroyActor(rangeMarker)
+    hideMarks()
+    for _, mark in ipairs({outline, enemyOutline, blockedCell, range}) do
+        if mark.actor and mark.actor:IsValid() then
+            World.DestroyActor(mark.actor)
+        end
     end
     World.BattlefieldHUD = nil
 end

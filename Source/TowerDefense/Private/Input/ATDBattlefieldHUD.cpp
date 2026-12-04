@@ -68,34 +68,49 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::DrawPointerHint(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
-        const auto* Target{mPointerHintTarget.Get()};
-        FVector2 Anchor{};
-        if (!Target || Target->IsPendingDestroy() || !Target->IsVisible()
-            || !Core::Math::Project(Target->GetActorLocation(), View.mViewProjection, View.mSize, Anchor)) {
-            return;
-        }
-
-        // 선택 영역 바닥의 화면상 끝을 구해 큰 건물에도 안내가 겹치지 않게 합니다.
-        for (const auto& Item : Target->GetComponents()) {
-            if (Item->GetName() != "Selection Bounds") {
-                continue;
+        const bool Placing{mPlacementHint.w != 0};
+        const bool Blocked{mPlacementHint.w < 0};
+        const bool Attack{!Placing && mOrderCursor.z == 2.0f};
+        FVector Center{}, Low{}, High{};
+        if (Placing) {
+            Center = {mPlacementHint.x, mPlacementHint.y, mPlacementHint.z};
+            const float Half{std::abs(mPlacementHint.w) * 0.5f};
+            Low = Center - FVector{Half, Half, 0};
+            High = Center + FVector{Half, Half, 0};
+        } else {
+            const auto* Target{mPointerHintTarget.Get()};
+            if (!Target || Target->IsPendingDestroy() || !Target->IsVisible()) {
+                return;
             }
-            if (const auto* Bounds{CoreUObject::Cast<Engine::UPrimitiveComponent>(Item.get())}) {
-                const auto Box{Bounds->GetWorldBounds()};
-                for (const float X : {Box.mMinimum.x, Box.mMaximum.x}) {
-                    for (const float Y : {Box.mMinimum.y, Box.mMaximum.y}) {
-                        FVector2 Pixel{};
-                        if (Core::Math::Project({X, Y, Box.mMinimum.z}, View.mViewProjection, View.mSize, Pixel)) {
-                            Anchor.y = std::max(Anchor.y, Pixel.y);
-                        }
+            Center = Target->GetActorLocation();
+            Low = Center;
+            High = Center;
+            for (const auto& Item : Target->GetComponents()) {
+                if (Item->GetName() == "Selection Bounds") {
+                    if (const auto* Bounds{CoreUObject::Cast<Engine::UPrimitiveComponent>(Item.get())}) {
+                        const auto Box{Bounds->GetWorldBounds()};
+                        Low = Box.mMinimum;
+                        High = Box.mMaximum;
                     }
+                    break;
                 }
             }
-            break;
+        }
+        FVector2 Anchor{};
+        if (!Core::Math::Project(Center, View.mViewProjection, View.mSize, Anchor)) {
+            return;
+        }
+        // 장애물이 칸 안의 X를 가려도 안내 문구는 바닥 외곽 아래에서 읽을 수 있습니다.
+        for (const float X : {Low.x, High.x}) {
+            for (const float Y : {Low.y, High.y}) {
+                FVector2 Pixel{};
+                if (Core::Math::Project({X, Y, Low.z}, View.mViewProjection, View.mSize, Pixel)) {
+                    Anchor.y = std::max(Anchor.y, Pixel.y);
+                }
+            }
         }
 
-        const bool Attack{mOrderCursor.z == 2.0f};
-        const float Width{Attack ? 91.0f : 64.0f};
+        const float Width{Attack || Blocked ? 91.0f : 64.0f};
         constexpr float Height{24.0f};
         const float X{Anchor.x - Width * 0.5f}, Y{Anchor.y + 5.0f};
         if (X < 0 || Y < 0 || X + Width > View.mSize.x || Y + Height > View.mSize.y
@@ -104,13 +119,20 @@ namespace TowerDefense {
         }
 
         constexpr int Layer{-1};
-        const FVector4 Accent{Attack ? FVector4{1.0f, 0.67f, 0.50f, 1} : FVector4{0.91f, 0.84f, 0.61f, 1}};
+        const FVector4 Accent{Attack || Blocked ? FVector4{1.0f, 0.67f, 0.50f, 1} : FVector4{0.91f, 0.84f, 0.61f, 1}};
         DrawList.AddSolidRect({X, Y, Width, Height}, {0.09f, 0.12f, 0.12f, 0.95f}, Layer);
-        // 마우스 윤곽 안에서 해당 버튼 쪽만 채웁니다.
-        DrawList.AddSolidRect({X + 8, Y + 4, 12, 16}, Accent, Layer);
-        DrawList.AddSolidRect({X + 9, Y + 5, 10, 14}, {0.14f, 0.17f, 0.17f, 1}, Layer);
-        DrawList.AddSolidRect({X + (Attack ? 15 : 9), Y + 5, 4, 6}, Accent, Layer);
-        DrawList.AddText({X + 26, Y, Width - 30, Height}, Attack ? "집중 공격" : "선택", 14,
+        if (Blocked) {
+            const Engine::FWidgetRect Clip{X, Y, Width, Height};
+            DrawList.AddLine({X + 9, Y + 7}, {X + 19, Y + 17}, 2, Clip, Accent, Layer);
+            DrawList.AddLine({X + 19, Y + 7}, {X + 9, Y + 17}, 2, Clip, Accent, Layer);
+        } else {
+            // 마우스 윤곽 안에서 해당 버튼 쪽만 채웁니다.
+            DrawList.AddSolidRect({X + 8, Y + 4, 12, 16}, Accent, Layer);
+            DrawList.AddSolidRect({X + 9, Y + 5, 10, 14}, {0.14f, 0.17f, 0.17f, 1}, Layer);
+            DrawList.AddSolidRect({X + (Attack ? 15 : 9), Y + 5, 4, 6}, Accent, Layer);
+        }
+        const char* Text{Placing ? (Blocked ? "설치 불가" : "설치") : (Attack ? "집중 공격" : "선택")};
+        DrawList.AddText({X + 26, Y, Width - 30, Height}, Text, 14,
             {0.97f, 0.96f, 0.90f, 1}, Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, Layer);
     }
 

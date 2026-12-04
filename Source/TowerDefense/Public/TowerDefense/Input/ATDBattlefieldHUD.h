@@ -72,6 +72,10 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         CoreUObject::TObjectRef<Engine::AActor> mPointerHintTarget{};
 
+        /** @brief 설치 칸 중심 XYZ와 한 변의 길이입니다. W가 음수면 설치 불가, 0이면 숨깁니다. */
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        FVector4 mPlacementHint{};
+
         void DrawPointerHint(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         void DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         CoreUObject::TObjectRef<Engine::UImage> mAttackCursorIcon{};
