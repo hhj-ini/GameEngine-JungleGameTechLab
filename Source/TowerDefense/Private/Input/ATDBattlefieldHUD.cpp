@@ -121,6 +121,9 @@ namespace TowerDefense {
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
+        if (auto* Restart{CoreUObject::Cast<Engine::UButton>(FindWidget("RestartButton"))}) {
+            Restart->GetOnClicked().Add([this]() { mPendingAction = "Restart"; });
+        }
         if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("BuildButton"))}) {
             Build->GetOnClicked().Add([this]() {
                 if (mBuildEnabled) {
@@ -207,6 +210,9 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetResultTitle(const Core::FString& Text) {
         mResultTitle = Text;
         SetWidgetText("ResultTitle", Text);
+        if (auto* Button{FindWidget("RestartButton")}) {
+            Button->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::Visible);
+        }
         if (auto* Panel{FindWidget("ResultPanel")}) {
             Panel->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
         }

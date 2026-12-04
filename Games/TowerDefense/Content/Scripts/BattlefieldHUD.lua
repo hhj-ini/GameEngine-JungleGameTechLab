@@ -5,6 +5,7 @@ local selectedBuilding, selectedAttack
 local inspectedHealth, inspectedName
 local labels = {}
 local notice = ""
+local restartError = ""
 local orderNotice, orderTime = "", 0
 local traceEnabled = false
 local hatch = {}
@@ -345,7 +346,10 @@ local function handleInput(selected, handleCardAction, applySelection)
         end
         hidePreview()
         local victory = mode:GetProperty("Victory")
-        show("Notice", "")
+        if pending == "Restart" then
+            restartError = World.OpenScene("Maps/Main.masset") and "" or "전장을 다시 열 수 없습니다"
+        end
+        show("Notice", restartError)
         show("ResultTitle", victory and "승리" or "패배")
         show("ResultReason", victory and "적 본진 파괴" or "아군 본진 파괴")
         show("BuildInfo", "")
