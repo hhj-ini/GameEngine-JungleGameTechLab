@@ -279,6 +279,13 @@ namespace TowerDefense {
         bool EnableRagdoll();
 
         /**
+         * @brief 래그돌을 공격자 반대쪽으로 한 번 밉니다.
+         * @details 언리얼은 광선이 맞은 뼈(HitInfo.BoneName)를 밉니다. 우리 공격은 광선이 없어 "공격자 쪽 가슴께"를 맞은 점으로 정하고,
+         *          그 점에서 가장 가까운 물리 바디의 뼈를 맞은 뼈로 씁니다.
+         */
+        void PushRagdoll(const Engine::AActor& Killer);
+
+        /**
          * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
          */
         void FaceTarget(const Engine::AActor& Target);
@@ -395,6 +402,14 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Animation")
         float mAttackHitRatio{0.4f};
+
+        /**
+         * @brief 죽을 때 맞은 뼈에 주는 충격량(kg·m/s)입니다.
+         * @details 언리얼 UDamageType::DamageImpulse 기본값 800(cm 단위)을 미터로 바꾼 8에서 시작합니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        float mDeathImpulse{8.0f};
+
 
         /**
          * @brief Chase 중 마지막으로 경로를 요청한 지점입니다. 목표가 여기서 멀어지면 경로를 다시 잡습니다.

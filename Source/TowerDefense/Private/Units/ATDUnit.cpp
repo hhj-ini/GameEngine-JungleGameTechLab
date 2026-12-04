@@ -28,6 +28,9 @@
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
 #include "PhysicsRuntime/CollisionTypes.h"
+#include "PhysicsRuntime/UBodySetup.h"
+#include "PhysicsRuntime/UPhysicsAsset.h"
+#include <limits>
 #include "Engine/ULevel.h"
 #include "Engine/Navigation/NavigationPath.h"
 #include "Engine/Navigation/UNavigationSystem.h"
@@ -963,6 +966,7 @@ namespace TowerDefense {
         mHitAnimation = Template.mHitAnimation;
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
+        mDeathImpulse = Template.mDeathImpulse;
         mDebugShowState = Template.mDebugShowState;
 
         // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 지연 스폰이면 BeginPlay는 FinishSpawning 때 함께 돕니다.
@@ -1137,8 +1141,6 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleDeath(Engine::AActor* Killer) {
-        (void)Killer;
-
         if (mMovementProvider != nullptr) {
             mMovementProvider->Stop(*this);
         }
@@ -1146,8 +1148,60 @@ namespace TowerDefense {
         mTarget = {};
         SetState(TowerDefense::EUnitState::Dead);
 
-        // M8: 죽는 순간 래그돌로 넘깁니다. 시뮬레이션하는 뼈는 물리 포즈가 애니 포즈를 덮으므로 죽음 애니는 보이지 않습니다.
-        EnableRagdoll();
+        // M8: 죽는 순간 래그돌로 넘기고, 공격자 반대쪽으로 밉니다. 시뮬레이션하는 뼈는 물리 포즈가 애니 포즈를 덮으므로 죽음 애니는 보이지 않습니다.
+        if (EnableRagdoll() && Killer != nullptr) {
+            PushRagdoll(*Killer);
+        }
+    }
+
+    void TowerDefense::ATDUnit::PushRagdoll(const Engine::AActor& Killer) {
+        Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+        const PhysicsRuntime::UPhysicsAsset* PhysicsAsset{Mesh != nullptr ? Mesh->GetPhysicsAsset() : nullptr};
+
+        if (PhysicsAsset == nullptr) {
+            return;
+        }
+
+        // 1) 미는 방향 = 공격자 → 나 (수평). 언리얼 ShotDirection과 같습니다. 예: 공격자 (0,0), 나 (1.5,0) → (1,0,0).
+        FVector Direction{GetActorLocation() - Killer.GetActorLocation()};
+        Direction.z = 0.0f;
+
+        if (Direction.LengthSquared() < 0.0001f) {
+            return;
+        }
+
+        Direction = Direction / Direction.Length();
+
+        // 2) 맞은 점 = 몸 중심에서 공격자 쪽으로 캡슐 반지름만큼, 가슴 높이. 예: 중심 (1.5,0,0.9) → (1.2,0,1.3).
+        constexpr float CapsuleRadius{0.3f};
+        constexpr float ChestAboveCenter{0.4f};
+        const FVector HitPoint{GetActorLocation() - Direction * CapsuleRadius + FVector{0.0f, 0.0f, ChestAboveCenter}};
+
+        // 3) 맞은 점에서 가장 가까운 물리 바디의 뼈를 맞은 뼈로 씁니다. 이 에셋은 바디 13개(골반·척추·머리·팔·손·다리·발)입니다.
+        Core::FString HitBone{};
+        float BestDistance{std::numeric_limits<float>::max()};
+
+        for (const auto& BodySetup : PhysicsAsset->mSkeletalBodySetups) {
+            FTransform BoneTransform{};
+
+            if (BodySetup == nullptr || !Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex(BodySetup->GetBoneName()), BoneTransform)) {
+                continue;
+            }
+
+            const float Distance{(BoneTransform.mLocation - HitPoint).Length()};
+
+            if (Distance < BestDistance) {
+                BestDistance = Distance;
+                HitBone = BodySetup->GetBoneName();
+            }
+        }
+
+        // 4) 그 뼈를 맞은 점에서 밉니다. 살짝 위로(0.3) 띄워야 바닥 마찰에 바로 붙지 않고 뒤로 넘어갑니다.
+        FVector ImpulseDirection{Direction + FVector{0.0f, 0.0f, 0.3f}};
+        ImpulseDirection = ImpulseDirection / ImpulseDirection.Length();
+        const bool Pushed{!HitBone.empty() && Mesh->AddImpulseAtLocationToBody(HitBone, ImpulseDirection * mDeathImpulse, HitPoint)};
+        UE_LOG(LogTemp, Log, "[Ragdoll] {}: hit bone {} ({:.2f}m from hit point), push ({:.2f},{:.2f}) x {:.1f} {}", GetName(), HitBone, BestDistance,
+            Direction.x, Direction.y, mDeathImpulse, Pushed ? "ok" : "failed");
     }
 
     bool TowerDefense::ATDUnit::EnableRagdoll() {
