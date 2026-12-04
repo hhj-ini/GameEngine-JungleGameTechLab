@@ -111,14 +111,14 @@ local function visitBase()
     end
 end
 
-local function centerSelection()
+local function selectionCenter()
     local x, y, count = 0, 0, 0
     for _, unit in pairs(selected) do
         local pos = unit.command.Owner:GetActorLocation()
         x, y, count = x + pos.x, y + pos.y, count + 1
     end
     if count > 0 then
-        World.CenterBattlefieldCamera(x / count, y / count)
+        return x / count, y / count
     end
 end
 
@@ -142,7 +142,7 @@ local function handleGroupKeys(dt)
     end
 
     if Input.WasPressed(Key.F) then
-        centerSelection()
+        World.BattlefieldHUD.focusSelection(selectionCenter())
         groupRemaining = 0
         return true
     end
@@ -185,7 +185,7 @@ local function handleGroupKeys(dt)
                 controlGroups[slot] = living
 
                 if slot == lastGroup and groupRemaining > 0 and #living > 0 then
-                    centerSelection()
+                    World.CenterBattlefieldCamera(selectionCenter())
                     groupRemaining = 0
                     return
                 end

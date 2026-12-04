@@ -95,6 +95,23 @@ local function inspectEnemy(target, health)
     inspectedName = targetName(target)
 end
 
+local function focusSelection(x, y)
+    local target = selectedBuilding or inspectedHealth
+    if not x and target and target:IsValid() then
+        local pos = target.Owner:GetActorLocation()
+        x, y = pos.x, pos.y
+    end
+
+    if x then
+        World.CenterBattlefieldCamera(x, y)
+        orderNotice = "선택 중심 보기"
+    else
+        orderNotice = "먼저 유닛이나 건물을 선택하세요"
+    end
+    orderTime = 1.25
+    show("Notice", orderNotice)
+end
+
 local function showOrderResult(action, count, target)
     orderNotice = string.format("%s · %d기", action, count)
     if target and target:IsValid() then
@@ -346,7 +363,7 @@ local function handleInput(selected, handleCardAction, applySelection)
             show("BuildInfo", "")
             show("ActionInfo", "")
             show("UnitActionsVisible", false)
-            show("Notice", "")
+            show("Notice", orderNotice)
             -- 전장 클릭과 부대 호출은 계속 받아 열람을 끝낼 수 있게 한다.
             return pending ~= ""
         end
@@ -429,6 +446,7 @@ function BeginPlay()
         handleInput = handleInput,
         clearBuilding = clearBuilding,
         selectBuilding = selectBuilding,
+        focusSelection = focusSelection,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
         selectionTrace = selectionTrace,
