@@ -153,6 +153,7 @@ namespace TowerDefense {
         }
 
         RefreshComponents();
+        ApplyMeshYawOffset();
         CreateStateText();
 
         // 메시가 애니 노티파이(예: "AttackHit")를 보내면 HandleAnimNotify가 받습니다.
@@ -564,6 +565,19 @@ namespace TowerDefense {
         FTransform Transform{GetActorTransform()};
         Transform.mRotation = FQuat{FRotator{0.0f, Direction.Rotation().yaw, 0.0f}};
         SetActorTransform(Transform);
+    }
+
+    void TowerDefense::ATDUnit::ApplyMeshYawOffset() {
+        Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+
+        if (Mesh == nullptr) {
+            return;
+        }
+
+        // 예: 캡슐 Yaw −175.6°, 보정 90° → 메시 Yaw −85.6°. 이후 캡슐이 돌면 자식인 메시도 이 차이를 유지한 채 따라 돕니다.
+        FTransform Transform{Mesh->GetTransform()};
+        Transform.mRotation = FQuat{FRotator{0.0f, GetActorTransform().mRotation.Rotator().yaw + mMeshYawOffset, 0.0f}};
+        Mesh->SetTransform(Transform);
     }
 
     void TowerDefense::ATDUnit::CreateStateText() {

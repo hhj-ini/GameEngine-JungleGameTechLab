@@ -203,6 +203,13 @@ namespace TowerDefense {
         void FaceTarget(const Engine::AActor& Target);
 
         /**
+         * @brief 메시를 캡슐 기준으로 mMeshYawOffset만큼 돌려 붙입니다. 모델의 앞이 엔진의 앞(+X)과 다를 때 맞춥니다.
+         * @details 언리얼은 캐릭터 블루프린트에서 메시의 상대 회전으로 같은 일을 합니다. 우리 맵 파일은 자식의 월드 변환을 저장하므로
+         *          캡슐 Yaw + 보정값을 매번 새로 계산해 넣습니다. 여러 번 불러도 결과가 같습니다.
+         */
+        void ApplyMeshYawOffset();
+
+        /**
          * @brief 머리 위 상태 글자를 붙입니다. mDebugShowState가 꺼져 있으면 붙이지 않습니다.
          */
         void CreateStateText();
@@ -316,6 +323,12 @@ namespace TowerDefense {
          * @brief AttackMove 명령으로 걷는 중이면 true입니다. 교전이 끝나면 mMoveGoal로 다시 걷습니다. 다른 명령이 오면 false가 됩니다.
          */
         bool mAttackMoving{};
+
+        /**
+         * @brief 메시를 캡슐 기준으로 돌려 붙일 각도(도)입니다. UAL1 모델은 얼굴이 캡슐 앞에서 왼쪽 90도를 보므로 오른쪽으로 90도 돌립니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Mesh")
+        float mMeshYawOffset{90.0f};
     };
 
 }
