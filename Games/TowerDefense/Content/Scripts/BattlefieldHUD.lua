@@ -313,15 +313,6 @@ local function handleInput(selected, handleCardAction, applySelection)
         return false
     end
 
-    if Input.WasPressed(Key.K) then
-        traceEnabled = not traceEnabled
-        if traceEnabled then
-            selectionTrace(selected)
-        else
-            show("InputTrace", "")
-        end
-    end
-
     local pending = Actor:GetProperty("PendingAction")
     if pending ~= "" then
         Actor:SetStringProperty("PendingAction", "")
@@ -336,8 +327,11 @@ local function handleInput(selected, handleCardAction, applySelection)
     show("StatusInfo", string.format("골드 %d   %s", gold, waveText))
 
     if isLocked() then
-        show("UpgradeInfo", "")
-        hideProduction()
+        if not labels.ResultTitle then
+            traceEnabled = false
+            show("InputTrace", "")
+            applySelection({})
+        end
         if controller:GetProperty("AttackTargeting") then
             controller:SetBoolProperty("AttackTargeting", false)
         end
@@ -356,6 +350,15 @@ local function handleInput(selected, handleCardAction, applySelection)
         show("ActionInfo", "")
         show("UnitActionsVisible", false)
         return true, true
+    end
+
+    if Input.WasPressed(Key.K) then
+        traceEnabled = not traceEnabled
+        if traceEnabled then
+            selectionTrace(selected)
+        else
+            show("InputTrace", "")
+        end
     end
 
     local placing = controller:GetProperty("PlacementActive")

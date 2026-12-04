@@ -279,10 +279,14 @@ end
 
 function Tick(dt)
     updateHoverMarker()
-    if markerRemaining <= 0 or not moveMarker:IsValid() then
+    if markerRemaining <= 0 or not moveMarker or not moveMarker:IsValid() then
         return
     end
-    markerRemaining = math.max(0, markerRemaining - dt)
+    if World.BattlefieldHUD and World.BattlefieldHUD.isLocked() then
+        markerRemaining = 0
+    else
+        markerRemaining = math.max(0, markerRemaining - dt)
+    end
     if markerRemaining == 0 then
         moveMarker:SetVisible(false)
         return
