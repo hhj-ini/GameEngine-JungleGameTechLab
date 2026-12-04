@@ -137,7 +137,7 @@ local function upgradeStats(building, attack)
     return table.concat(parts, "   ")
 end
 
-local function updateBuilding(gold, placing)
+local function updateBuilding(placing)
     local building = selectedBuilding
     if not building then
         return
@@ -172,7 +172,12 @@ local function updateBuilding(gold, placing)
         show("UpgradeInfo", not placing and cost >= 0 and upgradeStats(building, selectedAttack) or "")
     end
     show("BuildingInfo", title)
-    if placing or cost < 0 then
+    return action
+end
+
+local function showBuildingAction(building, action, gold)
+    local cost = building and building:GetProperty("ActionCost")
+    if not action or not cost or cost < 0 then
         show("ActionInfo", "")
         return
     end
@@ -390,13 +395,25 @@ local function handleInput(selected, handleCardAction, applySelection)
         controller:SetBoolProperty("PlacementActive", not placing)
         placing = controller:GetProperty("PlacementActive")
         notice = ""
-    elseif pending == "Building" and not placing and selectedBuilding and selectedBuilding:IsValid() then
-        selectedBuilding:SetBoolProperty("ActionRequested", true)
-        notice = selectedBuilding:GetProperty("ActionResult")
     end
 
-    updateBuilding(gold, placing)
+    local action = updateBuilding(placing)
     local unitActions = not placing and not selectedBuilding and next(selected) ~= nil
+    local actionBuilding = selectedBuilding
+    if unitActions then
+        local base = mode:GetActorProperty("ProductionBase")
+        actionBuilding = base and base:GetComponentByClass("UTDBuildingComponent")
+        if actionBuilding then
+            action = actionBuilding:GetProperty("ActionName") .. " 생산"
+        end
+    end
+    if pending == "Building" and not placing and actionBuilding then
+        actionBuilding:SetBoolProperty("ActionRequested", true)
+        notice = actionBuilding:GetProperty("ActionResult")
+        orderNotice = ""
+        gold = mode:GetProperty("Gold")
+    end
+    showBuildingAction(actionBuilding, not placing and action, gold)
     show("UnitActionsVisible", unitActions)
     if unitActions and (pending == "AttackMove" or pending == "Stop") then
         World.BattlefieldOrders.handleTargeting(selected, pending)

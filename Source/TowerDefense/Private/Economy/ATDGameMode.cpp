@@ -184,6 +184,11 @@ namespace TowerDefense {
         return Team == TowerDefense::ETeam::Enemy ? mEnemyBase : nullptr;
     }
 
+    CoreUObject::TObjectRef<Engine::AActor> ATDGameMode::GetProductionBase() const {
+        const auto* Health{GetBase(ETeam::Ally)};
+        return CoreUObject::MakeObjectRef(Health && !Health->IsDead() ? Health->GetOwner() : nullptr);
+    }
+
     void TowerDefense::ATDGameMode::HandleAllyBaseDeath(Engine::AActor* Killer) {
         (void)Killer;
         EndGame(false);
