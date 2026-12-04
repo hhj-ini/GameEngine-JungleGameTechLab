@@ -206,14 +206,14 @@ namespace TowerDefense {
         mMinimapSlot = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MinimapSlot")));
         mMinimapFrame = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MinimapFrame")));
         mProductionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ProductionPanel")));
-        mUpgradePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("UpgradePanel")));
         mProductionBar = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UProgressBar>(FindWidget("ProductionBar")));
         mAttackCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("AttackCursor")));
         mSelectionLabel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UTextBlock>(FindWidget("SelectionInfo")));
         mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPanel")));
-        mSelectionIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionIcon")));
+        mSelectionPortrait = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPortrait")));
+        mConsole = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("Console")));
+        mCommandDeck = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("CommandDeck")));
 
-        mCommandConsole = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("CommandConsole")));
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
@@ -222,8 +222,8 @@ namespace TowerDefense {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Names[Index]))};
             mCommandButtons[Index] = CoreUObject::MakeObjectRef(Button);
             if (Button) {
-                Button->SetHoveredColor({0.22f, 0.31f, 0.33f, 1.0f});
-                Button->SetPressedColor({0.10f, 0.16f, 0.18f, 1.0f});
+                Button->SetHoveredColor({1.0f, 0.87f, 0.60f, 1.0f});
+                Button->SetPressedColor({0.98f, 0.66f, 0.25f, 1.0f});
             }
         }
 
@@ -256,6 +256,10 @@ namespace TowerDefense {
         }
         for (const auto* Name : {"UnitCard1", "UnitCard2", "UnitCard3", "TypeFilter1", "TypeFilter2", "TypeFilter3"}) {
             if (auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Name))}) {
+                if (Name[0] == 'U') {
+                    Button->SetHoveredColor({1.0f, 0.87f, 0.60f, 1.0f});
+                    Button->SetPressedColor({0.98f, 0.66f, 0.25f, 1.0f});
+                }
                 Button->GetOnClicked().Add([this, Name]() {
                     if (mPressedCardUnit.IsValid()) {
                         const auto* Action{Name[0] == 'T' ? "SelectType/" : "SelectUnit/"};
@@ -298,9 +302,7 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetUpgradeInfo(const Core::FString& Text) {
         mUpgradeInfo = Text;
         SetWidgetText("UpgradeInfo", Text);
-        if (auto* Panel{mUpgradePanel.Get()}) {
-            Panel->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
-        }
+        RefreshSelection();
         return true;
     }
 
@@ -507,7 +509,13 @@ namespace TowerDefense {
 
     bool ATDBattlefieldHUD::SetUnitCard1(const CoreUObject::TObjectRef<Engine::AActor>& Unit) {
         mUnitCard1 = Unit;
-        return RefreshUnitCard("UnitCard1", Unit);
+        const bool Updated{RefreshUnitCard("UnitCard1", Unit)};
+        if (auto* Portrait{mSelectionPortrait.Get()}) {
+            const auto* Card{CoreUObject::Cast<Engine::UImage>(FindWidget("UnitCard1Portrait"))};
+            Portrait->SetTexture(Card && Card->IsRendered() ? Card->GetTexture() : nullptr);
+            ShowDecoration("SelectionPortrait", Portrait->GetTexture() != nullptr);
+        }
+        return Updated;
     }
 
     bool ATDBattlefieldHUD::SetUnitCard2(const CoreUObject::TObjectRef<Engine::AActor>& Unit) {
@@ -568,15 +576,17 @@ namespace TowerDefense {
         const auto& Text{mBuildingInfo.empty() ? mSelectionInfo : mBuildingInfo};
         using Engine::ESlateVisibility;
         const auto Visibility{Text.empty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible};
+        const bool TitleOnly{!mBuildingInfo.empty() && mUpgradeInfo.empty()};
         if (auto* Label{mSelectionLabel.Get()}) {
             Label->SetText(Text);
             Label->SetVisibility(mTypeFilter1.empty() ? Visibility : ESlateVisibility::Collapsed);
+            const auto& Slot{Label->GetAnchorData()};
+            Label->SetOffsets(Slot.mOffsetLeft, TitleOnly ? -14.0f : -66.0f, Slot.mOffsetRight, Slot.mOffsetBottom);
         }
         if (auto* Panel{mSelectionPanel.Get()}) {
             Panel->SetVisibility(Visibility);
-        }
-        if (auto* Icon{mSelectionIcon.Get()}) {
-            Icon->SetVisibility(mTypeFilter1.empty() && Icon->GetTexture() != nullptr ? Visibility : ESlateVisibility::Collapsed);
+            const auto& Slot{Panel->GetAnchorData()};
+            Panel->SetOffsets(Slot.mOffsetLeft, Slot.mOffsetTop, Slot.mOffsetRight, TitleOnly ? 40.0f : 92.0f);
         }
     }
 
@@ -586,7 +596,7 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-        for (auto* Panel : {mCommandConsole.Get(), mMinimapFrame.Get(),
+        for (auto* Panel : {mConsole.Get(), mCommandDeck.Get(), mSelectionPanel.Get(), mMinimapFrame.Get(),
                             mStatusPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                 return true;
@@ -880,6 +890,28 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::Tick(float DeltaTime) {
         Engine::AGameHUD::Tick(DeltaTime);
+        const auto* Deck{mCommandDeck.Get()};
+        float Top{Deck ? Deck->ComputeRect({}).mY : -8.0f};
+        auto Stack = [&](Engine::UImage* Panel, std::initializer_list<const char*> Children) {
+            if (!Panel || !Panel->IsRendered()) {
+                return;
+            }
+            const float Bottom{Top - 4.0f};
+            const auto Slot{Panel->GetAnchorData()};
+            const float Delta{Bottom - Slot.mOffsetTop};
+            if (Delta != 0) {
+                Panel->SetOffsets(Slot.mOffsetLeft, Bottom, Slot.mOffsetRight, Slot.mOffsetBottom);
+                for (const char* Name : Children) {
+                    if (auto* Child{FindWidget(Name)}) {
+                        const auto& Insets{Child->GetAnchorData()};
+                        Child->SetOffsets(Insets.mOffsetLeft, Insets.mOffsetTop + Delta, Insets.mOffsetRight, Insets.mOffsetBottom);
+                    }
+                }
+            }
+            Top = Bottom - Slot.mOffsetBottom;
+        };
+        Stack(mProductionPanel.Get(), {"ProductionInfo", "WaitingInfo", "QueueInfantryIcon", "WaitingInfantryIcon", "ProductionBar"});
+        Stack(mNoticePanel.Get(), {"ActionNotice"});
         const auto* Button{mHoveredCommand.Get()};
         if (Button && Button->IsRendered() && !Button->IsPressed()) {
             mHoverSeconds += DeltaTime;
@@ -922,7 +954,7 @@ namespace TowerDefense {
         const auto Rect{Button->ComputeRect(Viewport)};
         // 버튼의 오른쪽 끝에 맞추되, 명령판 위에 열린 대기열과 알림도 비워 둡니다.
         float Top{Rect.mY};
-        for (const auto* Panel : {mCommandConsole.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
+        for (const auto* Panel : {mCommandDeck.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
             if (Panel && Panel->IsRendered()) {
                 Top = std::min(Top, Panel->ComputeRect(Viewport).mY);
             }

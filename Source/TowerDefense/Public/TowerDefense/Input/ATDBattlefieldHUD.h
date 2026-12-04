@@ -213,11 +213,11 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UPanelWidget> mRootPanel{};
         CoreUObject::TObjectRef<Engine::UTextBlock> mSelectionLabel{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mSelectionPortrait{};
+        CoreUObject::TObjectRef<Engine::UImage> mConsole{};
+        CoreUObject::TObjectRef<Engine::UImage> mCommandDeck{};
         CoreUObject::TObjectRef<Engine::UImage> mProductionPanel{};
-        CoreUObject::TObjectRef<Engine::UImage> mUpgradePanel{};
         CoreUObject::TObjectRef<Engine::UProgressBar> mProductionBar{};
-        CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
-        CoreUObject::TObjectRef<Engine::UImage> mCommandConsole{};
         CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mNoticePanel{};
     };

@@ -577,7 +577,6 @@ end
 
 -- 위젯 이름별 글꼴. Content/Fonts/<이름>.json을 쓰고, 목록에 없는 텍스트는 기본 글꼴(Pretendard)로 둡니다.
 local widgetFonts = {
-    BattleStatus = "Paperlogy-ExtraBold",
     RestartButton = "Paperlogy-ExtraBold",
     ResultTitle = "Paperlogy-Black",
     CardPage = "BebasNeue"
