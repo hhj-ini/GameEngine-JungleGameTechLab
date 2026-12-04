@@ -17,6 +17,7 @@
 #include "Asset/UStaticMesh.h"
 #include "Core/FilePath.h"
 #include "Core/Log/Log.h"
+#include "Core/Stats.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -216,17 +217,18 @@ namespace Engine {
         UpdateLODLevel(Core::FTime::FromBase(DeltaTime));
 
         bool AllComplete{true};
-
+        { static Core::FStat Sim{"pbench", "sim", Core::EStatUnit::Milliseconds}; const Core::FScopedStatTimer SimTimer{Sim};
         for (const auto& Instance : mEmitterInstances) {
             Instance->Tick(DeltaTime);
             AllComplete = AllComplete && Instance->IsComplete();
         }
 
+        }
         mWasCompleted = AllComplete;
 
         // 모든 에미터 Tick이 끝난 뒤 배달해야 Receiver가 순회 중인 파티클 배열을 건드리지 않습니다.
         DispatchEvents();
-        UpdateRenderData();
+        { static Core::FStat Data{"pbench", "renderdata", Core::EStatUnit::Milliseconds}; const Core::FScopedStatTimer DataTimer{Data}; UpdateRenderData(); }
 
         // 게임 코드 콜백은 이 컴포넌트를 바꾸거나 파괴할 수 있으므로 맨 마지막입니다.
         BroadcastGameEvents();

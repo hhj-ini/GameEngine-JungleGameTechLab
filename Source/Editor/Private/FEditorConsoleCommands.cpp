@@ -432,6 +432,38 @@ namespace Editor {
                 return std::to_string(static_cast<Uint32>(Current));
             }, std::move(Alias));
         }};
+        const auto RegisterDecalNumber{[this](Core::FString Name, Uint32 RenderCore::FDecalSettings::*Field) {
+            mConsoleCommands.Register({Name, "[0-100000] (0 disables the limit)", {}, [this, Field](const Editor::FConsoleInvocation& Invocation) {
+                const std::optional<Core::FString> Value{ReadConsoleValue(Invocation.mArguments)};
+                RenderCore::IRendererModule* Renderer{GetRenderer()};
+
+                if (!Value || Renderer == nullptr) {
+                    AddLog(MakeUsage(Invocation));
+                    return;
+                }
+
+                RenderCore::FDecalSettings Settings{Renderer->GetDecalSettings()};
+
+                if (!Value->empty()) {
+                    Uint32 Parsed{};
+                    const auto [End, Error]{std::from_chars(Value->data(), Value->data() + Value->size(), Parsed)};
+
+                    if (Error != std::errc{} || End != Value->data() + Value->size() || Parsed > 100000) {
+                        AddLog(MakeUsage(Invocation));
+                        return;
+                    }
+
+                    Settings.*Field = Parsed;
+                    Renderer->SetDecalSettings(Settings);
+                }
+
+                AddLog(Lowercase(Invocation.mName) + " = " + std::to_string(Settings.*Field));
+            }});
+        }};
+        RegisterDecalNumber("r.Decal.MinScreenSize", &RenderCore::FDecalSettings::mMinScreenPixels);
+        RegisterDecalNumber("r.Decal.MaxDistance", &RenderCore::FDecalSettings::mMaxDistance);
+        RegisterDecalNumber("r.Decal.MaxCount", &RenderCore::FDecalSettings::mMaxCount);
+        RegisterDecalNumber("r.Decal.NormalDistance", &RenderCore::FDecalSettings::mNormalDistance);
         RegisterShadowNumber("r.shadow.CacheWholeSceneShadows", "[0/1]", {"0", "1"}, &RenderCore::FShadowSettings::mCacheWholeSceneShadows, 0, 1, 1, "r.shadow.CWSS");
         RegisterShadowNumber("r.shadow.CSM.Count", "[0-10] (0 uses the light's CascadeCount)", {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}, &RenderCore::FShadowSettings::mCascadeOverride, 0, 10);
         RegisterShadowNumber("r.shadow.PCF.Size", "[3/5/7]", {"3", "5", "7"}, &RenderCore::FShadowSettings::mPCFSize, 3, 7, 2);

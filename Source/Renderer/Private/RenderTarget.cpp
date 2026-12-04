@@ -88,7 +88,6 @@ namespace Renderer {
         mStencilResource = std::move(StencilResource);
         mGBuffer = std::move(GBuffer);
         mDecalNormalSource.reset();
-        mDecalNormalHistory.reset();
         mSceneColor = std::move(SceneColor);
         mPostProcessColor = std::move(PostProcessColor);
         mDepthOfFieldTargets.reset();
@@ -146,20 +145,18 @@ namespace Renderer {
         return mGBuffer;
     }
 
-    Asset::UTexture2D* Renderer::FDXRenderTarget::GetDecalNormalSource(ID3D11Device* Device, bool Accumulated) {
-        auto& NormalSource{Accumulated ? mDecalNormalHistory : mDecalNormalSource};
-
-        if (NormalSource == nullptr) {
+    Asset::UTexture2D* Renderer::FDXRenderTarget::GetDecalNormalSource(ID3D11Device* Device) {
+        if (mDecalNormalSource == nullptr) {
             auto Source{CoreUObject::NewObject<Asset::UTexture2D>()};
 
             if (!Source->Configure(mWidth, mHeight, mGBuffer[Renderer::GBuffer::NormalAttachment]->GetFormat(), Asset::ETextureUsage::ShaderResource) || !Source->CreateResources(Device)) {
                 return nullptr;
             }
 
-            NormalSource = std::move(Source);
+            mDecalNormalSource = std::move(Source);
         }
 
-        return NormalSource.get();
+        return mDecalNormalSource.get();
     }
 
     /**
@@ -173,7 +170,6 @@ namespace Renderer {
         }
 
         Bytes += mDecalNormalSource != nullptr ? mDecalNormalSource->GetResourceBytes() : 0;
-        Bytes += mDecalNormalHistory != nullptr ? mDecalNormalHistory->GetResourceBytes() : 0;
 
         if (mDepthOfFieldTargets != nullptr) {
             for (Index_t Index{}; Index < mDepthOfFieldTargets->mSeparated.size(); ++Index) {

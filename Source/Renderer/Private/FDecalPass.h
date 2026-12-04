@@ -8,12 +8,17 @@
 
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FVector4.h"
+#include "RenderCore/FDecalSettings.h"
 #include "RenderCore/TConstantBuffer.h"
 #include "Core/Types.h"
 
 #include <d3d11.h>
 #include <span>
 #include <wrl/client.h>
+
+namespace Asset {
+    class UTexture2D;
+}
 
 namespace Engine {
     struct FDecalSceneProxy;
@@ -32,33 +37,75 @@ namespace Renderer {
     private:
 
         /**
-         * @brief 깊이 복원과 데칼 투영에 사용하는 CPU·셰이더 공유 상수 배치입니다.
+         * @brief 깊이 복원에 사용하는 CPU·셰이더 공유 상수 배치입니다.
          * @ingroup Renderer
          */
         struct FConstants {
-
-            /**
-             * @brief 깊이에서 월드 위치를 복원하는 뷰·투영 역행렬입니다.
-             */
             FMatrix mInverseViewProjection{};
 
             /**
-             * @brief 월드 좌표를 데칼 투영 박스 좌표로 변환하는 역행렬입니다.
+             * @brief XY가 화면 너비·높이의 역수입니다.
              */
-            FMatrix mWorldToDecal{};
+            FVector4 mInverseScreenSize{};
 
             /**
-             * @brief 화면 너비·높이의 역수, 불투명도, 노멀 강도 순서의 셰이더 상수입니다.
+             * @brief X가 이번 묶음의 첫 인스턴스 번호입니다.
              */
-            FVector4 mScreenAndOpacity{};
-
-            /**
-             * @brief 색상 텍스처 존재·색상 출력 활성화 플래그와 예약 값입니다.
-             */
-            Core::TStaticArray<Uint32, 4> mTextureFlags{};
+            Core::TStaticArray<Uint32, 4> mBatchStart{};
         };
 
-        static_assert(sizeof(FConstants) == 160);
+        static_assert(sizeof(FConstants) == 96);
+
+        /**
+         * @brief 데칼 하나의 인스턴스 데이터이며 Decal.hlsl의 FDecalInstance와 배치가 같아야 합니다.
+         * @ingroup Renderer
+         */
+        struct FInstance {
+            FMatrix mWorldToDecal{};
+            FMatrix mDecalToClip{};
+
+            /**
+             * @brief 불투명도, 노멀 강도, 색상 텍스처 존재, 색상 출력 순서입니다.
+             */
+            FVector4 mParameters{};
+
+            /**
+             * @brief X가 묶음 안의 텍스처 칸입니다.
+             */
+            Core::TStaticArray<Uint32, 4> mTextureSlot{};
+        };
+
+        static_assert(sizeof(FInstance) == 160);
+
+        /**
+         * @brief 한 번의 드로에 묶을 수 있는 색상·노멀 텍스처 쌍의 수이며 Decal.hlsl과 같아야 합니다.
+         */
+        static constexpr Uint32 TextureSlotCount{8};
+
+        /**
+         * @brief 한 번의 드로로 그리는 연속한 데칼 구간입니다.
+         */
+        struct FBatch {
+            Core::TStaticArray<Asset::UTexture2D*, TextureSlotCount> mColors{};
+            Core::TStaticArray<Asset::UTexture2D*, TextureSlotCount> mNormals{};
+            Uint32 mSlots{};
+            Uint32 mFirst{};
+            Uint32 mCount{};
+            bool mMirrored{};
+        };
+
+        /**
+         * @brief 컬링을 통과해 이번 뷰에 그릴 데칼입니다.
+         * @ingroup Renderer
+         */
+        struct FVisibleDecal {
+            FInstance mInstance{};
+            Asset::UTexture2D* mColor{};
+            Asset::UTexture2D* mNormal{};
+            float mScreenPixels{};
+            Uint32 mOrder{};
+            bool mMirrored{};
+        };
 
     public:
 
@@ -86,20 +133,27 @@ namespace Renderer {
          * @param Target 복사하거나 그릴 렌더 타깃입니다.
          * @param Family 장면 뷰·조명·표시 모드를 제공하는 뷰 패밀리입니다.
          * @param Decals 장면에 등록된 데칼 프록시 목록입니다.
+         * @param Settings 생략 기준과 개수 상한입니다.
          * @return 실제로 제출한 드로 호출 수입니다.
          */
-        Uint32 Render(ID3D11Device* Device, ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FDecalSceneProxy> Decals);
+        Uint32 Render(ID3D11Device* Device, ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FDecalSceneProxy> Decals, const RenderCore::FDecalSettings& Settings);
 
     private:
 
         /**
-         * @brief 투영한 데칼 박스가 차지하는 화면 픽셀 사각형을 계산합니다.
-         * @param DecalToClip 정규화된 데칼 박스를 클립 공간으로 옮기는 행렬입니다.
-         * @param Width 출력 또는 UI 영역의 너비(픽셀)입니다.
-         * @param Height 출력 또는 UI 영역의 높이(픽셀)입니다.
-         * @return 출력 크기로 제한한 시저 사각형입니다.
+         * @brief 화면 밖·너무 작거나 먼 데칼을 걸러 mVisible을 그리는 순서로 채웁니다.
          */
-        static D3D11_RECT GetScissor(const FMatrix& DecalToClip, Uint32 Width, Uint32 Height);
+        void CollectVisible(ID3D11Device* Device, const Engine::FSceneViewFamily& Family, std::span<const Engine::FDecalSceneProxy> Decals, const RenderCore::FDecalSettings& Settings, Uint32 Height);
+
+        /**
+         * @brief 그리는 순서를 유지한 채 mVisible을 묶음으로 나누고 각 데칼의 텍스처 칸을 정합니다.
+         */
+        void BuildBatches();
+
+        /**
+         * @brief mVisible의 인스턴스 데이터를 GPU 버퍼에 올립니다. 필요하면 버퍼를 키웁니다.
+         */
+        bool UploadInstances(ID3D11Device* Device, ID3D11DeviceContext* Context);
 
     private:
 
@@ -114,9 +168,24 @@ namespace Renderer {
         Microsoft::WRL::ComPtr<ID3D11DepthStencilState> mTestReceiver{};
 
         /**
-         * @brief 패스에 사용하는 래스터라이저 상태입니다.
+         * @brief 상자의 뒷면만 그리는 상태입니다. 좌우가 뒤집힌 데칼은 감김 방향이 반대라 따로 둡니다.
          */
         Microsoft::WRL::ComPtr<ID3D11RasterizerState> mRasterizer{};
+
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> mMirroredRasterizer{};
+
+        Microsoft::WRL::ComPtr<ID3D11Buffer> mInstanceBuffer{};
+
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> mInstanceView{};
+
+        Uint32 mInstanceCapacity{};
+
+        /**
+         * @brief 프레임마다 다시 채우는 작업 목록이며 할당을 재사용합니다.
+         */
+        Core::TArray<FVisibleDecal> mVisible{};
+
+        Core::TArray<FBatch> mBatches{};
 
         /**
          * @brief 텍스처 샘플링 상태입니다.

@@ -19,6 +19,11 @@
 #include "Engine/WorldPartition/FCellSerializer.h"
 
 #include <algorithm>
+#include <chrono> // MACAW_BENCH_TEMP
+#include <cstdio> // MACAW_BENCH_TEMP
+#include <cstdlib> // MACAW_BENCH_TEMP
+#include <vector> // MACAW_BENCH_TEMP
+#include "Core/Stats.h" // MACAW_BENCH_TEMP
 
 using namespace Core::Literals;
 
@@ -57,8 +62,37 @@ namespace Game {
         }
 
         mTimer.Tick();
+        // MACAW_BENCH_TEMP begin
+        char* BenchPath{}; std::size_t BenchLength{};
+        _dupenv_s(&BenchPath, &BenchLength, "MACAW_BENCH_OUT");
+        std::vector<double> BenchSamples{};
+        const auto BenchStart{std::chrono::steady_clock::now()};
+        auto BenchPrevious{BenchStart};
+        if (BenchPath != nullptr) { mRenderer.SetAllowTearing(true); }
+        // MACAW_BENCH_TEMP end
 
         while (mPlatform.PumpMessages()) {
+            // MACAW_BENCH_TEMP begin
+            if (BenchPath != nullptr) {
+                const auto Now{std::chrono::steady_clock::now()};
+                const double Elapsed{std::chrono::duration<double>(Now - BenchStart).count()};
+                if (Elapsed > 8.0) { BenchSamples.push_back(std::chrono::duration<double, std::milli>(Now - BenchPrevious).count()); }
+                BenchPrevious = Now;
+                if (Elapsed > 23.0 && !BenchSamples.empty()) {
+                    std::sort(BenchSamples.begin(), BenchSamples.end());
+                    double Total{}; for (double Value : BenchSamples) { Total += Value; }
+                    FILE* File{}; fopen_s(&File, BenchPath, "w");
+                    if (File != nullptr) {
+                        std::fprintf(File, "frames %zu\navg %.4f\np50 %.4f\np95 %.4f\ntearing %d\n", BenchSamples.size(), Total / BenchSamples.size(), BenchSamples[BenchSamples.size() / 2], BenchSamples[BenchSamples.size() * 95 / 100], mRenderer.IsTearingAllowed() ? 1 : 0);
+                        for (const auto& Stat : Core::FStats::Get().GetSnapshots()) {
+                            std::fprintf(File, "stat|%s|%s|%.4f\n", Stat.GetGroup().c_str(), Stat.GetName().c_str(), Stat.GetAverage());
+                        }
+                        std::fclose(File);
+                    }
+                    break;
+                }
+            }
+            // MACAW_BENCH_TEMP end
             if (mPlatform.IsMinimized()) {
                 mPlatform.GetInput().SetGameInputEnabled(false);
                 mTimer.Tick();

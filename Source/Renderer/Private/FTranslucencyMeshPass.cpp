@@ -19,6 +19,7 @@
 #include "Engine/FPrimitiveDrawInterface.h"
 #include "Engine/FSceneViewFamily.h"
 
+#include "Core/Stats.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -173,6 +174,7 @@ namespace Renderer {
                 mContext->OMSetBlendState(mRenderer->GetTranslucencyBlendState((*Batch)->mMaterial.Get()), nullptr, 0xFFFFFFFFu);
                 mContext->RSSetState(Family.mViewMode == Engine::EViewMode::Wireframe ? Parameters.mWireframeRasterizer : Parameters.mRasterizer);
 
+                static Core::FStat Draw{"pbench", "draw", Core::EStatUnit::Milliseconds}; const Core::FScopedStatTimer DrawTimer{Draw};
                 Drawn = Parameters.mParticleRenderer != nullptr && Parameters.mParticleRenderer->Draw(mContext, **Batch, Family.mView);
             } else if (const auto* Trail{std::get_if<FParticleTrail>(&Command.second)}) {
                 mContext->OMSetBlendState(mRenderer->GetTranslucencyBlendState((*Trail)->mMaterial.Get()), nullptr, 0xFFFFFFFFu);

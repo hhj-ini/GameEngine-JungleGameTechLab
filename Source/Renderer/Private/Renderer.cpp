@@ -528,7 +528,9 @@ namespace Renderer {
             mViewBuffer.Update(mContext.Get(), Family.mView.mViewProjection);
         } else if ((!NeedsLighting || PrepareLighting(Family)) && DrawMeshPass(*mOpaqueMeshPass, *Scene, Family, OpaqueParameters, MarkDecalReceivers)) {
             if (DrawDecals) {
-                mStats.mDrawCalls += mDecalPass->Render(mDevice.Get(), mContext.Get(), *Target, Family, Scene->GetDecals());
+                static Core::FStat DecalPassTime{"render", "Decal pass CPU (inclusive)", Core::EStatUnit::Milliseconds};
+                const Core::FScopedStatTimer StatTimer{DecalPassTime};
+                mStats.mDrawCalls += mDecalPass->Render(mDevice.Get(), mContext.Get(), *Target, Family, Scene->GetDecals(), mDecalSettings);
             }
 
             if (mDeferredLightingPass != nullptr && !DepthVisualization) {
