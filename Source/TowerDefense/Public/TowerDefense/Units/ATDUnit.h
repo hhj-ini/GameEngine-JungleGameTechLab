@@ -144,12 +144,19 @@ namespace TowerDefense {
         void ApplySeparation();
 
         /**
-         * @brief RVO 1단계: 지금 걸으려는 속도로 0.5초 안에 다른 유닛과 부딪히는지 예측합니다. 아직 피하지는 않고 로그만 남깁니다.
+         * @brief 속도 Velocity로 걸으면 0.5초 안에 가장 먼저 부딪힐 유닛과 그 시각(초)을 찾습니다. 없으면 −1입니다. (RVO 1단계)
          * @details 언리얼 UAvoidanceManager처럼 0.5초 앞을 봅니다. 언리얼은 충돌 원뿔(평면 두 장)로 검사하지만,
          *          여기서는 "상대 기준으로 내가 움직이는 선이 반지름 합 원에 닿는 시각"을 직접 구합니다. 뜻은 같습니다.
-         *          가장 빨리 부딪힐 상대가 바뀔 때만 로그를 남깁니다.
          */
-        void PredictCollision();
+        float FindSoonestCollision(const FVector& Velocity, const TowerDefense::ATDUnit*& OutOther) const;
+
+        /**
+         * @brief RVO 2단계: 걸으려는 방향으로 0.5초 안에 부딪히면, 옆으로 꺾은 후보 8개 중 안 부딪히고 가장 앞으로 가는 방향으로 바꿉니다.
+         * @details 언리얼과 같은 후보 각도(±23°, ±40°, ±55°, ±85°)와 점수(후보 · 원래 속도)를 씁니다.
+         *          다른 점: 언리얼은 막히지 않은 후보가 없으면 멈추지만, 여기서는 가장 늦게 부딪히는 후보를 고릅니다.
+         *          멈추면 흐름장 이동이 1초 뒤 "막힘"으로 끝나 버리기 때문입니다.
+         */
+        void ApplyAvoidance();
 
         /**
          * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
@@ -242,6 +249,11 @@ namespace TowerDefense {
          * @brief RVO 1단계 로그용: 지난 프레임에 가장 빨리 부딪힐 것으로 예측한 유닛입니다. 바뀔 때만 로그를 남기려고 비교에만 씁니다.
          */
         const TowerDefense::ATDUnit* mPredictedHit{};
+
+        /**
+         * @brief RVO 로그용: 지난 프레임에 고른 회피 각도(도)입니다. 0이면 피하지 않음. 바뀔 때만 로그를 남깁니다.
+         */
+        float mAvoidTurn{};
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
         CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};

@@ -325,9 +325,9 @@ namespace TowerDefense {
                 break;
         }
 
-        // 걷는 방향이 정해진 뒤, 그 방향으로 부딪힐지 예측하고(RVO 1단계) 밀어내기를 더합니다.
+        // 걷는 방향이 정해진 뒤, 그 방향으로 0.5초 안에 부딪히면 옆으로 꺾고(RVO), 마지막으로 밀어내기를 더합니다.
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
-            PredictCollision();
+            ApplyAvoidance();
         }
 
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
@@ -379,32 +379,21 @@ namespace TowerDefense {
         }
     }
 
-    void TowerDefense::ATDUnit::PredictCollision() {
+    float TowerDefense::ATDUnit::FindSoonestCollision(const FVector& Velocity, const TowerDefense::ATDUnit*& OutOther) const {
         // 언리얼 DeltaTimeToPredict와 같은 0.5초 앞을 봅니다.
         constexpr float Horizon{0.5f};
 
+        OutOther = nullptr;
         const Engine::UWorld* World{GetWorld()};
-        const Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()};
         const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
 
-        if (World == nullptr || World->GetPersistentLevel() == nullptr || Movement == nullptr || Capsule == nullptr) {
-            return;
+        if (World == nullptr || World->GetPersistentLevel() == nullptr || Capsule == nullptr) {
+            return -1.0f;
         }
-
-        // 이번 프레임에 걸으려는 속도 = 입력 방향(길이 최대 1) × 최고 속도. 예: 입력 (1,0), 6m/s → (6,0).
-        FVector Desired{GetPendingMovementInputVector()};
-        Desired.z = 0.0f;
-
-        if (Desired.Length() > 1.0f) {
-            Desired = Desired.Normalized();
-        }
-
-        Desired = Desired * Movement->GetMaxWalkSpeed();
 
         const FVector Self{GetActorLocation()};
         const float SelfRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
-        const TowerDefense::ATDUnit* Soonest{};
-        float SoonestTime{Horizon + 1.0f};
+        float Soonest{-1.0f};
 
         for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
             const auto* Other{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
@@ -418,24 +407,105 @@ namespace TowerDefense {
             const FVector OtherVelocity{OtherMovement != nullptr ? OtherMovement->GetVelocity() : FVector{}};
             const float Radius{SelfRadius + (OtherCapsule != nullptr ? OtherCapsule->GetScaledCapsuleRadius().GetBase() : SelfRadius)};
 
-            const float Time{TimeToCollision(Other->GetActorLocation() - Self, Desired - OtherVelocity, Radius, Horizon)};
+            const float Time{TimeToCollision(Other->GetActorLocation() - Self, Velocity - OtherVelocity, Radius, Horizon)};
 
             // 0초(이미 겹침)는 밀어내기 몫이라 빼고, 가장 빨리 부딪힐 상대를 고릅니다.
-            if (Time > 0.0f && Time < SoonestTime) {
-                SoonestTime = Time;
-                Soonest = Other;
+            if (Time > 0.0f && (Soonest < 0.0f || Time < Soonest)) {
+                Soonest = Time;
+                OutOther = Other;
             }
         }
 
-        if (Soonest != mPredictedHit) {
-            if (Soonest != nullptr) {
-                UE_LOG(LogTemp, Log, "[RVO] {}: will hit {} in {:.2f}s (speed {:.1f}m/s)", GetName(), Soonest->GetName(), SoonestTime, Desired.Length());
-            } else {
-                UE_LOG(LogTemp, Log, "[RVO] {}: path clear", GetName());
+        return Soonest;
+    }
+
+    void TowerDefense::ATDUnit::ApplyAvoidance() {
+        const Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()};
+
+        if (Movement == nullptr) {
+            return;
+        }
+
+        // 이번 프레임에 걸으려는 속도 = 입력 방향(길이 최대 1) × 최고 속도. 예: 입력 (1,0), 6m/s → (6,0).
+        FVector Input{GetPendingMovementInputVector()};
+        Input.z = 0.0f;
+        const float InputLength{Input.Length()};
+
+        if (InputLength < 0.01f) {
+            return;
+        }
+
+        const float Scale{std::min(InputLength, 1.0f)};
+        const FVector Direction{Input / InputLength};
+        const float Speed{Scale * Movement->GetMaxWalkSpeed()};
+
+        const TowerDefense::ATDUnit* Hit{};
+        const float HitTime{FindSoonestCollision(Direction * Speed, Hit)};
+
+        // 0.5초 안에 부딪힐 상대가 없으면 원래 방향 그대로 갑니다.
+        if (HitTime < 0.0f) {
+            if (mAvoidTurn != 0.0f) {
+                UE_LOG(LogTemp, Log, "[RVO] {}: path clear, back to original direction", GetName());
+                mAvoidTurn = 0.0f;
             }
 
-            mPredictedHit = Soonest;
+            mPredictedHit = nullptr;
+            return;
         }
+
+        // 후보: 원래 방향에서 오른쪽(−)·왼쪽(+)으로 23°, 40°, 55°, 85°. 언리얼과 같은 각도입니다.
+        constexpr float Angles[]{23.0f, -23.0f, 40.0f, -40.0f, 55.0f, -55.0f, 85.0f, -85.0f};
+        constexpr float DegreesToRadians{3.14159265f / 180.0f};
+
+        float BestTurn{};
+        float BestScore{-1.0e9f};
+        bool FoundClear{};
+        float LatestTurn{};
+        float LatestTime{HitTime};
+
+        for (const float Turn : Angles) {
+            // 수평으로 Turn만큼 돌린 방향. 예: (1,0)을 +40° → (0.77, 0.64).
+            const float Cos{std::cos(Turn * DegreesToRadians)};
+            const float Sin{std::sin(Turn * DegreesToRadians)};
+            const FVector Candidate{Direction.x * Cos - Direction.y * Sin, Direction.x * Sin + Direction.y * Cos, 0.0f};
+
+            const TowerDefense::ATDUnit* CandidateHit{};
+            const float CandidateTime{FindSoonestCollision(Candidate * Speed, CandidateHit)};
+
+            if (CandidateTime < 0.0f) {
+                // 안 부딪히는 후보 중 원래 방향으로 가장 많이 가는 것. 점수 = 후보 · 원래 방향 = cos(각도). 예: 23° → 0.92, 85° → 0.09.
+                const float Score{Candidate.x * Direction.x + Candidate.y * Direction.y};
+
+                if (Score > BestScore) {
+                    BestScore = Score;
+                    BestTurn = Turn;
+                    FoundClear = true;
+                }
+            } else if (CandidateTime > LatestTime) {
+                LatestTime = CandidateTime;
+                LatestTurn = Turn;
+            }
+        }
+
+        const float Turn{FoundClear ? BestTurn : LatestTurn};
+
+        if (Hit != mPredictedHit || Turn != mAvoidTurn) {
+            UE_LOG(LogTemp, Log, "[RVO] {}: would hit {} in {:.2f}s -> turn {:+.0f}deg{}", GetName(), Hit != nullptr ? Hit->GetName() : "?", HitTime, Turn,
+                FoundClear ? "" : " (no clear way, latest hit)");
+            mPredictedHit = Hit;
+            mAvoidTurn = Turn;
+        }
+
+        if (Turn == 0.0f) {
+            return;
+        }
+
+        // 이번 프레임 입력을 비우고 고른 방향으로 다시 넣습니다. 세기(Scale)는 원래와 같습니다.
+        const float Cos{std::cos(Turn * DegreesToRadians)};
+        const float Sin{std::sin(Turn * DegreesToRadians)};
+        const FVector Chosen{Direction.x * Cos - Direction.y * Sin, Direction.x * Sin + Direction.y * Cos, 0.0f};
+        ConsumeMovementInputVector();
+        AddMovementInput(Chosen, Scale);
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
