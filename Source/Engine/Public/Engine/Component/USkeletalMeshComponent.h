@@ -13,6 +13,7 @@
 #include "Engine/Component/UMeshComponent.h"
 #include "Engine/Animation/UAnimInstance.h"
 #include "Engine/FSkeletalMeshPose.h"
+#include "Core/Math/FBox.h"
 #include "PhysicsRuntime/FClothSimulData.h"
 #include "PhysicsRuntime/FClothingSimulationContextCommon.h"
 #include "PhysicsRuntime/IClothingSimulation.h"
@@ -209,6 +210,25 @@ namespace Engine {
          * @return 컴포넌트가 소유한 포즈입니다.
          */
         const Engine::FSkeletalMeshPose& GetPose() const;
+
+        /**
+         * @copydoc Engine::UPrimitiveComponent::IsRaycastTarget
+         */
+        bool IsRaycastTarget() const override;
+
+        /**
+         * @brief 게임 코드의 레이캐스트가 이 메시를 검사할지 설정합니다.
+         * @param[in] Target false이면 UWorld::Raycast가 건너뛰므로 캐릭터별 변형 사본이 만들어지지 않습니다. 캡슐 같은 다른 컴포넌트가 광선을 받습니다.
+         */
+        void SetRaycastTarget(bool Target);
+
+        /**
+         * @brief 본 상자로 구한 현재 포즈의 경계를 먼저 검사하고, 맞으면 변형 형상의 삼각형을 검사합니다.
+         * @param[in] Ray 월드 공간 광선입니다.
+         * @param[in,out] Distance 검사할 최대 거리이며, 더 가까운 교차를 찾으면 그 거리로 바꿉니다.
+         * @return 더 가까운 교차를 찾으면 true입니다.
+         */
+        bool TraceRay(const FRay& Ray, float& Distance) const override;
 
         /**
          * @brief 화면 밖에서도 매 프레임 포즈를 계산하도록 설정했는지 반환합니다.
@@ -801,6 +821,18 @@ namespace Engine {
          */
         UPROPERTY(Edit, Serialize, Category = "Settings", Name = "ApplyRootMotionToActor", Getter = IsRootMotionAppliedToActor, Setter = SetApplyRootMotionToActor)
         bool mApplyRootMotionToActor{true};
+
+        /**
+         * @brief 게임 코드의 레이캐스트가 이 메시를 검사할지 여부입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Collision", Name = "RaycastTarget", Getter = IsRaycastTarget, Setter = SetRaycastTarget)
+        bool mRaycastTarget{true};
+
+        /**
+         * @brief 광선의 사전 검사에 쓰는 컴포넌트 공간 경계와 그 경계를 구한 포즈의 개정입니다.
+         */
+        mutable FBox mTraceBounds{};
+        mutable Core::FRevision mTraceBoundsRevision{};
 
         /**
          * @brief 화면 밖에서도 매 프레임 포즈를 계산할지 여부입니다.

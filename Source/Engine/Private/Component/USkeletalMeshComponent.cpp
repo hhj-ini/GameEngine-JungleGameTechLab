@@ -16,6 +16,7 @@
 #include "Engine/EPrimitiveType.h"
 #include "Engine/FSceneInterface.h"
 #include "Engine/FSkeletalMeshSceneProxy.h"
+#include "Core/Math/FRay.h"
 #include "Engine/UWorld.h"
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Animation/UAnimGraphInstance.h"
@@ -141,8 +142,57 @@ namespace Engine {
      * @brief 현재 변형 위치와 경계를 가진 CPU 형상을 반환합니다.
      */
     const Asset::FMeshData& USkeletalMeshComponent::GetMeshData() const {
+        if (mSkeletalMesh == nullptr) {
+            static const Asset::FMeshData Empty{};
+
+            return Empty;
+        }
+
+        FlushSkippedPose();
+
         // 피킹이 실제 보이는 표면과 일치하도록 에셋의 바인드 형상이 아니라 현재 포즈로 변형한 형상을 반환합니다.
-        return mSkeletalMesh != nullptr && !mPose.GetRevision().IsValid() ? mSkeletalMesh->GetMeshData() : mPose.GetMeshData();
+        return mPose.GetMeshData(*mSkeletalMesh);
+    }
+
+    bool USkeletalMeshComponent::IsRaycastTarget() const {
+        return mRaycastTarget;
+    }
+
+    void USkeletalMeshComponent::SetRaycastTarget(bool Target) {
+        mRaycastTarget = Target;
+    }
+
+    bool USkeletalMeshComponent::TraceRay(const FRay& Ray, float& Distance) const {
+        if (mSkeletalMesh != nullptr && mPose.GetRevision().IsValid()) {
+            const FMatrix ComponentToWorld{GetWorldMatrix()};
+            const auto LocalBounds{[this]() -> const FBox& {
+                if (mTraceBoundsRevision != mPose.GetRevision()) {
+                    mTraceBounds = mSkeletalMesh->CalcSkinnedWorldBounds(mPose.GetSkinMatrices(), FMatrix::Identity());
+                    mTraceBoundsRevision = mPose.GetRevision();
+                }
+
+                return mTraceBounds;
+            }};
+
+            // 화면 밖이라 포즈 계산을 미룬 상태이면, 지난 경계를 넉넉히 키워 광선이 근처를 지날 때만 지금 포즈를 계산합니다.
+            if (mPoseEvaluationPending) {
+                const FBox& Stale{LocalBounds()};
+                const FVector Margin{(Stale.mMaximum - Stale.mMinimum) * 0.5f};
+
+                if (!FBox{Stale.mMinimum - Margin, Stale.mMaximum + Margin}.Transformed(ComponentToWorld).Intersects(Ray, Distance)) {
+                    return false;
+                }
+
+                FlushSkippedPose();
+            }
+
+            // 변형 사본은 만드는 비용이 크므로, 본 상자를 합친 경계에 맞은 광선만 삼각형까지 검사합니다.
+            if (!LocalBounds().Transformed(ComponentToWorld).Intersects(Ray, Distance)) {
+                return false;
+            }
+        }
+
+        return Engine::UMeshComponent::TraceRay(Ray, Distance);
     }
 
     FBox USkeletalMeshComponent::GetWorldBounds() const {

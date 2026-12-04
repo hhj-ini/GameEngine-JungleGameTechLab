@@ -16,7 +16,6 @@
 #include "Engine/EngineStats.h"
 #include "Engine/Component/ULightComponentBase.h"
 
-#include "Engine/MeshPicking.h"
 #include "Engine/Component/UMeshComponent.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/Component/UBillboardComponent.h"
@@ -945,7 +944,7 @@ namespace Engine {
 				for (const auto& Component : Actor->GetComponents()) {
 					Engine::UPrimitiveComponent* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
 
-					if (Primitive != nullptr && Engine::RaycastMesh(&Primitive->GetMeshData(), Primitive->GetWorldMatrix(), NormalizedRay, Closest)) {
+					if (Primitive != nullptr && Primitive->IsRaycastTarget() && Primitive->TraceRay(NormalizedRay, Closest)) {
 						Hit = {CoreUObject::MakeObjectRef(Actor), CoreUObject::MakeObjectRef(Primitive), NormalizedRay.mOrigin + NormalizedRay.mDirection * Closest, Core::FLength::FromBase(Closest)};
 						Found = true;
 					}

@@ -17,6 +17,7 @@
 #include "Engine/FPrimitiveSceneProxy.h"
 #include "Engine/FSceneInterface.h"
 #include "Engine/FSkeletalMeshSceneProxy.h"
+#include "Engine/MeshPicking.h"
 #include "Engine/PrimitiveMesh.h"
 #include "CoreUObject/FObjectRegistry.h"
 #include "Engine/PhysicsBodyDrawing.h"
@@ -239,6 +240,14 @@ namespace Engine {
      */
     const Asset::FMeshData& Engine::UPrimitiveComponent::GetMeshData() const {
         return Engine::GetPrimitiveMesh(GetPrimitiveType());
+    }
+
+    bool Engine::UPrimitiveComponent::IsRaycastTarget() const {
+        return true;
+    }
+
+    bool Engine::UPrimitiveComponent::TraceRay(const FRay& Ray, float& Distance) const {
+        return Engine::RaycastMesh(&GetMeshData(), GetWorldMatrix(), Ray, Distance);
     }
 
     /**

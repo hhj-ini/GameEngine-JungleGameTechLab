@@ -25,6 +25,7 @@ namespace PhysicsRuntime {
 }
 
 struct FBox;
+struct FRay;
 
 namespace Engine {
 
@@ -152,6 +153,20 @@ namespace Engine {
          * @return 객체가 보유한 데이터의 참조이며 소유 객체의 수명 동안 유효합니다.
          */
         virtual const Asset::FMeshData& GetMeshData() const;
+
+        /**
+         * @brief 게임 코드의 UWorld::Raycast가 이 컴포넌트를 검사하는지 반환합니다. 에디터 피킹에는 영향을 주지 않습니다.
+         * @return 검사 대상이면 true입니다.
+         */
+        virtual bool IsRaycastTarget() const;
+
+        /**
+         * @brief 월드 공간 광선과 이 컴포넌트 형상의 교차를 검사합니다. 기본 구현은 CPU 메시의 삼각형을 검사합니다.
+         * @param[in] Ray 월드 공간 광선입니다.
+         * @param[in,out] Distance 검사할 최대 거리이며, 더 가까운 교차를 찾으면 그 거리로 바꿉니다.
+         * @return 더 가까운 교차를 찾으면 true입니다.
+         */
+        virtual bool TraceRay(const FRay& Ray, float& Distance) const;
 
         /**
          * @brief 컴포넌트의 현재 상태를 복사한 프리미티브 프록시를 만듭니다.

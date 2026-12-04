@@ -1,6 +1,6 @@
 /**
  * @file FSkeletalMeshPose.cpp
- * @brief 부모 계층과 역바인드 행렬로 현재 포즈 및 CPU 선택 형상을 계산합니다.
+ * @brief 부모 계층과 역바인드 행렬로 현재 포즈를 계산하고, 요청받을 때 CPU 선택 형상을 만듭니다.
  * @ingroup Engine
  */
 
@@ -14,6 +14,15 @@
 #include <utility>
 
 namespace Engine {
+
+    namespace {
+
+        /**
+         * @brief 최근에 쓴 변형 형상을 오래된 순서로 소유합니다.
+         */
+        Core::TArray<std::shared_ptr<const Asset::FMeshData>> RecentDeformedMeshes{};
+
+    }
 
     /**
      * @brief 에셋의 바인드 포즈로 초기화합니다.
@@ -31,7 +40,7 @@ namespace Engine {
     }
 
     /**
-     * @brief 로컬 포즈와 스켈레톤으로 스킨 행렬·변형 정점·경계를 다시 계산합니다.
+     * @brief 로컬 포즈와 스켈레톤으로 전역 행렬과 스킨 행렬을 다시 계산합니다.
      */
     bool FSkeletalMeshPose::Recalculate(const Asset::USkeletalMesh& Mesh, const Asset::USkeleton& Skeleton) {
         return SetLocalTransforms(Mesh, Skeleton, mLocalTransforms);
@@ -43,12 +52,12 @@ namespace Engine {
     void FSkeletalMeshPose::Invalidate() {
         mGlobalTransforms.clear();
         mSkinMatrices.clear();
-        mMeshData = Asset::FMeshData{};
+        mDeformed.reset();
         mRevision = Core::FRevision{};
     }
 
     /**
-     * @brief 로컬 포즈를 검증하고 변형 형상을 계산하여 반영합니다.
+     * @brief 로컬 포즈를 검증하고 전역 행렬과 스킨 행렬을 계산하여 반영합니다.
      */
     bool FSkeletalMeshPose::SetLocalTransforms(const Asset::USkeletalMesh& Mesh, const Asset::USkeleton& Skeleton, const Core::TArray<FMatrix>& LocalTransforms) {
         if (!Mesh.IsValid() || !Skeleton.IsValid() || LocalTransforms.size() != Skeleton.GetBones().size()) {
@@ -86,39 +95,10 @@ namespace Engine {
             Skins.resize(Mesh.GetSkinMatrixCount(), FMatrix::Identity());
         }
 
-        Asset::FMeshData Deformed{Mesh.GetMeshData()};
-
-        // GPU와 같은 가중합으로 위치를 계산하여 실제 변형된 표면을 선택할 수 있게 합니다.
-        // 렌더링 자체는 GPU가 맡으므로 CPU 사본에서는 피킹과 경계 계산에 필요한 위치만 갱신합니다.
-        for (Index_t Vertex{}; Vertex < Deformed.GetPositions().size(); ++Vertex) {
-            const FVector Position{Mesh.GetMeshData().GetPositions()[Vertex]};
-            const Asset::FMeshImportSkinWeight& Influence{Mesh.GetSkinWeights()[Vertex]};
-            FVector Result{};
-            float Total{};
-
-            for (Index_t Slot{}; Slot < Asset::FMeshImportSkinWeight::MaxInfluences; ++Slot) {
-                // 쓰지 않는 칸은 본 인덱스 0, 가중치 0이므로 결과에 영향을 주지 않습니다.
-                const float Weight{Influence.GetWeights()[Slot]};
-
-                Result += Skins[Influence.GetBoneIndices()[Slot]].TransformPosition(Position) * Weight;
-                Total += Weight;
-            }
-
-            // 본 영향이 없는 정점은 원래 형상을 유지합니다.
-            Deformed.GetPositions()[Vertex] = Total > 0.0f ? Result / Total : Position;
-
-            if (!Deformed.GetPositions()[Vertex].IsFinite()) {
-                return false;
-            }
-        }
-
         // 모든 검증을 통과한 뒤에만 멤버를 교체하므로, 실패하면 이전 포즈가 그대로 유지됩니다.
-        Deformed.ComputeBounds();
-
         mLocalTransforms = LocalTransforms;
         mGlobalTransforms = std::move(Globals);
         mSkinMatrices = std::move(Skins);
-        mMeshData = std::move(Deformed);
         mRevision = Core::FRevision::Next();
 
         return true;
@@ -204,10 +184,66 @@ namespace Engine {
     }
 
     /**
-     * @brief 현재 포즈로 변형된 CPU 형상을 반환합니다.
+     * @brief 현재 스킨 행렬로 변형한 CPU 형상을 필요할 때 만들어 반환합니다.
      */
-    const Asset::FMeshData& FSkeletalMeshPose::GetMeshData() const {
-        return mMeshData;
+    const Asset::FMeshData& FSkeletalMeshPose::GetMeshData(const Asset::USkeletalMesh& Mesh) const {
+        if (!mRevision.IsValid() || mSkinMatrices.size() < Mesh.GetSkinMatrixCount()) {
+            return Mesh.GetMeshData();
+        }
+
+        std::shared_ptr<const Asset::FMeshData> Previous{mDeformed.lock()};
+
+        // 이 포즈의 이전 사본은 목록에서 빼고, 최신이면 가장 최근 위치에 다시 넣습니다.
+        if (Previous != nullptr) {
+            std::erase(RecentDeformedMeshes, Previous);
+
+            if (mDeformedRevision == mRevision) {
+                RecentDeformedMeshes.push_back(Previous);
+
+                return *Previous;
+            }
+
+            Previous.reset();
+        }
+
+        // 새 사본을 만들기 전에 자리를 비워 동시에 존재하는 개수를 넘기지 않습니다.
+        if (RecentDeformedMeshes.size() >= DeformedMeshLimit) {
+            RecentDeformedMeshes.erase(RecentDeformedMeshes.begin());
+        }
+
+        auto Deformed{std::make_shared<Asset::FMeshData>(Mesh.GetMeshData())};
+
+        // GPU와 같은 가중합으로 위치를 계산하여 실제 변형된 표면을 선택할 수 있게 합니다.
+        // 렌더링 자체는 GPU가 맡으므로 CPU 사본에서는 피킹에 필요한 위치와 경계만 갱신합니다.
+        for (Index_t Vertex{}; Vertex < Deformed->GetPositions().size(); ++Vertex) {
+            const FVector Position{Mesh.GetMeshData().GetPositions()[Vertex]};
+            const Asset::FMeshImportSkinWeight& Influence{Mesh.GetSkinWeights()[Vertex]};
+            FVector Result{};
+            float Total{};
+
+            for (Index_t Slot{}; Slot < Asset::FMeshImportSkinWeight::MaxInfluences; ++Slot) {
+                // 쓰지 않는 칸은 본 인덱스 0, 가중치 0이므로 결과에 영향을 주지 않습니다.
+                const float Weight{Influence.GetWeights()[Slot]};
+
+                Result += mSkinMatrices[Influence.GetBoneIndices()[Slot]].TransformPosition(Position) * Weight;
+                Total += Weight;
+            }
+
+            // 본 영향이 없는 정점은 원래 형상을 유지합니다.
+            Deformed->GetPositions()[Vertex] = Total > 0.0f ? Result / Total : Position;
+        }
+
+        Deformed->ComputeBounds();
+
+        mDeformed = Deformed;
+        mDeformedRevision = mRevision;
+        RecentDeformedMeshes.push_back(Deformed);
+
+        return *RecentDeformedMeshes.back();
+    }
+
+    bool FSkeletalMeshPose::HasMeshData() const {
+        return mDeformedRevision == mRevision && !mDeformed.expired();
     }
 
     /**
