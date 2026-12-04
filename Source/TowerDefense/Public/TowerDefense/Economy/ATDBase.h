@@ -31,6 +31,7 @@ namespace TowerDefense {
 
             bool InitializeDefaultComponents() override;
             void BeginPlay() override;
+            void Tick(float DeltaTime) override;
 
             TowerDefense::ETeam GetBaseTeam() const;
 
@@ -44,6 +45,8 @@ namespace TowerDefense {
              
             UPROPERTY(Edit, Serialize, Category = "Base")
             TowerDefense::ETeam mBaseTeam{ TowerDefense::ETeam::Ally };
+
+            bool TryProduceInfantry(Core::FString& Reason);
     };
 
 }

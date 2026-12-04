@@ -5,6 +5,8 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
+#include "TowerDefense/Units/ATDUnit.h"
 
 #include <utility>
 
@@ -58,21 +60,67 @@ namespace TowerDefense {
         return AddComponent(std::move(Building));
     }
 
-    void TowerDefense::ATDBase::BeginPlay() {
+    void TowerDefense::ATDBase::BeginPlay() 
+    {
         Engine::AActor::BeginPlay();
 
-        TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+        if (TowerDefense::UHealthComponent * Health{ GetHealthComponent() }) {
+            Health->SetTeam(mBaseTeam);
 
-        if (Health == nullptr) {
+            if (TowerDefense::ATDGameMode * GameMode{ TowerDefense::ATDGameMode::Get(this) }) {
+                GameMode->RegisterBase(Health);
+            }
+        }
+
+        // 생산 버튼은 아군 본진만 씁니다.
+        if (mBaseTeam != TowerDefense::ETeam::Ally) {
             return;
         }
 
-        // RegisterBase는 등록 순간의 Team을 읽으므로 반드시 SetTeam이 먼저입니다.
-        Health->SetTeam(mBaseTeam);
-
-        if (TowerDefense::ATDGameMode * GameMode{ TowerDefense::ATDGameMode::Get(this) }) {
-            GameMode->RegisterBase(Health);
+        if (TowerDefense::UTDBuildingComponent * Building{ GetBuildingComponent() }) {
+            Building->SetActionHandler([this](Core::FString& Reason) { return TryProduceInfantry(Reason); });
         }
+    }
+
+    void ATDBase::Tick(float DeltaTime)
+    {
+        Engine::AActor::Tick(DeltaTime);
+
+        const TowerDefense::UProductionComponent* Production{ GetProductionComponent() };
+        TowerDefense::UTDBuildingComponent* Building{ GetBuildingComponent() };
+
+        if (Production == nullptr || Building == nullptr) {
+            return;
+        }
+
+        // HUD가 매 프레임 남은 시간을 읽으므로 매 Tick 갱신합니다.
+        const Core::TArray<TowerDefense::FProductionOrder>& Queue{ Production->GetQueue() };
+        Building->SetProductionQueue(static_cast<Int32>(Queue.size()), Queue.empty() ? 0.0f : Queue.front().Remaining);
+    }
+
+    bool TowerDefense::ATDBase::TryProduceInfantry(Core::FString& Reason) {
+        Reason.clear();
+
+        TowerDefense::UProductionComponent* Production{ GetProductionComponent() };
+
+        if (Production == nullptr) {
+            Reason = "생산 불가";
+            return false;
+        }
+
+        if (static_cast<Int32>(Production->GetQueue().size()) >= Production->GetMaxQueueSize()) {
+            Reason = "대기열 가득 참";
+            return false;
+        }
+
+        const TowerDefense::Balance::FUnitStats& Stats{ TowerDefense::Balance::Infantry };
+
+        if (!Production->TryQueueUnit(TowerDefense::ATDUnit::StaticClass(), Stats.Cost, Stats.BuildTime)) {
+            Reason = "생산 불가";
+            return false;
+        }
+
+        return true;
     }
 
     TowerDefense::ETeam TowerDefense::ATDBase::GetBaseTeam() const {
@@ -94,5 +142,4 @@ namespace TowerDefense {
     TowerDefense::UTDBuildingComponent* TowerDefense::ATDBase::GetBuildingComponent() const {
         return static_cast<TowerDefense::UTDBuildingComponent*>(FindDefaultComponent(TowerDefense::UTDBuildingComponent::StaticClass(), Core::FName{ BuildingComponentName }));
     }
-
 }
