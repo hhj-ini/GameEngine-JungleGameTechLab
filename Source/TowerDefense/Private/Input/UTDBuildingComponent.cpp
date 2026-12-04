@@ -17,6 +17,31 @@ namespace TowerDefense {
         mRemainingSeconds = mQueueCount > 0 ? std::max(0.0f, RemainingSeconds) : 0.0f;
     }
 
+    void UTDBuildingComponent::SetCycleHandler(std::function<void()> Handler) {
+        mCycleHandler = std::move(Handler);
+        mCanCycle = static_cast<bool>(mCycleHandler);
+    }
+
+    void UTDBuildingComponent::SetProductionFront(const Core::FString& Name, float Seconds) {
+        mQueueName = Name;
+        mQueueSeconds = std::max(0.0f, Seconds);
+    }
+
+    void UTDBuildingComponent::SetProductionOption(const Core::FString& Name, Int32 Cost, float Seconds) {
+        mActionName = Name;
+        mActionCost = Cost;
+        mProductionSeconds = Seconds;
+    }
+
+    bool UTDBuildingComponent::RequestCycle(bool Requested) {
+        if (!Requested || !mCycleHandler || !IsSelectable()) {
+            return false;
+        }
+
+        mCycleHandler();
+        return true;
+    }
+
     void UTDBuildingComponent::SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange, float NextDamage) {
         mLevel = Level;
         mActionCost = NextCost;

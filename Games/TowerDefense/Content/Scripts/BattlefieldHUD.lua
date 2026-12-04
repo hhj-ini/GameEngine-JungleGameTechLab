@@ -153,14 +153,22 @@ local function updateBuilding(gold, placing)
         local count = building:GetProperty("QueueCount")
         local remaining = building:GetProperty("RemainingSeconds")
         local duration = building:GetProperty("ProductionSeconds")
+        -- 대기열에 병종이 섞일 수 있어 진행 중인 주문의 이름·시간은 따로 받는다.
+        local frontName = building:GetProperty("QueueName")
+        local frontSeconds = building:GetProperty("QueueSeconds")
+        if frontName == "" then frontName = action end
+        if frontSeconds <= 0 then frontSeconds = duration end
+        if building:GetProperty("CanCycle") then
+            title = title .. "   [X] 병종 전환"
+        end
         if count > 0 then
-            show("ProductionInfo", string.format("%s 생산 중 / %d초", action, math.ceil(remaining)))
+            show("ProductionInfo", string.format("%s 생산 중 / %d초", frontName, math.ceil(remaining)))
         else
             show("ProductionInfo", "대기열 비어 있음")
         end
         -- 대기 수량에서 현재 생산 중인 한 기를 뺀다.
         show("WaitingInfo", count > 1 and string.format("대기 %d기", count - 1) or "")
-        show("ProductionProgress", count > 0 and duration > 0 and math.max(0, 1 - remaining / duration) or -1)
+        show("ProductionProgress", count > 0 and frontSeconds > 0 and math.max(0, 1 - remaining / frontSeconds) or -1)
         action = string.format("%s 생산 / %d초", action, math.ceil(duration))
     else
         local level = building:GetProperty("Level")
@@ -395,6 +403,9 @@ local function handleInput(selected, handleCardAction, applySelection)
     elseif pending == "Building" and not placing and selectedBuilding and selectedBuilding:IsValid() then
         selectedBuilding:SetBoolProperty("ActionRequested", true)
         notice = selectedBuilding:GetProperty("ActionResult")
+    elseif not placing and selectedBuilding and selectedBuilding:IsValid() and Input.WasPressed(Key.X) then
+        -- 본진: 생산 버튼이 넣을 병종을 바꾼다. 전환이 없는 건물은 요청을 무시한다.
+        selectedBuilding:SetBoolProperty("CycleRequested", true)
     end
 
     updateBuilding(gold, placing)

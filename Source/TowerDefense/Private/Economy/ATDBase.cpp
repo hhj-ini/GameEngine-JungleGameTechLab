@@ -131,8 +131,11 @@ namespace TowerDefense {
         }
 
         if (TowerDefense::UTDBuildingComponent * Building{ GetBuildingComponent() }) {
-            Building->SetActionHandler([this](Core::FString& Reason) { return TryProduceInfantry(Reason); });
+            Building->SetActionHandler([this](Core::FString& Reason) { return TryProduceUnit(Reason); });
+            Building->SetCycleHandler([this] { SelectNextUnit(); });
         }
+
+        ApplyProductionOption();
     }
 
     void ATDBase::Tick(float DeltaTime)
@@ -149,9 +152,43 @@ namespace TowerDefense {
         // HUD가 매 프레임 남은 시간을 읽으므로 매 Tick 갱신합니다.
         const Core::TArray<TowerDefense::FProductionOrder>& Queue{ Production->GetQueue() };
         Building->SetProductionQueue(static_cast<Int32>(Queue.size()), Queue.empty() ? 0.0f : Queue.front().Remaining);
+
+        if (Queue.empty()) {
+            Building->SetProductionFront({}, 0.0f);
+            return;
+        }
+
+        // 대기열 맨 앞 병종의 이름을 수치표에서 찾습니다. 템플릿 이름이 곧 병종 구분입니다.
+        const TowerDefense::FProductionOrder& Front{ Queue.front() };
+        Core::FString FrontName{ Front.TemplateName };
+
+        for (const TowerDefense::Balance::FUnitStats& Stats : TowerDefense::Balance::ProducibleUnits) {
+            if (Front.TemplateName == Stats.TemplateName) {
+                FrontName = Stats.DisplayName;
+                break;
+            }
+        }
+
+        Building->SetProductionFront(FrontName, Front.BuildTime);
     }
 
-    bool TowerDefense::ATDBase::TryProduceInfantry(Core::FString& Reason) {
+    void TowerDefense::ATDBase::SelectNextUnit() {
+        mUnitIndex = (mUnitIndex + 1) % TowerDefense::Balance::ProducibleUnitCount;
+        ApplyProductionOption();
+    }
+
+    void TowerDefense::ATDBase::ApplyProductionOption() {
+        const TowerDefense::Balance::FUnitStats* Stats{ TowerDefense::Balance::FindProducibleUnit(mUnitIndex) };
+        TowerDefense::UTDBuildingComponent* Building{ GetBuildingComponent() };
+
+        if (Stats == nullptr || Building == nullptr || mBaseTeam != TowerDefense::ETeam::Ally) {
+            return;
+        }
+
+        Building->SetProductionOption(Stats->DisplayName, Stats->Cost, Stats->BuildTime);
+    }
+
+    bool TowerDefense::ATDBase::TryProduceUnit(Core::FString& Reason) {
         Reason.clear();
 
         TowerDefense::UProductionComponent* Production{ GetProductionComponent() };
@@ -166,9 +203,9 @@ namespace TowerDefense {
             return false;
         }
 
-        const TowerDefense::Balance::FUnitStats& Stats{ TowerDefense::Balance::Infantry };
+        const TowerDefense::Balance::FUnitStats* Stats{ TowerDefense::Balance::FindProducibleUnit(mUnitIndex) };
 
-        if (!Production->TryQueueUnit(TowerDefense::ATDUnit::StaticClass(), Stats.Cost, Stats.BuildTime)) {
+        if (Stats == nullptr || !Production->TryQueueUnit(TowerDefense::ATDUnit::StaticClass(), Stats->Cost, Stats->BuildTime, Stats->TemplateName)) {
             Reason = "생산 불가";
             return false;
         }

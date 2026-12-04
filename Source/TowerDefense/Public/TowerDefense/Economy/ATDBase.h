@@ -46,7 +46,23 @@ namespace TowerDefense {
             UPROPERTY(Edit, Serialize, Category = "Base")
             TowerDefense::ETeam mBaseTeam{ TowerDefense::ETeam::Ally };
 
-            bool TryProduceInfantry(Core::FString& Reason);
+            /**
+             * @brief 지금 고른 병종을 골드를 내고 대기열에 넣습니다.
+             */
+            bool TryProduceUnit(Core::FString& Reason);
+
+            /**
+             * @brief 다음 병종으로 넘기고 생산 버튼 표시를 바꿉니다. 끝이면 처음으로 돌아갑니다.
+             */
+            void SelectNextUnit();
+
+            /**
+             * @brief 고른 병종의 이름·비용·생산 시간을 생산 버튼에 반영합니다.
+             */
+            void ApplyProductionOption();
+
+            // Balance::ProducibleUnits에서 지금 고른 병종 번호입니다.
+            Int32 mUnitIndex{};
 
             /**
              * @brief 진영에 맞는 성 메시(아군 파랑, 적 빨강)로 조각을 바꿉니다.
