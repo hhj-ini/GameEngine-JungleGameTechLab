@@ -87,6 +87,9 @@ namespace TowerDefense {
         Int32 mTowerCost{-1};
 
         UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
+        float mTowerPreviewRange{6.0f};
+
+        UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
         float mGridCellSize{2.0f};
 
         UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))

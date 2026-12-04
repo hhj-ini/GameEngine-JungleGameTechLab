@@ -1,4 +1,5 @@
 local controller, mode, preview
+local rangeMarker
 local selectedBuilding
 local inspectedHealth, inspectedName
 local labels = {}
@@ -115,7 +116,33 @@ local function updateBuilding(gold, placing)
     show("ActionEnabled", affordable)
 end
 
+local function hideRange()
+    if rangeMarker and rangeMarker:IsValid() then
+        rangeMarker:SetVisible(false)
+    end
+end
+
+local function showRange(center, radius)
+    if not radius or radius <= 0 then
+        hideRange()
+        return
+    end
+
+    -- 링 원본의 바깥 반지름은 1.18m다. 지면과의 높이 차는 유지한다.
+    local pose = Transform.new()
+    pose.Location = center
+    pose.Scale = Vector.new(radius / 1.18, radius / 1.18, 1)
+    if rangeMarker and rangeMarker:IsValid() then
+        rangeMarker:SetActorTransform(pose)
+        rangeMarker:SetVisible(true)
+    else
+        rangeMarker = World.SpawnMarkerMesh("Tower Range", "Meshes/SelectionRing.masset",
+            "Materials/SelectionRingGreen.masset", pose)
+    end
+end
+
 local function hidePreview()
+    hideRange()
     if preview and preview:IsValid() then
         preview:SetVisible(false)
     end
@@ -136,6 +163,7 @@ local function showPreview(center, size, blocked)
         lastBlocked = blocked
     end
     preview:SetVisible(true)
+    showRange(center, controller:GetProperty("TowerPreviewRange"))
 end
 
 local function updatePlacement()
@@ -324,5 +352,8 @@ end
 
 function EndPlay()
     hidePreview()
+    if rangeMarker and rangeMarker:IsValid() then
+        World.DestroyActor(rangeMarker)
+    end
     World.BattlefieldHUD = nil
 end
