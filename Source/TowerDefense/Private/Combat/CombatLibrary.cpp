@@ -94,6 +94,11 @@ namespace TowerDefense::Combat {
             }
         }
 
+        // 격자 분할 전후 비교용 비용 누계입니다. GameMode가 1초마다 로그로 남기고 비웁니다.
+        ++GTargetQueryStats.Calls;
+        GTargetQueryStats.Candidates += GameMode->GetCombatants().size();
+        GTargetQueryStats.Seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - Start).count();
+
         return Targets;
     }
 
