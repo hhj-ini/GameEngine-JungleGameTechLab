@@ -6,7 +6,12 @@
 
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Units/ATDUnit.h"
+#include "Core/Log/Log.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "CoreUObject/Reflection/UClass.h"
 #include "Engine/AActor.h"
+#include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
 
 namespace TowerDefense {
@@ -117,14 +122,63 @@ namespace TowerDefense {
             return nullptr;
         }
 
+        // ATDUnit은 맵의 템플릿을 본떠 만듭니다. 그냥 SpawnActor하면 메시·애니·명령 받기가 비어 보이지도, 클릭되지도 않습니다.
+        // 순서는 웨이브 스포너와 같습니다: 지연 스폰 → 위치 → 템플릿 복사 → FinishSpawning(여기서 BeginPlay).
+        if (Order.UnitClass->IsChildOf(TowerDefense::ATDUnit::StaticClass()))
+        {
+            const TowerDefense::ATDUnit* Template{ FindUnitTemplate() };
+
+            if (Template == nullptr)
+            {
+                UE_LOG(LogTemp, Warning, "[Production] {}: template '{}' not found", Owner->GetName(), mUnitTemplateName);
+                return nullptr;
+            }
+
+            auto* Unit{ CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(Order.UnitClass)) };
+
+            if (Unit == nullptr)
+            {
+                return nullptr;
+            }
+
+            Unit->SetActorLocation(Owner->GetActorLocation() + mSpawnOffset);
+            Unit->CopySpawnSettingsFrom(*Template);
+            Unit->FinishSpawning();
+            UE_LOG(LogTemp, Log, "[Production] {}: produced {}", Owner->GetName(), Unit->GetName());
+            return Unit;
+        }
+
         Engine::AActor* Unit{ World->SpawnActor(Order.UnitClass) };
 
-        if (Unit != nullptr) 
+        if (Unit != nullptr)
         {
             Unit->SetActorLocation(Owner->GetActorLocation() + mSpawnOffset);
         }
 
         return Unit;
+    }
+
+    const TowerDefense::ATDUnit* UProductionComponent::FindUnitTemplate() const
+    {
+        const Engine::AActor* Owner{ GetOwner() };
+        const Engine::UWorld* World{ Owner != nullptr ? Owner->GetWorld() : nullptr };
+
+        if (World == nullptr || World->GetPersistentLevel() == nullptr)
+        {
+            return nullptr;
+        }
+
+        for (const auto& Actor : World->GetPersistentLevel()->GetActors())
+        {
+            const auto* Unit{ CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get()) };
+
+            if (Unit != nullptr && Unit->IsSpawnTemplate() && Unit->GetName() == mUnitTemplateName)
+            {
+                return Unit;
+            }
+        }
+
+        return nullptr;
     }
 
 }

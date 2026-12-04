@@ -178,6 +178,8 @@ namespace Game {
             return false;
         }
 
+        Context->GetWorld()->SetScenePath(Startup);
+
         if (Context->GetWorld()->GetActiveCamera() == nullptr) {
             Error = "The startup scene requires an active world camera. Set one in the editor and save the scene.";
 
