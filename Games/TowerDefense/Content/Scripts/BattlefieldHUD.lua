@@ -62,7 +62,6 @@ local function clearBuilding()
     show("BuildingInfo", "")
     show("UpgradeInfo", "")
     show("ActionInfo", "")
-    hideProduction()
 end
 
 local function selectBuilding(target)
@@ -151,18 +150,7 @@ local function updateBuilding(placing)
     local action = building:GetProperty("ActionName")
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
-        local count = building:GetProperty("QueueCount")
-        local remaining = building:GetProperty("RemainingSeconds")
-        local duration = building:GetProperty("ProductionSeconds")
-        if count > 0 then
-            show("ProductionInfo", string.format("%s 생산 중 / %d초", action, math.ceil(remaining)))
-        else
-            show("ProductionInfo", "대기열 비어 있음")
-        end
-        -- 대기 수량에서 현재 생산 중인 한 기를 뺀다.
-        show("WaitingInfo", count > 1 and string.format("대기 %d기", count - 1) or "")
-        show("ProductionProgress", count > 0 and duration > 0 and math.max(0, 1 - remaining / duration) or -1)
-        action = string.format("%s 생산 / %d초", action, math.ceil(duration))
+        action = string.format("%s 생산 / %d초", action, math.ceil(building:GetProperty("ProductionSeconds")))
     else
         local level = building:GetProperty("Level")
         title = string.format("%s   Lv.%d", title, level)
@@ -173,6 +161,21 @@ local function updateBuilding(placing)
     end
     show("BuildingInfo", title)
     return action
+end
+
+local function updateProduction(building)
+    local count = building and building:GetProperty("QueueCount") or 0
+    if count == 0 then
+        hideProduction()
+        return
+    end
+
+    local remaining = building:GetProperty("RemainingSeconds")
+    local duration = building:GetProperty("ProductionSeconds")
+    show("ProductionInfo", string.format("%s 생산 · %d초", building:GetProperty("ActionName"), math.ceil(remaining)))
+    -- 맨 앞 한 기는 생산 중이고 나머지만 대기 수량입니다.
+    show("WaitingInfo", count > 1 and string.format("+%d", count - 1) or "")
+    show("ProductionProgress", duration > 0 and math.max(0, 1 - remaining / duration) or -1)
 end
 
 local function showBuildingAction(building, action, gold)
@@ -326,9 +329,9 @@ local function handleInput(selected, handleCardAction, applySelection)
 
     local gold = mode:GetProperty("Gold")
     local wave = mode:GetProperty("CurrentWave")
-    local waveText = "웨이브 대기"
+    local waveText = "Wave 대기"
     if wave >= 0 then
-        waveText = string.format("웨이브 %d%s", wave, mode:GetProperty("WaveActive") and "" or " 완료")
+        waveText = string.format("Wave %d%s", wave, mode:GetProperty("WaveActive") and "" or " 완료")
     end
     show("StatusInfo", string.format("골드 %d   %s", gold, waveText))
 
@@ -345,6 +348,7 @@ local function handleInput(selected, handleCardAction, applySelection)
             controller:SetBoolProperty("PlacementActive", false)
         end
         hidePreview()
+        hideProduction()
         local victory = mode:GetProperty("Victory")
         if pending == "Restart" then
             restartError = World.OpenScene("Maps/Main.masset") and "" or "전장을 다시 열 수 없습니다"
@@ -357,6 +361,10 @@ local function handleInput(selected, handleCardAction, applySelection)
         show("UnitActionsVisible", false)
         return true, true
     end
+
+    local base = mode:GetActorProperty("ProductionBase")
+    local productionBuilding = base and base:GetComponentByClass("UTDBuildingComponent")
+    updateProduction(productionBuilding)
 
     if Input.WasPressed(Key.K) then
         traceEnabled = not traceEnabled
@@ -401,8 +409,7 @@ local function handleInput(selected, handleCardAction, applySelection)
     local unitActions = not placing and not selectedBuilding and next(selected) ~= nil
     local actionBuilding = selectedBuilding
     if unitActions then
-        local base = mode:GetActorProperty("ProductionBase")
-        actionBuilding = base and base:GetComponentByClass("UTDBuildingComponent")
+        actionBuilding = productionBuilding
         if actionBuilding then
             action = actionBuilding:GetProperty("ActionName") .. " 생산"
         end

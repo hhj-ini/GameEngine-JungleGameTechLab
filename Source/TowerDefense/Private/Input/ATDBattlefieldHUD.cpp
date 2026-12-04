@@ -426,7 +426,8 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-        for (auto* Panel : {mCommandConsole.Get(), mMinimapFrame.Get(), mControlsPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
+        for (auto* Panel : {mCommandConsole.Get(), mMinimapFrame.Get(), mControlsPanel.Get(),
+                            mStatusPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                 return true;
             }
