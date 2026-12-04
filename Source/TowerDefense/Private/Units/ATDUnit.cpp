@@ -23,6 +23,7 @@
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
+#include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/ULevel.h"
 #include "Core/Log/Log.h"
 #include "Engine/UWorld.h"
@@ -138,6 +139,41 @@ namespace TowerDefense {
                     std::abs(Bounds.mMaximum.y - Center.y), std::abs(Bounds.mMinimum.y - Center.y)});
             }
             return Radius;
+        }
+
+        /**
+         * @brief 상대 기준으로 내가 움직일 때, 두 원(반지름 합 Radius)이 처음 닿는 시각(초)입니다. Horizon초 안에 안 닿으면 −1입니다.
+         * @details 상대 위치 P(나 → 상대), 상대 속도 V(내 속도 − 상대 속도)일 때 t초 뒤 거리는 |P − V·t|입니다.
+         *          |P − V·t| = Radius를 t에 대해 풀면 (V·V)t² − 2(P·V)t + (P·P − R²) = 0. 작은 근이 처음 닿는 시각입니다.
+         *          예: 나 (0,0) 3m/s로 +X, 상대 (3,0) 3m/s로 −X, 반지름 합 0.7
+         *              → P (3,0), V (6,0) → 36t² − 36t + 8.51 = 0 → t ≈ 0.38초 → 0.5초 안이라 "부딪힘".
+         */
+        float TimeToCollision(const FVector& RelativePosition, const FVector& RelativeVelocity, float Radius, float Horizon) {
+            const float PP{RelativePosition.x * RelativePosition.x + RelativePosition.y * RelativePosition.y};
+            const float RR{Radius * Radius};
+
+            // 이미 겹쳐 있으면 지금(0초) 부딪힌 것으로 봅니다. 이 경우는 밀어내기가 맡습니다.
+            if (PP < RR) {
+                return 0.0f;
+            }
+
+            const float VV{RelativeVelocity.x * RelativeVelocity.x + RelativeVelocity.y * RelativeVelocity.y};
+            const float PV{RelativePosition.x * RelativeVelocity.x + RelativePosition.y * RelativeVelocity.y};
+
+            // 서로 거의 같은 속도(상대 속도 0)이거나 멀어지는 중(P·V ≤ 0)이면 부딪히지 않습니다.
+            if (VV < 0.0001f || PV <= 0.0f) {
+                return -1.0f;
+            }
+
+            const float Discriminant{PV * PV - VV * (PP - RR)};
+
+            // 판별식 < 0: 가장 가까이 지나가도 반지름 합보다 멀다 = 스쳐 지나감.
+            if (Discriminant < 0.0f) {
+                return -1.0f;
+            }
+
+            const float Time{(PV - std::sqrt(Discriminant)) / VV};
+            return Time <= Horizon ? Time : -1.0f;
         }
 
         /**
@@ -289,7 +325,11 @@ namespace TowerDefense {
                 break;
         }
 
-        // 걷는 방향이 정해진 뒤에 밀어내기를 더합니다.
+        // 걷는 방향이 정해진 뒤, 그 방향으로 부딪힐지 예측하고(RVO 1단계) 밀어내기를 더합니다.
+        if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
+            PredictCollision();
+        }
+
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
             ApplySeparation();
         }
@@ -336,6 +376,65 @@ namespace TowerDefense {
 
         if (Push.LengthSquared() > 0.0001f) {
             AddMovementInput(Push, Weight);
+        }
+    }
+
+    void TowerDefense::ATDUnit::PredictCollision() {
+        // 언리얼 DeltaTimeToPredict와 같은 0.5초 앞을 봅니다.
+        constexpr float Horizon{0.5f};
+
+        const Engine::UWorld* World{GetWorld()};
+        const Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()};
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+
+        if (World == nullptr || World->GetPersistentLevel() == nullptr || Movement == nullptr || Capsule == nullptr) {
+            return;
+        }
+
+        // 이번 프레임에 걸으려는 속도 = 입력 방향(길이 최대 1) × 최고 속도. 예: 입력 (1,0), 6m/s → (6,0).
+        FVector Desired{GetPendingMovementInputVector()};
+        Desired.z = 0.0f;
+
+        if (Desired.Length() > 1.0f) {
+            Desired = Desired.Normalized();
+        }
+
+        Desired = Desired * Movement->GetMaxWalkSpeed();
+
+        const FVector Self{GetActorLocation()};
+        const float SelfRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
+        const TowerDefense::ATDUnit* Soonest{};
+        float SoonestTime{Horizon + 1.0f};
+
+        for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
+            const auto* Other{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
+
+            if (Other == nullptr || Other == this || Other->mIsSpawnTemplate || Other->IsPendingDestroy() || Other->mState == TowerDefense::EUnitState::Dead) {
+                continue;
+            }
+
+            const Engine::UCharacterMovementComponent* OtherMovement{Other->GetCharacterMovement()};
+            const Engine::UCapsuleComponent* OtherCapsule{Other->GetCapsuleComponent()};
+            const FVector OtherVelocity{OtherMovement != nullptr ? OtherMovement->GetVelocity() : FVector{}};
+            const float Radius{SelfRadius + (OtherCapsule != nullptr ? OtherCapsule->GetScaledCapsuleRadius().GetBase() : SelfRadius)};
+
+            const float Time{TimeToCollision(Other->GetActorLocation() - Self, Desired - OtherVelocity, Radius, Horizon)};
+
+            // 0초(이미 겹침)는 밀어내기 몫이라 빼고, 가장 빨리 부딪힐 상대를 고릅니다.
+            if (Time > 0.0f && Time < SoonestTime) {
+                SoonestTime = Time;
+                Soonest = Other;
+            }
+        }
+
+        if (Soonest != mPredictedHit) {
+            if (Soonest != nullptr) {
+                UE_LOG(LogTemp, Log, "[RVO] {}: will hit {} in {:.2f}s (speed {:.1f}m/s)", GetName(), Soonest->GetName(), SoonestTime, Desired.Length());
+            } else {
+                UE_LOG(LogTemp, Log, "[RVO] {}: path clear", GetName());
+            }
+
+            mPredictedHit = Soonest;
         }
     }
 

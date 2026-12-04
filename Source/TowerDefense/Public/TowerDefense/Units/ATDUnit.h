@@ -144,6 +144,14 @@ namespace TowerDefense {
         void ApplySeparation();
 
         /**
+         * @brief RVO 1단계: 지금 걸으려는 속도로 0.5초 안에 다른 유닛과 부딪히는지 예측합니다. 아직 피하지는 않고 로그만 남깁니다.
+         * @details 언리얼 UAvoidanceManager처럼 0.5초 앞을 봅니다. 언리얼은 충돌 원뿔(평면 두 장)로 검사하지만,
+         *          여기서는 "상대 기준으로 내가 움직이는 선이 반지름 합 원에 닿는 시각"을 직접 구합니다. 뜻은 같습니다.
+         *          가장 빨리 부딪힐 상대가 바뀔 때만 로그를 남깁니다.
+         */
+        void PredictCollision();
+
+        /**
          * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
          */
         void UpdateAttack(float DeltaTime);
@@ -229,6 +237,11 @@ namespace TowerDefense {
         void UpdateStateText();
 
         TowerDefense::EUnitState mState{TowerDefense::EUnitState::Idle};
+
+        /**
+         * @brief RVO 1단계 로그용: 지난 프레임에 가장 빨리 부딪힐 것으로 예측한 유닛입니다. 바뀔 때만 로그를 남기려고 비교에만 씁니다.
+         */
+        const TowerDefense::ATDUnit* mPredictedHit{};
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
         CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};
