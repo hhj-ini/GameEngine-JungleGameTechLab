@@ -73,11 +73,8 @@ namespace TowerDefense {
             return;
         }
 
-        // 가장자리에서는 표시를 포인터 반대편으로 옮겨 모양 전체가 보이게 합니다.
-        auto Rect{Icon->ComputeRect({0, 0, ViewportSize.x, ViewportSize.y})};
-        const float Right{mOrderCursor.x + Rect.mX}, Bottom{mOrderCursor.y + Rect.mY};
-        Rect.mX = Right + Rect.mWidth <= ViewportSize.x ? Right : std::max(0.0f, mOrderCursor.x - Rect.mX - Rect.mWidth);
-        Rect.mY = Bottom + Rect.mHeight <= ViewportSize.y ? Bottom : std::max(0.0f, mOrderCursor.y - Rect.mY - Rect.mHeight);
+        // 조준점의 정렬 기준을 실제 피킹 좌표에 고정합니다.
+        const auto Rect{Icon->ComputeRect({mOrderCursor.x, mOrderCursor.y, ViewportSize.x, ViewportSize.y})};
 
         const auto& Color{Icon->GetColorAndOpacity()};
         const auto Depth{Icon->GetZOrder()};
