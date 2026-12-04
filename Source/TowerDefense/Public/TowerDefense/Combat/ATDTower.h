@@ -43,8 +43,13 @@ namespace TowerDefense {
 
         private:
             void ApplyLevelStats();
+            void ApplyLevelVisual();
             void RefreshUpgradeState();
 
+            /**
+             * @brief 현재 단계입니다. 맵에 2·3단계 타워를 바로 놓을 수 있게 저장합니다.
+             */
+            UPROPERTY(Edit, Serialize, Category = "Tower")
             Int32 mLevel{ 1 };
     };
 
