@@ -425,6 +425,9 @@ end
 
 function Tick(dt)
     local kind, x, y = handleInput(dt)
+    if World.BattlefieldHUD then
+        World.BattlefieldHUD.refreshSelectionPanel(selected)
+    end
     World.BattlefieldOrders.showCursor(kind, x, y)
     World.BattlefieldOrders.updateFocusMarkers(selected)
 end

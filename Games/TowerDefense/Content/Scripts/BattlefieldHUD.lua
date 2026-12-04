@@ -59,9 +59,6 @@ local function clearBuilding()
     inspectedHealth, inspectedName = nil, nil
     notice = ""
     orderNotice = ""
-    show("BuildingInfo", "")
-    show("UpgradeInfo", "")
-    show("ActionInfo", "")
 end
 
 local function selectBuilding(target)
@@ -136,20 +133,12 @@ local function upgradeStats(building, attack)
     return table.concat(parts, "   ")
 end
 
-local function updateBuilding(placing)
-    local building = selectedBuilding
-    if not building then
-        return
-    end
-    if not building:IsValid() or not building:SetBoolProperty("SelectionRequested", true) then
-        clearBuilding()
-        return
-    end
-
+local function updateBuilding(building, placing)
     local title = building:GetProperty("DisplayName")
     local action = building:GetProperty("ActionName")
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
+        show("UpgradeInfo", "")
         action = string.format("%s 생산 / %d초", action, math.ceil(building:GetProperty("ProductionSeconds")))
     else
         local level = building:GetProperty("Level")
@@ -172,7 +161,7 @@ local function updateProduction(building)
 
     local remaining = building:GetProperty("RemainingSeconds")
     local duration = building:GetProperty("ProductionSeconds")
-    show("ProductionInfo", string.format("%s 생산 · %d초", building:GetProperty("ActionName"), math.ceil(remaining)))
+    show("ProductionInfo", string.format("%s 생산 / %d초", building:GetProperty("ActionName"), math.ceil(remaining)))
     -- 맨 앞 한 기는 생산 중이고 나머지만 대기 수량입니다.
     show("WaitingInfo", count > 1 and string.format("+%d", count - 1) or "")
     show("ProductionProgress", duration > 0 and math.max(0, 1 - remaining / duration) or -1)
@@ -187,6 +176,57 @@ local function showBuildingAction(building, action, gold)
     local affordable = gold >= cost
     show("ActionInfo", string.format("%s\n%dG%s", action, cost, affordable and "" or " / 골드 부족"))
     show("ActionEnabled", affordable)
+end
+
+local function getProductionBuilding()
+    local base = mode:GetActorProperty("ProductionBase")
+    return base and base:GetComponentByClass("UTDBuildingComponent")
+end
+
+-- 선택 입력이 끝난 뒤 이번 프레임에 그릴 패널과 명령을 함께 정합니다.
+local function refreshSelectionPanel(selected)
+    if not mode or not mode:IsValid() or not controller or not controller:IsValid() then
+        return
+    end
+
+    local locked = isLocked()
+    local placing = controller:GetProperty("PlacementActive")
+    local unitActions = not locked and not placing and not inspectedHealth and not selectedBuilding and next(selected) ~= nil
+    local building, action
+    if not locked and selectedBuilding then
+        building = selectedBuilding
+        action = updateBuilding(building, placing)
+    else
+        local title = ""
+        if not locked and inspectedHealth then
+            title = string.format("%s   HP %.0f / %.0f", inspectedName,
+                math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP")))
+        end
+        show("BuildingInfo", title)
+        show("UpgradeInfo", "")
+        if unitActions then
+            building = getProductionBuilding()
+            if building then
+                action = building:GetProperty("ActionName") .. " 생산"
+            end
+        end
+    end
+
+    local gold = mode:GetProperty("Gold")
+    showBuildingAction(building, not placing and action, gold)
+    show("UnitActionsVisible", unitActions)
+    if locked or inspectedHealth then
+        show("BuildInfo", "")
+    elseif placing then
+        show("BuildInfo", "좌클릭 설치 / 우클릭 취소")
+        show("BuildEnabled", true)
+    else
+        local cost = controller:GetProperty("TowerCost")
+        local affordable = cost < 0 or gold >= cost
+        local price = cost < 0 and "" or string.format(" / %dG", cost)
+        show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " / 골드 부족"))
+        show("BuildEnabled", affordable)
+    end
 end
 
 local function hideRange()
@@ -356,15 +396,10 @@ local function handleInput(selected, handleCardAction, applySelection)
         show("Notice", restartError)
         show("ResultTitle", victory and "승리" or "패배")
         show("ResultReason", victory and "적 본진 파괴" or "아군 본진 파괴")
-        show("BuildInfo", "")
-        show("ActionInfo", "")
-        show("UnitActionsVisible", false)
         return true, true
     end
 
-    local base = mode:GetActorProperty("ProductionBase")
-    local productionBuilding = base and base:GetComponentByClass("UTDBuildingComponent")
-    updateProduction(productionBuilding)
+    updateProduction(getProductionBuilding())
 
     if Input.WasPressed(Key.K) then
         traceEnabled = not traceEnabled
@@ -379,11 +414,6 @@ local function handleInput(selected, handleCardAction, applySelection)
     if inspectedHealth then
         hidePreview()
         if inspectedHealth:IsValid() and inspectedHealth:GetProperty("LivingEnemy") then
-            show("BuildingInfo", string.format("%s   HP %.0f / %.0f", inspectedName,
-                math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP"))))
-            show("BuildInfo", "")
-            show("ActionInfo", "")
-            show("UnitActionsVisible", false)
             show("Notice", orderNotice)
             -- 전장 클릭과 부대 호출은 계속 받아 열람을 끝낼 수 있게 한다.
             return pending ~= ""
@@ -405,23 +435,18 @@ local function handleInput(selected, handleCardAction, applySelection)
         notice = ""
     end
 
-    local action = updateBuilding(placing)
+    if selectedBuilding and (not selectedBuilding:IsValid() or not selectedBuilding:SetBoolProperty("SelectionRequested", true)) then
+        clearBuilding()
+    end
     local unitActions = not placing and not selectedBuilding and next(selected) ~= nil
-    local actionBuilding = selectedBuilding
-    if unitActions then
-        actionBuilding = productionBuilding
+    if pending == "Building" and not placing then
+        local actionBuilding = selectedBuilding or (unitActions and getProductionBuilding())
         if actionBuilding then
-            action = actionBuilding:GetProperty("ActionName") .. " 생산"
+            actionBuilding:SetBoolProperty("ActionRequested", true)
+            notice = actionBuilding:GetProperty("ActionResult")
+            orderNotice = ""
         end
     end
-    if pending == "Building" and not placing and actionBuilding then
-        actionBuilding:SetBoolProperty("ActionRequested", true)
-        notice = actionBuilding:GetProperty("ActionResult")
-        orderNotice = ""
-        gold = mode:GetProperty("Gold")
-    end
-    showBuildingAction(actionBuilding, not placing and action, gold)
-    show("UnitActionsVisible", unitActions)
     if unitActions and (pending == "AttackMove" or pending == "Stop") then
         World.BattlefieldOrders.handleTargeting(selected, pending)
     end
@@ -437,8 +462,6 @@ local function handleInput(selected, handleCardAction, applySelection)
             notice = updatePlacement(applySelection)
         end
         show("Notice", notice)
-        show("BuildInfo", "좌클릭 설치 / 우클릭 취소")
-        show("BuildEnabled", true)
         return true, true
     end
 
@@ -448,11 +471,6 @@ local function handleInput(selected, handleCardAction, applySelection)
     else
         hideRange()
     end
-    local cost = controller:GetProperty("TowerCost")
-    local affordable = cost < 0 or gold >= cost
-    local price = cost < 0 and "" or string.format(" / %dG", cost)
-    show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " / 골드 부족"))
-    show("BuildEnabled", affordable)
     if controller:GetProperty("AttackTargeting") then
         orderNotice = ""
         show("Notice", "적 또는 지면 클릭   우클릭/Esc 취소")
@@ -476,6 +494,7 @@ function BeginPlay()
     end
     World.BattlefieldHUD = {
         handleInput = handleInput,
+        refreshSelectionPanel = refreshSelectionPanel,
         clearBuilding = clearBuilding,
         selectBuilding = selectBuilding,
         focusSelection = focusSelection,
