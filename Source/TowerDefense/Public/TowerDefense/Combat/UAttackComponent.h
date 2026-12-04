@@ -64,6 +64,10 @@ namespace TowerDefense {
         float GetSplashRadius() const;
         Engine::AActor* GetTarget() const;
 
+        void SetRange(float Range);
+        void SetDamage(float Damage);
+        void SetCooldown(float Cooldown);
+
         /**
          * @brief 발사체 클래스를 정합니다. nullptr이면 즉시 판정입니다.
          * @note 리플렉션이 클래스 참조 UPROPERTY를 지원하는지 확인 전이라 코드로만 설정합니다.
@@ -77,7 +81,7 @@ namespace TowerDefense {
          * @brief 공격이 닿는 거리입니다. 사거리 데칼(D)도 이 값을 씁니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Attack", Meta = (LuaReadable = "true"))
-        float mRange{150.0f};
+        float mRange{6.0f};
 
         /**
          * @brief 한 번 공격의 피해량입니다.
