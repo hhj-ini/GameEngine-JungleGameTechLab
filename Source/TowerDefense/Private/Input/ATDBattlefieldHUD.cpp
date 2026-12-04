@@ -1,4 +1,6 @@
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
+#include "Asset/FAssetManager.h"
+#include "Core/FilePath.h"
 #include "Asset/FMeshData.h"
 #include "Asset/UMaterial.h"
 #include "Asset/UTexture2D.h"
@@ -45,6 +47,7 @@ namespace TowerDefense {
             DrawMinimap(OutDrawList, *View);
         }
         DrawOrderCursor(OutDrawList, ViewportSize);
+        DrawCommandTooltip(OutDrawList, ViewportSize);
 
         const float X{mSelectionRect.x}, Y{mSelectionRect.y};
         const float Width{mSelectionRect.z}, Height{mSelectionRect.w};
@@ -130,6 +133,16 @@ namespace TowerDefense {
         mCommandConsole = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("CommandConsole")));
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
+
+        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton"};
+        for (size_t Index{}; Index < Names.size(); ++Index) {
+            auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Names[Index]))};
+            mCommandButtons[Index] = CoreUObject::MakeObjectRef(Button);
+            if (Button) {
+                Button->SetHoveredColor({0.22f, 0.31f, 0.33f, 1.0f});
+                Button->SetPressedColor({0.10f, 0.16f, 0.18f, 1.0f});
+            }
+        }
 
         if (auto* Restart{CoreUObject::Cast<Engine::UButton>(FindWidget("RestartButton"))}) {
             Restart->GetOnClicked().Add([this]() { mPendingAction = "Restart"; });
@@ -241,6 +254,52 @@ namespace TowerDefense {
         return true;
     }
 
+    void ATDBattlefieldHUD::ShowDecoration(const Core::FString& Name, bool Visible) {
+        if (auto* Widget{FindWidget(Name)}) {
+            Widget->SetVisibility(Visible ? Engine::ESlateVisibility::HitTestInvisible : Engine::ESlateVisibility::Collapsed);
+        }
+    }
+
+    bool ATDBattlefieldHUD::SetGoldText(const Core::FString& Text) {
+        mGoldText = Text;
+        SetWidgetText("GoldAmount", Text);
+        ShowDecoration("GoldIcon", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetBuildPrice(const Core::FString& Text) {
+        mBuildPrice = Text;
+        SetWidgetText("BuildPrice", Text);
+        ShowDecoration("BuildCoin", !Text.empty());
+        if (auto* Caption{CoreUObject::Cast<Engine::UTextBlock>(FindWidget("BuildCaption"))}) {
+            Caption->SetVerticalAlignment(Text.empty() ? Engine::EWidgetVerticalAlignment::Center : Engine::EWidgetVerticalAlignment::Top);
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetActionPrice(const Core::FString& Text) {
+        mActionPrice = Text;
+        SetWidgetText("ActionPrice", Text);
+        ShowDecoration("ActionCoin", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetActionIcon(const Core::FString& Name) {
+        if (mActionIcon != Name && mHoveredCommand.Get() == mCommandButtons[2].Get()) {
+            mHoverSeconds = 0.0f;
+        }
+        mActionIcon = Name;
+        ShowDecoration("InfantryActionIcon", Name == "Infantry");
+        ShowDecoration("UpgradeActionIcon", Name == "Upgrade");
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetTowerSelected(bool Selected) {
+        mTowerSelected = Selected;
+        ShowDecoration("SelectedTowerIcon", Selected);
+        return true;
+    }
+
     bool ATDBattlefieldHUD::SetNotice(const Core::FString& Text) {
         mNotice = Text;
         SetWidgetText("ActionNotice", Text);
@@ -253,27 +312,34 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetBuildInfo(const Core::FString& Text) {
         mBuildInfo = Text;
         SetWidgetText("BuildButton", Text);
+        SetWidgetText("BuildCaption", Text);
+        ShowDecoration("TowerIcon", !Text.empty());
         return true;
     }
 
     bool ATDBattlefieldHUD::SetActionInfo(const Core::FString& Text) {
         mActionInfo = Text;
         SetWidgetText("BuildingAction", Text);
+        SetWidgetText("ActionCaption", Text.substr(0, Text.find('\n')));
         return true;
     }
 
     bool ATDBattlefieldHUD::SetBuildEnabled(bool Enabled) {
         mBuildEnabled = Enabled;
-        if (auto* Button{FindWidget("BuildButton")}) {
-            Button->SetRenderOpacity(Enabled ? 1.0f : 0.55f);
+        for (const auto* Name : {"BuildButton", "BuildCaption", "TowerIcon", "BuildCoin", "BuildPrice"}) {
+            if (auto* Widget{FindWidget(Name)}) {
+                Widget->SetRenderOpacity(Enabled ? 1.0f : 0.76f);
+            }
         }
         return true;
     }
 
     bool ATDBattlefieldHUD::SetActionEnabled(bool Enabled) {
         mActionEnabled = Enabled;
-        if (auto* Button{FindWidget("BuildingAction")}) {
-            Button->SetRenderOpacity(Enabled ? 1.0f : 0.55f);
+        for (const auto* Name : {"BuildingAction", "ActionCaption", "InfantryActionIcon", "UpgradeActionIcon", "ActionCoin", "ActionPrice"}) {
+            if (auto* Widget{FindWidget(Name)}) {
+                Widget->SetRenderOpacity(Enabled ? 1.0f : 0.76f);
+            }
         }
         return true;
     }
@@ -285,6 +351,9 @@ namespace TowerDefense {
             if (auto* Button{FindWidget(Name)}) {
                 Button->SetVisibility(Visible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
             }
+        }
+        for (const auto* Name : {"AttackMoveIcon", "StopIcon", "AttackMoveKey", "StopKey"}) {
+            ShowDecoration(Name, Visible);
         }
         return true;
     }
@@ -298,6 +367,7 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetProductionInfo(const Core::FString& Text) {
         mProductionInfo = Text;
         SetWidgetText("ProductionInfo", Text);
+        ShowDecoration("QueueInfantryIcon", !Text.empty());
         if (auto* Panel{mProductionPanel.Get()}) {
             Panel->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
         }
@@ -307,6 +377,7 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetWaitingInfo(const Core::FString& Text) {
         mWaitingInfo = Text;
         SetWidgetText("WaitingInfo", Text);
+        ShowDecoration("WaitingInfantryIcon", !Text.empty());
         return true;
     }
 
@@ -394,6 +465,12 @@ namespace TowerDefense {
             Bar->SetPercentImmediate(Health->GetMaxHP() > 0 ? Health->GetHP() / Health->GetMaxHP() : 0.0f);
         }
         auto* Icon{CoreUObject::Cast<Engine::UImage>(FindWidget(Name + "Portrait"))};
+        if (Visible && Icon) {
+            auto* Assets{GetWorld()->GetAssets()};
+            const auto& Path{Command->GetHudIconPath()};
+            Core::FString Error;
+            Icon->SetTexture(Assets && !Path.empty() ? Assets->LoadTexture(Core::FilePath::FromUtf8(Path), Error) : nullptr);
+        }
         const bool HasPortrait{Icon != nullptr && Icon->GetTexture() != nullptr};
         if (Icon != nullptr) {
             Icon->SetVisibility(Visible && HasPortrait ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
@@ -674,6 +751,72 @@ namespace TowerDefense {
         mMinimapV = std::clamp((Position.y - Rect.mY) / Rect.mHeight, 0.0f, 1.0f);
     }
 
+    void ATDBattlefieldHUD::Tick(float DeltaTime) {
+        Engine::AGameHUD::Tick(DeltaTime);
+        const auto* Button{mHoveredCommand.Get()};
+        if (Button && Button->IsRendered() && !Button->IsPressed()) {
+            mHoverSeconds += DeltaTime;
+        } else {
+            mHoverSeconds = 0.0f;
+        }
+    }
+
+    void ATDBattlefieldHUD::DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
+        const auto* Button{mHoveredCommand.Get()};
+        if (!Button || !Button->IsRendered() || Button->IsPressed() || mHoverSeconds < 0.25f) {
+            return;
+        }
+
+        Core::FString Title, Detail, Key;
+        if (Button == mCommandButtons[0].Get()) {
+            Title = "공격 이동";
+            Detail = "목적지로 이동하며 만난 적을 공격합니다.";
+            Key = "A";
+        } else if (Button == mCommandButtons[1].Get()) {
+            Title = "정지";
+            Detail = "선택한 부대의 현재 명령을 중단합니다.";
+            Key = "S";
+        } else if (Button == mCommandButtons[2].Get()) {
+            const auto Line{mActionInfo.find('\n')};
+            Title = mActionInfo.substr(0, Line);
+            Detail = mActionIcon == "Upgrade" ? "선택한 타워를 강화합니다." : "아군 본진에서 훈련합니다.";
+            if (Line != Core::FString::npos) {
+                Detail += "  " + mActionInfo.substr(Line + 1);
+            }
+            if (!mActionEnabled) {
+                Detail = "골드가 부족합니다.";
+            }
+        } else {
+            Title = mBuildInfo;
+            Detail = mBuildEnabled ? "지면에 설치합니다. 우클릭하면 취소합니다." : "골드가 부족합니다.";
+        }
+
+        const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
+        const auto Rect{Button->ComputeRect(Viewport)};
+        // 버튼의 오른쪽 끝에 맞추되, 명령판 위에 열린 대기열과 알림도 비워 둡니다.
+        float Top{Rect.mY};
+        for (const auto* Panel : {mCommandConsole.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
+            if (Panel && Panel->IsRendered()) {
+                Top = std::min(Top, Panel->ComputeRect(Viewport).mY);
+            }
+        }
+        constexpr float Width{264.0f}, Height{62.0f}, Gap{6.0f};
+        const float X{std::max(Gap, Rect.mX + Rect.mWidth - Width)};
+        const float Y{std::max(Gap, Top - Gap - Height)};
+        constexpr int Layer{20};
+        DrawList.AddSolidRect({X, Y, Width, Height}, {0.46f, 0.51f, 0.49f, 1.0f}, Layer);
+        DrawList.AddSolidRect({X + 1, Y + 1, Width - 2, Height - 2}, {0.075f, 0.105f, 0.115f, 1.0f}, Layer);
+        using H = Engine::EWidgetHorizontalAlignment;
+        using V = Engine::EWidgetVerticalAlignment;
+        DrawList.AddText({X + 12, Y + 7, Width - 52, 21}, Title, 16, {0.98f, 0.96f, 0.89f, 1}, H::Left, V::Center, Layer);
+        DrawList.AddText({X + 12, Y + 31, Width - 24, 23}, Detail, 14, {0.86f, 0.89f, 0.88f, 1}, H::Left, V::Center, Layer);
+        if (!Key.empty()) {
+            const Engine::FWidgetRect KeyRect{X + Width - 32, Y + 8, 20, 18};
+            DrawList.AddSolidRect(KeyRect, {0.20f, 0.26f, 0.27f, 1}, Layer);
+            DrawList.AddText(KeyRect, Key, 13, {0.92f, 0.93f, 0.89f, 1}, H::Center, V::Center, Layer);
+        }
+    }
+
     bool ATDBattlefieldHUD::HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) {
         if (mDraggingMinimap) {
             const auto Rect{GetMinimapRect(ViewportSize)};
@@ -683,7 +826,19 @@ namespace TowerDefense {
             }
             return true;
         }
-        return Engine::AGameHUD::HandlePointerMove(Position, ViewportSize) || IsOverInfoPanel(Position, ViewportSize);
+        const bool Handled{Engine::AGameHUD::HandlePointerMove(Position, ViewportSize)};
+        Engine::UButton* Hovered{};
+        for (const auto& Ref : mCommandButtons) {
+            if (auto* Button{Ref.Get()}; Button && Button->IsRendered() && Button->IsHovered()) {
+                Hovered = Button;
+                break;
+            }
+        }
+        if (mHoveredCommand.Get() != Hovered) {
+            mHoveredCommand = CoreUObject::MakeObjectRef(Hovered);
+            mHoverSeconds = 0.0f;
+        }
+        return Handled || IsOverInfoPanel(Position, ViewportSize);
     }
 
     bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) {

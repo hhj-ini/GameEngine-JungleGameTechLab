@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/AGameHUD.h"
+#include <array>
 #include "ATDBattlefieldHUD.generated.h"
 
 namespace Asset {
@@ -10,6 +11,7 @@ namespace Asset {
 namespace Engine {
     struct FWidgetRect;
     class UImage;
+    class UButton;
     class UTextBlock;
     class UWidget;
     class UPanelWidget;
@@ -25,6 +27,7 @@ namespace TowerDefense {
     public:
         bool InitializeDefaultComponents() override;
         void BeginPlay() override;
+        void Tick(float DeltaTime) override;
         void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View = nullptr) const override;
         bool HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) override;
         bool HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) override;
@@ -89,7 +92,16 @@ namespace TowerDefense {
         bool SetResultTitle(const Core::FString& Text);
         bool SetResultReason(const Core::FString& Text);
         bool SetStatusInfo(const Core::FString& Text);
+        bool SetGoldText(const Core::FString& Text);
+        bool SetBuildPrice(const Core::FString& Text);
+        bool SetActionPrice(const Core::FString& Text);
+        bool SetActionIcon(const Core::FString& Name);
+        bool SetTowerSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
+        void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, 4> mCommandButtons{};
+        CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};
+        float mHoverSeconds{};
         bool SetBuildInfo(const Core::FString& Text);
         bool SetActionInfo(const Core::FString& Text);
         bool SetBuildEnabled(bool Enabled);
@@ -97,6 +109,7 @@ namespace TowerDefense {
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
         void SetWidgetText(const Core::FString& Name, const Core::FString& Text);
+        void ShowDecoration(const Core::FString& Name, bool Visible);
         bool IsOverInfoPanel(const FVector2& Position, const FVector2& ViewportSize) const;
 
         UPROPERTY(Transient, Setter = SetSelectionInfo, Meta = (LuaWritable = "true"))
@@ -137,6 +150,17 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetStatusInfo, Meta = (LuaWritable = "true"))
         Core::FString mStatusInfo{};
+
+        UPROPERTY(Transient, Setter = SetGoldText, Meta = (LuaWritable = "true"))
+        Core::FString mGoldText{};
+        UPROPERTY(Transient, Setter = SetBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mBuildPrice{};
+        UPROPERTY(Transient, Setter = SetActionPrice, Meta = (LuaWritable = "true"))
+        Core::FString mActionPrice{};
+        UPROPERTY(Transient, Setter = SetActionIcon, Meta = (LuaWritable = "true"))
+        Core::FString mActionIcon{};
+        UPROPERTY(Transient, Setter = SetTowerSelected, Meta = (LuaWritable = "true"))
+        bool mTowerSelected{};
 
         UPROPERTY(Transient, Setter = SetResultTitle, Meta = (LuaWritable = "true"))
         Core::FString mResultTitle{};

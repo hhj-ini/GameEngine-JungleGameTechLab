@@ -159,6 +159,10 @@ namespace TowerDefense {
         return mUnitName;
     }
 
+    const Core::FString& UCommandableComponent::GetHudIconPath() const {
+        return mHudIconPath;
+    }
+
     TowerDefense::UCommandableComponent::FCommandDelegate& TowerDefense::UCommandableComponent::GetOnCommand() {
         return mOnCommand;
     }

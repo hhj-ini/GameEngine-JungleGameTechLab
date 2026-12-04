@@ -139,12 +139,12 @@ local function updateBuilding(building, placing)
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
         show("UpgradeInfo", "")
-        action = string.format("%s 생산 / %d초", action, math.ceil(building:GetProperty("ProductionSeconds")))
+        action = string.format("%s 생산\n%d초", action, math.ceil(building:GetProperty("ProductionSeconds")))
     else
         local level = building:GetProperty("Level")
         title = string.format("%s   Lv.%d", title, level)
         if cost >= 0 then
-            action = string.format("%s Lv.%d -> %d", action, level, level + 1)
+            action = string.format("%s\nLv.%d", action, level + 1)
         end
         show("UpgradeInfo", not placing and cost >= 0 and upgradeStats(building, selectedAttack) or "")
     end
@@ -171,10 +171,14 @@ local function showBuildingAction(building, action, gold)
     local cost = building and building:GetProperty("ActionCost")
     if not action or not cost or cost < 0 then
         show("ActionInfo", "")
+        show("ActionPrice", "")
+        show("ActionIcon", "")
         return
     end
     local affordable = gold >= cost
-    show("ActionInfo", string.format("%s\n%dG%s", action, cost, affordable and "" or " / 골드 부족"))
+    show("ActionInfo", action)
+    show("ActionPrice", tostring(cost) .. (affordable and "" or " 부족"))
+    show("ActionIcon", building:GetProperty("IsBase") and "Infantry" or "Upgrade")
     show("ActionEnabled", affordable)
 end
 
@@ -207,24 +211,27 @@ local function refreshSelectionPanel(selected)
         if unitActions then
             building = getProductionBuilding()
             if building then
-                action = building:GetProperty("ActionName") .. " 생산"
+                action = string.format("%s 생산\n%d초", building:GetProperty("ActionName"), math.ceil(building:GetProperty("ProductionSeconds")))
             end
         end
     end
 
     local gold = mode:GetProperty("Gold")
+    show("TowerSelected", not locked and selectedBuilding ~= nil and not selectedBuilding:GetProperty("IsBase"))
     showBuildingAction(building, not placing and action, gold)
     show("UnitActionsVisible", unitActions)
     if locked or inspectedHealth then
         show("BuildInfo", "")
+        show("BuildPrice", "")
     elseif placing then
-        show("BuildInfo", "좌클릭 설치 / 우클릭 취소")
+        show("BuildInfo", "건설 취소")
+        show("BuildPrice", "")
         show("BuildEnabled", true)
     else
         local cost = controller:GetProperty("TowerCost")
         local affordable = cost < 0 or gold >= cost
-        local price = cost < 0 and "" or string.format(" / %dG", cost)
-        show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " / 골드 부족"))
+        show("BuildInfo", "타워 건설")
+        show("BuildPrice", cost < 0 and "" or tostring(cost) .. (affordable and "" or " 부족"))
         show("BuildEnabled", affordable)
     end
 end
@@ -373,7 +380,8 @@ local function handleInput(selected, handleCardAction, applySelection)
     if wave >= 0 then
         waveText = string.format("Wave %d%s", wave, mode:GetProperty("WaveActive") and "" or " 완료")
     end
-    show("StatusInfo", string.format("골드 %d   %s", gold, waveText))
+    show("GoldText", tostring(gold))
+    show("StatusInfo", waveText)
 
     if isLocked() then
         if not labels.ResultTitle then
@@ -420,7 +428,7 @@ local function handleInput(selected, handleCardAction, applySelection)
         end
         clearBuilding()
     end
-    if not placing and labels.BuildInfo == "좌클릭 설치 / 우클릭 취소" then
+    if not placing and labels.BuildInfo == "건설 취소" then
         notice = ""
     end
     if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
@@ -461,7 +469,7 @@ local function handleInput(selected, handleCardAction, applySelection)
         else
             notice = updatePlacement(applySelection)
         end
-        show("Notice", notice)
+        show("Notice", controller:GetProperty("PlacementActive") and notice == "" and "좌클릭 설치 / 우클릭 취소" or notice)
         return true, true
     end
 
@@ -509,8 +517,6 @@ end
 -- 위젯 이름별 글꼴. Content/Fonts/<이름>.json을 쓰고, 목록에 없는 텍스트는 기본 글꼴(Pretendard)로 둡니다.
 local widgetFonts = {
     BattleStatus = "Paperlogy-ExtraBold",
-    ActionNotice = "Paperlogy-ExtraBold",
-    BuildButton = "Paperlogy-ExtraBold",
     RestartButton = "Paperlogy-ExtraBold",
     ResultTitle = "Paperlogy-Black",
     CardPage = "BebasNeue"
