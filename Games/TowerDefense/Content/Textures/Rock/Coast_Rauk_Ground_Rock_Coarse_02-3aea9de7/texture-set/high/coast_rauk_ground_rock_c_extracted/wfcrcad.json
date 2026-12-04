@@ -1,0 +1,1079 @@
+{
+    "averageColor": "#000000",
+    "categories": [
+        "surface",
+        "ground",
+        "",
+        ""
+    ],
+    "description": "",
+    "environment": {
+        "biome": "undefined",
+        "region": "Europe"
+    },
+    "id": "wfcrcad",
+    "json": {
+        "uri": "wfcrcad.json"
+    },
+    "maps": [
+        {
+            "bitDepth": 32,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "ao",
+            "uri": "tier_0/wfcrcad_8K_AO.exr",
+            "contentLength": 110371958,
+            "tier": 0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "ao",
+            "uri": "tier_1/wfcrcad_4K_AO.exr",
+            "contentLength": 62850773,
+            "tier": 1
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "ao",
+            "uri": "tier_2/wfcrcad_2K_AO.exr",
+            "contentLength": 15876286,
+            "tier": 2
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "ao",
+            "uri": "tier_3/wfcrcad_1K_AO.exr",
+            "contentLength": 4040816,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "ao",
+            "uri": "tier_0/wfcrcad_8K_AO.jpg",
+            "contentLength": 36442972,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "ao",
+            "uri": "tier_1/wfcrcad_4K_AO.jpg",
+            "contentLength": 2538774,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "ao",
+            "uri": "tier_2/wfcrcad_2K_AO.jpg",
+            "contentLength": 794920,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "AO",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "ao",
+            "uri": "tier_3/wfcrcad_1K_AO.jpg",
+            "contentLength": 240432,
+            "tier": 3
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "basecolor",
+            "uri": "tier_0/wfcrcad_8K_Basecolor.exr",
+            "contentLength": 250060667,
+            "tier": 0
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "basecolor",
+            "uri": "tier_1/wfcrcad_4K_Basecolor.exr",
+            "contentLength": 69786544,
+            "tier": 1
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "basecolor",
+            "uri": "tier_2/wfcrcad_2K_Basecolor.exr",
+            "contentLength": 17600220,
+            "tier": 2
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "basecolor",
+            "uri": "tier_3/wfcrcad_1K_Basecolor.exr",
+            "contentLength": 4377707,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "basecolor",
+            "uri": "tier_0/wfcrcad_8K_Basecolor.jpg",
+            "contentLength": 44569229,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "basecolor",
+            "uri": "tier_1/wfcrcad_4K_Basecolor.jpg",
+            "contentLength": 3560254,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "basecolor",
+            "uri": "tier_2/wfcrcad_2K_Basecolor.jpg",
+            "contentLength": 921242,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Basecolor",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "basecolor",
+            "uri": "tier_3/wfcrcad_1K_Basecolor.jpg",
+            "contentLength": 222975,
+            "tier": 3
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "bump",
+            "uri": "tier_0/wfcrcad_8K_Bump.exr",
+            "contentLength": 198257911,
+            "tier": 0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "bump",
+            "uri": "tier_1/wfcrcad_4K_Bump.exr",
+            "contentLength": 64576996,
+            "tier": 1
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "bump",
+            "uri": "tier_2/wfcrcad_2K_Bump.exr",
+            "contentLength": 16426596,
+            "tier": 2
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "bump",
+            "uri": "tier_3/wfcrcad_1K_Bump.exr",
+            "contentLength": 4162811,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "bump",
+            "uri": "tier_0/wfcrcad_8K_Bump.jpg",
+            "contentLength": 15939532,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "bump",
+            "uri": "tier_1/wfcrcad_4K_Bump.jpg",
+            "contentLength": 1457752,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "bump",
+            "uri": "tier_2/wfcrcad_2K_Bump.jpg",
+            "contentLength": 499843,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Bump",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "bump",
+            "uri": "tier_3/wfcrcad_1K_Bump.jpg",
+            "contentLength": 135225,
+            "tier": 3
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "cavity",
+            "uri": "tier_0/wfcrcad_8K_Cavity.exr",
+            "contentLength": 207965327,
+            "tier": 0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "cavity",
+            "uri": "tier_1/wfcrcad_4K_Cavity.exr",
+            "contentLength": 62626349,
+            "tier": 1
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "cavity",
+            "uri": "tier_2/wfcrcad_2K_Cavity.exr",
+            "contentLength": 15796827,
+            "tier": 2
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "cavity",
+            "uri": "tier_3/wfcrcad_1K_Cavity.exr",
+            "contentLength": 4021899,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "cavity",
+            "uri": "tier_0/wfcrcad_8K_Cavity.jpg",
+            "contentLength": 47435275,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "cavity",
+            "uri": "tier_1/wfcrcad_4K_Cavity.jpg",
+            "contentLength": 4054329,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "cavity",
+            "uri": "tier_2/wfcrcad_2K_Cavity.jpg",
+            "contentLength": 900923,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Cavity",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "cavity",
+            "uri": "tier_3/wfcrcad_1K_Cavity.jpg",
+            "contentLength": 191603,
+            "tier": 3
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "displacement",
+            "uri": "tier_0/wfcrcad_8K_Displacement.exr",
+            "contentLength": 265634756,
+            "tier": 0,
+            "scale": 1.0,
+            "bias": 0.0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "displacement",
+            "uri": "tier_1/wfcrcad_4K_Displacement.exr",
+            "contentLength": 66366332,
+            "tier": 1,
+            "scale": 1.0,
+            "bias": 0.0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "displacement",
+            "uri": "tier_2/wfcrcad_2K_Displacement.exr",
+            "contentLength": 16720239,
+            "tier": 2,
+            "scale": 1.0,
+            "bias": 0.0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "displacement",
+            "uri": "tier_3/wfcrcad_1K_Displacement.exr",
+            "contentLength": 4196648,
+            "tier": 3,
+            "scale": 1.0,
+            "bias": 0.0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "displacement",
+            "uri": "tier_0/wfcrcad_8K_Displacement.jpg",
+            "contentLength": 4208904,
+            "tier": 0,
+            "scale": 14.00336,
+            "bias": 0.423271
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "displacement",
+            "uri": "tier_1/wfcrcad_4K_Displacement.jpg",
+            "contentLength": 527604,
+            "tier": 1,
+            "scale": 14.00336,
+            "bias": 0.423271
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "displacement",
+            "uri": "tier_2/wfcrcad_2K_Displacement.jpg",
+            "contentLength": 181908,
+            "tier": 2,
+            "scale": 14.00336,
+            "bias": 0.423271
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Displacement",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "displacement",
+            "uri": "tier_3/wfcrcad_1K_Displacement.jpg",
+            "contentLength": 65802,
+            "tier": 3,
+            "scale": 14.00336,
+            "bias": 0.423271
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "gloss",
+            "uri": "tier_0/wfcrcad_8K_Gloss.exr",
+            "contentLength": 120944476,
+            "tier": 0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "gloss",
+            "uri": "tier_1/wfcrcad_4K_Gloss.exr",
+            "contentLength": 64589418,
+            "tier": 1
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "gloss",
+            "uri": "tier_2/wfcrcad_2K_Gloss.exr",
+            "contentLength": 16253313,
+            "tier": 2
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "gloss",
+            "uri": "tier_3/wfcrcad_1K_Gloss.exr",
+            "contentLength": 4098203,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "gloss",
+            "uri": "tier_0/wfcrcad_8K_Gloss.jpg",
+            "contentLength": 26805429,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "gloss",
+            "uri": "tier_1/wfcrcad_4K_Gloss.jpg",
+            "contentLength": 1466557,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "gloss",
+            "uri": "tier_2/wfcrcad_2K_Gloss.jpg",
+            "contentLength": 348600,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Gloss",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "gloss",
+            "uri": "tier_3/wfcrcad_1K_Gloss.jpg",
+            "contentLength": 80928,
+            "tier": 3
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "normal",
+            "uri": "tier_0/wfcrcad_8K_Normal.exr",
+            "contentLength": 216614153,
+            "tier": 0
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "normal",
+            "uri": "tier_1/wfcrcad_4K_Normal.exr",
+            "contentLength": 62598272,
+            "tier": 1
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "normal",
+            "uri": "tier_2/wfcrcad_2K_Normal.exr",
+            "contentLength": 16324050,
+            "tier": 2
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "normal",
+            "uri": "tier_3/wfcrcad_1K_Normal.exr",
+            "contentLength": 4206437,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "normal",
+            "uri": "tier_0/wfcrcad_8K_Normal.jpg",
+            "contentLength": 78474262,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "normal",
+            "uri": "tier_1/wfcrcad_4K_Normal.jpg",
+            "contentLength": 3858473,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "normal",
+            "uri": "tier_2/wfcrcad_2K_Normal.jpg",
+            "contentLength": 1183472,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Normal",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "normal",
+            "uri": "tier_3/wfcrcad_1K_Normal.jpg",
+            "contentLength": 337486,
+            "tier": 3
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "roughness",
+            "uri": "tier_0/wfcrcad_8K_Roughness.exr",
+            "contentLength": 118229611,
+            "tier": 0
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "roughness",
+            "uri": "tier_1/wfcrcad_4K_Roughness.exr",
+            "contentLength": 62402289,
+            "tier": 1
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "roughness",
+            "uri": "tier_2/wfcrcad_2K_Roughness.exr",
+            "contentLength": 15766844,
+            "tier": 2
+        },
+        {
+            "bitDepth": 32,
+            "colorSpace": "Linear",
+            "mimeType": "image/x-exr",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "roughness",
+            "uri": "tier_3/wfcrcad_1K_Roughness.exr",
+            "contentLength": 4013492,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "roughness",
+            "uri": "tier_0/wfcrcad_8K_Roughness.jpg",
+            "contentLength": 24752709,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "roughness",
+            "uri": "tier_1/wfcrcad_4K_Roughness.jpg",
+            "contentLength": 1292324,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "roughness",
+            "uri": "tier_2/wfcrcad_2K_Roughness.jpg",
+            "contentLength": 305499,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "Linear",
+            "mimeType": "image/jpeg",
+            "name": "Roughness",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "roughness",
+            "uri": "tier_3/wfcrcad_1K_Roughness.jpg",
+            "contentLength": 70516,
+            "tier": 3
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "specular",
+            "uri": "tier_0/wfcrcad_8K_Specular.exr",
+            "contentLength": 235876708,
+            "tier": 0
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "specular",
+            "uri": "tier_1/wfcrcad_4K_Specular.exr",
+            "contentLength": 23357094,
+            "tier": 1
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "specular",
+            "uri": "tier_2/wfcrcad_2K_Specular.exr",
+            "contentLength": 5745858,
+            "tier": 2
+        },
+        {
+            "bitDepth": 16,
+            "colorSpace": "sRGB",
+            "mimeType": "image/x-exr",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "specular",
+            "uri": "tier_3/wfcrcad_1K_Specular.exr",
+            "contentLength": 1413436,
+            "tier": 3
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "8192x8192",
+            "type": "specular",
+            "uri": "tier_0/wfcrcad_8K_Specular.jpg",
+            "contentLength": 29443014,
+            "tier": 0
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "4096x4096",
+            "type": "specular",
+            "uri": "tier_1/wfcrcad_4K_Specular.jpg",
+            "contentLength": 1557009,
+            "tier": 1
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "2048x2048",
+            "type": "specular",
+            "uri": "tier_2/wfcrcad_2K_Specular.jpg",
+            "contentLength": 345929,
+            "tier": 2
+        },
+        {
+            "bitDepth": 8,
+            "colorSpace": "sRGB",
+            "mimeType": "image/jpeg",
+            "name": "Specular",
+            "physicalSize": "2x2",
+            "resolution": "1024x1024",
+            "type": "specular",
+            "uri": "tier_3/wfcrcad_1K_Specular.jpg",
+            "contentLength": 61664,
+            "tier": 3
+        }
+    ],
+    "meta": [
+        {
+            "key": "scanArea",
+            "name": "Scan Area",
+            "value": "2x2"
+        },
+        {
+            "key": "height",
+            "name": "Height",
+            "value": "0.096 m"
+        },
+        {
+            "key": "tileable",
+            "name": "Tileable",
+            "value": true
+        },
+        {
+            "key": "tiling_directions",
+            "name": "Tiling Directions",
+            "value": [
+                "x",
+                "y"
+            ]
+        },
+        {
+            "key": "texelDensity",
+            "name": "Texel Density",
+            "value": 4096
+        },
+        {
+            "key": "calibration",
+            "name": "Calibration",
+            "value": "GretagMacbeth ColorChecker Color Rendition Chart"
+        },
+        {
+            "key": "scanner",
+            "name": "Scanner",
+            "value": "MKX"
+        },
+        {
+            "key": "texelDensityTiers",
+            "name": "Texel Density Tiers",
+            "value": {
+                "8192": 4096,
+                "4096": 2048,
+                "2048": 1024,
+                "1024": 512
+            }
+        },
+        {
+            "key": "uvCoverage",
+            "name": "UV Coverage",
+            "value": 100.0
+        },
+        {
+            "key": "physicalSize",
+            "name": "Physical Size",
+            "value": "2x2"
+        }
+    ],
+    "previews": {
+        "images": [
+            {
+                "resolution": "1920x1080",
+                "tags": [
+                    "grid"
+                ],
+                "uri": "wfcrcad_Grid.png",
+                "contentLength": 2719454
+            },
+            {
+                "resolution": "1920x1080",
+                "tags": [
+                    "popup"
+                ],
+                "uri": "wfcrcad_Popup.png",
+                "contentLength": 6469193
+            },
+            {
+                "resolution": "1920x1080",
+                "tags": [
+                    "popup_clay"
+                ],
+                "uri": "wfcrcad_PopupClay.png",
+                "contentLength": 6328622
+            },
+            {
+                "resolution": "1920x1080",
+                "tags": [
+                    "popup_tiled"
+                ],
+                "uri": "wfcrcad_PopupTiled.png",
+                "contentLength": 6505091
+            }
+        ],
+        "relativeSize": "1x1",
+        "scaleReferences": []
+    },
+    "properties": [],
+    "references": [],
+    "semanticTags": {
+        "assetCategories": {
+            "surface": {
+                "ground": {}
+            }
+        },
+        "asset_type": "surface",
+        "color": [
+            "Gray"
+        ],
+        "contains": [
+            "ground",
+            "rocky"
+        ],
+        "country": "Sweden",
+        "locations": {
+            "Europe": {
+                "Sweden": {}
+            }
+        },
+        "name": "Coast Rauk Ground Rock Coarse 02",
+        "region": "Europe",
+        "name_formats": {
+            "title": "Coast Rauk Ground Rock Coarse 02",
+            "short": "Coa_Rau_Ground_Rock_Coarse_02",
+            "file": "Coast_Rauk_Ground_Rock_Coarse_02"
+        },
+        "name_fields": {
+            "category": "Coast",
+            "locationTheme": "Rauk",
+            "type": "Ground",
+            "typeDefinition": "",
+            "materialCaseSpecific": "Rock",
+            "sizeStateProperty": "Coarse",
+            "variation": "02"
+        }
+    },
+    "tags": [
+        "Gray",
+        "ground",
+        "rocky"
+    ],
+    "version": 2,
+    "highest_available_res": 8192,
+    "process_date": "2025-11-17 23:12:44",
+    "ue_plugin_archives": [
+        {
+            "contentLength": 310319752,
+            "gltfVersion": "2.0",
+            "tier": 0,
+            "type": "gltf",
+            "uri": "ue_plugin_archives/tier_0/wfcrcad_tier_0.zip",
+            "version": 1
+        },
+        {
+            "contentLength": 89767031,
+            "gltfVersion": "2.0",
+            "tier": 1,
+            "type": "gltf",
+            "uri": "ue_plugin_archives/tier_1/wfcrcad_tier_1.zip",
+            "version": 1
+        },
+        {
+            "contentLength": 24513781,
+            "gltfVersion": "2.0",
+            "tier": 2,
+            "type": "gltf",
+            "uri": "ue_plugin_archives/tier_2/wfcrcad_tier_2.zip",
+            "version": 1
+        },
+        {
+            "contentLength": 6541644,
+            "gltfVersion": "2.0",
+            "tier": 3,
+            "type": "gltf",
+            "uri": "ue_plugin_archives/tier_3/wfcrcad_tier_3.zip",
+            "version": 1
+        }
+    ]
+}

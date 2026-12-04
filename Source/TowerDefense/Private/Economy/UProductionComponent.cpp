@@ -1,12 +1,17 @@
 /**
  * @file UProductionComponent.cpp
- * @brief 생산 대기열의 스텁 구현입니다. 대기열 추가·취소와 골드 처리를 채웠고 생산 진행·스폰은 C가 채웁니다.
+ * @brief 생산 대기열 구현입니다. 골드 처리, 생산 진행, 유닛 스폰과 실패 시 환불을 담습니다.
  * @ingroup TowerDefense
  */
 
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Units/ATDUnit.h"
+#include "Core/Log/Log.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "CoreUObject/Reflection/UClass.h"
 #include "Engine/AActor.h"
+#include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
 
 namespace TowerDefense {
@@ -57,7 +62,7 @@ namespace TowerDefense {
         mOnQueueChanged.Broadcast();
     }
 
-    bool TowerDefense::UProductionComponent::TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime) {
+    bool TowerDefense::UProductionComponent::TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime, const Core::FString& TemplateName) {
         if (UnitClass == nullptr || static_cast<Int32>(mQueue.size()) >= mMaxQueueSize) {
             return false;
         }
@@ -68,7 +73,7 @@ namespace TowerDefense {
             return false;
         }
 
-        mQueue.push_back(TowerDefense::FProductionOrder{UnitClass, Cost, BuildTime, BuildTime});
+        mQueue.push_back(TowerDefense::FProductionOrder{UnitClass, Cost, BuildTime, BuildTime, TemplateName});
         mOnQueueChanged.Broadcast();
 
         return true;
@@ -117,14 +122,65 @@ namespace TowerDefense {
             return nullptr;
         }
 
+        // ATDUnit은 맵의 템플릿을 본떠 만듭니다. 그냥 SpawnActor하면 메시·애니·명령 받기가 비어 보이지도, 클릭되지도 않습니다.
+        // 순서는 웨이브 스포너와 같습니다: 지연 스폰 → 위치 → 템플릿 복사 → FinishSpawning(여기서 BeginPlay).
+        if (Order.UnitClass->IsChildOf(TowerDefense::ATDUnit::StaticClass()))
+        {
+            // 병종마다 다른 템플릿을 본뜹니다. 주문에 이름이 없으면 기본 템플릿입니다.
+            const Core::FString& TemplateName{ Order.TemplateName.empty() ? mUnitTemplateName : Order.TemplateName };
+            const TowerDefense::ATDUnit* Template{ FindUnitTemplate(TemplateName) };
+
+            if (Template == nullptr)
+            {
+                UE_LOG(LogTemp, Warning, "[Production] {}: template '{}' not found", Owner->GetName(), TemplateName);
+                return nullptr;
+            }
+
+            auto* Unit{ CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(Order.UnitClass)) };
+
+            if (Unit == nullptr)
+            {
+                return nullptr;
+            }
+
+            Unit->SetActorLocation(Owner->GetActorLocation() + mSpawnOffset);
+            Unit->CopySpawnSettingsFrom(*Template);
+            Unit->FinishSpawning();
+            UE_LOG(LogTemp, Log, "[Production] {}: produced {} from {}", Owner->GetName(), Unit->GetName(), TemplateName);
+            return Unit;
+        }
+
         Engine::AActor* Unit{ World->SpawnActor(Order.UnitClass) };
 
-        if (Unit != nullptr) 
+        if (Unit != nullptr)
         {
             Unit->SetActorLocation(Owner->GetActorLocation() + mSpawnOffset);
         }
 
         return Unit;
+    }
+
+    const TowerDefense::ATDUnit* UProductionComponent::FindUnitTemplate(const Core::FString& Name) const
+    {
+        const Engine::AActor* Owner{ GetOwner() };
+        const Engine::UWorld* World{ Owner != nullptr ? Owner->GetWorld() : nullptr };
+
+        if (World == nullptr || World->GetPersistentLevel() == nullptr)
+        {
+            return nullptr;
+        }
+
+        for (const auto& Actor : World->GetPersistentLevel()->GetActors())
+        {
+            const auto* Unit{ CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get()) };
+
+            if (Unit != nullptr && Unit->IsSpawnTemplate() && Unit->GetName() == Name)
+            {
+                return Unit;
+            }
+        }
+
+        return nullptr;
     }
 
 }

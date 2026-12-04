@@ -1,6 +1,6 @@
 /**
  * @file UAttackComponent.cpp
- * @brief 공격 컴포넌트의 스텁 구현입니다. 접근자만 채웠고 쿨다운·발사는 C가 채웁니다.
+ * @brief 공격 컴포넌트 구현입니다. 쿨다운·사거리·발사(즉시 판정 또는 발사체)·예측 조준을 담습니다.
  * @ingroup TowerDefense
  */
 
@@ -8,6 +8,11 @@
 #include "Engine/AActor.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "CoreUObject/Reflection/UClass.h"
+#include "Engine/UWorld.h"
+#include "TowerDefense/Combat/ATDProjectile.h"
+
 #include <algorithm>
 
 namespace TowerDefense {
@@ -16,9 +21,33 @@ namespace TowerDefense {
 
     TowerDefense::UAttackComponent::~UAttackComponent() = default;
 
-    void TowerDefense::UAttackComponent::Tick(float DeltaTime) {
+    void TowerDefense::UAttackComponent::Tick(float DeltaTime) 
+    {
         Engine::UActorComponent::Tick(DeltaTime);
         mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime, 0.0f);
+
+        // 대상 속도 추정: 같은 대상을 연속으로 보고 있으면 (위치 변화 / 시간)입니다.
+        Engine::AActor* Target{ mTarget.Get() };
+
+        if (Target == nullptr) 
+        {
+            mTrackedTarget = nullptr;
+            return;
+        }
+
+        const FVector Location{ Target->GetActorLocation() };
+
+        if (mTrackedTarget.Get() == Target && DeltaTime > 0.0f) 
+        {
+            mTrackedVelocity = (Location - mTrackedLocation) * (1.0f / DeltaTime);
+        }
+        else 
+        {
+            mTrackedTarget = Target;
+            mTrackedVelocity = FVector{};
+        }
+
+        mTrackedLocation = Location;
     }
 
     bool TowerDefense::UAttackComponent::IsInRange(const Engine::AActor* Target) const 
@@ -75,7 +104,12 @@ namespace TowerDefense {
         // 피해로 대상이 파괴될 수 있으므로 발사 이벤트(D)를 먼저 보냅니다.
         mOnAttackFired.Broadcast(Target);
 
-        // TODO(C): mProjectileClass가 있으면 발사체 스폰 (작업 6). 지금은 항상 즉시 판정입니다.
+        // 발사체가 있으면 피해는 착탄 때 들어갑니다.
+        if (mProjectileClass != nullptr && LaunchProjectile(Target, TargetTeam, Info)) {
+            return;
+        }
+
+        // 발사체가 없거나 스폰에 실패하면 즉시 판정합니다.
         if (mSplashRadius > 0.0f) {
             TowerDefense::Combat::ApplyRadialDamage(GetOwner(), Info.HitLocation, mSplashRadius, TargetTeam, Info);
         }
@@ -83,6 +117,42 @@ namespace TowerDefense {
             TowerDefense::Combat::ApplyDamage(Target, Info);
         }
     }
+
+    bool TowerDefense::UAttackComponent::LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info) {
+        Engine::AActor* Owner{ GetOwner() };
+        Engine::UWorld* World{ Owner != nullptr ? Owner->GetWorld() : nullptr };
+
+        // 발사체가 아닌 클래스를 스폰하면 회수할 방법이 없으니 먼저 거릅니다.
+        if (World == nullptr || !mProjectileClass->IsChildOf(TowerDefense::ATDProjectile::StaticClass())) {
+            return false;
+        }
+
+        auto* Projectile{ CoreUObject::Cast<TowerDefense::ATDProjectile>(World->SpawnActor(mProjectileClass)) };
+
+        if (Projectile == nullptr) {
+            return false;
+        }
+
+        const FVector Muzzle{ Owner->GetActorLocation() + FVector{ 0.0f, 0.0f, mMuzzleHeight } };
+        Projectile->SetActorLocation(Muzzle);
+        Projectile->Launch(Target, ComputeAimPoint(Target, Muzzle, Projectile->GetSpeed()), Info, mSplashRadius, HitTeam);
+
+        return true;
+    }
+
+    FVector TowerDefense::UAttackComponent::ComputeAimPoint(const Engine::AActor* Target, const FVector& Muzzle, float ProjectileSpeed) const 
+    {
+        FVector AimPoint{ Target->GetActorLocation() };
+
+        // 처음 보는 대상이면 속도를 아직 모르므로 현재 위치를 쏩니다.
+        if (mPredictiveAim && mTrackedTarget.Get() == Target) 
+        {
+            TowerDefense::Combat::PredictInterceptPoint(Muzzle, AimPoint, mTrackedVelocity, ProjectileSpeed, AimPoint);
+        }
+
+        return AimPoint;
+    }
+    
 
     float TowerDefense::UAttackComponent::GetRange() const {
         return mRange;

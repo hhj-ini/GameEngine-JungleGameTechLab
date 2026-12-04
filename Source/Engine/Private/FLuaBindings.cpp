@@ -861,6 +861,10 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
 	World["OpenScene"] = [this](const Core::FString& ScenePath) {
 		return mWorld.OpenScene(ScenePath);
 	};
+	// 지금 월드를 불러온 장면 경로(예: "Maps/MapGame.masset")입니다. 파일에서 열지 않은 월드면 빈 문자열입니다.
+	World["GetScenePath"] = [this]() {
+		return mWorld.GetScenePath();
+	};
 	World["RequestLevelTransition"] = [this](const Core::FString& TargetScenePath, sol::optional<Core::FString> TargetTag) {
 		return mWorld.RequestLevelTransition(TargetScenePath, TargetTag.value_or(Core::FString{}));
 	};

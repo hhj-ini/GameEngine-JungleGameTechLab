@@ -16,8 +16,15 @@ namespace TowerDefense {
         using FActionHandler = std::function<bool(Core::FString&)>;
 
         void SetActionHandler(FActionHandler Handler);
+        /** @brief 병종 전환 요청을 받을 쪽입니다. 등록하면 HUD에 전환 안내가 뜹니다. */
+        void SetCycleHandler(std::function<void()> Handler);
         /** @brief 현재 생산 중인 한 기를 포함한 전체 수량과 그 한 기의 남은 시간을 HUD에 전달합니다. */
         void SetProductionQueue(Int32 Count, float RemainingSeconds);
+        /** @brief 지금 생산 중인 주문의 병종명과 전체 생산 시간입니다. 대기열에 병종이 섞여도 진행률이 맞게 합니다. */
+        void SetProductionFront(const Core::FString& Name, float Seconds);
+        /** @brief 생산 버튼이 다음에 넣을 병종입니다. */
+        void SetProductionOption(const Core::FString& Name, Int32 Cost, float Seconds);
+        bool RequestCycle(bool Requested);
         /** @brief 다음 단계에서 제공하는 수치만 표시합니다. 음수인 항목은 비교에서 빠집니다. */
         void SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange = -1.0f, float NextDamage = -1.0f);
         bool IsSelectable() const;
@@ -69,6 +76,19 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Core::FString mActionResult{};
 
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mQueueName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mQueueSeconds{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        bool mCanCycle{};
+
+        UPROPERTY(Transient, Setter = RequestCycle, Meta = (LuaWritable = "true"))
+        bool mCycleRequested{};
+
         FActionHandler mActionHandler{};
+        std::function<void()> mCycleHandler{};
     };
 }

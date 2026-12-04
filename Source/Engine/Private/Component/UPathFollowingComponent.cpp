@@ -75,7 +75,16 @@ namespace Engine {
 			const FVector Direction{Offset.x, Offset.y, 0.0f};
 			const float Distance{Direction.Length()};
 			const float Radius{mPointIndex + 1 == mPoints.size() ? AcceptanceRadius : CornerRadius};
-			if (Distance <= Radius && std::abs(Offset.z) <= HeightTolerance) {
+			// 꺾는 점(마지막 점이 아닌 점)은 지나쳤으면 도착으로 칩니다. 언리얼 UPathFollowingComponent::HasReachedCurrentTarget의 "moved too far"와 같습니다.
+			// 예: 구간 방향 (1,0), 꺾는 점 (5,0), 발 (5.2, 0.12) → 점까지 (−0.2, −0.12) · (1,0) = −0.2 < 0 → 지나침.
+			// 이 검사가 없으면 옆으로 밀려 8cm 원을 놓친 유닛이 점으로 되돌아가며 장애물 모서리를 맴돕니다.
+			bool PassedCorner{};
+			if (mPointIndex > 0 && mPointIndex + 1 < mPoints.size()) {
+				const FVector Segment{mPoints[mPointIndex] - mPoints[mPointIndex - 1]};
+				PassedCorner = Direction.x * Segment.x + Direction.y * Segment.y < 0.0f;
+			}
+
+			if (PassedCorner || (Distance <= Radius && std::abs(Offset.z) <= HeightTolerance)) {
 				mBestDistance = std::numeric_limits<float>::infinity();
 				mTimeWithoutProgress = 0.0f;
 				continue;

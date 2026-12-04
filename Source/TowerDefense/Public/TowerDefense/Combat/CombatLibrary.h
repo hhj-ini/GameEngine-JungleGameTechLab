@@ -20,6 +20,14 @@ namespace TowerDefense {
  *          WorldContext는 "어느 월드의 GameMode 목록을 볼지" 정하는 용도로, 보통 호출하는 액터 자신을 넘깁니다.
  */
 namespace TowerDefense::Combat {
+    struct FTargetQueryStats {
+        Uint64 Calls{};
+        Uint64 Candidates{};
+        double Seconds{};
+    };
+
+    const FTargetQueryStats& GetTargetQueryStats();
+    void ResetTargetQueryStats();
 
     /**
      * @brief 액터에 붙은 UHealthComponent를 찾습니다. 없으면 전투 대상이 아닙니다.
@@ -45,5 +53,7 @@ namespace TowerDefense::Combat {
      * @brief Center에서 Radius 안에 있는, 가장 가까운 HitTeam 대상을 찾습니다. 없으면 nullptr입니다.
      */
     Engine::AActor* FindClosestTarget(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam);
+
+    bool PredictInterceptPoint(const FVector& Origin, const FVector& TargetLocation, const FVector& TargetVelocity, float Speed, FVector& OutPoint);
 
 }

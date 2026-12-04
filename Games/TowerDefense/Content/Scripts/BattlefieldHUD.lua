@@ -139,6 +139,9 @@ local function updateBuilding(building, placing)
     local action = building:GetProperty("ActionName")
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
+        if building:GetProperty("CanCycle") then
+            title = title .. "   [X] 병종 전환"
+        end
         show("UpgradeInfo", "")
         action = string.format("%s 생산\n%d초", action, math.ceil(building:GetProperty("ProductionSeconds")))
     else
@@ -161,8 +164,8 @@ local function updateProduction(building)
     end
 
     local remaining = building:GetProperty("RemainingSeconds")
-    local duration = building:GetProperty("ProductionSeconds")
-    show("ProductionInfo", string.format("%s 생산 / %d초", building:GetProperty("ActionName"), math.ceil(remaining)))
+    local duration = building:GetProperty("QueueSeconds")
+    show("ProductionInfo", string.format("%s 생산 / %d초", building:GetProperty("QueueName"), math.ceil(remaining)))
     -- 맨 앞 한 기는 생산 중이고 나머지만 대기 수량입니다.
     show("WaitingInfo", count > 1 and string.format("+%d", count - 1) or "")
     show("ProductionProgress", duration > 0 and math.max(0, 1 - remaining / duration) or -1)
@@ -467,7 +470,10 @@ local function handleInput(selected, handleCardAction, applySelection)
         hideProduction()
         local victory = mode:GetProperty("Victory")
         if pending == "Restart" then
-            restartError = World.OpenScene("Maps/Main.masset") and "" or "전장을 다시 열 수 없습니다"
+            -- 지금 연 맵을 다시 엽니다. 경로를 모르는 월드(파일에서 열지 않음)면 기본 맵 Main으로 갑니다.
+            local scene = World.GetScenePath()
+            if scene == "" then scene = "Maps/Main.masset" end
+            restartError = World.OpenScene(scene) and "" or "전장을 다시 열 수 없습니다"
         end
         show("Notice", restartError)
         show("ResultTitle", victory and "승리" or "패배")
@@ -512,6 +518,9 @@ local function handleInput(selected, handleCardAction, applySelection)
 
     if selectedBuilding and (not selectedBuilding:IsValid() or not selectedBuilding:SetBoolProperty("SelectionRequested", true)) then
         clearBuilding()
+    end
+    if not placing and selectedBuilding and selectedBuilding:GetProperty("CanCycle") and Input.WasPressed(Key.X) then
+        selectedBuilding:SetBoolProperty("CycleRequested", true)
     end
     local unitActions = not placing and not selectedBuilding and next(selected) ~= nil
     if pending == "Building" and not placing then
