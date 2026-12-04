@@ -104,6 +104,21 @@ namespace TowerDefense {
         return mTarget.Get();
     }
 
+    void UAttackComponent::SetRange(float Range)
+    {
+        mRange = Range;
+    }
+
+    void UAttackComponent::SetDamage(float Damage)
+    {
+        mDamage = Damage;
+    }
+
+    void UAttackComponent::SetCooldown(float Cooldown)
+    {
+        mCooldown = Cooldown;
+    }
+
     void TowerDefense::UAttackComponent::SetProjectileClass(const CoreUObject::UClass* ProjectileClass) {
         mProjectileClass = ProjectileClass;
     }
