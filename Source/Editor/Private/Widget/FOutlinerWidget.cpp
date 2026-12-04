@@ -35,11 +35,27 @@ namespace Editor {
     namespace {
         using FActorRef = CoreUObject::TObjectRef<Engine::AActor>;
 
-        struct FOutlinerRow {
-            FActorRef mActor{};
-            float mIndent{};
-            std::optional<ImGuiID> mExpansionId{};
-        };
+        /**
+         * @brief 목록의 모양을 바꾸는 값만 액터마다 모읍니다. 목록을 만드는 것보다 훨씬 쌉니다.
+         * @param[in] Actors 월드의 액터 목록입니다.
+         * @param[in] IncludeNames 검색 중이면 true입니다.
+         * @param[out] States 액터 순서대로 채울 상태 목록입니다.
+         */
+        void CaptureActorStates(const Core::TArray<FActorRef>& Actors, bool IncludeNames, Core::TArray<FOutlinerActorState>& States) {
+            States.clear();
+            States.reserve(Actors.size());
+
+            for (const FActorRef& Handle : Actors) {
+                const Engine::AActor* Actor{Handle.Get()};
+
+                if (Actor == nullptr) {
+                    continue;
+                }
+
+                States.push_back({Handle, Actor->AActor::GetSceneOutlinerParent().Get(), Actor->GetSceneOutlinerParent().Get(),
+                    IncludeNames ? std::hash<Core::FString>{}(Core::FString{Actor->GetName()}) : std::size_t{}});
+            }
+        }
 
         /**
          * @brief 객체·클래스 이름이 Outliner 필터에 맞는지 검사합니다.
@@ -235,7 +251,20 @@ namespace Editor {
         const auto Actors{ActorSubsystem != nullptr ? ActorSubsystem->GetAllLevelActors() : Context->GetActorRefs()};
         const auto Selection{ActorSubsystem != nullptr ? ActorSubsystem->GetSelectedLevelActors() : Context->GetSelectedActors()};
         ImGuiStorage& ExpansionState{ *ImGui::GetStateStorage() };
-        const auto Visible{ BuildActorRows(*Context, Actors, Filter, ExpansionState) };
+        const float IndentStep{ImGui::GetTreeNodeToLabelSpacing()};
+
+        // 액터, 부모 관계, 검색어, 펼침 상태가 그대로면 지난 목록을 다시 씁니다.
+        CaptureActorStates(Actors, Filter.IsActive(), mCurrentStates);
+
+        if (mRowsDirty || mCurrentStates != mActorStates || mRowsSearch != mSearch || mRowsIndentStep != IndentStep) {
+            mRows = BuildActorRows(*Context, Actors, Filter, ExpansionState);
+            mActorStates.swap(mCurrentStates);
+            mRowsSearch = mSearch;
+            mRowsIndentStep = IndentStep;
+            mRowsDirty = false;
+        }
+
+        const Core::TArray<FOutlinerRow>& Visible{mRows};
 
         const bool CanEdit{Context->CanEditWorld()};
         bool DuplicateRequested{};
@@ -257,108 +286,117 @@ namespace Editor {
             ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("DirectionalLightActor").x);
             ImGui::TableHeadersRow();
 
-            for (const auto& [Handle, Indent, ExpansionId] : Visible) {
-                Engine::AActor* Actor{CoreUObject::Cast<Engine::AActor>(Context->ResolveObject(Handle))};
+            // 화면에 보이는 줄만 제출합니다. 액터가 많은 맵에서 프레임마다 전부 그리지 않습니다.
+            ImGuiListClipper Clipper{};
+            Clipper.Begin(static_cast<int>(Visible.size()));
 
-                if (Actor == nullptr) {
-                    continue;
-                }
+            while (Clipper.Step()) {
+                for (int Index{Clipper.DisplayStart}; Index < Clipper.DisplayEnd; ++Index) {
+                    const auto& [Handle, Indent, ExpansionId] = Visible[static_cast<Index_t>(Index)];
+                    Engine::AActor* Actor{CoreUObject::Cast<Engine::AActor>(Context->ResolveObject(Handle))};
 
-                ImGui::PushID(Actor);
+                    if (Actor == nullptr) {
+                        ImGui::TableNextRow();
+                        continue;
+                    }
 
-                const bool Selected{std::find(Selection.begin(), Selection.end(), Handle) != Selection.end()};
+                    ImGui::PushID(Actor);
 
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
+                    const bool Selected{std::find(Selection.begin(), Selection.end(), Handle) != Selection.end()};
 
-                // 행 전체를 덮는 라벨보다 먼저 제출해야 버튼이 클릭을 먼저 받습니다.
-                ImGui::BeginDisabled(!CanEdit);
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
 
-                if (DrawVisibilityButton(Actor->IsVisible())) {
-                    const bool ActorVisible{!Actor->IsVisible()};
+                    // 행 전체를 덮는 라벨보다 먼저 제출해야 버튼이 클릭을 먼저 받습니다.
+                    ImGui::BeginDisabled(!CanEdit);
 
-                    Context->SetActorsVisible(Selected ? Selection : Core::TArray<CoreUObject::TObjectRef<Engine::AActor>>{Handle}, ActorVisible);
-                }
+                    if (DrawVisibilityButton(Actor->IsVisible())) {
+                        const bool ActorVisible{!Actor->IsVisible()};
 
-                ImGui::EndDisabled();
+                        Context->SetActorsVisible(Selected ? Selection : Core::TArray<CoreUObject::TObjectRef<Engine::AActor>>{Handle}, ActorVisible);
+                    }
 
-                const float RowAlpha{ImGui::GetStyle().Alpha * (Actor->IsVisible() ? 1.0f : 0.5f)};
-                bool Expanded{ !ExpansionId || ExpansionState.GetBool(*ExpansionId, true) };
+                    ImGui::EndDisabled();
 
-                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, RowAlpha);
-                ObjectRow::DrawLabel(*Context, Actor, Selected, Indent, ExpansionId ? &Expanded : nullptr);
-                ImGui::PopStyleVar();
+                    const float RowAlpha{ImGui::GetStyle().Alpha * (Actor->IsVisible() ? 1.0f : 0.5f)};
+                    bool Expanded{ !ExpansionId || ExpansionState.GetBool(*ExpansionId, true) };
 
-                const bool Toggled{ ExpansionId && ImGui::IsItemToggledOpen() };
+                    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, RowAlpha);
+                    ObjectRow::DrawLabel(*Context, Actor, Selected, Indent, ExpansionId ? &Expanded : nullptr);
+                    ImGui::PopStyleVar();
 
-                if (Toggled) {
-                    ExpansionState.SetBool(*ExpansionId, Expanded);
-                }
+                    const bool Toggled{ ExpansionId && ImGui::IsItemToggledOpen() };
 
-                if (!Toggled && ImGui::IsItemClicked()) {
-                    const auto Anchor{Selection.empty() ? Visible.end() : std::ranges::find(Visible, Selection.back(), &FOutlinerRow::mActor)};
+                    if (Toggled) {
+                        ExpansionState.SetBool(*ExpansionId, Expanded);
+                        mRowsDirty = true;
+                    }
 
-                    if (ImGui::GetIO().KeyCtrl) {
-                        Context->ToggleActorSelection(Handle);
-                    } else if (ImGui::GetIO().KeyShift && Anchor != Visible.end()) {
-                        // 클릭한 액터가 마지막에 오도록 앵커 방향으로 범위를 수집합니다.
-                        const auto Clicked{std::ranges::find(Visible, Handle, &FOutlinerRow::mActor)};
-                        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> Range{};
-                        const auto Step{Anchor <= Clicked ? 1 : -1};
+                    if (!Toggled && ImGui::IsItemClicked()) {
+                        const auto Anchor{Selection.empty() ? Visible.end() : std::ranges::find(Visible, Selection.back(), &FOutlinerRow::mActor)};
 
-                        for (auto Row{Anchor}; Row != Clicked; Row += Step) {
-                            Range.push_back(Row->mActor);
-                        }
+                        if (ImGui::GetIO().KeyCtrl) {
+                            Context->ToggleActorSelection(Handle);
+                        } else if (ImGui::GetIO().KeyShift && Anchor != Visible.end()) {
+                            // 클릭한 액터가 마지막에 오도록 앵커 방향으로 범위를 수집합니다.
+                            const auto Clicked{std::ranges::find(Visible, Handle, &FOutlinerRow::mActor)};
+                            Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> Range{};
+                            const auto Step{Anchor <= Clicked ? 1 : -1};
 
-                        Range.push_back(Handle);
-                        if (ActorSubsystem != nullptr) {
-                            ActorSubsystem->SetSelectedLevelActors(Range);
+                            for (auto Row{Anchor}; Row != Clicked; Row += Step) {
+                                Range.push_back(Row->mActor);
+                            }
+
+                            Range.push_back(Handle);
+                            if (ActorSubsystem != nullptr) {
+                                ActorSubsystem->SetSelectedLevelActors(Range);
+                            } else {
+                                Context->SetSelectedActors(Range);
+                            }
                         } else {
-                            Context->SetSelectedActors(Range);
+                            Context->SelectActor(Handle);
                         }
-                    } else {
+                    }
+
+                    if (!Toggled && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                        Context->FocusActor(Handle);
+                        Context->OpenInSequencer(CoreUObject::Cast<Engine::ALevelSequenceActor>(Context->ResolveObject(Handle)));
+                    }
+
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !Selected) {
                         Context->SelectActor(Handle);
                     }
-                }
 
-                if (!Toggled && ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                    Context->FocusActor(Handle);
-                    Context->OpenInSequencer(CoreUObject::Cast<Engine::ALevelSequenceActor>(Context->ResolveObject(Handle)));
-                }
+                    if (ImGui::BeginPopupContextItem("ActorMenu")) {
+                        DuplicateRequested = ImGui::MenuItem("Duplicate", nullptr, false, CanEdit) || DuplicateRequested;
+                        DeleteRequested = ImGui::MenuItem("Delete", "Del", false, CanEdit) || DeleteRequested;
 
-                if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !Selected) {
-                    Context->SelectActor(Handle);
-                }
+                        Engine::USceneComponent* Root{Actor->GetRootComponent()};
 
-                if (ImGui::BeginPopupContextItem("ActorMenu")) {
-                    DuplicateRequested = ImGui::MenuItem("Duplicate", nullptr, false, CanEdit) || DuplicateRequested;
-                    DeleteRequested = ImGui::MenuItem("Delete", "Del", false, CanEdit) || DeleteRequested;
+                        if (Root != nullptr && Root->GetAttachParent() != nullptr && ImGui::MenuItem("Detach from Parent", nullptr, false, Context->CanAttachComponent(Root, nullptr))) {
+                            Context->AttachComponent(Root, nullptr);
+                        }
 
-                    Engine::USceneComponent* Root{Actor->GetRootComponent()};
+                        ImGui::Separator();
 
-                    if (Root != nullptr && Root->GetAttachParent() != nullptr && ImGui::MenuItem("Detach from Parent", nullptr, false, Context->CanAttachComponent(Root, nullptr))) {
-                        Context->AttachComponent(Root, nullptr);
+                        if (Context->CanSelectObject(Handle)) {
+                            Editor::ActorTransformMenu::Draw(*Context);
+                        }
+
+                        if (ImGui::MenuItem("Use as PIE Camera", nullptr, false, CanEdit && Context->GetSelectedCamera() != nullptr)) {
+                            Context->UseSelectedCamera();
+                        }
+
+                        ImGui::EndPopup();
                     }
 
-                    ImGui::Separator();
+                    ObjectRow::DrawAttachmentDragDrop(*Context, Actor);
 
-                    if (Context->CanSelectObject(Handle)) {
-                        Editor::ActorTransformMenu::Draw(*Context);
-                    }
-
-                    if (ImGui::MenuItem("Use as PIE Camera", nullptr, false, CanEdit && Context->GetSelectedCamera() != nullptr)) {
-                        Context->UseSelectedCamera();
-                    }
-
-                    ImGui::EndPopup();
+                    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, RowAlpha);
+                    ObjectRow::DrawType(Actor);
+                    ImGui::PopStyleVar();
+                    ImGui::PopID();
                 }
-
-                ObjectRow::DrawAttachmentDragDrop(*Context, Actor);
-
-                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, RowAlpha);
-                ObjectRow::DrawType(Actor);
-                ImGui::PopStyleVar();
-                ImGui::PopID();
             }
 
             if (Visible.empty() && Filter.IsActive()) {

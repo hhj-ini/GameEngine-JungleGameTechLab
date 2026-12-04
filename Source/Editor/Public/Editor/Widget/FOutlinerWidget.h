@@ -11,8 +11,33 @@
 #include "Editor/Widget/FEditorContextWidget.h"
 #include "Core/Types.h"
 #include <filesystem>
+#include <optional>
 
 namespace Editor {
+
+    /**
+     * @brief Outliner 목록의 한 줄입니다.
+     * @ingroup Editor
+     */
+    struct FOutlinerRow {
+        CoreUObject::TObjectRef<Engine::AActor> mActor{};
+        float mIndent{};
+        std::optional<Uint32> mExpansionId{};
+    };
+
+    /**
+     * @brief Outliner 목록을 다시 만들어야 하는지 비교하는 액터 하나의 상태입니다.
+     * @ingroup Editor
+     */
+    struct FOutlinerActorState {
+        CoreUObject::TObjectRef<Engine::AActor> mActor{};
+        const Engine::AActor* mAttachParent{};
+        const Engine::AActor* mOutlinerParent{};
+        /** @brief 검색 중에만 채웁니다. 이름은 검색 결과에만 영향을 줍니다. */
+        std::size_t mNameHash{};
+
+        bool operator==(const FOutlinerActorState&) const = default;
+    };
 
     /**
      * @brief 월드의 액터 목록과 선택 상태를 표시합니다.
@@ -54,6 +79,14 @@ namespace Editor {
          * @brief 액터의 이름과 타입을 거르는 검색어 버퍼입니다.
          */
         Core::TStaticArray<char, 128> mSearch{};
+
+        /** @brief 마지막으로 만든 목록과 그때의 입력입니다. 입력이 같으면 목록을 그대로 씁니다. */
+        Core::TArray<Editor::FOutlinerRow> mRows{};
+        Core::TArray<Editor::FOutlinerActorState> mActorStates{};
+        Core::TArray<Editor::FOutlinerActorState> mCurrentStates{};
+        Core::TStaticArray<char, 128> mRowsSearch{};
+        float mRowsIndentStep{};
+        bool mRowsDirty{true};
 		bool mOpenNewVehicleModal{};
 		Core::TStaticArray<char, 128> mVehicleName{"MonsterTruck"};
 		Editor::FVehicleCreateSettings mVehicleSettings{};

@@ -256,8 +256,8 @@ local function updatePlacement(applySelection)
         hidePreview()
         return ""
     end
-    local ground = World.BattlefieldMap and World.BattlefieldMap.ground
-    local hit = ground and ground:IsValid() and ground:Raycast(origin, direction)
+    local map = World.BattlefieldMap
+    local hit = map and map.ground:IsValid() and map.raycast(origin, direction)
     if not hit or not hit.IsHit then
         hidePreview()
         return "전장 밖"
@@ -272,8 +272,8 @@ local function updatePlacement(applySelection)
     local x = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
     local y = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
     -- 커서가 셀 가장자리에 있어도 미리보기와 요청은 셀 중심의 지면 높이를 쓴다.
-    local center = ground:Raycast(Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
-    if not center.IsHit then
+    local center = map.raycast(Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
+    if not center or not center.IsHit then
         hidePreview()
         return "전장 밖"
     end
