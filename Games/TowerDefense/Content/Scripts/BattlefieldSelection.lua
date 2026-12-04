@@ -17,6 +17,7 @@ local lastHP, lastMaxHP
 local cardOrder, visibleCards = {}, {}
 local cardPage, cardPageText = 1, ""
 local cardsPerPage = 3
+local openingView = true
 local frontView
 local typeCounts, filterLabels = {}, {}
 
@@ -91,11 +92,11 @@ local function handleCardAction(action)
     end
 end
 
-local function visitBase()
+local function visitBase(rememberFront)
     for _, building in ipairs(World.FindComponentsByClass("UTDBuildingComponent")) do
         if building:GetProperty("IsBase") and building:SetBoolProperty("SelectionRequested", true) then
             -- 본진을 다시 호출해도 최초의 전선 시점과 부대를 보관한다.
-            if not frontView then
+            if rememberFront and not frontView then
                 frontView = World.GetBattlefieldView()
                 frontView.members = {}
                 for _, unit in pairs(selected) do
@@ -131,7 +132,7 @@ local function handleGroupKeys(dt)
 
     if Input.WasPressed(Key.Backspace) or Input.WasPressed(Key.Space) then
         if Input.WasPressed(Key.Backspace) then
-            visitBase()
+            visitBase(true)
         elseif frontView then
             applySelection(frontView.members)
             World.CenterBattlefieldCamera(frontView.x, frontView.y, frontView.distance)
@@ -330,6 +331,12 @@ local function endGesture()
 end
 
 local function handleInput(dt)
+    -- HUD와 전장 경계가 등록된 첫 프레임에 본진을 연다.
+    if openingView and World.BattlefieldHUD and World.BattlefieldMap and World.CenterBattlefieldCamera then
+        openingView = false
+        visitBase(false)
+    end
+
     local handled, hideCards
     if World.BattlefieldHUD then
         handled, hideCards = World.BattlefieldHUD.handleInput(selected, handleCardAction, applySelection)
