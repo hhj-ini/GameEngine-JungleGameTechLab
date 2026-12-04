@@ -138,7 +138,6 @@ namespace TowerDefense {
         if (Ring != nullptr) {
             if (Visible) {
                 Ring->SetMeshPath(mSelected ? "Meshes/SelectionRing.masset" : "Meshes/SelectionPreviewRing.masset");
-                Ring->SetMaterialPath(mSelected ? "Materials/SelectionGreen.masset" : "Materials/SelectionRingGreen.masset");
             }
             Ring->SetHiddenInGame(!Visible);
         }
@@ -155,6 +154,7 @@ namespace TowerDefense {
         Mesh->SetCollisionEnabled(false);
         Mesh->SetRaycastEnabled(false);
         Mesh->SetCastShadow(false);
+        Mesh->SetMaterialPath("Materials/SelectionGreen.masset");
 
         // 원본 메시의 바깥 반경은 1.18m입니다.
         const float Scale{mSelectRadius / 1.18f};
