@@ -11,6 +11,8 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
+#include "TowerDefense/Input/UTDBuildingComponent.h"
 
 #include <utility>
 
@@ -18,6 +20,7 @@ namespace {
     constexpr const char* MeshComponentName{ "TowerMesh" };
     constexpr const char* HealthComponentName{ "Health" };
     constexpr const char* AttackComponentName{ "Attack" };
+    constexpr const char* BuildingComponentName{ "Building" };
 
     // 상대팀 getter
     TowerDefense::ETeam GetOpposingTeam(TowerDefense::ETeam Team) {
@@ -62,7 +65,90 @@ namespace TowerDefense {
         auto Attack{ CoreUObject::NewObject<TowerDefense::UAttackComponent>() };
         Attack->SetName(AttackComponentName);
 
-        return AddComponent(std::move(Attack));
+        if (!AddComponent(std::move(Attack))) {
+            return false;
+        }
+
+        auto Building{ CoreUObject::NewObject<TowerDefense::UTDBuildingComponent>() };
+        Building->SetName(BuildingComponentName);
+
+        return AddComponent(std::move(Building));
+    }
+
+    void TowerDefense::ATDTower::BeginPlay() {
+        Engine::AActor::BeginPlay();
+
+        ApplyLevelStats();
+
+        if (TowerDefense::UTDBuildingComponent * Building{ GetBuildingComponent() }) {
+            // Building은 이 타워가 소유하므로 this 캡처는 타워보다 오래 살지 않습니다.
+            Building->SetActionHandler([this](Core::FString& Reason) { return TryUpgrade(Reason); });
+            RefreshUpgradeState();
+        }
+    }
+
+    bool TowerDefense::ATDTower::TryUpgrade(Core::FString& Reason) {
+        Reason.clear();
+
+        const TowerDefense::Balance::FTowerLevelStats* Next{ TowerDefense::Balance::FindTowerLevel(mLevel + 1) };
+        TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
+        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+
+        if (Next == nullptr) {
+            Reason = "최대 단계";
+            return false;
+        }
+
+        if (GameMode == nullptr || GameMode->IsGameOver() || Health == nullptr || Health->IsDead()) {
+            Reason = "강화 불가";
+            return false;
+        }
+
+        if (!GameMode->TrySpendGold(Next->UpgradeCost)) {
+            Reason = "골드 부족";
+            return false;
+        }
+
+        ++mLevel;
+        ApplyLevelStats();
+        RefreshUpgradeState();
+
+        return true;
+    }
+
+    Int32 TowerDefense::ATDTower::GetLevel() const {
+        return mLevel;
+    }
+
+    void TowerDefense::ATDTower::ApplyLevelStats() {
+        const TowerDefense::Balance::FTowerLevelStats* Stats{ TowerDefense::Balance::FindTowerLevel(mLevel) };
+        TowerDefense::UAttackComponent* Attack{ GetAttackComponent() };
+
+        if (Stats == nullptr || Attack == nullptr) {
+            return;
+        }
+
+        Attack->SetRange(Stats->Range);
+        Attack->SetDamage(Stats->Damage);
+        Attack->SetCooldown(Stats->Cooldown);
+    }
+
+    void TowerDefense::ATDTower::RefreshUpgradeState() {
+        TowerDefense::UTDBuildingComponent* Building{ GetBuildingComponent() };
+
+        if (Building == nullptr) {
+            return;
+        }
+
+        const TowerDefense::Balance::FTowerLevelStats* Next{ TowerDefense::Balance::FindTowerLevel(mLevel + 1) };
+
+        // 비용 -1이면 HUD에서 강화 버튼이 동작하지 않습니다(최대 단계).
+        if (Next == nullptr) {
+            Building->SetUpgradeState(mLevel, -1);
+            return;
+        }
+
+        Building->SetUpgradeState(mLevel, Next->UpgradeCost, Next->Range, Next->Damage);
     }
 
     void ATDTower::Tick(float DeltaTime)
@@ -113,6 +199,10 @@ namespace TowerDefense {
 
     TowerDefense::UAttackComponent* TowerDefense::ATDTower::GetAttackComponent() const {
         return static_cast<TowerDefense::UAttackComponent*>(FindDefaultComponent(TowerDefense::UAttackComponent::StaticClass(), Core::FName{ AttackComponentName }));
+    }
+
+    UTDBuildingComponent* TowerDefense::ATDTower::GetBuildingComponent() const {
+        return static_cast<TowerDefense::UTDBuildingComponent*>(FindDefaultComponent(TowerDefense::UTDBuildingComponent::StaticClass(), Core::FName{ BuildingComponentName }));
     }
 
 }
