@@ -107,7 +107,11 @@ namespace TowerDefense {
 
         auto Field{std::make_unique<TowerDefense::FFlowField>()};
 
-        if (!Field->BuildGrid(*World, 1.0f) || !Field->BuildDistance(Goal) || !Field->BuildDirection()) {
+        // 목표는 본진 둘레 칸 전체입니다. 본진 상자를 못 구하면 본진 앞 한 점(Goal)만 목표로 씁니다.
+        FBox GoalArea{};
+        const bool HasArea{Spawner->FindGoalArea(GoalArea)};
+
+        if (!Field->BuildGrid(*World, 1.0f) || !Field->BuildDistance(Goal, HasArea ? &GoalArea : nullptr) || !Field->BuildDirection()) {
             UE_LOG(LogTemp, Warning, "[Flow] build failed (no NavMesh bounds?), enemies use NavMesh");
             return;
         }

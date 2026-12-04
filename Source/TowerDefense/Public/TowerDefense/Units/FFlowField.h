@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Core/Math/FBox.h"
 #include "Core/Math/FVector.h"
 #include "Core/Types.h"
 
@@ -52,10 +53,14 @@ namespace TowerDefense {
          * @details 상하좌우 4방향으로 한 칸에 1씩 늘립니다. 예: 목표 칸 0 → 바로 옆 1 → 그 옆 2.
          *          벽은 건너뛰므로 벽 너머 칸은 돌아가는 만큼 숫자가 커집니다. 목표에서 이어지지 않은 칸은 Unreached로 남습니다.
          *          목표 칸이 벽이면(예: 건물 중심) 가장 가까운 걸을 수 있는 칸을 목표로 씁니다.
-         * @param[in] Goal 목표 월드 위치입니다. 높이는 쓰지 않습니다.
+         *          GoalArea를 주면 그 상자(+ AreaMargin) 안에 중심이 있는 걸을 수 있는 칸을 모두 목표(0)로 씁니다.
+         *          예: 본진 상자 반폭 1.75m, 여백 1m → 본진에 맞닿은 둘레 칸이 모두 0. 적은 각자 가장 가까운 본진 가장자리로 갑니다.
+         * @param[in] Goal 목표 월드 위치입니다. 높이는 쓰지 않습니다. GoalArea가 없거나 그 안에 걸을 수 있는 칸이 없을 때 씁니다.
+         * @param[in] GoalArea 목표 영역(예: 본진 상자)입니다. nullptr이면 Goal 한 칸만 목표입니다.
+         * @param[in] AreaMargin 목표 영역을 수평으로 이만큼(m) 넓혀 봅니다. 장애물 둘레의 NavMesh 구멍(약 0.35m)보다 커야 합니다.
          * @return 격자가 없거나 걸을 수 있는 칸이 없으면 false입니다.
          */
-        bool BuildDistance(const FVector& Goal);
+        bool BuildDistance(const FVector& Goal, const FBox* GoalArea = nullptr, float AreaMargin = 1.0f);
 
         /**
          * @brief 거리장을 숫자 그림으로 돌려줍니다. ToAscii와 같은 방향이고, 칸마다 3글자입니다. 벽은 '#', 닿지 않은 칸은 '?'입니다.
@@ -89,6 +94,11 @@ namespace TowerDefense {
          * @brief BuildDistance에 넘긴 목표 위치입니다. 이동 요청이 이 흐름장의 목표로 가는 것인지 가릴 때 씁니다.
          */
         const FVector& GetGoal() const { return mGoal; }
+
+        /**
+         * @brief BuildDistance에 넘긴 목표 영역(예: 본진 상자)입니다. 없었으면 nullptr입니다. 마지막 몇 걸음을 가장자리에 붙일 때 씁니다.
+         */
+        const FBox* GetGoalArea() const { return mHasGoalArea ? &mGoalArea : nullptr; }
 
         /**
          * @brief 방향장을 화살표 그림으로 돌려줍니다. ToAscii와 같은 방향(위 = +X, 오른쪽 = +Y)입니다. 목표 칸은 'G', 벽은 '#', 닿지 않은 칸은 '?'입니다.
@@ -144,6 +154,8 @@ namespace TowerDefense {
         std::vector<std::uint16_t> mDistance{}; ///< 2단계 결과: 목표까지 칸 수입니다. 닿지 않으면 Unreached.
         Int32 mGoalIndex{-1};          ///< 목표 칸의 인덱스입니다.
         FVector mGoal{};               ///< 목표 월드 위치입니다.
+        FBox mGoalArea{};              ///< 목표 영역입니다. mHasGoalArea일 때만 씁니다.
+        bool mHasGoalArea{};
         std::vector<Uint8> mDirection{}; ///< 3단계 결과: 칸마다 8방향 중 하나(0~7) 또는 NoDirection.
     };
 

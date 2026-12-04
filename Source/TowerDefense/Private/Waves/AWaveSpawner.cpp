@@ -9,8 +9,11 @@
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/Component/UCapsuleComponent.h"
+#include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
+
+#include <algorithm>
 
 namespace TowerDefense {
 
@@ -116,6 +119,45 @@ namespace TowerDefense {
 
             OutGoal = Actor->GetActorLocation() + Direction.Normalized() * mGoalStandOff;
             return true;
+        }
+
+        return false;
+    }
+
+    bool TowerDefense::AWaveSpawner::FindGoalArea(FBox& OutArea) const {
+        if (GetWorld() == nullptr || GetWorld()->GetPersistentLevel() == nullptr) {
+            return false;
+        }
+
+        for (const auto& Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
+            if (Actor == nullptr || Actor->GetName() != mGoalActorName) {
+                continue;
+            }
+
+            bool Found{};
+
+            for (const auto& Component : Actor->GetComponents()) {
+                const auto* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
+
+                // 스켈레탈 메시는 애니메이션 범위라 실제 크기보다 커서 뺍니다(ATDUnit의 GetTargetRadius와 같은 규칙).
+                if (Primitive == nullptr || CoreUObject::Cast<Engine::USkeletalMeshComponent>(Primitive) != nullptr) {
+                    continue;
+                }
+
+                const FBox Bounds{Primitive->GetWorldBounds()};
+
+                if (!Found) {
+                    OutArea = Bounds;
+                    Found = true;
+                } else {
+                    OutArea.mMinimum = FVector{std::min(OutArea.mMinimum.x, Bounds.mMinimum.x), std::min(OutArea.mMinimum.y, Bounds.mMinimum.y),
+                        std::min(OutArea.mMinimum.z, Bounds.mMinimum.z)};
+                    OutArea.mMaximum = FVector{std::max(OutArea.mMaximum.x, Bounds.mMaximum.x), std::max(OutArea.mMaximum.y, Bounds.mMaximum.y),
+                        std::max(OutArea.mMaximum.z, Bounds.mMaximum.z)};
+                }
+            }
+
+            return Found;
         }
 
         return false;

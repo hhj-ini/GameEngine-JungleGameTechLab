@@ -10,6 +10,8 @@
 #include "TowerDefense/Units/FNavMeshMovementProvider.h"
 #include "Core/Log/Log.h"
 
+#include <algorithm>
+
 namespace TowerDefense {
 
     TowerDefense::FFlowFieldMovementProvider::FFlowFieldMovementProvider(const TowerDefense::FFlowField& Field)
@@ -48,9 +50,45 @@ namespace TowerDefense {
 
         const FVector Location{Unit.GetActorLocation()};
 
-        // 예: 목표 칸 0, 옆 칸 1 → 도착. 2 이상이면 계속 걷습니다.
+        // 예: 본진 둘레 칸(0)에 들어서면 도착. 1 이상이면 계속 걷습니다.
         const std::uint16_t Distance{mField.GetDistance(Location)};
+        FFlowMove& Move{Found->second};
 
+        // 마지막 몇 걸음: 둘레 칸(0)에 들어섰으면 화살표 대신 본진 상자의 가장 가까운 점으로 곧장 갑니다.
+        // 예: 상자 X −5.75~−2.25, Y −9.75~−6.25, 나 (−1.5, −5.0) → 가장 가까운 점 (−2.25, −6.25), 남은 거리 약 1.46m → 계속 걷기.
+        const FBox* Area{mField.GetGoalArea()};
+
+        if (Area != nullptr && Distance <= ArriveDistance) {
+            Move.FinalApproach = true;
+        }
+
+        if (Area != nullptr && Move.FinalApproach) {
+            const FVector Closest{std::clamp(Location.x, Area->mMinimum.x, Area->mMaximum.x), std::clamp(Location.y, Area->mMinimum.y, Area->mMaximum.y),
+                Location.z};
+            const FVector ToEdge{Closest - Location};
+            const float Gap{ToEdge.Length()};
+
+            if (Gap <= ArriveGap) {
+                UE_LOG(LogTemp, Log, "[Flow] {}: arrived at ({:.1f}, {:.1f}), {:.2f}m from goal edge", Unit.GetName(), Location.x, Location.y, Gap);
+                mFlowUnits.erase(Found);
+                return Engine::EPathFollowingStatus::Arrived;
+            }
+
+            // 5cm 이상 가까워지면 시계를 다시 0으로. 앞 적에 막혀 1초 동안 못 다가가면 그 자리에 섭니다.
+            if (Gap < Move.BestGap - 0.05f) {
+                Move.BestGap = Gap;
+                Move.TimeWithoutProgress = 0.0f;
+            } else if ((Move.TimeWithoutProgress += DeltaTime) >= BlockedTime) {
+                UE_LOG(LogTemp, Log, "[Flow] {}: blocked at ({:.1f}, {:.1f}), {:.2f}m from goal edge", Unit.GetName(), Location.x, Location.y, Gap);
+                mFlowUnits.erase(Found);
+                return Engine::EPathFollowingStatus::Blocked;
+            }
+
+            Unit.AddMovementInput(ToEdge / Gap, 1.0f);
+            return Engine::EPathFollowingStatus::Moving;
+        }
+
+        // 목표 영역이 없으면(한 점 목표) 목표 칸에 들어서면 도착입니다.
         if (Distance <= ArriveDistance) {
             UE_LOG(LogTemp, Log, "[Flow] {}: arrived at ({:.1f}, {:.1f})", Unit.GetName(), Location.x, Location.y);
             mFlowUnits.erase(Found);
@@ -58,8 +96,6 @@ namespace TowerDefense {
         }
 
         // 한 칸이라도 가까워지면 시계를 다시 0으로. 1초 동안 못 줄이면(앞 적에 막힘 등) 막힘으로 끝냅니다.
-        FFlowMove& Move{Found->second};
-
         if (Distance < Move.BestDistance) {
             Move.BestDistance = Distance;
             Move.TimeWithoutProgress = 0.0f;

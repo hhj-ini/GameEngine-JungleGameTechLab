@@ -124,7 +124,7 @@ namespace TowerDefense {
         return false;
     }
 
-    bool TowerDefense::FFlowField::BuildDistance(const FVector& Goal) {
+    bool TowerDefense::FFlowField::BuildDistance(const FVector& Goal, const FBox* GoalArea, float AreaMargin) {
         if (mCost.empty()) {
             return false;
         }
@@ -160,9 +160,32 @@ namespace TowerDefense {
         // 너비 우선 탐색(BFS): 줄(큐)에서 칸을 하나 꺼내, 아직 안 간 이웃에 "내 거리 + 1"을 적고 줄 뒤에 넣습니다.
         // 줄은 거리 순서대로 차므로(0들 → 1들 → 2들 …) 처음 적힌 값이 곧 가장 짧은 거리입니다.
         mDistance.assign(mCost.size(), Unreached);
-        mDistance[mGoalIndex] = 0;
+        std::deque<Int32> Queue{};
 
-        std::deque<Int32> Queue{mGoalIndex};
+        // 목표 영역이 있으면 그 둘레의 걸을 수 있는 칸을 모두 0으로 시작합니다(출발점이 여럿인 BFS).
+        // 예: 본진 상자 X −5.75~−2.25, 여백 1 → 중심 X가 −6.75~−1.25 안인 칸. 상자 안 칸은 벽이라 빠지고 둘레 칸만 남습니다.
+        mHasGoalArea = GoalArea != nullptr;
+
+        if (GoalArea != nullptr) {
+            mGoalArea = *GoalArea;
+
+            for (Int32 Index{}; Index < static_cast<Int32>(mCost.size()); ++Index) {
+                const FVector Center{GetCellCenter(Index % mWidth, Index / mWidth)};
+
+                if (mCost[Index] != WallCost && Center.x >= GoalArea->mMinimum.x - AreaMargin && Center.x <= GoalArea->mMaximum.x + AreaMargin
+                    && Center.y >= GoalArea->mMinimum.y - AreaMargin && Center.y <= GoalArea->mMaximum.y + AreaMargin) {
+                    mDistance[Index] = 0;
+                    Queue.push_back(Index);
+                }
+            }
+        }
+
+        // 영역이 없거나 영역 둘레에 걸을 수 있는 칸이 없으면 목표 한 칸에서 시작합니다.
+        if (Queue.empty()) {
+            mDistance[mGoalIndex] = 0;
+            Queue.push_back(mGoalIndex);
+        }
+
         constexpr Int32 OffsetX[]{1, -1, 0, 0};
         constexpr Int32 OffsetY[]{0, 0, 1, -1};
 

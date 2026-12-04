@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Core/Math/FBox.h"
 #include "Engine/AActor.h"
 #include "AWaveSpawner.generated.h"
 
@@ -40,6 +41,13 @@ namespace TowerDefense {
          * @details 흐름장의 목표 칸을 정할 때도 씁니다. 예: 본진 (0,-15), 스포너 (0,13), 3m → (0,-12).
          */
         bool FindGoalLocation(FVector& OutGoal) const;
+
+        /**
+         * @brief 목표 액터(본진)가 차지하는 상자입니다. 스켈레탈 메시를 뺀 모든 모양의 월드 범위를 합칩니다.
+         * @details 흐름장이 이 상자 둘레를 목표로 써서, 적이 본진 가장자리에 바짝 붙게 합니다. 예: 본진 (-4,-8) 반폭 1.75 → X −5.75~−2.25.
+         * @return 목표 액터나 모양이 없으면 false입니다.
+         */
+        bool FindGoalArea(FBox& OutArea) const;
 
     private:
         /**

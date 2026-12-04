@@ -38,10 +38,10 @@ namespace TowerDefense {
         static constexpr float SameGoalRadius{1.0f};
 
         /**
-         * @brief 목표까지 이 칸 수 이하면 도착입니다. 1이면 목표 칸이나 바로 옆 칸입니다.
-         * @details 앞 적이 목표 칸을 차지하면 뒤 적은 그 칸에 들어갈 수 없어 계속 밀게 되므로 0이 아니라 1로 둡니다.
+         * @brief 목표까지 이 칸 수 이하면 도착입니다. 0이면 목표 칸(본진 둘레 칸)에 들어섰을 때입니다.
+         * @details 목표가 본진 둘레 전체라서, 앞 적이 한 칸을 차지해도 뒤 적은 옆 둘레 칸으로 갑니다. 그래도 막히면 BlockedTime 뒤 멈춥니다.
          */
-        static constexpr std::uint16_t ArriveDistance{1};
+        static constexpr std::uint16_t ArriveDistance{0};
 
         /**
          * @brief 이만큼(초) 목표 쪽으로 한 칸도 못 가면 막힌 것으로 끝냅니다. 엔진 UPathFollowingComponent의 BlockedTime과 같은 값입니다.
@@ -50,12 +50,22 @@ namespace TowerDefense {
         static constexpr float BlockedTime{1.0f};
 
         /**
+         * @brief 목표 영역(본진 상자) 가장자리에서 이 거리(m) 안이면 도착입니다.
+         * @details 둘레 칸(거리 0)은 1m 칸이라 칸 안 어디에 섰는지에 따라 가장자리에서 최대 1.5m 떨어집니다.
+         *          그래서 둘레 칸에 들어선 뒤에는 상자의 가장 가까운 점으로 곧장 걸어 이 거리까지 붙습니다.
+         *          장애물 둘레 NavMesh 구멍이 약 0.35m라 그보다 조금 크게 둡니다.
+         */
+        static constexpr float ArriveGap{0.6f};
+
+        /**
          * @brief 흐름장으로 걷는 유닛 하나의 진행 상태입니다.
          */
         struct FFlowMove {
             FVector Goal{};                     ///< 요청 목표(발 높이)입니다. 화살표가 없는 칸에서 NavMesh로 넘길 때 씁니다. NavMesh는 발 높이 목표가 있어야 바닥을 찾습니다.
             std::uint16_t BestDistance{0xFFFF}; ///< 지금까지 가장 가까웠던 칸 수입니다.
-            float TimeWithoutProgress{};        ///< BestDistance가 줄지 않은 채 지난 시간(초)입니다.
+            bool FinalApproach{};               ///< 둘레 칸에 한 번 들어섰으면 true. 이후 가장자리로 붙다가 구멍 가장자리 칸(벽 칸)에 들어가도 계속 붙습니다.
+            float BestGap{1.0e9f};              ///< 둘레 칸에 들어선 뒤 본진 가장자리까지 가장 가까웠던 거리(m)입니다.
+            float TimeWithoutProgress{};        ///< BestDistance(둘레 칸에서는 BestGap)가 줄지 않은 채 지난 시간(초)입니다.
         };
 
         const TowerDefense::FFlowField& mField;
