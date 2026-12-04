@@ -17,6 +17,7 @@ local lastHP, lastMaxHP
 local cardOrder, visibleCards = {}, {}
 local cardPage, cardPageText = 1, ""
 local cardsPerPage = 3
+local frontView
 
 local function applySelection(candidates, additive)
     if World.BattlefieldHUD then
@@ -70,11 +71,43 @@ local function handleCardAction(action)
     end
 end
 
+local function visitBase()
+    for _, building in ipairs(World.FindComponentsByClass("UTDBuildingComponent")) do
+        if building:GetProperty("IsBase") and building:SetBoolProperty("SelectionRequested", true) then
+            -- 본진을 다시 호출해도 최초의 전선 시점과 부대를 보관한다.
+            if not frontView then
+                frontView = World.GetBattlefieldView()
+                frontView.members = {}
+                for _, unit in pairs(selected) do
+                    table.insert(frontView.members, unit.command)
+                end
+            end
+            applySelection({})
+            World.BattlefieldHUD.selectBuilding(building.Owner)
+            local pos = building.Owner:GetActorLocation()
+            World.CenterBattlefieldCamera(pos.x, pos.y)
+            return
+        end
+    end
+end
+
 local function handleGroupKeys(dt)
     groupRemaining = math.max(0, groupRemaining - dt)
     if startX or Input.IsDown(Key.MouseLeft) or Input.IsDown(Key.MouseMiddle) then
         groupRemaining = 0
         return
+    end
+
+    if Input.WasPressed(Key.Backspace) or Input.WasPressed(Key.Space) then
+        if Input.WasPressed(Key.Backspace) then
+            visitBase()
+        elseif frontView then
+            applySelection(frontView.members)
+            World.CenterBattlefieldCamera(frontView.x, frontView.y, frontView.distance)
+            frontView = nil
+        end
+        clickRemaining, groupRemaining = 0, 0
+        return true
     end
 
     for slot, key in ipairs(groupKeys) do
@@ -252,7 +285,9 @@ local function handleInput(dt)
         return
     end
     clickRemaining = math.max(0, clickRemaining - dt)
-    handleGroupKeys(dt)
+    if handleGroupKeys(dt) then
+        return
+    end
 
     if not startX and not Input.IsDown(Key.MouseMiddle) and World.BattlefieldOrders.handleTargeting(selected) then
         clickRemaining = 0

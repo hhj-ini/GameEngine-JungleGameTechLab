@@ -726,6 +726,26 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     };
 
     auto World{Lua.create_named_table("World")};
+    // 화면 밖 본진처럼 시야와 무관한 대상을 찾을 때 사용합니다.
+    World["FindComponentsByClass"] = [this](const Core::FString& ClassName, sol::this_state State) {
+        auto Result{sol::state_view{State}.create_table()};
+        const auto* Class{CoreUObject::FReflectionRegistry::FindClass(ClassName)};
+        if (Class == nullptr || !Class->IsChildOf(Engine::UActorComponent::StaticClass())) {
+            throw sol::error{"Invalid component class: " + ClassName};
+        }
+        for (const auto* Level : mWorld.GetActiveLevels()) {
+            for (const auto& Actor : Level->GetActors()) {
+                if (!Actor->IsPendingDestroy()) {
+                    for (const auto& Component : Actor->GetComponents()) {
+                        if (Component->IsA(Class)) {
+                            Result.add(FLuaComponentRef{Component.get()});
+                        }
+                    }
+                }
+            }
+        }
+        return Result;
+    };
     // 현재 화면에 투영한 액터 원점을 기준으로 사각형 안의 컴포넌트를 모읍니다.
     World["FindComponentsInScreenRect"] = [this](const Core::FString& ClassName, float Left, float Top, float Right, float Bottom, sol::this_state State) {
         auto Result{sol::state_view{State}.create_table()};

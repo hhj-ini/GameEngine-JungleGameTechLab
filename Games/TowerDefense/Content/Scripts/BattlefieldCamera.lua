@@ -43,7 +43,10 @@ local function groundUnderPointer()
 end
 
 function BeginPlay()
-    World.CenterBattlefieldCamera = function(x, y)
+    World.GetBattlefieldView = function()
+        return {x = focusX, y = focusY, distance = distance}
+    end
+    World.CenterBattlefieldCamera = function(x, y, zoom)
         grabX, grabY = nil, nil
         local map = World.BattlefieldMap
         if not map then
@@ -51,6 +54,7 @@ function BeginPlay()
         end
         focusX = clamp(x, map.min.x, map.max.x)
         focusY = clamp(y, map.min.y, map.max.y)
+        distance = zoom or distance
         updateCamera()
     end
     local map = World.BattlefieldMap
@@ -60,6 +64,7 @@ function BeginPlay()
 end
 
 function EndPlay()
+    World.GetBattlefieldView = nil
     World.CenterBattlefieldCamera = nil
 end
 
