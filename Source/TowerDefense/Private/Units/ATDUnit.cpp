@@ -24,6 +24,7 @@
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
+#include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/ULevel.h"
 #include "Engine/Navigation/NavigationPath.h"
@@ -865,6 +866,12 @@ namespace TowerDefense {
     void TowerDefense::ATDUnit::RefreshComponents() {
         // 맵에 배치된 유닛은 저장된 컴포넌트만 갖고, 스폰된 유닛은 나중에 붙은 컴포넌트가 있습니다. 둘 다 여기서 다시 찾습니다.
         for (const auto& Component : GetComponents()) {
+            // ACharacter가 기본으로 붙이는 3인칭 카메라 팔(CameraBoom)은 매 프레임 월드 전체에 광선을 쏴 카메라가 벽에 막히는지 봅니다.
+            // RTS 유닛은 이 카메라를 쓰지 않는데, 유닛 11명이면 프레임당 광선 11번이 바닥·본진 메시의 삼각형을 모두 검사해 최대 15ms를 썼습니다.
+            if (auto* CameraBoom{CoreUObject::Cast<Engine::USpringArmComponent>(Component.get())}) {
+                CameraBoom->SetDoCollisionTest(false);
+            }
+
             if (auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(Component.get())}) {
                 mPathFollowing = PathFollowing;
             }
