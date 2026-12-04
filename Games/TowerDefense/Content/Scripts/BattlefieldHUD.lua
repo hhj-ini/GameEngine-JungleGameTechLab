@@ -1,6 +1,6 @@
 local controller, mode, preview
-local rangeMarker
-local selectedBuilding
+local rangeMarker, rangeCenter, rangeRadius
+local selectedBuilding, selectedAttack
 local inspectedHealth, inspectedName
 local labels = {}
 local notice = ""
@@ -37,7 +37,7 @@ local function hideProduction()
 end
 
 local function clearBuilding()
-    selectedBuilding = nil
+    selectedBuilding, selectedAttack = nil, nil
     inspectedHealth, inspectedName = nil, nil
     notice = ""
     orderNotice = ""
@@ -52,6 +52,9 @@ local function selectBuilding(target)
         local building = target:GetComponentByClass("UTDBuildingComponent")
         if building and building:SetBoolProperty("SelectionRequested", true) then
             selectedBuilding = building
+            if not building:GetProperty("IsBase") then
+                selectedAttack = target:GetComponentByClass("UAttackComponent")
+            end
         end
     end
 end
@@ -117,14 +120,20 @@ local function updateBuilding(gold, placing)
 end
 
 local function hideRange()
-    if rangeMarker and rangeMarker:IsValid() then
+    if rangeCenter and rangeMarker and rangeMarker:IsValid() then
         rangeMarker:SetVisible(false)
+        rangeCenter, rangeRadius = nil, nil
     end
 end
 
 local function showRange(center, radius)
     if not radius or radius <= 0 then
         hideRange()
+        return
+    end
+
+    if rangeCenter and rangeCenter.x == center.x and rangeCenter.y == center.y
+        and rangeCenter.z == center.z and rangeRadius == radius then
         return
     end
 
@@ -139,13 +148,20 @@ local function showRange(center, radius)
         rangeMarker = World.SpawnMarkerMesh("Tower Range", "Meshes/SelectionRing.masset",
             "Materials/SelectionRingGreen.masset", pose)
     end
+    if rangeMarker then
+        rangeCenter, rangeRadius = center, radius
+    end
 end
 
-local function hidePreview()
-    hideRange()
+local function hideFootprint()
     if preview and preview:IsValid() then
         preview:SetVisible(false)
     end
+end
+
+local function hidePreview()
+    hideFootprint()
+    hideRange()
 end
 
 local function showPreview(center, size, blocked)
@@ -255,6 +271,7 @@ local function handleInput(selected, handleCardAction)
 
     local placing = controller:GetProperty("PlacementActive")
     if inspectedHealth then
+        hidePreview()
         if inspectedHealth:IsValid() and inspectedHealth:GetProperty("LivingEnemy") then
             show("BuildingInfo", string.format("%s   HP %.0f / %.0f", inspectedName,
                 math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP"))))
@@ -305,7 +322,12 @@ local function handleInput(selected, handleCardAction)
         return true, true
     end
 
-    hidePreview()
+    hideFootprint()
+    if selectedAttack and selectedAttack:IsValid() then
+        showRange(selectedAttack.Owner:GetActorLocation(), selectedAttack:GetProperty("Range"))
+    else
+        hideRange()
+    end
     local cost = controller:GetProperty("TowerCost")
     local affordable = cost < 0 or gold >= cost
     local price = cost < 0 and "" or string.format(" · %dG", cost)
