@@ -814,7 +814,11 @@ namespace Engine {
 		return SpawnActorInLevel(Class, mPersistentLevel.get());
     }
 
-	Engine::AActor* Engine::UWorld::SpawnActorInLevel(const CoreUObject::UClass* Class, Engine::ULevel* TargetLevel) {
+    Engine::AActor* Engine::UWorld::SpawnActorDeferred(const CoreUObject::UClass* Class) {
+		return SpawnActorInLevel(Class, mPersistentLevel.get(), true);
+    }
+
+	Engine::AActor* Engine::UWorld::SpawnActorInLevel(const CoreUObject::UClass* Class, Engine::ULevel* TargetLevel, bool DeferBeginPlay) {
 		if (Class == nullptr || !Class->IsChildOf(Engine::AActor::StaticClass()) || !Class->CanCreate() || TargetLevel == nullptr || TargetLevel->mWorld != this || !CanAddActor()) {
 			return nullptr;
 		}
@@ -836,6 +840,9 @@ namespace Engine {
 		if (!Actor->InitializeDefaultComponents()) {
 			return nullptr;
 		}
+
+		// 언리얼 bDeferConstruction처럼, 레벨에 넣어도 FinishSpawning 전에는 BeginPlay가 돌지 않게 합니다.
+		Actor->mHasFinishedSpawning = !DeferBeginPlay;
 
 		const CoreUObject::TObjectRef<Engine::AActor> Handle{CoreUObject::MakeObjectRef(Actor)};
 

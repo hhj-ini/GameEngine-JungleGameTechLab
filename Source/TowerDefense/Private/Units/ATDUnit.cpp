@@ -356,7 +356,7 @@ namespace TowerDefense {
         mAttackHitRatio = Template.mAttackHitRatio;
         mDebugShowState = Template.mDebugShowState;
 
-        // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 붙이는 순간 그 컴포넌트의 BeginPlay가 돌므로 값을 먼저 채웁니다.
+        // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 지연 스폰이면 BeginPlay는 FinishSpawning 때 함께 돕니다.
         for (const auto& Component : Template.GetComponents()) {
             if (const auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())}; Health != nullptr && mHealth.Get() == nullptr) {
                 auto Copy{CoreUObject::NewObject<TowerDefense::UHealthComponent>()};
@@ -373,7 +373,11 @@ namespace TowerDefense {
             }
         }
 
-        RefreshComponents();
+        // 지연 스폰(FinishSpawning 전)이면 BeginPlay가 RefreshComponents를 부르므로 여기서 할 일이 없습니다.
+        // 이미 시작한 유닛에 복사한 경우만 컴포넌트를 다시 찾습니다.
+        if (HasBegunPlay()) {
+            RefreshComponents();
+        }
     }
 
     bool TowerDefense::ATDUnit::IsSpawnTemplate() const {

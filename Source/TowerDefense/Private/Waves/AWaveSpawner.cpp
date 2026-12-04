@@ -27,8 +27,8 @@ namespace TowerDefense {
             return nullptr;
         }
 
-        // 1) 빈 유닛을 만듭니다. 이 순간 유닛의 BeginPlay가 바로 돕니다(아직 체력·공격 없음).
-        auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActor(TowerDefense::ATDUnit::StaticClass()))};
+        // 1) 빈 유닛을 만듭니다. 언리얼 SpawnActorDeferred처럼 BeginPlay는 FinishSpawning까지 미룹니다.
+        auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(TowerDefense::ATDUnit::StaticClass()))};
 
         if (Unit == nullptr) {
             return nullptr;
@@ -45,7 +45,10 @@ namespace TowerDefense {
         // 3) 템플릿의 메시·애니·체력·공격 값을 본뜹니다.
         Unit->CopySpawnSettingsFrom(*Template);
 
-        // 4) 아군 본진 앞으로 진군시킵니다. 도중 교전(Idle 자동 탐색)은 C의 FindClosestTarget 구현 후 붙습니다.
+        // 4) 값이 다 찼으니 스폰을 마칩니다. 여기서 유닛·체력·공격의 BeginPlay가 올바른 값으로 한 번만 돕니다.
+        Unit->FinishSpawning();
+
+        // 5) 아군 본진 앞으로 진군시킵니다. 도중 교전(Idle 자동 탐색)은 C의 FindClosestTarget 구현 후 붙습니다.
         FVector Goal{};
 
         if (FindMarchGoal(*Unit, Goal)) {
