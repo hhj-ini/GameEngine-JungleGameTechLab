@@ -8,6 +8,8 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/FFlowField.h"
+#include "TowerDefense/Units/FFlowFieldMovementProvider.h"
+#include "TowerDefense/Units/FNavMeshMovementProvider.h"
 #include "TowerDefense/Waves/AWaveSpawner.h"
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -39,21 +41,8 @@ namespace TowerDefense {
             mNextSpawnTime = mElapsed;
             UE_LOG(LogTemp, Log, "[Wave] wave {} started", mWaveIndex);
 
-            // M7 확인용: 흐름장 격자(1단계) → 거리장(2단계) → 방향장(3단계)을 만들고 화살표 그림을 로그로 남깁니다. (4단계에서 이 자리를 적 이동에 씁니다)
-            const Engine::UWorld* World{GetWorld()};
-            TowerDefense::AWaveSpawner* GoalSpawner{FindSpawner()};
-            FVector Goal{};
-
-            if (World != nullptr && GoalSpawner != nullptr && GoalSpawner->FindGoalLocation(Goal)) {
-                TowerDefense::FFlowField Field;
-
-                if (Field.BuildGrid(*World, 1.0f) && Field.BuildDistance(Goal) && Field.BuildDirection()) {
-                    UE_LOG(LogTemp, Log, "[Flow] walkable {}/{} cells, goal ({:.1f}, {:.1f}){}", Field.CountWalkable(), Field.GetWidth() * Field.GetHeight(),
-                        Goal.x, Goal.y, Field.DirectionToText());
-                } else {
-                    UE_LOG(LogTemp, Warning, "[Flow] build failed (no NavMesh bounds?)");
-                }
-            }
+            // M7: 웨이브 적이 같이 쓸 흐름장을 한 번만 만듭니다. 적이 5마리든 50마리든 길찾기는 이 한 번입니다.
+            BuildFlowField();
 
             if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)}) {
                 GameMode->NotifyWaveStarted(mWaveIndex);
@@ -63,7 +52,8 @@ namespace TowerDefense {
         // 2) 내보내기: 예) Count 5, Interval 1초 → 3, 4, 5, 6, 7초에 한 마리씩.
         if (mSpawned < mCount && mElapsed >= mNextSpawnTime) {
             if (TowerDefense::AWaveSpawner* Spawner{FindSpawner()}) {
-                if (TowerDefense::ATDUnit* Unit{Spawner->SpawnUnit()}) {
+                // 흐름장이 있으면 흐름장 이동으로, 없으면(nullptr) 유닛 기본값인 NavMesh 이동으로 진군합니다.
+                if (TowerDefense::ATDUnit* Unit{Spawner->SpawnUnit(mFlowProvider.get())}) {
                     mUnits.push_back(CoreUObject::MakeObjectRef(Unit));
                 }
             } else {
@@ -85,6 +75,41 @@ namespace TowerDefense {
                 GameMode->NotifyWaveEnded(mWaveIndex);
             }
         }
+    }
+
+    void TowerDefense::AWaveRunner::EndPlay() {
+        for (const CoreUObject::TObjectRef<TowerDefense::ATDUnit>& Handle : mUnits) {
+            if (TowerDefense::ATDUnit* Unit{Handle.Get()}) {
+                Unit->SetMovementProvider(&TowerDefense::FNavMeshMovementProvider::Get());
+            }
+        }
+
+        mFlowProvider.reset();
+        mFlowField.reset();
+        Engine::AActor::EndPlay();
+    }
+
+    void TowerDefense::AWaveRunner::BuildFlowField() {
+        const Engine::UWorld* World{GetWorld()};
+        const TowerDefense::AWaveSpawner* Spawner{FindSpawner()};
+        FVector Goal{};
+
+        if (World == nullptr || Spawner == nullptr || !Spawner->FindGoalLocation(Goal)) {
+            return;
+        }
+
+        auto Field{std::make_unique<TowerDefense::FFlowField>()};
+
+        if (!Field->BuildGrid(*World, 1.0f) || !Field->BuildDistance(Goal) || !Field->BuildDirection()) {
+            UE_LOG(LogTemp, Warning, "[Flow] build failed (no NavMesh bounds?), enemies use NavMesh");
+            return;
+        }
+
+        UE_LOG(LogTemp, Log, "[Flow] walkable {}/{} cells, goal ({:.1f}, {:.1f}){}", Field->CountWalkable(), Field->GetWidth() * Field->GetHeight(), Goal.x,
+            Goal.y, Field->DirectionToText());
+
+        mFlowField = std::move(Field);
+        mFlowProvider = std::make_unique<TowerDefense::FFlowFieldMovementProvider>(*mFlowField);
     }
 
     TowerDefense::AWaveSpawner* TowerDefense::AWaveRunner::FindSpawner() const {

@@ -81,6 +81,16 @@ namespace TowerDefense {
         FVector GetDirection(const FVector& Location) const;
 
         /**
+         * @brief 월드 위치가 있는 칸의 "목표까지 칸 수"입니다. 4단계에서 도착 판정에 씁니다. 거리장이 없으면 Unreached입니다.
+         */
+        std::uint16_t GetDistance(const FVector& Location) const;
+
+        /**
+         * @brief BuildDistance에 넘긴 목표 위치입니다. 이동 요청이 이 흐름장의 목표로 가는 것인지 가릴 때 씁니다.
+         */
+        const FVector& GetGoal() const { return mGoal; }
+
+        /**
          * @brief 방향장을 화살표 그림으로 돌려줍니다. ToAscii와 같은 방향(위 = +X, 오른쪽 = +Y)입니다. 목표 칸은 'G', 벽은 '#', 닿지 않은 칸은 '?'입니다.
          */
         std::string DirectionToText() const;
@@ -123,6 +133,7 @@ namespace TowerDefense {
         std::vector<float> mGroundZ{}; ///< 걸을 수 있는 칸의 바닥 높이(m)입니다.
         std::vector<std::uint16_t> mDistance{}; ///< 2단계 결과: 목표까지 칸 수입니다. 닿지 않으면 Unreached.
         Int32 mGoalIndex{-1};          ///< 목표 칸의 인덱스입니다.
+        FVector mGoal{};               ///< 목표 월드 위치입니다.
         std::vector<Uint8> mDirection{}; ///< 3단계 결과: 칸마다 8방향 중 하나(0~7) 또는 NoDirection.
     };
 

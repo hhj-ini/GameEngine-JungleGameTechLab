@@ -8,12 +8,17 @@
 
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/AActor.h"
+
+#include <memory>
+
 #include "AWaveRunner.generated.h"
 
 namespace TowerDefense {
 
     class ATDUnit;
     class AWaveSpawner;
+    class FFlowField;
+    class FFlowFieldMovementProvider;
 
     /**
      * @brief 웨이브 하나를 돌리는 러너입니다. (소유: B)
@@ -31,6 +36,11 @@ namespace TowerDefense {
 
         void Tick(float DeltaTime) override;
 
+        /**
+         * @brief 러너가 사라지면 흐름장도 사라지므로, 아직 살아 있는 적을 NavMesh 이동으로 돌려 둡니다.
+         */
+        void EndPlay() override;
+
     private:
         /**
          * @brief 이름이 SpawnerName인 스포너를 찾습니다.
@@ -41,6 +51,11 @@ namespace TowerDefense {
          * @brief 이번 웨이브로 나온 적이 모두 죽거나 사라졌는지 확인합니다.
          */
         bool AreAllSpawnedDead() const;
+
+        /**
+         * @brief 웨이브 시작 때 흐름장(1~3단계)과 흐름장 이동 방식을 한 번 만듭니다. 실패하면 둘 다 비워 두고, 적은 NavMesh로 걷습니다.
+         */
+        void BuildFlowField();
 
         /**
          * @brief 게임 시작 후 첫 적이 나오기까지 기다리는 시간(초)입니다.
@@ -77,6 +92,12 @@ namespace TowerDefense {
         bool mStarted{};
         bool mFinished{};
         Core::TArray<CoreUObject::TObjectRef<TowerDefense::ATDUnit>> mUnits{};
+
+        /**
+         * @brief 이번 웨이브 적이 같이 쓰는 흐름장과 이동 방식입니다. 이동 방식이 흐름장을 참조하므로 흐름장을 먼저 선언합니다(나중에 사라짐).
+         */
+        std::unique_ptr<TowerDefense::FFlowField> mFlowField{};
+        std::unique_ptr<TowerDefense::FFlowFieldMovementProvider> mFlowProvider{};
     };
 
 }

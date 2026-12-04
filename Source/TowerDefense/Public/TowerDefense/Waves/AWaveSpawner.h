@@ -12,6 +12,7 @@
 namespace TowerDefense {
 
     class ATDUnit;
+    class IMovementProvider;
 
     /**
      * @brief 적 스폰 지점입니다. (소유: B)
@@ -29,9 +30,10 @@ namespace TowerDefense {
 
         /**
          * @brief 템플릿을 본뜬 적 한 마리를 스포너 위치에 만들고 진군 명령을 내립니다.
+         * @param[in] Provider 진군에 쓸 이동 방식입니다. 예: 웨이브의 흐름장 이동. nullptr이면 유닛 기본값(NavMesh)입니다.
          * @return 만든 유닛입니다. 템플릿이나 진군 목표를 못 찾으면 nullptr입니다.
          */
-        TowerDefense::ATDUnit* SpawnUnit();
+        TowerDefense::ATDUnit* SpawnUnit(TowerDefense::IMovementProvider* Provider = nullptr);
 
         /**
          * @brief 진군 목표 지점의 수평 위치를 계산합니다. 목표 액터 중심에서 스포너 쪽으로 GoalStandOff만큼 앞입니다. 높이는 목표 액터 높이입니다.

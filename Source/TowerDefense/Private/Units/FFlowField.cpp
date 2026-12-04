@@ -130,6 +130,7 @@ namespace TowerDefense {
         }
 
         // 목표 칸을 정합니다. 목표가 벽 칸이면(예: 본진 상자 안) 가장 가까운 걸을 수 있는 칸으로 옮깁니다.
+        mGoal = Goal;
         mGoalIndex = WorldToIndex(Goal);
 
         if (mCost[mGoalIndex] == WallCost) {
@@ -243,6 +244,10 @@ namespace TowerDefense {
         }
 
         return true;
+    }
+
+    std::uint16_t TowerDefense::FFlowField::GetDistance(const FVector& Location) const {
+        return mDistance.empty() ? Unreached : mDistance[static_cast<size_t>(WorldToIndex(Location))];
     }
 
     FVector TowerDefense::FFlowField::GetDirection(const FVector& Location) const {

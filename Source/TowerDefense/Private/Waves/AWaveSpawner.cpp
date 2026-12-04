@@ -18,7 +18,7 @@ namespace TowerDefense {
 
     TowerDefense::AWaveSpawner::~AWaveSpawner() = default;
 
-    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit() {
+    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit(TowerDefense::IMovementProvider* Provider) {
         Engine::UWorld* World{GetWorld()};
         const TowerDefense::ATDUnit* Template{FindTemplate()};
 
@@ -48,7 +48,12 @@ namespace TowerDefense {
         // 4) 값이 다 찼으니 스폰을 마칩니다. 여기서 유닛·체력·공격의 BeginPlay가 올바른 값으로 한 번만 돕니다.
         Unit->FinishSpawning();
 
-        // 5) 아군 본진 앞으로 진군시킵니다. 도중 교전(Idle 자동 탐색)은 C의 FindClosestTarget 구현 후 붙습니다.
+        // 5) 이동 방식을 정하고 아군 본진 앞으로 진군시킵니다. 명령보다 먼저 바꿔야 진군 요청이 그 방식으로 갑니다.
+        if (Provider != nullptr) {
+            Unit->SetMovementProvider(Provider);
+        }
+
+        // 도중 교전(Idle 자동 탐색)은 C의 FindClosestTarget 구현 후 붙습니다.
         FVector Goal{};
 
         if (FindMarchGoal(*Unit, Goal)) {
