@@ -58,17 +58,20 @@ namespace TowerDefense::Combat {
             return Targets;
         }
 
-        // 제곱 거리로 비교해 sqrt를 피합니다. 대상이 많아지면 이 반복을 격자 분할로 바꿉니다(시그니처 유지).
-        const float RadiusSquared{ Radius * Radius };
 
-        for (const TowerDefense::UHealthComponent* Health : GameMode->GetCombatants()) {
-            if (Health == nullptr || Health->IsDead() || Health->GetTeam() != HitTeam) {
+        for (const TowerDefense::UHealthComponent* Health : GameMode->GetCombatants()) 
+        {
+            if (Health == nullptr || Health->IsDead() || Health->GetTeam() != HitTeam) 
+            {
                 continue;
             }
 
             Engine::AActor* Owner{ Health->GetOwner() };
+            
+            const float Reach{ Radius + Health->GetHitRadius() };
 
-            if (Owner != nullptr && Owner->GetActorLocation().DistanceSquared(Center) <= RadiusSquared) {
+            if (Owner != nullptr && Owner->GetActorLocation().DistanceSquared(Center) <= Reach * Reach) 
+            {
                 Targets.push_back(Owner);
             }
         }

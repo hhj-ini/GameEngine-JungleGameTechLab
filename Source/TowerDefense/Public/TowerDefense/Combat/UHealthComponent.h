@@ -51,6 +51,10 @@ namespace TowerDefense {
         Int32 GetBounty() const;
         bool IsDead() const;
 
+        // 타격 판정
+        float GetHitRadius() const;
+        void SetHitRadius(float HitRadius);
+
         FDamagedDelegate& GetOnDamaged();
         FDeathDelegate& GetOnDeath();
 
@@ -76,6 +80,10 @@ namespace TowerDefense {
         float mHP{};
         FDamagedDelegate mOnDamaged{};
         FDeathDelegate mOnDeath{};
+
+        // 타격 판정 범위. 단순 액터간의 거리 판정 안하게 함
+        UPROPERTY(Edit, Serialize, Category = "Health")
+        float mHitRadius{};
     };
 
 }

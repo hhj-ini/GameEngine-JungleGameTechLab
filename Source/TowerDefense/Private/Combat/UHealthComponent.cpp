@@ -72,6 +72,16 @@ namespace TowerDefense {
         return mHP <= 0.0f;
     }
 
+    float UHealthComponent::GetHitRadius() const
+    {
+        return mHitRadius;
+    }
+
+    void UHealthComponent::SetHitRadius(float InHitRadius)
+    {
+        mHitRadius = InHitRadius;
+    }
+
     TowerDefense::UHealthComponent::FDamagedDelegate& TowerDefense::UHealthComponent::GetOnDamaged() {
         return mOnDamaged;
     }

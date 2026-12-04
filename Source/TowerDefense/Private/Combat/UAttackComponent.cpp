@@ -21,14 +21,18 @@ namespace TowerDefense {
         mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime, 0.0f);
     }
 
-    bool TowerDefense::UAttackComponent::IsInRange(const Engine::AActor* Target) const {
+    bool TowerDefense::UAttackComponent::IsInRange(const Engine::AActor* Target) const 
+    {
         const Engine::AActor* Owner{ GetOwner() };
 
         if (Owner == nullptr || Target == nullptr) {
             return false;
         }
 
-        return Owner->GetActorLocation().DistanceSquared(Target->GetActorLocation()) <= mRange * mRange;
+        const TowerDefense::UHealthComponent* TargetHealth{ TowerDefense::Combat::FindHealth(Target) };
+        const float Reach{ mRange + (TargetHealth != nullptr ? TargetHealth->GetHitRadius() : 0.0f) };
+
+        return Owner->GetActorLocation().DistanceSquared(Target->GetActorLocation()) <= Reach * Reach;
     }
 
     bool TowerDefense::UAttackComponent::CanAttack() const {
