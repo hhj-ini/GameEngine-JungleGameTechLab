@@ -25,6 +25,7 @@ namespace TowerDefense {
 
     class IMovementProvider;
     class UAttackComponent;
+    class UAvoidanceDebugComponent;
     class UHealthComponent;
 
     /**
@@ -262,6 +263,8 @@ namespace TowerDefense {
          */
         FVector mAvoidLockDirection{};
         float mAvoidLockTimer{};
+        FVector mAvoidLockHitLocation{}; ///< 꺾을 때 부딪힐 뻔한 상대 위치입니다. 디버그 노란 선에만 씁니다.
+        CoreUObject::TObjectRef<TowerDefense::UAvoidanceDebugComponent> mAvoidanceDebug{};
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
         CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};

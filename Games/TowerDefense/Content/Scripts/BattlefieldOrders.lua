@@ -270,6 +270,13 @@ local function toggleFormationDebug()
     end
 end
 
+-- RVO 회피 디버그 선(검정 원래 방향, 파랑 꺾은 방향, 자홍 부딪힐 뻔한 상대)을 R 키로 켜고 끕니다. (B)
+local function toggleAvoidanceDebug()
+    for _, debug in ipairs(World.FindComponentsByClass("UAvoidanceDebugComponent")) do
+        debug:SetBoolProperty("ShowLines", not debug:GetProperty("ShowLines"))
+    end
+end
+
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = 0
@@ -413,6 +420,9 @@ end
 function Tick(dt)
     if Input.WasPressed(Key.C) then
         toggleFormationDebug()
+    end
+    if Input.WasPressed(Key.R) then
+        toggleAvoidanceDebug()
     end
     updateHoverMarker()
     if markerRemaining <= 0 or not moveMarker or not moveMarker:IsValid() then

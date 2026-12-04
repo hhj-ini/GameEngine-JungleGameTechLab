@@ -6,6 +6,7 @@
 
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/FNavMeshMovementProvider.h"
+#include "TowerDefense/Units/UAvoidanceDebugComponent.h"
 #include "TowerDefense/Units/UFormationDebugComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
@@ -326,6 +327,11 @@ namespace TowerDefense {
         }
 
         // 걷는 방향이 정해진 뒤, 그 방향으로 0.5초 안에 부딪히면 옆으로 꺾고(RVO), 마지막으로 밀어내기를 더합니다.
+        // 회피 디버그 선은 매 프레임 지우고, 이번 프레임에 피할 때만 ApplyAvoidance가 다시 넣습니다.
+        if (TowerDefense::UAvoidanceDebugComponent* AvoidanceDebug{mAvoidanceDebug.Get()}) {
+            AvoidanceDebug->ClearAvoiding();
+        }
+
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
             ApplyAvoidance(DeltaTime);
         }
@@ -447,6 +453,10 @@ namespace TowerDefense {
         if (mAvoidLockTimer > 0.0f) {
             ConsumeMovementInputVector();
             AddMovementInput(mAvoidLockDirection, Scale);
+
+            if (TowerDefense::UAvoidanceDebugComponent* AvoidanceDebug{mAvoidanceDebug.Get()}) {
+                AvoidanceDebug->SetAvoiding(Direction, mAvoidLockDirection, mAvoidLockHitLocation, true);
+            }
             return;
         }
 
@@ -520,6 +530,11 @@ namespace TowerDefense {
 
         mAvoidLockDirection = Chosen;
         mAvoidLockTimer = LockTime;
+        mAvoidLockHitLocation = Hit != nullptr ? Hit->GetActorLocation() : GetActorLocation();
+
+        if (TowerDefense::UAvoidanceDebugComponent* AvoidanceDebug{mAvoidanceDebug.Get()}) {
+            AvoidanceDebug->SetAvoiding(Direction, Chosen, mAvoidLockHitLocation, Hit != nullptr);
+        }
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
@@ -644,6 +659,25 @@ namespace TowerDefense {
             auto FormationDebug{CoreUObject::NewObject<TowerDefense::UFormationDebugComponent>()};
             FormationDebug->SetName("FormationDebug");
             AddComponent(std::move(FormationDebug));
+        }
+
+        // RVO 4단계 디버그: 피하는 동안 원래 방향(검정)·꺾은 방향(파랑)·부딪힐 뻔한 상대(자홍)를 그리는 컴포넌트를 붙입니다.
+        mAvoidanceDebug = nullptr;
+
+        for (const auto& Component : GetComponents()) {
+            if (auto* Existing{CoreUObject::Cast<TowerDefense::UAvoidanceDebugComponent>(Component.get())}) {
+                mAvoidanceDebug = Existing;
+            }
+        }
+
+        if (mAvoidanceDebug.Get() == nullptr) {
+            auto AvoidanceDebug{CoreUObject::NewObject<TowerDefense::UAvoidanceDebugComponent>()};
+            AvoidanceDebug->SetName("AvoidanceDebug");
+            TowerDefense::UAvoidanceDebugComponent* Added{AvoidanceDebug.get()};
+
+            if (AddComponent(std::move(AvoidanceDebug))) {
+                mAvoidanceDebug = Added;
+            }
         }
 
         // 체력: 맞으면 피격 애니, 0이 되면 Dead. 두 번 불려도 중복 구독하지 않게 먼저 뺍니다. 알림을 보내는 쪽(ReceiveDamage)은 C가 구현합니다.
