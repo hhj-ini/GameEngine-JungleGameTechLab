@@ -95,6 +95,11 @@ namespace TowerDefense {
         FGameOverDelegate& GetOnGameOver();
 
     private:
+        /** @brief 부대 선택을 유지한 채 생산 요청을 보낼 본진입니다. */
+        CoreUObject::TObjectRef<Engine::AActor> GetProductionBase() const;
+        UPROPERTY(Transient, ReadOnly, Getter = GetProductionBase, Meta = (LuaReadable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mProductionBase{};
+
         /**
          * @brief 시작 골드입니다.
          */

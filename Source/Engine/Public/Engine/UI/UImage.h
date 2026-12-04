@@ -30,6 +30,7 @@ namespace Engine {
 
 		const FVector4& GetUVRect() const;
 		void SetUVRect(const FVector4& UVRect);
+		void SetSliceMargin(float Margin) { mSliceMargin = Margin; }
 
 		void CollectDrawCommands(const Engine::FWidgetRect& AllocatedRect, float EffectiveOpacity, Int32 BaseZOrder, Engine::FWidgetDrawList& OutDrawList) const override;
 
@@ -37,6 +38,7 @@ namespace Engine {
 		FVector4 mColorAndOpacity{1.0f, 1.0f, 1.0f, 1.0f};
 		FVector4 mUVRect{0.0f, 0.0f, 1.0f, 1.0f};
 		CoreUObject::TObjectRef<Asset::UTexture2D> mTexture{};
+		float mSliceMargin{};
 	};
 
 }

@@ -15,6 +15,7 @@ namespace Engine {
 	class APlayerController;
 	class UUserWidget;
 	struct FWidgetDrawList;
+	struct FSceneView;
 
 	// 월드 단위 인게임 HUD 위젯을 소유하고 그리기 커맨드를 수집하는 액터
 	UCLASS()
@@ -35,6 +36,7 @@ namespace Engine {
 
 		bool IsHUDVisible() const;
 		bool SetHUDVisible(bool Visible);
+		virtual bool DrawsMouseCursor() const { return false; }
 
 		// 위젯 소유권을 등록하고 뷰포트 표시 계층에 추가
 		bool AddWidget(std::unique_ptr<Engine::UUserWidget> Widget, Int32 ZOrder = 0);
@@ -44,8 +46,11 @@ namespace Engine {
 
 		const Core::TArray<std::unique_ptr<Engine::UUserWidget>>& GetWidgets() const;
 
+		// 이름이 같은 텍스트 위젯(버튼 안의 글자 포함)에 Content/Fonts/<FontName>.json 글꼴을 씁니다. 빈 이름은 기본 글꼴입니다.
+		bool SetWidgetFont(const Core::FString& WidgetName, const Core::FString& FontName);
+
 		// 현재 HUD에 등록된 가시 위젯을 드로우 리스트에 수집
-		virtual void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize) const;
+		virtual void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const FSceneView* View = nullptr) const;
 
 		// 포인터 이동 및 클릭 입력을 활성 위젯에 전달
 		virtual bool HandlePointerMove(const FVector2& PointerPosition, const FVector2& ViewportSize);

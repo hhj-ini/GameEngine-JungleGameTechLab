@@ -24,6 +24,10 @@ namespace Engine {
 		float GetFontSize() const;
 		bool SetFontSize(float FontSize);
 
+		// Content/Fonts/<이름>.json 아틀라스의 이름입니다. 비우면 기본 글꼴을 씁니다.
+		const Core::FString& GetFontName() const;
+		bool SetFontName(const Core::FString& FontName);
+
 		const FVector4& GetColorAndOpacity() const;
 		bool SetColorAndOpacity(const FVector4& Color);
 
@@ -41,6 +45,9 @@ namespace Engine {
 
 		UPROPERTY(Edit, Serialize, Category = "Appearance", Getter = GetFontSize, Setter = SetFontSize)
 		float mFontSize{24.0f};
+
+		UPROPERTY(Edit, Serialize, Category = "Appearance", Getter = GetFontName, Setter = SetFontName)
+		Core::FString mFontName{};
 
 		FVector4 mColorAndOpacity{1.0f, 1.0f, 1.0f, 1.0f};
 		Engine::EWidgetHorizontalAlignment mHorizontalAlignment{Engine::EWidgetHorizontalAlignment::Left};

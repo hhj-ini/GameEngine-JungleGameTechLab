@@ -35,6 +35,9 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
         bool mIsBase{};
 
+        UPROPERTY(Transient, ReadOnly, Getter = IsSelectable, Meta = (LuaReadable = "true"))
+        bool mSelectable{};
+
         UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
         Core::FString mDisplayName{"타워"};
 

@@ -116,6 +116,12 @@ namespace Engine {
             && Controller->GetInputMode() != EPlayerInputMode::GameOnly;
     }
 
+    bool FGameViewportClient::UsesHUDCursor() const {
+        const UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
+        const AHUD* Hud{World != nullptr ? World->GetHUD() : nullptr};
+        return Hud != nullptr && World->GetPlayState() == EWorldPlayState::Playing && Hud->DrawsMouseCursor() && UsesVisiblePointer();
+    }
+
     /**
      * @brief 창의 포인터 위치를 기준으로 뷰포트에 입력을 전달합니다.
      */
@@ -321,7 +327,7 @@ namespace Engine {
 
 		if (World != nullptr) {
 			if (const Engine::AHUD* Hud{World->GetHUD()}) {
-				Hud->CollectHUDDrawCommands(mWidgetDrawList, ViewportSize);
+				Hud->CollectHUDDrawCommands(mWidgetDrawList, ViewportSize, CanRenderScene ? &View : nullptr);
 			}
 		}
 

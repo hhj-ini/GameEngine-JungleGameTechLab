@@ -52,6 +52,11 @@ namespace Engine {
          * @brief 장면의 깊이 검사를 적용할지 여부입니다.
          */
         bool mDepthTest{true};
+
+        /**
+         * @brief 글꼴 이름입니다. 비어 있거나 찾지 못하면 기본 글꼴을 씁니다.
+         */
+        Core::FString mFontName{};
     };
 
 }

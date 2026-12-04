@@ -78,7 +78,7 @@ namespace Renderer {
 
 				FVector2 BoundsMin{};
 				FVector2 BoundsMax{};
-				const bool HasBounds{TextRenderer->GetBounds(Command.mText, BoundsMin, BoundsMax)};
+				const bool HasBounds{TextRenderer->GetBounds(Command.mText, BoundsMin, BoundsMax, Command.mFontName)};
 				const float TextWidth{HasBounds ? (BoundsMax.x - BoundsMin.x) * Command.mFontSize : 0.0f};
 				const float TextHeight{HasBounds ? (BoundsMax.y - BoundsMin.y) * Command.mFontSize : Command.mFontSize};
 				const float OffsetX{HasBounds ? -BoundsMin.x * Command.mFontSize : 0.0f};
@@ -104,6 +104,7 @@ namespace Renderer {
 				DrawText.mPosition = {PosX, PosY, 0.0f};
 				DrawText.mScale = {1.0f, 1.0f};
 				DrawText.mSize = Command.mFontSize;
+				DrawText.mFontName = Command.mFontName;
 				DrawText.mColor = Command.mColor;
 				DrawText.mScreenSpace = true;
 
@@ -140,6 +141,10 @@ namespace Renderer {
 			Constants.mUVRect = Command.mUVRect;
 			Constants.mColor = Command.mColor;
 			Constants.mOptions = {UseTexture ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+			if (Command.mType == Engine::EWidgetDrawCommandType::Line) {
+				Constants.mUVRect = Command.mLineEndpoints;
+				Constants.mOptions.y = Command.mLineWidth;
+			}
 
 			mConstants.Update(Context, Constants);
 			mConstants.Bind(Context, RenderCore::EShaderStage::Vertex | RenderCore::EShaderStage::Pixel, 0u);

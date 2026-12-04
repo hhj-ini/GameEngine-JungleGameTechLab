@@ -3,10 +3,10 @@
 local pitch, yaw = -50, 0
 local forwardX, forwardY = 1, 0
 local focusX, focusY, distance = 0, 0, 26
-local moveSpeed, zoomStep = 14, 2.5
+-- 초점 거리 26m에서 초당 28m. 줌을 바꿔도 화면을 가로지르는 시간은 비슷하게 유지한다.
+local panRate, zoomStep = 28 / 26, 2.5
 local minDistance, maxDistance = 12, 40
 local farZoomRate = 0.2
-local edgeWidth = 32
 local followRate = 6
 local focusZ, targetZ
 local grabX, grabY
@@ -19,12 +19,11 @@ local function axis(positive, negative)
     return (Input.IsDown(positive) and 1 or 0) - (Input.IsDown(negative) and 1 or 0)
 end
 
-local function edgeAxis(pixel, size)
-    local band = math.min(edgeWidth, size * 0.25)
+local function edgeAxis(pixel, size, band)
     if pixel < band then
-        return -1
+        return -clamp((band - pixel) / band, 0, 1)
     elseif pixel >= size - band then
-        return 1
+        return clamp((pixel - size + band + 1) / band, 0, 1)
     end
     return 0
 end
@@ -141,7 +140,8 @@ function Tick(dt)
         local edgeX, edgeY = 0, 0
         if px then
             local width, height = Input.GetViewportSize()
-            edgeX, edgeY = edgeAxis(px, width), edgeAxis(py, height)
+            local band = math.max(1, math.min(width / 1280, height / 720) * 24)
+            edgeX, edgeY = edgeAxis(px, width, band), edgeAxis(py, height, band)
         elseif Input.GetOutsideViewportDirection then
             edgeX, edgeY = Input.GetOutsideViewportDirection()
         end
@@ -156,7 +156,7 @@ function Tick(dt)
     end
 
     -- x는 화면 위쪽, y는 화면 오른쪽 입력이다. 카메라 방향만큼 돌려 월드 이동으로 바꾼다.
-    local step = moveSpeed * dt / math.max(1, math.sqrt(x * x + y * y))
+    local step = distance * panRate * dt / math.max(1, math.sqrt(x * x + y * y))
     setFocus(focusX + (forwardX * x - forwardY * y) * step, focusY + (forwardY * x + forwardX * y) * step)
     -- 멀리 뺀 상태에서는 휠 한 칸의 이동량을 키운다. 40m까지는 항상 zoomStep이다.
     local notch = zoomStep + math.max(0, distance - 40) * farZoomRate

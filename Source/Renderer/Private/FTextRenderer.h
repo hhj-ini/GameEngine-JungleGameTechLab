@@ -15,6 +15,7 @@
 
 #include <d3d11.h>
 #include <wrl/client.h>
+#include <functional>
 #include <span>
 
 namespace Engine {
@@ -28,7 +29,22 @@ namespace Renderer {
      * @brief 문자 배치 캐시와 GPU 자원을 관리하여 화면 및 월드 공간 텍스트를 그립니다.
      */
     class FTextRenderer {
+    public:
+        /**
+         * @brief 이름 있는 글꼴을 찾을 폴더 목록을 돌려주는 함수입니다. 앞쪽 폴더가 우선합니다.
+         */
+        using FFontDirectories = std::function<Core::TArray<std::filesystem::path>()>;
+
     private:
+        /**
+         * @brief 아틀라스 메트릭과 거리 필드 텍스처 한 벌입니다.
+         */
+        struct FFont {
+        public:
+            Renderer::FFontAtlas mAtlas{};
+            std::unique_ptr<Asset::UTexture2D> mTexture{};
+        };
+
         /**
          * @brief 텍스트 셰이더에 전달하는 변환, 색상과 거리 필드 매개변수입니다.
          */
@@ -54,10 +70,11 @@ namespace Renderer {
         /**
          * @brief 폰트 아틀라스, 텍스처, 샘플러와 상수 버퍼를 준비합니다.
          * @param[in] Device 자원을 생성할 장치입니다.
-         * @param[in] FontPath 폰트 JSON 경로입니다.
+         * @param[in] FontPath 기본 폰트 JSON 경로입니다.
+         * @param[in] FontDirectories 이름 있는 글꼴 <이름>.json을 찾을 폴더 목록입니다.
          * @return 초기화에 성공하면 true입니다.
          */
-        bool Initialize(ID3D11Device* Device, const std::filesystem::path& FontPath);
+        bool Initialize(ID3D11Device* Device, const std::filesystem::path& FontPath, FFontDirectories FontDirectories = {});
 
         /**
          * @brief 컴파일한 바이트코드로 셰이더와 입력 레이아웃을 교체합니다.
@@ -91,23 +108,51 @@ namespace Renderer {
          * @param[in] Text 경계를 계산할 문자열입니다.
          * @param[out] Minimum 문자 평면의 최소 좌표입니다.
          * @param[out] Maximum 문자 평면의 최대 좌표입니다.
+         * @param[in] FontName 글꼴 이름입니다. 비우면 기본 글꼴입니다.
          * @return 문자가 존재하여 경계를 계산하면 true입니다.
          */
-        bool GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum) const;
+        bool GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum, const Core::FString& FontName = {});
 
     private:
+        /**
+         * @brief 이름의 글꼴을 찾아 처음 쓸 때 불러옵니다.
+         * @param[in] FontName 글꼴 이름입니다.
+         * @param[in] Text 그릴 문자열입니다. 글꼴에 없는 문자가 있으면 기본 글꼴을 씁니다.
+         * @return 사용할 글꼴이며, 기본 글꼴도 없으면 nullptr입니다.
+         */
+        const FFont* ResolveFont(const Core::FString& FontName, const Core::FString& Text);
+
+        /**
+         * @brief 아틀라스 JSON과 같은 이름의 PNG를 읽어 GPU 텍스처를 만듭니다.
+         * @param[in] Device 자원을 생성할 장치입니다.
+         * @param[in] FontPath 아틀라스 JSON 경로입니다.
+         * @return 불러온 글꼴이며, 실패하면 nullptr입니다.
+         */
+        static std::unique_ptr<FFont> LoadFont(ID3D11Device* Device, const std::filesystem::path& FontPath);
+
 		// 정점 업로드와 드로우 호출을 공통 처리
-		bool SubmitText(ID3D11DeviceContext* Context, const Core::FString& Text, const FTextConstants& Constants);
+		bool SubmitText(ID3D11DeviceContext* Context, const FFont& Font, const Core::FString& FontName, const Core::FString& Text, const FTextConstants& Constants);
 
         /**
-         * @brief 글리프 배치와 거리 필드 메타데이터입니다.
+         * @brief 이름 없는 텍스트와 글꼴에 없는 문자를 그리는 기본 글꼴입니다.
          */
-        Renderer::FFontAtlas mAtlas{};
+        std::unique_ptr<FFont> mDefaultFont{};
 
         /**
-         * @brief 거리 필드 폰트 이미지와 GPU 텍스처입니다.
+         * @brief 이름별로 불러온 글꼴입니다. 불러오지 못한 이름은 nullptr로 기억합니다.
          */
-        std::unique_ptr<Asset::UTexture2D> mTexture{};
+        Core::TMap<Core::FString, std::unique_ptr<FFont>> mFonts{};
+
+        /**
+         * @brief 이름 있는 글꼴을 찾을 폴더 목록과 마지막으로 찾은 목록입니다.
+         */
+        FFontDirectories mFontDirectories{};
+        Core::TArray<std::filesystem::path> mSearchedDirectories{};
+
+        /**
+         * @brief 이름 있는 글꼴을 처음 쓸 때 텍스처를 만들 장치입니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11Device> mDevice{};
 
         /**
          * @brief 문자 평면을 클립 공간으로 변환하는 정점 셰이더입니다.
@@ -140,7 +185,7 @@ namespace Renderer {
         RenderCore::TVertexBuffer<Renderer::FTextVertex> mVertices{};
 
         /**
-         * @brief 문자열별로 재사용하는 문자 정점 배치입니다.
+         * @brief 글꼴 이름과 문자열별로 재사용하는 문자 정점 배치입니다.
          */
         Core::TMap<Core::FString, Core::TArray<Renderer::FTextVertex>> mLayouts{};
     };

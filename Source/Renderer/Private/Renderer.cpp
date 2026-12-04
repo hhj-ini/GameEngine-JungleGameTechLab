@@ -1190,7 +1190,12 @@ namespace Renderer {
             return false;
         }
 
-        if (!mTextRenderer->Initialize(mDevice.Get(), EngineContent / "Fonts/Default.json") || !mGameUIRenderer->Initialize(mDevice.Get())) {
+        // 이름 있는 글꼴은 프로젝트 Content/Fonts를 먼저 찾고, 없으면 엔진 Content/Fonts에서 찾습니다.
+        const auto FontDirectories{[this]() {
+            return Core::TArray<std::filesystem::path>{mAssets->GetContentRoot() / "Fonts", mAssets->GetEngineContentRoot() / "Fonts"};
+        }};
+
+        if (!mTextRenderer->Initialize(mDevice.Get(), EngineContent / "Fonts/Default.json", FontDirectories) || !mGameUIRenderer->Initialize(mDevice.Get())) {
             return false;
         }
 
