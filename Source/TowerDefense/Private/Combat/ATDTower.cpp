@@ -9,6 +9,7 @@
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
 
 #include <utility>
 
@@ -16,6 +17,18 @@ namespace {
     constexpr const char* MeshComponentName{ "TowerMesh" };
     constexpr const char* HealthComponentName{ "Health" };
     constexpr const char* AttackComponentName{ "Attack" };
+
+    // 상대팀 getter
+    TowerDefense::ETeam GetOpposingTeam(TowerDefense::ETeam Team) {
+        switch (Team) {
+        case TowerDefense::ETeam::Ally:
+            return TowerDefense::ETeam::Enemy;
+        case TowerDefense::ETeam::Enemy:
+            return TowerDefense::ETeam::Ally;
+        default:
+            return TowerDefense::ETeam::Neutral;
+        }
+    }
 }
 
 namespace TowerDefense {
@@ -49,6 +62,38 @@ namespace TowerDefense {
         Attack->SetName(AttackComponentName);
 
         return AddComponent(std::move(Attack));
+    }
+
+    void ATDTower::Tick(float DeltaTime)
+    {
+        Engine::AActor::Tick(DeltaTime);
+
+        TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+        TowerDefense::UAttackComponent* Attack{ GetAttackComponent() };
+
+        if (Health == nullptr || Attack == nullptr || Health->IsDead() || !Attack->CanAttack()) {
+            return;
+        }
+
+        const TowerDefense::ETeam HitTeam{ GetOpposingTeam(Health->GetTeam()) };
+
+        // 중립은 early return
+        if (HitTeam == TowerDefense::ETeam::Neutral) {
+            return;
+        }
+
+        // 쏘던 대상이 살아 있고 사거리 안이면 계속 쏨
+        Engine::AActor* Target{ Attack->GetTarget() };
+        const TowerDefense::UHealthComponent* TargetHealth{ TowerDefense::Combat::FindHealth(Target) };
+
+        if (TargetHealth == nullptr || TargetHealth->IsDead() || !Attack->IsInRange(Target)) {
+            Target = TowerDefense::Combat::FindClosestTarget(this, GetActorLocation(), Attack->GetRange(), HitTeam);
+        }
+
+        if (Target != nullptr) {
+            Attack->BeginAttack(Target);
+            Attack->Fire();
+        }
     }
 
     Engine::UStaticMeshComponent* TowerDefense::ATDTower::GetMeshComponent() const {
