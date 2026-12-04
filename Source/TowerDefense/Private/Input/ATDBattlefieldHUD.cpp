@@ -116,6 +116,8 @@ namespace TowerDefense {
         mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPanel")));
         mSelectionIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionIcon")));
 
+        mControlsPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ControlsPanel")));
+        mCommandConsole = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("CommandConsole")));
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
@@ -375,8 +377,13 @@ namespace TowerDefense {
         if (Visible) {
             Bar->SetPercentImmediate(Health->GetMaxHP() > 0 ? Health->GetHP() / Health->GetMaxHP() : 0.0f);
         }
-        if (auto* Icon{CoreUObject::Cast<Engine::UImage>(FindWidget(Name + "Portrait"))}) {
-            Icon->SetVisibility(Visible && Icon->GetTexture() != nullptr ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        auto* Icon{CoreUObject::Cast<Engine::UImage>(FindWidget(Name + "Portrait"))};
+        const bool HasPortrait{Icon != nullptr && Icon->GetTexture() != nullptr};
+        if (Icon != nullptr) {
+            Icon->SetVisibility(Visible && HasPortrait ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        }
+        if (auto* Label{CoreUObject::Cast<Engine::UTextBlock>(FindWidget(Name + "Label"))}) {
+            Label->SetVerticalAlignment(HasPortrait ? Engine::EWidgetVerticalAlignment::Bottom : Engine::EWidgetVerticalAlignment::Center);
         }
         return true;
     }
@@ -403,7 +410,7 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-        for (auto* Panel : {mSelectionPanel.Get(), mProductionPanel.Get(), mUpgradePanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
+        for (auto* Panel : {mCommandConsole.Get(), mControlsPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                 return true;
             }

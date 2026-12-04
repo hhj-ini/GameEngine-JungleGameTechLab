@@ -240,7 +240,7 @@ local function updateCards(hud, visible)
 
     local pages = math.max(1, math.ceil(#cardOrder / cardsPerPage))
     cardPage = math.min(cardPage, pages)
-    local pageText = visible and pages > 1 and string.format("%d/%d  ›", cardPage, pages) or ""
+    local pageText = visible and pages > 1 and string.format("%d/%d >", cardPage, pages) or ""
     if pageText ~= cardPageText and hud:SetStringProperty("CardPage", pageText) then
         cardPageText = pageText
     end
@@ -303,12 +303,9 @@ local function updateSelectionInfo(cardsVisible)
     if count == 1 then
         text = string.format("%s   HP %.0f / %.0f", single.name, math.ceil(hp), math.ceil(maxHP))
     elseif count > 1 then
-        local groups = {}
-        for name, total in pairs(typeCounts) do
-            table.insert(groups, string.format("%s %d기", name, total))
-        end
-        table.sort(groups)
-        text = table.concat(groups, "   ")
+        local name = next(typeCounts)
+        local title = name and not next(typeCounts, name) and name or "선택 부대"
+        text = string.format("%s   %d기", title, count)
     end
 
     if hud:SetStringProperty("SelectionInfo", text) then

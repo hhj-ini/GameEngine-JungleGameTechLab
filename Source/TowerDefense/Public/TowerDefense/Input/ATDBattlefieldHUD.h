@@ -144,6 +144,8 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UImage> mUpgradePanel{};
         CoreUObject::TObjectRef<Engine::UProgressBar> mProductionBar{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
+        CoreUObject::TObjectRef<Engine::UImage> mControlsPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mCommandConsole{};
         CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mNoticePanel{};
     };

@@ -86,7 +86,7 @@ end
 local function traceOrder(selected, pick, action, issued)
     if traceEnabled then
         local source = type(pick) == "string" and pick or targetName(pick) .. " 피킹"
-        show("InputTrace", string.format("아군 %d기 선택 → %s → %s %d건", unitCount(selected), source, action, issued))
+        show("InputTrace", string.format("아군 %d기 선택 -> %s -> %s %d건", unitCount(selected), source, action, issued))
     end
 end
 
@@ -113,9 +113,9 @@ local function focusSelection(x, y)
 end
 
 local function showOrderResult(action, count, target)
-    orderNotice = string.format("%s · %d기", action, count)
+    orderNotice = string.format("%s / %d기", action, count)
     if target and target:IsValid() then
-        orderNotice = orderNotice .. " → " .. targetName(target)
+        orderNotice = orderNotice .. " -> " .. targetName(target)
     end
     orderTime = 1.25
     show("Notice", orderNotice)
@@ -125,7 +125,7 @@ local function upgradeStats(building, attack)
     local parts = {}
     local function compare(label, current, upcoming)
         if upcoming >= 0 and current ~= upcoming then
-            table.insert(parts, string.format("%s %g→%g", label, current, upcoming))
+            table.insert(parts, string.format("%s %g -> %g", label, current, upcoming))
         end
     end
     if attack and attack:IsValid() then
@@ -153,19 +153,19 @@ local function updateBuilding(gold, placing)
         local remaining = building:GetProperty("RemainingSeconds")
         local duration = building:GetProperty("ProductionSeconds")
         if count > 0 then
-            show("ProductionInfo", string.format("%s 생산 중 · %d초", action, math.ceil(remaining)))
+            show("ProductionInfo", string.format("%s 생산 중 / %d초", action, math.ceil(remaining)))
         else
             show("ProductionInfo", "대기열 비어 있음")
         end
         -- 대기 수량에서 현재 생산 중인 한 기를 뺀다.
         show("WaitingInfo", count > 1 and string.format("대기 %d기", count - 1) or "")
         show("ProductionProgress", count > 0 and duration > 0 and math.max(0, 1 - remaining / duration) or -1)
-        action = string.format("%s 생산 · %d초", action, math.ceil(duration))
+        action = string.format("%s 생산 / %d초", action, math.ceil(duration))
     else
         local level = building:GetProperty("Level")
         title = string.format("%s   Lv.%d", title, level)
         if cost >= 0 then
-            action = string.format("%s Lv.%d→%d", action, level, level + 1)
+            action = string.format("%s Lv.%d -> %d", action, level, level + 1)
         end
         show("UpgradeInfo", not placing and cost >= 0 and upgradeStats(building, selectedAttack) or "")
     end
@@ -175,7 +175,7 @@ local function updateBuilding(gold, placing)
         return
     end
     local affordable = gold >= cost
-    show("ActionInfo", string.format("%s · %dG%s", action, cost, affordable and "" or " · 골드 부족"))
+    show("ActionInfo", string.format("%s\n%dG%s", action, cost, affordable and "" or " / 골드 부족"))
     show("ActionEnabled", affordable)
 end
 
@@ -369,7 +369,7 @@ local function handleInput(selected, handleCardAction, applySelection)
         end
         clearBuilding()
     end
-    if not placing and labels.BuildInfo == "좌클릭 설치 · 우클릭 취소" then
+    if not placing and labels.BuildInfo == "좌클릭 설치 / 우클릭 취소" then
         notice = ""
     end
     if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
@@ -397,7 +397,7 @@ local function handleInput(selected, handleCardAction, applySelection)
         if Input.GetPointerPosition() and Input.WasPressed(Key.MouseRight) then
             controller:SetBoolProperty("PlacementActive", false)
             if traceEnabled then
-                show("InputTrace", "건설 취소 · 부대 명령 0건")
+                show("InputTrace", "건설 취소 / 부대 명령 0건")
             end
             hidePreview()
             notice = ""
@@ -405,7 +405,7 @@ local function handleInput(selected, handleCardAction, applySelection)
             notice = updatePlacement(applySelection)
         end
         show("Notice", notice)
-        show("BuildInfo", "좌클릭 설치 · 우클릭 취소")
+        show("BuildInfo", "좌클릭 설치 / 우클릭 취소")
         show("BuildEnabled", true)
         return true, true
     end
@@ -418,8 +418,8 @@ local function handleInput(selected, handleCardAction, applySelection)
     end
     local cost = controller:GetProperty("TowerCost")
     local affordable = cost < 0 or gold >= cost
-    local price = cost < 0 and "" or string.format(" · %dG", cost)
-    show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " · 골드 부족"))
+    local price = cost < 0 and "" or string.format(" / %dG", cost)
+    show("BuildInfo", "타워 건설" .. price .. (affordable and "" or " / 골드 부족"))
     show("BuildEnabled", affordable)
     if controller:GetProperty("AttackTargeting") then
         orderNotice = ""
