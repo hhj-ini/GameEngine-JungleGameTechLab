@@ -978,6 +978,22 @@ namespace TowerDefense {
                 Copy->SetName(Attack->GetName());
                 AddComponent(std::move(Copy));
             }
+
+            // 명령 받기: 아군 템플릿에만 있습니다. 이게 있어야 클릭 선택(SelectRadius)과 이동 명령을 받습니다. 적 템플릿에는 없어 적은 그대로입니다.
+            if (const auto* Commandable{CoreUObject::Cast<TowerDefense::UCommandableComponent>(Component.get())}) {
+                bool HasCommandable{};
+
+                for (const auto& Own : GetComponents()) {
+                    HasCommandable = HasCommandable || CoreUObject::Cast<TowerDefense::UCommandableComponent>(Own.get()) != nullptr;
+                }
+
+                if (!HasCommandable) {
+                    auto Copy{CoreUObject::NewObject<TowerDefense::UCommandableComponent>()};
+                    CopyOwnProperties(*Copy, *Commandable);
+                    Copy->SetName(Commandable->GetName());
+                    AddComponent(std::move(Copy));
+                }
+            }
         }
 
         // 지연 스폰(FinishSpawning 전)이면 BeginPlay가 RefreshComponents를 부르므로 여기서 할 일이 없습니다.
