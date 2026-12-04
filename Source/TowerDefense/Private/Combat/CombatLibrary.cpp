@@ -95,4 +95,62 @@ namespace TowerDefense::Combat {
         return Closest;
     }
 
+    bool PredictInterceptPoint(const FVector& Origin, const FVector& TargetLocation, const FVector& TargetVelocity, float Speed, FVector& OutPoint)
+    {
+        constexpr float Epsilon{ 1.0e-4f };
+
+        if (Speed <= 0.0f) 
+        {
+            return false;
+        }
+
+        const FVector ToTarget{ TargetLocation - Origin };
+        const float A{ TargetVelocity.Dot(TargetVelocity) - Speed * Speed };
+        const float B{ 2.0f * ToTarget.Dot(TargetVelocity) };
+        const float C{ ToTarget.Dot(ToTarget) };
+
+        float Time{ -1.0f };
+
+        if (std::abs(A) < Epsilon) 
+        {
+            // 대상 속력 = 발사체 속력이면 1차식 B·t + C = 0 입니다.
+            if (std::abs(B) > Epsilon) 
+            {
+                Time = -C / B;
+            }
+        }
+        else 
+        {
+            const float Discriminant{ B * B - 4.0f * A * C };
+
+            if (Discriminant < 0.0f) 
+            {
+                return false;
+            }
+
+            const float Root{ std::sqrt(Discriminant) };
+            const float T1{ (-B - Root) / (2.0f * A) };
+            const float T2{ (-B + Root) / (2.0f * A) };
+
+            // 두 해 중 가장 작은 양수 해를 씁니다.
+            if (T1 > 0.0f && (T2 <= 0.0f || T1 < T2)) 
+            {
+                Time = T1;
+            }
+            else if (T2 > 0.0f) 
+            {
+                Time = T2;
+            }
+        }
+
+        if (Time <= 0.0f) 
+        {
+            return false;
+        }
+
+        OutPoint = TargetLocation + TargetVelocity * Time;
+        return true;
+
+    }
+
 }
