@@ -106,6 +106,9 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Core::FString mPlacementReason{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mPlacedTower{};
     };
 
 }

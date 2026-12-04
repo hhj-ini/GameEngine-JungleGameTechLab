@@ -329,7 +329,7 @@ end
 local function handleInput(dt)
     local handled, hideCards
     if World.BattlefieldHUD then
-        handled, hideCards = World.BattlefieldHUD.handleInput(selected, handleCardAction)
+        handled, hideCards = World.BattlefieldHUD.handleInput(selected, handleCardAction, applySelection)
     end
     updateSelectionInfo(not hideCards)
     if handled then

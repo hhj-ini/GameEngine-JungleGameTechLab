@@ -47,6 +47,7 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDPlayerController::BeginPlacing(const CoreUObject::UClass* TowerClass, Int32 Cost) {
+        mPlacedTower = {};
         mInputState = TowerDefense::EInputState::Placing;
         mAttackTargeting = false;
         mPlacingTowerClass = TowerClass;
@@ -84,10 +85,12 @@ namespace TowerDefense {
         if (Cell.w == 0.0f) {
             return true;
         }
-        if (Mode->TryPlaceTower(mPlacingTowerClass, mPlacingCost, Center) == nullptr) {
+        auto* Tower{Mode->TryPlaceTower(mPlacingTowerClass, mPlacingCost, Center)};
+        if (Tower == nullptr) {
             mPlacementReason = "설치 거절";
             return false;
         }
+        mPlacedTower = CoreUObject::MakeObjectRef(Tower);
         CancelPlacing();
         return true;
     }

@@ -610,6 +610,21 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Actor["SetStringProperty"] = [](const FActorRef& Ref, const Core::FString& Name, const Core::FString& Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::String, Value);
     };
+    Actor["GetActorProperty"] = [](const FActorRef& Ref, const Core::FString& Name) -> sol::optional<FActorRef> {
+        const auto& Owner{Ref.Resolve()};
+        const auto* Property{Owner.GetClass()->FindProperty(Name)};
+        if (Property == nullptr || Property->GetType() != CoreUObject::EPropertyType::ObjectReference
+            || Property->GetMetaData("LuaReadable") != "true") {
+            return sol::nullopt;
+        }
+        const auto Value{Property->ReadValue(&Owner)};
+        const auto* Reference{std::get_if<CoreUObject::FObjectReference>(&Value)};
+        auto* Target{Reference != nullptr ? CoreUObject::Cast<Engine::AActor>(Reference->Resolve()) : nullptr};
+        if (Target == nullptr || Target->IsPendingDestroy()) {
+            return sol::nullopt;
+        }
+        return FActorRef{CoreUObject::MakeObjectRef(Target)};
+    };
     Actor["SetActorProperty"] = [](const FActorRef& Ref, const Core::FString& Name, sol::optional<FActorRef> Target) {
         CoreUObject::FObjectReference Value{};
         if (Target) {

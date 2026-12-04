@@ -190,7 +190,7 @@ local function showPreview(center, size, blocked)
     showRange(center, controller:GetProperty("TowerPreviewRange"))
 end
 
-local function updatePlacement()
+local function updatePlacement(applySelection)
     local origin, direction = Input.GetPointerRay()
     if not origin then
         hidePreview()
@@ -230,6 +230,11 @@ local function updatePlacement()
     if Input.WasPressed(Key.MouseLeft) then
         if controller:SetVector4Property("PlacementCell", x, y, z, 1) then
             hidePreview()
+            local tower = controller:GetActorProperty("PlacedTower")
+            if tower then
+                applySelection({})
+                selectBuilding(tower)
+            end
             return ""
         end
         rejectedX, rejectedY = x, y
@@ -239,7 +244,7 @@ local function updatePlacement()
 end
 
 -- 선택 스크립트가 먼저 호출해 건설 취소와 같은 프레임에 일반 명령이 나가는 것을 막는다.
-local function handleInput(selected, handleCardAction)
+local function handleInput(selected, handleCardAction, applySelection)
     -- HUD는 월드가 첫 컨트롤러를 등록하기 전에 시작될 수 있다.
     if not controller or not controller:IsValid() then
         controller = World.GetPlayerController()
@@ -322,7 +327,7 @@ local function handleInput(selected, handleCardAction)
             hidePreview()
             notice = ""
         else
-            notice = updatePlacement()
+            notice = updatePlacement(applySelection)
         end
         show("Notice", notice)
         show("BuildInfo", "좌클릭 설치 · 우클릭 취소")
