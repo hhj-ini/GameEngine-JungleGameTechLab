@@ -6,6 +6,9 @@
 
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "Engine/AActor.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
+#include <algorithm>
 
 namespace TowerDefense {
 
@@ -15,13 +18,17 @@ namespace TowerDefense {
 
     void TowerDefense::UAttackComponent::Tick(float DeltaTime) {
         Engine::UActorComponent::Tick(DeltaTime);
-        // TODO(C): mCooldownRemaining 감소. 타워(애님 노티파이 없음)는 여기서 대상 탐색 후 바로 Fire
+        mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime, 0.0f);
     }
 
     bool TowerDefense::UAttackComponent::IsInRange(const Engine::AActor* Target) const {
-        // TODO(C): 소유자와 Target 사이 거리 <= mRange
-        (void)Target;
-        return false;
+        const Engine::AActor* Owner{ GetOwner() };
+
+        if (Owner == nullptr || Target == nullptr) {
+            return false;
+        }
+
+        return Owner->GetActorLocation().DistanceSquared(Target->GetActorLocation()) <= mRange * mRange;
     }
 
     bool TowerDefense::UAttackComponent::CanAttack() const {
@@ -29,12 +36,48 @@ namespace TowerDefense {
     }
 
     void TowerDefense::UAttackComponent::BeginAttack(Engine::AActor* Target) {
-        // TODO(C): mTarget 저장, 쿨다운 시작. 유닛은 B가 공격 애니를 틀고 "AttackHit" 노티파이에서 Fire를 부름
-        (void)Target;
+        // 유닛은 이 뒤에 B가 공격 애니를 틀고, "AttackHit" 노티파이에서 Fire를 부름
+        if (Target == nullptr || !CanAttack()) {
+            return;
+        }
+
+        const TowerDefense::UHealthComponent* Health{ TowerDefense::Combat::FindHealth(Target) };
+
+        if (Health == nullptr || Health->IsDead()) {
+            return;
+        }
+
+        mTarget = Target;
+        mCooldownRemaining = mCooldown;
     }
 
     void TowerDefense::UAttackComponent::Fire() {
-        // TODO(C): 발사체 없음 → Combat::ApplyDamage / ApplyRadialDamage, 있음 → 발사체 스폰. 그다음 mOnAttackFired.Broadcast
+        Engine::AActor* Target{ mTarget.Get() };
+        const TowerDefense::UHealthComponent* TargetHealth{ TowerDefense::Combat::FindHealth(Target) };
+
+        // 애니 도중 대상이 이미 죽었거나 사라졌으면 헛스윙으로 끝냅니다.
+        if (TargetHealth == nullptr || TargetHealth->IsDead()) {
+            mTarget = nullptr;
+            return;
+        }
+
+        TowerDefense::FDamageInfo Info{};
+        Info.Amount = mDamage;
+        Info.Instigator = GetOwner();
+        Info.HitLocation = Target->GetActorLocation();
+
+        const TowerDefense::ETeam TargetTeam{ TargetHealth->GetTeam() };
+
+        // 피해로 대상이 파괴될 수 있으므로 발사 이벤트(D)를 먼저 보냅니다.
+        mOnAttackFired.Broadcast(Target);
+
+        // TODO(C): mProjectileClass가 있으면 발사체 스폰 (작업 6). 지금은 항상 즉시 판정입니다.
+        if (mSplashRadius > 0.0f) {
+            TowerDefense::Combat::ApplyRadialDamage(GetOwner(), Info.HitLocation, mSplashRadius, TargetTeam, Info);
+        }
+        else {
+            TowerDefense::Combat::ApplyDamage(Target, Info);
+        }
     }
 
     float TowerDefense::UAttackComponent::GetRange() const {
