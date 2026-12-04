@@ -95,7 +95,9 @@ namespace TowerDefense {
                 TowerDefense::Combat::ApplyDamage(Target, mInfo);
             }
 
-            UE_LOG(LogTemp, Log, "[Projectile] {}", Hit ? "hit" : "miss");
+            // 쏜 타워 이름을 함께 남겨 예측 조준을 켠 타워와 끈 타워의 명중률을 나눠 봅니다.
+            const Engine::AActor* Instigator{ mInfo.Instigator.Get() };
+            UE_LOG(LogTemp, Log, "[Projectile] {} {}", Instigator != nullptr ? Instigator->GetName() : Core::FString{ "?" }, Hit ? "hit" : "miss");
         }
 
         Destroy();
