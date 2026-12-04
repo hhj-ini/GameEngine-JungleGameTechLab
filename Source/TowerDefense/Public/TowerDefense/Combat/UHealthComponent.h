@@ -45,6 +45,7 @@ namespace TowerDefense {
         void ReceiveDamage(const TowerDefense::FDamageInfo& Info);
 
         TowerDefense::ETeam GetTeam() const;
+        void SetTeam(TowerDefense::ETeam Team);
         float GetHP() const;
         float GetMaxHP() const;
         Int32 GetBounty() const;

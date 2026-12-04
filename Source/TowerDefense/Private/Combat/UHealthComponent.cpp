@@ -51,6 +51,11 @@ namespace TowerDefense {
         return mTeam;
     }
 
+    void UHealthComponent::SetTeam(TowerDefense::ETeam Team)
+    {
+        mTeam = Team;
+    }
+
     float TowerDefense::UHealthComponent::GetHP() const {
         return mHP;
     }
