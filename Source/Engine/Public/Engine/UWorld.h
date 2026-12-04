@@ -155,6 +155,19 @@ namespace Engine {
          */
         bool OpenScene(const Core::FString& ScenePath);
 
+        /**
+         * @brief 이 월드를 불러온 장면 파일의 콘텐츠 상대 경로를 반환합니다. 예) "Maps/MapGame.masset"
+         * @return 게임 시작·장면 전환·PIE로 연 월드면 그 경로, 파일에서 열지 않은 월드면 빈 문자열입니다.
+         * @details "다시 시작"처럼 지금 맵을 다시 열 때 OpenScene에 그대로 넘깁니다.
+         */
+        const Core::FString& GetScenePath() const;
+
+        /**
+         * @brief 이 월드를 불러온 장면 파일 경로를 기록합니다. 월드를 만든 쪽(엔진 전환, 게임 시작, PIE)이 부릅니다.
+         * @param ScenePath 콘텐츠 상대 경로입니다.
+         */
+        void SetScenePath(const Core::FString& ScenePath);
+
 		// 목적지 씬과 시작 태그로 레벨 전환 예약
 		bool RequestLevelTransition(const Core::FString& TargetScenePath, const Core::FString& TargetPlayerStartTag = {});
 
@@ -617,6 +630,7 @@ namespace Engine {
 		Engine::FLevelTransitionRequest mPendingTransitionRequest{};
 		bool mHasPendingTransitionRequest{};
 		Core::FString mIncomingPlayerStartTag{};
+		Core::FString mScenePath{}; ///< 이 월드를 불러온 장면 파일의 콘텐츠 상대 경로입니다.
 
         /**
          * @brief 활성 카메라 컴포넌트의 비소유 객체 핸들입니다.

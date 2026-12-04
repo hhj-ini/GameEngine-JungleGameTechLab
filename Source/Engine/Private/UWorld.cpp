@@ -90,6 +90,14 @@ namespace Engine {
 		return RequestLevelTransition(ScenePath, {});
     }
 
+	const Core::FString& Engine::UWorld::GetScenePath() const {
+		return mScenePath;
+	}
+
+	void Engine::UWorld::SetScenePath(const Core::FString& ScenePath) {
+		mScenePath = ScenePath;
+	}
+
 	bool Engine::UWorld::RequestLevelTransition(const Core::FString& TargetScenePath, const Core::FString& TargetPlayerStartTag) {
 		Engine::FLevelTransitionRequest Request{};
 		Request.mMode = Engine::ELevelTransitionMode::Direct;

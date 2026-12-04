@@ -183,6 +183,13 @@ namespace Editor {
 		}
 
         Engine::UWorld* World{mEngine->GetWorld(mPlayWorld)};
+
+        // PIE 월드에도 원본 장면 경로를 콘텐츠 상대 경로로 남깁니다. "다시 시작"이 같은 맵을 다시 열 수 있게 합니다.
+        if (World != nullptr && Source != nullptr && Source->GetAssets() != nullptr && !mContext->GetScenePath().empty()) {
+            Core::FString PathError{};
+            World->SetScenePath(Source->GetAssets()->GetRelativePath(mContext->GetScenePath(), PathError));
+        }
+
         bool Ready{World != nullptr && !mStopRequested && mInspectionContext.SetWorld(mPlayWorld) && (!Playing || mGameClient.SetWorld(mPlayWorld))};
 
         if (Ready) {
