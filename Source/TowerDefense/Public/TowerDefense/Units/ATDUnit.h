@@ -145,6 +145,54 @@ namespace TowerDefense {
         void ApplySeparation();
 
         /**
+         * @brief 비켜 주기: 서 있는(Idle) 유닛이, 0.5초 안에 자기와 부딪힐 길로 걸어오는 같은 편 유닛의 진행선 옆으로 물러납니다.
+         * @details RVO는 움직이는 쪽만 피하므로, 서 있는 유닛이 길 한가운데 있으면 걸어오는 쪽이 좌우로 흔들리며 돌아가야 합니다.
+         *          여기서는 서 있는 쪽이 진행선에서 먼 쪽(내가 이미 있는 쪽)으로 한 걸음씩 비켜 길을 엽니다.
+         *          언리얼 RVO에는 없는 기능입니다. 비킨 뒤 원래 자리로 돌아가지는 않습니다(단순화).
+         */
+        void ApplyYield();
+
+        /**
+         * @brief RVO 6단계: 같은 이동 명령을 받은 동료인지입니다. 이동 그룹 번호가 같으면 true입니다(먼저 도착해 서 있어도).
+         *        같은 그룹끼리는 RVO로 피하지도, 비켜 주지도 않고 밀어내기로만 간격을 맞춥니다.
+         * @details 언리얼은 AvoidanceGroup·GroupsToIgnore 비트로 "이 그룹끼리는 피하지 않음"을 정합니다.
+         *          단순화: 그룹을 따로 정하지 않고, 같은 프레임에 받은 이동 명령을 한 그룹으로 봅니다(HandleCommand).
+         */
+        bool IsSameMoveGroup(const TowerDefense::ATDUnit& Other) const;
+
+        /**
+         * @brief Direction 쪽으로 0.4m 앞이 NavMesh 위인지입니다. 밀어내기·비켜 주기가 박스나 벽 쪽으로 밀지 않게 할 때 씁니다.
+         * @details NavMesh 길은 장애물에서 에이전트 반지름(0.35m) 떨어져 있고 몸 반지름은 0.3m라 여유가 5cm뿐입니다.
+         *          동료가 옆으로 밀면 박스에 몸을 붙이고 비비며 갑니다. 언리얼 RVO도 벽을 보지 않고(캐릭터 이동이 벽을 따라 미끄러짐),
+         *          벽까지 피하는 것은 Detour Crowd의 일입니다. 여기서는 단순화해서 박스 쪽 밀기만 버립니다.
+         */
+        bool IsNavigableToward(const FVector& Direction) const;
+
+        /**
+         * @brief 막힘 판정 보조: 0.5초마다 위치를 찍어 최근 3개를 둡니다. Tick 맨 앞에서 부릅니다.
+         * @details 이동 방식(NavMesh·흐름장)은 "1초 동안 목표에 가까워지지 않으면 막힘"으로 끝냅니다. RVO로 85° 꺾어 돌거나
+         *          비켜 주는 동료에게 밀리면 걷고 있어도 그렇게 됩니다. 언리얼 UPathFollowingComponent::IsBlocked는
+         *          "0.5초마다 찍은 위치 10개가 모두 10cm 안"일 때만 막힘으로 봅니다. 즉 목표 쪽이 아니라 아예 제자리인지를 봅니다.
+         *          단순화: 엔진 코드(UPathFollowingComponent)는 고치지 않고, 막힘을 받은 뒤 최근 1초 이동 거리로 다시 판단합니다.
+         */
+        void UpdateTravelSamples(float DeltaTime);
+
+        /**
+         * @brief 가장 오래된 위치 샘플(1~1.5초 전)부터 지금까지 수평으로 움직인 거리(m)입니다. 샘플이 모자라면 0입니다.
+         */
+        float GetRecentTravel() const;
+
+        /**
+         * @brief 막힘을 받아도 이만큼(m) 이상 움직였으면 돌아가는 중으로 봅니다.
+         */
+        static constexpr float MinDetourTravel{0.3f};
+
+        /**
+         * @brief 이동 명령 하나에서 다시 출발할 수 있는 최대 횟수입니다. 목적지에 다른 유닛이 계속 서 있는 경우처럼 끝없이 맴도는 것을 막습니다.
+         */
+        static constexpr Int32 MaxMoveRetries{5};
+
+        /**
          * @brief 속도 Velocity로 걸으면 0.5초 안에 가장 먼저 부딪힐 유닛과 그 시각(초)을 찾습니다. 없으면 −1입니다. (RVO 1단계)
          * @details 언리얼 UAvoidanceManager처럼 0.5초 앞을 봅니다. 언리얼은 충돌 원뿔(평면 두 장)로 검사하지만,
          *          여기서는 "상대 기준으로 내가 움직이는 선이 반지름 합 원에 닿는 시각"을 직접 구합니다. 뜻은 같습니다.
@@ -265,6 +313,26 @@ namespace TowerDefense {
         float mAvoidLockTimer{};
         FVector mAvoidLockHitLocation{}; ///< 꺾을 때 부딪힐 뻔한 상대 위치입니다. 디버그 노란 선에만 씁니다.
         CoreUObject::TObjectRef<TowerDefense::UAvoidanceDebugComponent> mAvoidanceDebug{};
+
+        /**
+         * @brief RVO 5단계 도는 쪽 기억: 마지막으로 피한 상대, 그때 고른 쪽(+1 왼쪽, −1 오른쪽), 남은 기억 시간(초)입니다.
+         * @details 같은 상대를 기억 시간 안에 또 피하면 같은 쪽 후보만 봅니다. 상대 포인터는 비교에만 씁니다(가리키는 유닛을 읽지 않음).
+         *          언리얼 RVO에는 없는 보완입니다. 언리얼은 0.2초 고정만 하고, 고정이 풀리면 좌우를 새로 고릅니다.
+         */
+        const TowerDefense::ATDUnit* mAvoidSideOpponent{};
+        float mAvoidSide{};
+        float mAvoidSideTimer{};
+
+        /**
+         * @brief 비켜 주기 로그용: 지난 프레임에 비켜 준 상대입니다. 바뀔 때만 로그를 남기려고 비교에만 씁니다.
+         */
+        const TowerDefense::ATDUnit* mYieldTo{};
+
+        FVector mTravelSamples[3]{};  ///< 최근 위치 샘플입니다. [0]이 가장 오래된 것입니다.
+        Int32 mTravelSampleCount{};
+        float mTravelSampleTimer{};
+        Int32 mMoveRetries{};         ///< 이번 이동 명령에서 다시 출발한 횟수입니다.
+        Int32 mMoveGroup{};           ///< 이동 명령 그룹 번호입니다. 0이면 그룹 없음.
         TowerDefense::IMovementProvider* mMovementProvider{};
         CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
         CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};

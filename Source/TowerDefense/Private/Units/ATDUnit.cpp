@@ -26,6 +26,8 @@
 #include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/ULevel.h"
+#include "Engine/Navigation/NavigationPath.h"
+#include "Engine/Navigation/UNavigationSystem.h"
 #include "Core/Log/Log.h"
 #include "Engine/UWorld.h"
 
@@ -37,6 +39,12 @@
 namespace TowerDefense {
 
     namespace {
+        /**
+         * @brief 이동 명령 그룹 번호입니다. 같은 게임 시각(같은 프레임)에 받은 이동 명령은 같은 번호를 받습니다.
+         * @details 예: 아군 4명을 골라 우클릭 → Lua가 한 프레임에 4명에게 명령 → 4명 모두 그룹 7. 다음 우클릭 → 그룹 8.
+         */
+        Int32 gMoveGroupCounter{};
+        float gLastMoveCommandTime{-1.0f};
         /**
          * @brief Chase 중 목표가 마지막 요청 지점에서 이만큼(m) 멀어지면 경로를 다시 잡습니다.
          */
@@ -293,6 +301,8 @@ namespace TowerDefense {
             }
         }
 
+        UpdateTravelSamples(DeltaTime);
+
         switch (mState) {
             case TowerDefense::EUnitState::Move:
                 // AttackMove 중이면 걷기 전에 주변 적부터 봅니다. 찾으면 Chase로 바뀌었으니 이번 프레임 걸음은 건너뜁니다.
@@ -305,7 +315,23 @@ namespace TowerDefense {
                     const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
 
                     if (Status != Engine::EPathFollowingStatus::Moving) {
-                        SetState(TowerDefense::EUnitState::Idle);
+                        // 이동 방식의 "막힘"은 "1초 동안 목표에 가까워지지 않음"입니다. 피하느라 옆으로 돌아가는 중에도 그렇게 됩니다.
+                        // 그래서 최근 1초 동안 실제로 움직였으면 막힌 게 아니라 돌아가는 중으로 보고, 같은 목적지로 다시 출발합니다.
+                        const float Travel{GetRecentTravel()};
+
+                        if (Status == Engine::EPathFollowingStatus::Blocked && Travel >= MinDetourTravel && mMoveRetries < MaxMoveRetries &&
+                            mMovementProvider->RequestMove(*this, mMoveGoal)) {
+                            ++mMoveRetries;
+                            UE_LOG(LogTemp, Log, "[Unit] {}: no progress for 1s but moved {:.2f}m (detour), keep going ({}/{})", GetName(), Travel, mMoveRetries,
+                                MaxMoveRetries);
+                        } else {
+                            if (Status == Engine::EPathFollowingStatus::Blocked) {
+                                UE_LOG(LogTemp, Log, "[Unit] {}: blocked, moved only {:.2f}m in 1s (retries {}/{}), stop", GetName(), Travel, mMoveRetries,
+                                    MaxMoveRetries);
+                            }
+
+                            SetState(TowerDefense::EUnitState::Idle);
+                        }
                     }
                 }
                 break;
@@ -334,6 +360,11 @@ namespace TowerDefense {
 
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
             ApplyAvoidance(DeltaTime);
+        }
+
+        // 서 있는 유닛은 자기 쪽으로 걸어오는 같은 편에게 길을 비켜 줍니다.
+        if (mState == TowerDefense::EUnitState::Idle) {
+            ApplyYield();
         }
 
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
@@ -381,7 +412,174 @@ namespace TowerDefense {
         }
 
         if (Push.LengthSquared() > 0.0001f) {
-            AddMovementInput(Push, Weight);
+            // 박스 쪽(NavMesh 밖)으로 미는 것이면 밀지 않습니다. 길은 박스에서 0.35m, 몸 반지름은 0.3m라 여유가 5cm뿐입니다.
+            if (IsNavigableToward(Push)) {
+                AddMovementInput(Push, Weight);
+            }
+        }
+    }
+
+    void TowerDefense::ATDUnit::UpdateTravelSamples(float DeltaTime) {
+        // 0.5초마다 위치를 하나 찍고 최근 3개만 둡니다. 가장 오래된 것이 1~1.5초 전 위치입니다. (언리얼은 0.5초 × 10개)
+        constexpr float SampleInterval{0.5f};
+
+        mTravelSampleTimer -= DeltaTime;
+
+        if (mTravelSampleTimer > 0.0f) {
+            return;
+        }
+
+        mTravelSampleTimer = SampleInterval;
+        mTravelSamples[0] = mTravelSamples[1];
+        mTravelSamples[1] = mTravelSamples[2];
+        mTravelSamples[2] = GetActorLocation();
+
+        if (mTravelSampleCount < 3) {
+            ++mTravelSampleCount;
+        }
+    }
+
+    float TowerDefense::ATDUnit::GetRecentTravel() const {
+        if (mTravelSampleCount < 3) {
+            return 0.0f;
+        }
+
+        // 예: 1초 전 (0,0), 지금 (0.3, 0.8) → 0.85m 움직임. 피하느라 옆으로 돌면 이 값이 큽니다. 정말 끼었으면 0.1m도 안 됩니다.
+        FVector Moved{GetActorLocation() - mTravelSamples[0]};
+        Moved.z = 0.0f;
+        return Moved.Length();
+    }
+
+    bool TowerDefense::ATDUnit::IsNavigableToward(const FVector& Direction) const {
+        // 몸 반지름(0.3m)보다 조금 앞을 봅니다. 그 점이 NavMesh 위면 그쪽으로 밀려도 벽·박스에 닿지 않습니다.
+        constexpr float ProbeDistance{0.4f};
+        constexpr float MaxProjectionOffset{0.1f};
+
+        const Engine::UWorld* World{GetWorld()};
+        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+
+        if (Navigation == nullptr || Capsule == nullptr) {
+            return true;
+        }
+
+        FVector Flat{Direction};
+        Flat.z = 0.0f;
+        const float Length{Flat.Length()};
+
+        if (Length < 0.0001f) {
+            return true;
+        }
+
+        // 발 위치에서 그 방향으로 0.4m. 예: 발 (2, 5, 0), 방향 (0, 1) → (2, 5.4, 0).
+        FVector Probe{GetActorLocation() + Flat / Length * ProbeDistance};
+        Probe.z -= Capsule->GetScaledCapsuleHalfHeight().GetBase();
+
+        // 엔진에 "점이 NavMesh 위인가" 함수가 없어서, 흐름장 격자와 같은 방법으로 제자리 경로를 요청해 붙는 위치를 봅니다.
+        // 점이 박스 안이면 NavMesh 가장자리로 붙으므로 붙은 위치가 0.1m보다 멀어집니다.
+        const Engine::FNavigationPath Path{Navigation->FindPath(Probe, Probe)};
+
+        if (Path.mStatus != Engine::ENavigationPathStatus::Complete || Path.mPoints.empty()) {
+            return false;
+        }
+
+        FVector Offset{Path.mPoints[0] - Probe};
+        Offset.z = 0.0f;
+        return Offset.Length() <= MaxProjectionOffset;
+    }
+
+    bool TowerDefense::ATDUnit::IsSameMoveGroup(const TowerDefense::ATDUnit& Other) const {
+        // 상대가 먼저 도착해 서 있어도(Idle) 같은 명령을 받은 동료면 같은 그룹입니다. 진형 자리는 1.2m 간격이라 서로 길을 막지 않습니다.
+        return mMoveGroup != 0 && Other.mMoveGroup == mMoveGroup;
+    }
+
+    void TowerDefense::ATDUnit::ApplyYield() {
+        // 0.5초 앞을 보는 것은 RVO와 같습니다. 걸어오는 유닛 기준으로 "나와 부딪히는지"를 봅니다.
+        constexpr float Horizon{0.5f};
+        constexpr float MinMovingSpeed{0.5f}; // 이보다 느리면 서 있는 것으로 봅니다(m/s).
+
+        const Engine::UWorld* World{GetWorld()};
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+        const TowerDefense::UHealthComponent* MyHealth{mHealth.Get()};
+
+        if (World == nullptr || World->GetPersistentLevel() == nullptr || Capsule == nullptr || MyHealth == nullptr) {
+            return;
+        }
+
+        const FVector Self{GetActorLocation()};
+        const float SelfRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
+        FVector Step{};
+        const TowerDefense::ATDUnit* YieldTo{};
+
+        for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
+            const auto* Other{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
+
+            if (Other == nullptr || Other == this || Other->mIsSpawnTemplate || Other->IsPendingDestroy() || Other->mState == TowerDefense::EUnitState::Dead) {
+                continue;
+            }
+
+            // 같은 명령을 받은 동료에게는 비켜 주지 않습니다. 걸어오는 쪽도 나를 피하지 않고, 밀어내기로만 간격을 맞춥니다.
+            if (IsSameMoveGroup(*Other)) {
+                continue;
+            }
+
+            // 같은 편에게만 비켜 줍니다. 적이 걸어온다고 자리를 내주지는 않습니다.
+            const TowerDefense::UHealthComponent* OtherHealth{Other->mHealth.Get()};
+
+            if (OtherHealth == nullptr || OtherHealth->GetTeam() != MyHealth->GetTeam()) {
+                continue;
+            }
+
+            const Engine::UCharacterMovementComponent* OtherMovement{Other->GetCharacterMovement()};
+            FVector OtherVelocity{OtherMovement != nullptr ? OtherMovement->GetVelocity() : FVector{}};
+            OtherVelocity.z = 0.0f;
+            const float OtherSpeed{OtherVelocity.Length()};
+
+            if (OtherSpeed < MinMovingSpeed) {
+                continue;
+            }
+
+            const Engine::UCapsuleComponent* OtherCapsule{Other->GetCapsuleComponent()};
+            const float Radius{SelfRadius + (OtherCapsule != nullptr ? OtherCapsule->GetScaledCapsuleRadius().GetBase() : SelfRadius)};
+
+            // 상대가 걸어오는 쪽에서 본 내 위치. 예: 상대 (0,0)이 (6,0)m/s로 오고 나는 (2, 0.3) → 0.33초 뒤 부딪힘.
+            FVector ToMe{Self - Other->GetActorLocation()};
+            ToMe.z = 0.0f;
+
+            if (TimeToCollision(ToMe, OtherVelocity, Radius, Horizon) < 0.0f) {
+                continue;
+            }
+
+            // 상대의 진행 방향에 수직인 쪽으로 비킵니다. 내가 진행선 왼쪽에 있으면 더 왼쪽으로, 오른쪽이면 더 오른쪽으로.
+            // 예: 진행 방향 (1,0), 나 (2, 0.3) → 진행선에서 옆으로 (0, 0.3) → 비킬 방향 (0, 1).
+            const FVector Forward{OtherVelocity / OtherSpeed};
+            const float Along{ToMe.x * Forward.x + ToMe.y * Forward.y};
+            FVector Side{ToMe - Forward * Along};
+
+            // 정확히 진행선 위면 옆이 정해지지 않으므로 주소 크기로 왼쪽/오른쪽을 정합니다(밀어내기와 같은 방식).
+            if (Side.LengthSquared() < 0.0001f) {
+                Side = this < Other ? FVector{-Forward.y, Forward.x, 0.0f} : FVector{Forward.y, -Forward.x, 0.0f};
+            }
+
+            Step += Side / Side.Length();
+            YieldTo = Other;
+        }
+
+        if (YieldTo != mYieldTo) {
+            if (YieldTo != nullptr) {
+                UE_LOG(LogTemp, Log, "[Yield] {}: stepping aside for {}", GetName(), YieldTo->GetName());
+            } else {
+                UE_LOG(LogTemp, Log, "[Yield] {}: path clear, standing still", GetName());
+            }
+
+            mYieldTo = YieldTo;
+        }
+
+        if (Step.LengthSquared() > 0.0001f) {
+            // 비킬 쪽이 박스(NavMesh 밖)면 비키지 않습니다. 걸어오는 쪽이 RVO로 돌아갑니다.
+            if (IsNavigableToward(Step)) {
+                AddMovementInput(Step, 1.0f);
+            }
         }
     }
 
@@ -408,6 +606,12 @@ namespace TowerDefense {
                 continue;
             }
 
+            // 같은 명령을 받은 동료는 피하지 않습니다(먼저 도착해 서 있어도). 너무 붙는 것은 밀어내기(1m 간격)가 맡습니다.
+            // 언리얼의 AvoidanceGroup/GroupsToIgnore와 같은 생각입니다.
+            if (IsSameMoveGroup(*Other)) {
+                continue;
+            }
+
             const Engine::UCharacterMovementComponent* OtherMovement{Other->GetCharacterMovement()};
             const Engine::UCapsuleComponent* OtherCapsule{Other->GetCapsuleComponent()};
             const FVector OtherVelocity{OtherMovement != nullptr ? OtherMovement->GetVelocity() : FVector{}};
@@ -429,7 +633,11 @@ namespace TowerDefense {
         // 3단계: 한 번 꺾으면 그 방향을 0.2초 붙잡습니다. 언리얼 LockTimeAfterAvoid와 같은 값입니다.
         constexpr float LockTime{0.2f};
 
+        // 5단계: 같은 상대를 피하는 동안 처음 고른 쪽(왼쪽 +, 오른쪽 −)을 이 시간만큼 기억합니다. 그 상대와 또 부딪힐 것 같으면 다시 채웁니다.
+        constexpr float SideMemoryTime{1.0f};
+
         mAvoidLockTimer -= DeltaTime;
+        mAvoidSideTimer -= DeltaTime;
         const Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()};
 
         if (Movement == nullptr) {
@@ -484,28 +692,45 @@ namespace TowerDefense {
         float LatestTurn{};
         float LatestTime{HitTime};
 
-        for (const float Turn : Angles) {
-            // 수평으로 Turn만큼 돌린 방향. 예: (1,0)을 +40° → (0.77, 0.64).
-            const float Cos{std::cos(Turn * DegreesToRadians)};
-            const float Sin{std::sin(Turn * DegreesToRadians)};
-            const FVector Candidate{Direction.x * Cos - Direction.y * Sin, Direction.x * Sin + Direction.y * Cos, 0.0f};
+        // 같은 상대를 1초 안에 또 피하는 중이면 지난번과 같은 쪽 후보만 봅니다.
+        // 예: ATDUnit_2를 −23°(오른쪽)로 피했으면 다음에도 −23·−40·−55·−85°만. 좌우를 번갈아 고르며 허둥대는 것을 막습니다.
+        // 그쪽에 안 부딪히는 후보가 하나도 없을 때만 반대쪽도 봅니다.
+        const bool RememberSide{Hit == mAvoidSideOpponent && mAvoidSideTimer > 0.0f && mAvoidSide != 0.0f};
 
-            const TowerDefense::ATDUnit* CandidateHit{};
-            const float CandidateTime{FindSoonestCollision(Candidate * Speed, CandidateHit)};
-
-            if (CandidateTime < 0.0f) {
-                // 안 부딪히는 후보 중 원래 방향으로 가장 많이 가는 것. 점수 = 후보 · 원래 방향 = cos(각도). 예: 23° → 0.92, 85° → 0.09.
-                const float Score{Candidate.x * Direction.x + Candidate.y * Direction.y};
-
-                if (Score > BestScore) {
-                    BestScore = Score;
-                    BestTurn = Turn;
-                    FoundClear = true;
+        auto SearchCandidates = [&](float OnlySide) {
+            for (const float Turn : Angles) {
+                if (OnlySide != 0.0f && Turn * OnlySide < 0.0f) {
+                    continue;
                 }
-            } else if (CandidateTime > LatestTime) {
-                LatestTime = CandidateTime;
-                LatestTurn = Turn;
+
+                // 수평으로 Turn만큼 돌린 방향. 예: (1,0)을 +40° → (0.77, 0.64).
+                const float Cos{std::cos(Turn * DegreesToRadians)};
+                const float Sin{std::sin(Turn * DegreesToRadians)};
+                const FVector Candidate{Direction.x * Cos - Direction.y * Sin, Direction.x * Sin + Direction.y * Cos, 0.0f};
+
+                const TowerDefense::ATDUnit* CandidateHit{};
+                const float CandidateTime{FindSoonestCollision(Candidate * Speed, CandidateHit)};
+
+                if (CandidateTime < 0.0f) {
+                    // 안 부딪히는 후보 중 원래 방향으로 가장 많이 가는 것. 점수 = 후보 · 원래 방향 = cos(각도). 예: 23° → 0.92, 85° → 0.09.
+                    const float Score{Candidate.x * Direction.x + Candidate.y * Direction.y};
+
+                    if (Score > BestScore) {
+                        BestScore = Score;
+                        BestTurn = Turn;
+                        FoundClear = true;
+                    }
+                } else if (CandidateTime > LatestTime) {
+                    LatestTime = CandidateTime;
+                    LatestTurn = Turn;
+                }
             }
+        };
+
+        SearchCandidates(RememberSide ? mAvoidSide : 0.0f);
+
+        if (RememberSide && !FoundClear) {
+            SearchCandidates(0.0f);
         }
 
         const float Turn{FoundClear ? BestTurn : LatestTurn};
@@ -520,6 +745,11 @@ namespace TowerDefense {
         if (Turn == 0.0f) {
             return;
         }
+
+        // 고른 쪽을 기억합니다. 예: −40°면 오른쪽(−1). 같은 상대와 또 부딪힐 것 같으면 1초를 다시 채웁니다.
+        mAvoidSideOpponent = Hit;
+        mAvoidSide = Turn > 0.0f ? 1.0f : -1.0f;
+        mAvoidSideTimer = SideMemoryTime;
 
         // 이번 프레임 입력을 비우고 고른 방향으로 다시 넣습니다. 세기(Scale)는 원래와 같습니다.
         const float Cos{std::cos(Turn * DegreesToRadians)};
@@ -570,6 +800,17 @@ namespace TowerDefense {
             case TowerDefense::ECommandType::Move:
                 mTarget = {};
                 mMoveGoal = Command.Location;
+                mMoveRetries = 0;
+
+                // 같은 프레임에 받은 이동 명령끼리 같은 그룹입니다. 같은 그룹끼리는 걷는 동안 RVO로 서로 피하지 않습니다.
+                if (const Engine::UWorld* World{GetWorld()}) {
+                    if (World->GetTimeSeconds() != gLastMoveCommandTime) {
+                        gLastMoveCommandTime = World->GetTimeSeconds();
+                        ++gMoveGroupCounter;
+                    }
+
+                    mMoveGroup = gMoveGroupCounter;
+                }
 
                 // 길이 없으면(NavMesh 밖, 막힌 곳) 움직이지 않고 그 자리에 섭니다.
                 if (mMovementProvider != nullptr && mMovementProvider->RequestMove(*this, mMoveGoal)) {
