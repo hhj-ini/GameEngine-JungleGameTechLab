@@ -10,6 +10,7 @@
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 
 #include <utility>
 
@@ -67,6 +68,12 @@ namespace TowerDefense {
     void ATDTower::Tick(float DeltaTime)
     {
         Engine::AActor::Tick(DeltaTime);
+
+        const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
+
+        if (GameMode != nullptr && GameMode->IsGameOver()) {
+            return;
+        }
 
         TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
         TowerDefense::UAttackComponent* Attack{ GetAttackComponent() };

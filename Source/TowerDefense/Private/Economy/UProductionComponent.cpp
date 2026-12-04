@@ -28,7 +28,7 @@ namespace TowerDefense {
 
         TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(GetOwner())};
 
-        if (GameMode == nullptr || !GameMode->TrySpendGold(Cost)) {
+        if (GameMode == nullptr || GameMode->IsGameOver() || !GameMode->TrySpendGold(Cost)) {
             return false;
         }
 
