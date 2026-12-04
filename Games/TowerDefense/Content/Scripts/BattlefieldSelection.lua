@@ -130,10 +130,25 @@ local function handleGroupKeys(dt)
     for slot, key in ipairs(groupKeys) do
         if Input.WasPressed(key) then
             clickRemaining = 0
-            if Input.IsDown(Key.Control) then
-                local members = {}
-                for _, unit in pairs(selected) do
-                    table.insert(members, unit.command)
+            local replace = Input.IsDown(Key.Control)
+            if replace or Input.IsDown(Key.Shift) then
+                local members, stored = {}, {}
+                if not replace then
+                    for _, command in ipairs(controlGroups[slot] or {}) do
+                        if command:IsValid() then
+                            local owner = command.Owner
+                            local health = owner:GetComponentByClass("UHealthComponent")
+                            if health and health:GetProperty("HP") > 0 then
+                                stored[owner.UUID] = true
+                                table.insert(members, command)
+                            end
+                        end
+                    end
+                end
+                for id, unit in pairs(selected) do
+                    if not stored[id] then
+                        table.insert(members, unit.command)
+                    end
                 end
                 controlGroups[slot] = members
                 groupRemaining = 0
