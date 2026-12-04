@@ -201,7 +201,23 @@ namespace Platform {
             DispatchMessageW(&Message);
         }
 
+        RefreshOutsidePointer();
         return mRunning;
+    }
+
+    void FWindowsApplication::RefreshOutsidePointer() {
+        if (!mPointerLeftClient || !mInput.IsFocused() || GetCapture() == mWindow) {
+            return;
+        }
+        POINT Point{};
+        RECT Bounds{};
+        if (GetCursorPos(&Point) && ScreenToClient(mWindow, &Point) && GetClientRect(mWindow, &Bounds)
+            && !PtInRect(&Bounds, Point)) {
+            mInput.SetMousePosition({static_cast<float>(Point.x), static_cast<float>(Point.y)}, false);
+        } else {
+            // 겹친 창이 포인터를 가리면 새 WM_MOUSEMOVE를 받기 전까지 위치를 쓰지 않습니다.
+            mInput.SetMousePosition({-1.0e8f, -1.0e8f}, false);
+        }
     }
 
     /**
@@ -528,6 +544,10 @@ namespace Platform {
         switch (Message) {
         case WM_SETFOCUS:
             mInput.SetFocused(true);
+            // 첫 마우스 이벤트 전에 기본 좌표 (0, 0)이 전장 모서리로 처리되지 않게 합니다.
+            mInput.SetMousePosition({-1.0e8f, -1.0e8f}, false);
+            mPointerLeftClient = false;
+            mTrackingMouseLeave = false;
 
             break;
         case WM_KILLFOCUS:
@@ -561,9 +581,24 @@ namespace Platform {
             SetKeyboardKey(mInput, WParam, LParam, Message == WM_KEYDOWN || Message == WM_SYSKEYDOWN);
 
             break;
-        case WM_MOUSEMOVE:
-            mInput.SetMousePosition({static_cast<float>(GET_X_LPARAM(LParam)), static_cast<float>(GET_Y_LPARAM(LParam))}, !IsMouseCaptured());
+        case WM_MOUSEMOVE: {
+            mPointerLeftClient = false;
+            mInput.SetMousePosition({static_cast<float>(GET_X_LPARAM(LParam)), static_cast<float>(GET_Y_LPARAM(LParam))}, mTrackingMouseLeave && !IsMouseCaptured());
 
+            if (!mTrackingMouseLeave) {
+                TRACKMOUSEEVENT Leave{sizeof(TRACKMOUSEEVENT), TME_LEAVE, Window, 0};
+                mTrackingMouseLeave = TrackMouseEvent(&Leave) != FALSE;
+            }
+
+            break;
+        }
+        case WM_MOUSELEAVE:
+            mTrackingMouseLeave = false;
+            // 캡처 중인 드래그는 창 밖에서도 실제 좌표를 계속 받습니다.
+            if (GetCapture() != Window) {
+                mPointerLeftClient = true;
+                RefreshOutsidePointer();
+            }
             break;
         case WM_MOUSEWHEEL: {
             POINT Position{GET_X_LPARAM(LParam), GET_Y_LPARAM(LParam)};

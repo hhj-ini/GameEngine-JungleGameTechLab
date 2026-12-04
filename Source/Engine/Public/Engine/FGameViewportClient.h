@@ -62,7 +62,18 @@ namespace Engine {
          * @param[in] Input 키·마우스 상태를 조회할 공통 입력입니다.
          * @param[in] DeltaTime 프레임에서 진행할 초 단위 시간입니다.
          */
-        void ProcessInput(const Core::FInput& Input, float DeltaTime);
+        void ProcessInput(const Core::FInput& Input, float DeltaTime) {
+            ProcessInput(Input, DeltaTime, mPresentedView.mSize);
+        }
+
+        /** @brief 게임 뷰포트가 커서를 표시하고 UI 입력을 받는지 반환합니다. */
+        bool UsesVisiblePointer() const;
+
+        /** @brief 현재 뷰포트 크기를 기준으로 포인터 위치와 입력 범위를 계산합니다. */
+        void ProcessInput(const Core::FInput& Input, float DeltaTime, const FVector2& Size);
+
+        /** @brief 뷰포트 내부 좌표를 사용해 HUD와 월드에 입력을 전달합니다. */
+        void ProcessInput(const Core::FInput& Input, float DeltaTime, const FVector2& Size, const FVector2& Pointer, bool PointerInside);
 
         /**
          * @brief 뷰포트 또는 패널의 현재 내용을 그립니다.
@@ -84,7 +95,10 @@ namespace Engine {
         float mMovementPathLineThickness{};
         float mPhysicsBodyLineThickness{};
 		bool mShowWorldPartitionCells{};
-		FVector2 mLastViewportSize{};
+		Engine::FSceneView mPresentedView{};
+		bool mHasPresentedView{};
+		bool mHUDOwnsPress{};
+		Core::EKey mWorldDragButton{Core::EKey::None};
 		Engine::FWidgetDrawList mWidgetDrawList{};
     };
 

@@ -29,6 +29,9 @@ namespace Engine {
 		void Input(const Core::FInput& Input, float DeltaTime) override;
 		void EndPlay() override;
 
+		// 진행 중인 조작을 Esc로 취소했으면 true를 반환합니다.
+		virtual bool CancelPendingInput();
+
 		// 대상 폰을 빙의하거나 해제
 		bool Possess(Engine::APawn* InPawn);
 		void UnPossess();

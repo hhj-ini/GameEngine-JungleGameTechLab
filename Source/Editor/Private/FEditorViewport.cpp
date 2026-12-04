@@ -7,6 +7,7 @@
 #include "Editor/FEditorViewport.h"
 #include "Core/FilePath.h"
 #include "Engine/FSceneViewport.h"
+#include "Engine/FGameViewportClient.h"
 #include "Engine/FRenderTarget.h"
 #include "ViewportToolbar.h"
 #include "Widget/ActorTransformMenu.h"
@@ -131,13 +132,19 @@ namespace Editor {
      * @brief PIE 연결 상태에 따라 현재 사용할 뷰포트 클라이언트를 반환합니다.
      */
     Engine::FViewportClient* Editor::FEditorViewport::GetActiveClient() {
-        return mPlayClient != nullptr ? mPlayClient : &mClient;
+        if (mPlayClient != nullptr) {
+            return mPlayClient;
+        }
+
+        return &mClient;
     }
 
     /**
      * @brief PIE에 사용할 클라이언트를 연결하거나 해제하고 입력 캡처를 초기화합니다.
      */
-    void Editor::FEditorViewport::SetPlayClient(Engine::FViewportClient* Client) {
+    void Editor::FEditorViewport::SetPlayClient(Engine::FGameViewportClient* Client) {
+        mPlayFocused = false;
+        mPlayImageHovered = false;
         SetPlayInputCaptured(false);
         mClient.GetGizmo().Cancel();
         mMouseCaptured = false;
@@ -152,10 +159,10 @@ namespace Editor {
     }
 
     /**
-     * @brief PIE 뷰포트가 마우스와 키보드 입력을 캡처했는지 반환합니다.
+     * @brief PIE 뷰포트가 포커스나 마우스 캡처를 통해 게임 입력을 받는지 반환합니다.
      */
-    bool Editor::FEditorViewport::IsPlayInputCaptured() const {
-        return mPlayInputCaptured;
+    bool Editor::FEditorViewport::HasPlayInputFocus() const {
+        return mPlayInputCaptured || mPlayFocused;
     }
 
     void FEditorViewport::CapturePlayInput() {
@@ -163,6 +170,8 @@ namespace Editor {
     }
 
     void FEditorViewport::ReleasePlayInput() {
+        mPlayFocused = false;
+        mPlayImageHovered = false;
         mPlayInputPending = false;
         SetPlayInputCaptured(false);
     }
@@ -220,6 +229,8 @@ namespace Editor {
      * @brief 기즈모 조작과 마우스·PIE 입력 캡처를 해제합니다.
      */
     void Editor::FEditorViewport::ReleaseInput() {
+        mPlayFocused = false;
+        mPlayImageHovered = false;
         SetPlayInputCaptured(false);
         mClient.GetGizmo().Cancel();
         mClient.ReleaseLandscapeInput(mViewport.get());
@@ -252,7 +263,11 @@ namespace Editor {
                 const char* PlayStatus{};
 
                 if (mPlayClient != nullptr) {
-                    PlayStatus = mPlayInputCaptured ? "Playing | F8: Eject | Shift+F1: Release input | Esc: Stop" : "Playing | Click viewport to control | F8: Eject | Esc: Stop";
+                    if (mPlayClient->UsesVisiblePointer()) {
+                        PlayStatus = "Playing | F8: Eject | Esc: Stop";
+                    } else {
+                        PlayStatus = mPlayInputCaptured ? "Playing | F8: Eject | Shift+F1: Release input | Esc: Stop" : "Playing | Click viewport to control | F8: Eject | Esc: Stop";
+                    }
                 }
 
                 Editor::ViewportToolbar::Draw(&mClient, Region.x, AllowInput, PlayStatus, SetViewType, DrawLayout);
@@ -281,6 +296,42 @@ namespace Editor {
                         ImGui::SetWindowFocus();
                         mPlayInputPending = false;
                     }
+
+                    // 도킹 창의 이미지 원점을 빼고 렌더 타깃의 픽셀 좌표로 변환합니다.
+                    ImVec2 Mouse{ImGui::GetMousePos()};
+                    if (!ImGui::IsMousePosValid(&Mouse) && Input.IsFocused()) {
+                        const auto Client{Input.GetMousePosition()};
+                        const auto WindowOrigin{ImGui::GetMainViewport()->Pos};
+                        Mouse = {WindowOrigin.x + Client.x, WindowOrigin.y + Client.y};
+                    }
+                    mPlayImageHovered = Hovered && !Blocked;
+                    mPlayPointer = {
+                        (Mouse.x - Origin.x) * Target->GetWidth() / Available.x,
+                        (Mouse.y - Origin.y) * Target->GetHeight() / Available.y
+                    };
+
+                    if (mPlayClient->UsesVisiblePointer()) {
+                        if (mPlayInputCaptured) {
+                            SetPlayInputCaptured(false);
+                        }
+
+                        const bool Pressed{LeftPressed || Input.WasPressed(EKey::MouseRight) || Input.WasPressed(EKey::MouseMiddle)};
+                        const bool HoldingLeft{Input.IsDown(EKey::MouseLeft) && !LeftPressed};
+
+                        if (Blocked || Input.LostFocusThisFrame() || ImGui::GetIO().WantTextInput ||
+                            (Pressed && !Hovered && !HoldingLeft) || (Input.IsDown(EKey::Shift) && Input.WasPressed(EKey::F1))) {
+                            mPlayFocused = false;
+                        } else if (Pending || (Hovered && Pressed)) {
+                            ImGui::SetWindowFocus();
+                            mPlayFocused = true;
+                        } else if (!ImGui::IsWindowFocused()) {
+                            mPlayFocused = false;
+                        }
+
+                        return;
+                    }
+
+                    mPlayFocused = false;
 
                     if (Blocked || (Input.IsDown(EKey::Shift) && Input.WasPressed(EKey::F1))) {
                         SetPlayInputCaptured(false);
@@ -427,6 +478,8 @@ namespace Editor {
         }
 
         if (!Submitted) {
+            mPlayFocused = false;
+            mPlayImageHovered = false;
             mClient.ReleaseLandscapeInput(mViewport.get());
             SetPlayInputCaptured(false);
             mActorContextClick = false;

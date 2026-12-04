@@ -260,6 +260,10 @@ namespace Engine {
          */
         bool IsHiddenInGame() const;
 
+        /** @brief 월드 메시 레이캐스트에 포함할지 반환합니다. 물리 충돌 설정과 독립적입니다. */
+        bool IsRaycastEnabled() const { return mRaycastEnabled; }
+        void SetRaycastEnabled(bool Enabled) { mRaycastEnabled = Enabled; }
+
         /**
          * @brief 게임(Game·PIE) 월드에서 그리기 여부를 바꿉니다. 에디터 월드에서는 계속 보여 편집할 수 있습니다.
          * @param HiddenInGame 게임 중 숨기려면 true입니다.
@@ -522,6 +526,9 @@ namespace Engine {
          */
         UPROPERTY(Edit, Serialize, Getter = IsHiddenInGame, Setter = SetHiddenInGame)
         bool mHiddenInGame{};
+
+        UPROPERTY(Edit, Serialize, Category = "Picking")
+        bool mRaycastEnabled{true};
 
         /**
          * @brief 변환 업로드가 필요한지 여부입니다.

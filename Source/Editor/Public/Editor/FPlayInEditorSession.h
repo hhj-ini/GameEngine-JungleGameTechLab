@@ -155,6 +155,9 @@ namespace Editor {
          */
         void Update();
 
+        /** @brief 게임이 Esc로 진행 중인 조작을 취소하면 PIE 실행을 유지합니다. */
+        bool CancelGameInput();
+
         /**
          * @brief PIE 게임 뷰포트에 프레임 입력과 경과 시간을 전달합니다.
          * @param[in] DeltaTime 프레임에서 진행할 초 단위 시간입니다.

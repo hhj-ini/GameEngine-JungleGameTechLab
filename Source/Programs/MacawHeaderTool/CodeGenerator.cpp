@@ -60,7 +60,7 @@ namespace HeaderTool {
 
             if (!Property.Getter.empty() || !Property.Setter.empty()) {
                 Pointers.push_back(Property.Getter.empty() ? "nullptr" : "&ReflectionOwner::" + Property.Getter);
-                Pointers.push_back("&ReflectionOwner::" + Property.Setter);
+                Pointers.push_back(Property.Setter.empty() ? "nullptr" : "&ReflectionOwner::" + Property.Setter);
             }
 
             std::vector<std::string> Flags;

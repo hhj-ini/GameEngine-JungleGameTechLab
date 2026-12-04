@@ -1,0 +1,153 @@
+#pragma once
+
+#include "Engine/AGameHUD.h"
+#include "ATDBattlefieldHUD.generated.h"
+
+namespace Engine {
+    class UImage;
+    class UTextBlock;
+    class UWidget;
+    class UPanelWidget;
+    class UProgressBar;
+}
+
+namespace TowerDefense {
+
+    UCLASS()
+    class ATDBattlefieldHUD final : public Engine::AGameHUD {
+        GENERATED_BODY()
+
+    public:
+        bool InitializeDefaultComponents() override;
+        void BeginPlay() override;
+        void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize) const override;
+        bool HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) override;
+        bool HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) override;
+
+    private:
+        /** @brief Lua가 지정한 드래그 박스의 좌상단 픽셀 좌표와 폭·높이입니다. */
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        FVector4 mSelectionRect{};
+
+        /** @brief 포인터의 화면 좌표와 우클릭 동작입니다. Z가 0이면 숨기고 1이면 이동, 2면 공격입니다. */
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        FVector4 mOrderCursor{};
+
+        void DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
+        CoreUObject::TObjectRef<Engine::UImage> mMoveCursorIcon{};
+        CoreUObject::TObjectRef<Engine::UImage> mAttackCursorIcon{};
+
+        /** @brief Lua에서 만든 선택 요약을 하단 위젯에 표시합니다. */
+        bool SetSelectionInfo(const Core::FString& Text);
+        bool SetCardPage(const Core::FString& Text);
+        bool SetProductionInfo(const Core::FString& Text);
+        bool SetWaitingInfo(const Core::FString& Text);
+        bool SetProductionProgress(float Progress);
+        bool SetTypeFilter1(const Core::FString& Text);
+        bool SetTypeFilter2(const Core::FString& Text);
+        bool SetTypeFilter3(const Core::FString& Text);
+        bool RefreshUnitCard(const Core::FString& Name, const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        bool SetUnitCard1(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        bool SetUnitCard2(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        bool SetUnitCard3(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        void RefreshSelection();
+        bool SetBuildingInfo(const Core::FString& Text);
+        bool SetUpgradeInfo(const Core::FString& Text);
+        bool SetInputTrace(const Core::FString& Text);
+        bool SetResultTitle(const Core::FString& Text);
+        bool SetResultReason(const Core::FString& Text);
+        bool SetStatusInfo(const Core::FString& Text);
+        bool SetNotice(const Core::FString& Text);
+        bool SetBuildInfo(const Core::FString& Text);
+        bool SetActionInfo(const Core::FString& Text);
+        bool SetBuildEnabled(bool Enabled);
+        bool SetActionEnabled(bool Enabled);
+        bool SetUnitActionsVisible(bool Visible);
+        Engine::UWidget* FindWidget(const Core::FString& Name) const;
+        void SetWidgetText(const Core::FString& Name, const Core::FString& Text);
+        bool IsOverInfoPanel(const FVector2& Position, const FVector2& ViewportSize) const;
+
+        UPROPERTY(Transient, Setter = SetSelectionInfo, Meta = (LuaWritable = "true"))
+        Core::FString mSelectionInfo{};
+
+        /** @brief 현재 페이지에 보이는 유닛입니다. 빈 참조를 받으면 해당 칸을 감춥니다. */
+        UPROPERTY(Transient, Setter = SetUnitCard1, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mUnitCard1{};
+        UPROPERTY(Transient, Setter = SetUnitCard2, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mUnitCard2{};
+        UPROPERTY(Transient, Setter = SetUnitCard3, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mUnitCard3{};
+        UPROPERTY(Transient, Setter = SetCardPage, Meta = (LuaWritable = "true"))
+        Core::FString mCardPage{};
+
+        UPROPERTY(Transient, Setter = SetTypeFilter1, Meta = (LuaWritable = "true"))
+        Core::FString mTypeFilter1{};
+        UPROPERTY(Transient, Setter = SetTypeFilter2, Meta = (LuaWritable = "true"))
+        Core::FString mTypeFilter2{};
+        UPROPERTY(Transient, Setter = SetTypeFilter3, Meta = (LuaWritable = "true"))
+        Core::FString mTypeFilter3{};
+
+        CoreUObject::TObjectRef<Engine::AActor> mPressedCardUnit{};
+
+        UPROPERTY(Transient, Setter = SetBuildingInfo, Meta = (LuaWritable = "true"))
+        Core::FString mBuildingInfo{};
+
+        UPROPERTY(Transient, Setter = SetUpgradeInfo, Meta = (LuaWritable = "true"))
+        Core::FString mUpgradeInfo{};
+
+        UPROPERTY(Transient, Setter = SetProductionInfo, Meta = (LuaWritable = "true"))
+        Core::FString mProductionInfo{};
+        UPROPERTY(Transient, Setter = SetWaitingInfo, Meta = (LuaWritable = "true"))
+        Core::FString mWaitingInfo{};
+        /** @brief 생산 진행률입니다. 음수면 진행 바를 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetProductionProgress, Meta = (LuaWritable = "true"))
+        float mProductionProgress{-1.0f};
+
+        UPROPERTY(Transient, Setter = SetStatusInfo, Meta = (LuaWritable = "true"))
+        Core::FString mStatusInfo{};
+
+        UPROPERTY(Transient, Setter = SetResultTitle, Meta = (LuaWritable = "true"))
+        Core::FString mResultTitle{};
+
+        UPROPERTY(Transient, Setter = SetInputTrace, Meta = (LuaWritable = "true"))
+        Core::FString mInputTrace{};
+
+        UPROPERTY(Transient, Setter = SetResultReason, Meta = (LuaWritable = "true"))
+        Core::FString mResultReason{};
+
+        UPROPERTY(Transient, Setter = SetNotice, Meta = (LuaWritable = "true"))
+        Core::FString mNotice{};
+
+        UPROPERTY(Transient, Setter = SetBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mBuildInfo{};
+
+        UPROPERTY(Transient, Setter = SetActionInfo, Meta = (LuaWritable = "true"))
+        Core::FString mActionInfo{};
+
+        UPROPERTY(Transient, Setter = SetBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mBuildEnabled{true};
+
+        UPROPERTY(Transient, Setter = SetActionEnabled, Meta = (LuaWritable = "true"))
+        bool mActionEnabled{true};
+
+        UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
+        bool mUnitActionsVisible{};
+
+        /** @brief 버튼에서 완성된 클릭 한 건을 Lua 입력 단계로 넘깁니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        Core::FString mPendingAction{};
+
+        CoreUObject::TObjectRef<Engine::UPanelWidget> mRootPanel{};
+        CoreUObject::TObjectRef<Engine::UTextBlock> mSelectionLabel{};
+        CoreUObject::TObjectRef<Engine::UImage> mSelectionPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mProductionPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mUpgradePanel{};
+        CoreUObject::TObjectRef<Engine::UProgressBar> mProductionBar{};
+        CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
+        CoreUObject::TObjectRef<Engine::UImage> mControlsPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mCommandConsole{};
+        CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mNoticePanel{};
+    };
+
+}

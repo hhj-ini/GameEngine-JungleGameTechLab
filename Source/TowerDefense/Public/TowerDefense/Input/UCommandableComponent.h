@@ -11,12 +11,16 @@
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "UCommandableComponent.generated.h"
 
+namespace Engine {
+    class UStaticMeshComponent;
+}
+
 namespace TowerDefense {
 
     /**
      * @brief 선택 상태와 명령 수신 이벤트를 가진 컴포넌트입니다. (소유: A)
      * @details A는 IssueCommand만 부르고, B는 OnCommand를 구독합니다. 서로 내부를 모릅니다.
-     *          D는 IsSelected를 보고 선택 데칼을 그립니다.
+     *          선택 표시는 월드 메시 링을 사용합니다.
      */
     UCLASS()
     class UCommandableComponent : public Engine::UActorComponent {
@@ -24,10 +28,11 @@ namespace TowerDefense {
 
     public:
         using FCommandDelegate = CoreUObject::TDelegate<const TowerDefense::FUnitCommand&>;
-        using FSelectionDelegate = CoreUObject::TDelegate<bool>; ///< 바뀐 뒤 선택 여부. D: 선택 데칼
+        using FSelectionDelegate = CoreUObject::TDelegate<bool>; ///< 바뀐 뒤 선택 여부입니다.
 
         UCommandableComponent();
         ~UCommandableComponent() override;
+        void EndPlay() override;
 
         /**
          * @brief 명령을 보냅니다. A가 호출하고 OnCommand 구독자(B)가 처리합니다.
@@ -37,18 +42,53 @@ namespace TowerDefense {
         bool IsSelected() const;
         void SetSelected(bool Selected);
         float GetSelectRadius() const;
+        const Core::FString& GetUnitName() const;
 
         FCommandDelegate& GetOnCommand();
         FSelectionDelegate& GetOnSelectionChanged();
 
     private:
+        /** @brief 유닛의 발밑에 피킹과 충돌에서 제외한 링 메시를 붙입니다. */
+        Engine::UStaticMeshComponent* CreateSelectionRing();
+
         /**
-         * @brief 클릭·드래그 선택 판정에 쓰는 반경입니다. 선택 데칼 크기에도 씁니다.
+         * @brief 유닛 발밑에 그릴 선택 링의 반경입니다. 단위는 미터입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Selection")
-        float mSelectRadius{50.0f};
+        float mSelectRadius{1.15f};
 
+        /** @brief 같은 병종의 선택 수량을 묶을 때 쓰는 표시 이름입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Selection", Meta = (LuaReadable = "true"))
+        Core::FString mUnitName{"기본 병사"};
+
+        /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
+        bool TrySetSelected(bool Selected);
+        bool IsLivingAlly() const;
+        bool CanIssueOrder();
+
+        /** @brief Lua에서 받은 목적지를 Move 명령으로 전달합니다. 같은 지점도 클릭마다 다시 보냅니다. */
+        bool TryIssueMove(const FVector& Destination);
+        bool TryIssueAttackMove(const FVector& Destination);
+        bool TryIssueStop(bool Requested);
+
+        /** @brief 같은 월드의 살아 있는 적에게 집중 공격 명령을 보냅니다. */
+        bool TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target);
+
+        UPROPERTY(Transient, Setter = TryIssueAttack, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mAttackTarget{};
+
+        UPROPERTY(Transient, Setter = TryIssueMove, Meta = (LuaWritable = "true"))
+        FVector mMoveDestination{};
+
+        UPROPERTY(Transient, Setter = TryIssueAttackMove, Meta = (LuaWritable = "true"))
+        FVector mAttackMoveDestination{};
+
+        UPROPERTY(Transient, Setter = TryIssueStop, Meta = (LuaWritable = "true"))
+        bool mStopRequested{};
+
+        UPROPERTY(Transient, Getter = IsSelected, Setter = TrySetSelected, Meta = (LuaWritable = "true", LuaReadable = "true"))
         bool mSelected{};
+        CoreUObject::TObjectRef<Engine::UStaticMeshComponent> mSelectionRing{};
         FCommandDelegate mOnCommand{};
         FSelectionDelegate mOnSelectionChanged{};
     };
