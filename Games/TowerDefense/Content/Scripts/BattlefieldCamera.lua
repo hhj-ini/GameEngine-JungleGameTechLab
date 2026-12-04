@@ -2,7 +2,7 @@
 local pitch = -50
 local focusX, focusY, distance = 0, 0, 26
 local moveSpeed, zoomStep = 14, 2.5
-local edgeWidth = 20
+local edgeWidth = 32
 local grabX, grabY
 
 local function clamp(value, low, high)
@@ -95,11 +95,15 @@ function Tick(dt)
         or Input.WasReleased(Key.MouseMiddle)
     if not dragging then
         local px, py = Input.GetPointerPosition()
+        local edgeX, edgeY = 0, 0
         if px then
             local width, height = Input.GetViewportSize()
-            x = clamp(x - edgeAxis(py, height), -1, 1)
-            y = clamp(y + edgeAxis(px, width), -1, 1)
+            edgeX, edgeY = edgeAxis(px, width), edgeAxis(py, height)
+        elseif Input.GetOutsideViewportDirection then
+            edgeX, edgeY = Input.GetOutsideViewportDirection()
         end
+        x = clamp(x - edgeY, -1, 1)
+        y = clamp(y + edgeX, -1, 1)
     end
 
     local wheel = Input.GetMouseWheel()

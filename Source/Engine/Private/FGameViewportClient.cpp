@@ -186,6 +186,14 @@ namespace Engine {
             Routed.SuppressGamePointer(mWorldDragButton);
         }
         if (!WorldActive || (BlockPointer && !ContinueDrag)) {
+            // 포커스가 남아 있는 동안 창 밖에서는 스크롤 방향만 제공하고 클릭과 피킹은 막습니다.
+            if (WorldActive && !PointerInside && !mHUDOwnsPress && !Input.IsDown(Core::EKey::MouseLeft)
+                && !Input.IsDown(Core::EKey::MouseMiddle) && !Input.WasReleased(Core::EKey::MouseLeft)
+                && !Input.WasReleased(Core::EKey::MouseMiddle) && Pointer.x > -1.0e8f && Pointer.y > -1.0e8f) {
+                const float X{Pointer.x < 0 ? -1.0f : (Pointer.x >= Size.x ? 1.0f : 0.0f)};
+                const float Y{Pointer.y < 0 ? -1.0f : (Pointer.y >= Size.y ? 1.0f : 0.0f)};
+                Routed.SetOutsideViewportDirection({X, Y});
+            }
             World->Input(Routed, DeltaTime);
             return;
         }

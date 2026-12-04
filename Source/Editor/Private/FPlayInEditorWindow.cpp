@@ -96,6 +96,7 @@ namespace Editor {
         const Uint32 Height{mPlatform.GetHeight()};
 
         mPlatform.GetInput().BeginFrame();
+        mPlatform.RefreshOutsidePointer();
 
         if (!IsOpen() || mViewport == nullptr || mSwapChain == nullptr) {
             return false;

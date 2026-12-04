@@ -298,7 +298,12 @@ namespace Editor {
                     }
 
                     // 도킹 창의 이미지 원점을 빼고 렌더 타깃의 픽셀 좌표로 변환합니다.
-                    const ImVec2 Mouse{ImGui::GetMousePos()};
+                    ImVec2 Mouse{ImGui::GetMousePos()};
+                    if (!ImGui::IsMousePosValid(&Mouse) && Input.IsFocused()) {
+                        const auto Client{Input.GetMousePosition()};
+                        const auto WindowOrigin{ImGui::GetMainViewport()->Pos};
+                        Mouse = {WindowOrigin.x + Client.x, WindowOrigin.y + Client.y};
+                    }
                     mPlayImageHovered = Hovered && !Blocked;
                     mPlayPointer = {
                         (Mouse.x - Origin.x) * Target->GetWidth() / Available.x,

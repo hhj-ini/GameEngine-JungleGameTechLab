@@ -397,6 +397,10 @@ namespace Core {
          */
         void SuppressGamePointer(EKey DragButton = EKey::None);
 
+        /** @brief 게임 뷰포트 밖의 카메라 스크롤 방향입니다. 월드 피킹에는 쓰지 않습니다. */
+        void SetOutsideViewportDirection(const FVector2& Direction) { mOutsideViewportDirection = Direction; }
+        FVector2 GetOutsideViewportDirection() const { return mOutsideViewportDirection; }
+
         /**
          * @brief 게임 입력을 전환하고 전환 당시 눌린 키가 해제될 때까지 게임 전달을 막습니다.
          * @param[in] Enabled 해당 입력 경로 또는 스냅의 활성 여부입니다.
@@ -519,6 +523,7 @@ namespace Core {
          * @brief 마지막 수신 마우스 좌표입니다.
          */
         FVector2 mMousePosition{};
+        FVector2 mOutsideViewportDirection{};
 
         /**
          * @brief 이번 프레임의 누적 마우스 이동량입니다.

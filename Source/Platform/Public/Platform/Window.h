@@ -74,6 +74,9 @@ namespace Platform {
          */
         bool PumpMessages();
 
+        /** @brief 커서가 창 밖에 머무는 동안 현재 클라이언트 상대 좌표를 갱신합니다. */
+        void RefreshOutsidePointer();
+
         /**
          * @brief 종속 객체를 역순으로 정리하고 여러 번 호출해도 안전한 종료 상태로 만듭니다.
          */
@@ -315,6 +318,7 @@ namespace Platform {
 
         /** @brief 클라이언트 영역에서 WM_MOUSELEAVE 알림을 기다리는 동안 참입니다. */
         bool mTrackingMouseLeave{};
+        bool mPointerLeftClient{};
 
         /**
          * @brief 창 끌기로 처리할 클라이언트 좌표의 제목 표시줄 영역입니다.
