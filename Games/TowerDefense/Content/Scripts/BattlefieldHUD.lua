@@ -463,7 +463,32 @@ function BeginPlay()
     }
 end
 
+-- 위젯 이름별 글꼴. Content/Fonts/<이름>.json을 쓰고, 목록에 없는 텍스트는 기본 글꼴(Pretendard)로 둡니다.
+local widgetFonts = {
+    BattleStatus = "Paperlogy-ExtraBold",
+    ActionNotice = "Paperlogy-ExtraBold",
+    BuildButton = "Paperlogy-ExtraBold",
+    RestartButton = "Paperlogy-ExtraBold",
+    ResultTitle = "Paperlogy-Black",
+    CardPage = "BebasNeue"
+}
+local fontsApplied = false
+
+-- HUD 위젯은 C++ BeginPlay에서 만들어지므로, 위젯이 생긴 뒤 첫 Tick에 한 번 적용합니다.
+local function applyFonts()
+    local applied = 0
+    for widget, font in pairs(widgetFonts) do
+        if Actor:SetWidgetFont(widget, font) then
+            applied = applied + 1
+        end
+    end
+    return applied > 0
+end
+
 function Tick(dt)
+    if not fontsApplied then
+        fontsApplied = applyFonts()
+    end
     local map = World.BattlefieldMap
     if minimapMap ~= map then
         minimapMap = map
