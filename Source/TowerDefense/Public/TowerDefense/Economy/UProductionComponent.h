@@ -91,11 +91,14 @@ namespace TowerDefense {
          * @brief 본진 위치에서 유닛이 나타날 위치까지의 오프셋입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Production")
-        FVector mSpawnOffset{};
+        FVector mSpawnOffset{ 0.0f, 3.0f, 0.9f };
 
         Core::TArray<TowerDefense::FProductionOrder> mQueue{};
         FQueueChangedDelegate mOnQueueChanged{};
         FUnitProducedDelegate mOnUnitProduced{};
+
+        // 유닛 스폰함수
+        Engine::AActor* SpawnUnit(const TowerDefense::FProductionOrder& Order);
     };
 
 }
