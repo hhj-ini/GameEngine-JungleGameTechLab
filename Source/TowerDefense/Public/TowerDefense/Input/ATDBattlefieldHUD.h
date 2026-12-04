@@ -3,6 +3,10 @@
 #include "Engine/AGameHUD.h"
 #include "ATDBattlefieldHUD.generated.h"
 
+namespace Asset {
+    class UTexture2D;
+}
+
 namespace Engine {
     struct FWidgetRect;
     class UImage;
@@ -29,13 +33,15 @@ namespace TowerDefense {
     private:
         Engine::FWidgetRect GetMinimapRect(const FVector2& ViewportSize) const;
         void DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
+        bool SetMinimapBounds(const FVector4& Bounds);
+        std::shared_ptr<Asset::UTexture2D> mMinimapTerrain{};
         void SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect);
         CoreUObject::TObjectRef<Engine::UImage> mMinimapSlot{};
         CoreUObject::TObjectRef<Engine::UImage> mMinimapFrame{};
         bool mDraggingMinimap{};
 
         /** @brief 전장 지면의 최소 XY와 최대 XY입니다. */
-        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        UPROPERTY(Transient, Setter = SetMinimapBounds, Meta = (LuaWritable = "true"))
         FVector4 mMinimapBounds{};
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         float mMinimapGroundZ{};

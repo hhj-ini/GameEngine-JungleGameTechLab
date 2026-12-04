@@ -493,8 +493,8 @@ function Tick(dt)
     if minimapMap ~= map then
         minimapMap = map
         if map then
-            Actor:SetVector4Property("MinimapBounds", map.min.x, map.min.y, map.max.x, map.max.y)
             Actor:SetFloatProperty("MinimapGroundZ", map.height)
+            Actor:SetVector4Property("MinimapBounds", map.min.x, map.min.y, map.max.x, map.max.y)
             -- 전장이 바뀔 때만 배치된 본진을 찾습니다.
             local allyBase, enemyBase
             for _, building in ipairs(World.FindComponentsByClass("UTDBuildingComponent")) do

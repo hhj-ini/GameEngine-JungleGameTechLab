@@ -1,7 +1,15 @@
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
+#include "Asset/FMeshData.h"
+#include "Asset/UMaterial.h"
+#include "Asset/UTexture2D.h"
+#include "CoreUObject/Reflection/NewObject.h"
 #include "Core/Log/Log.h"
 #include "Core/Math/FRay.h"
 #include "Engine/FSceneView.h"
+#include "Engine/AStaticMeshActor.h"
+#include "Engine/Component/UStaticMeshComponent.h"
+#include "Engine/Landscape/ULandscapeComponent.h"
+#include "Engine/ULevel.h"
 #include "Engine/Component/ULuaScriptComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UI/UButton.h"
@@ -16,8 +24,12 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "TowerDefense/Input/UTDBuildingComponent.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
 
 namespace TowerDefense {
 
@@ -437,6 +449,108 @@ namespace TowerDefense {
         return {Box.mX + (Box.mWidth - Width) / 2, Box.mY + (Box.mHeight - Height) / 2, Width, Height};
     }
 
+    bool ATDBattlefieldHUD::SetMinimapBounds(const FVector4& Bounds) {
+        mMinimapBounds = Bounds;
+        mMinimapTerrain.reset();
+        const float SpanX{Bounds.z - Bounds.x}, SpanY{Bounds.w - Bounds.y};
+        if (!GetWorld() || SpanX <= 0 || SpanY <= 0) {
+            return true;
+        }
+
+        // 미니맵의 긴 변을 기준으로 지형을 한 번 굽고, 프레임마다 같은 텍스처를 사용합니다.
+        const float Scale{128.0f / std::max(SpanX, SpanY)};
+        const int Width{std::max(1, static_cast<int>(std::round(SpanY * Scale)))};
+        const int Height{std::max(1, static_cast<int>(std::round(SpanX * Scale)))};
+        Core::TArray<float> Heights(Width * Height, -std::numeric_limits<float>::max());
+        Core::TArray<Uint8> Pixels(Width * Height * 4, 0);
+        auto Paint = [&](int X, int Y, float Z, const FVector4& Color) {
+            const int Index{Y * Width + X};
+            if (Z < Heights[Index]) {
+                return;
+            }
+            Heights[Index] = Z;
+            const auto Channel = [](float Value) { return static_cast<Uint8>(45 + 95 * std::clamp(Value, 0.0f, 1.0f)); };
+            Pixels[Index * 4] = Channel(Color.x);
+            Pixels[Index * 4 + 1] = Channel(Color.y);
+            Pixels[Index * 4 + 2] = Channel(Color.z);
+            Pixels[Index * 4 + 3] = 255;
+        };
+        auto Project = [&](const FVector& P) {
+            return FVector{(P.y - Bounds.y) * Width / SpanY, (Bounds.z - P.x) * Height / SpanX, P.z};
+        };
+        auto Rasterize = [&](const FVector& A, const FVector& B, const FVector& C, const FVector4& Color) {
+            const float Area{(B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x)};
+            if (std::abs(Area) < 0.000001f) {
+                return;
+            }
+            const float Left{std::min({A.x, B.x, C.x})}, Right{std::max({A.x, B.x, C.x})};
+            const float Top{std::min({A.y, B.y, C.y})}, Bottom{std::max({A.y, B.y, C.y})};
+            for (int Y = static_cast<int>(std::max(0.0f, Top)); Y < std::min(float(Height), Bottom); ++Y) {
+                for (int X = static_cast<int>(std::max(0.0f, Left)); X < std::min(float(Width), Right); ++X) {
+                    // 한 픽셀보다 얇은 전장 선도 삼각형 경계 안에서 표본을 잡습니다.
+                    const float PX{std::clamp(X + 0.5f, Left, Right) - A.x};
+                    const float PY{std::clamp(Y + 0.5f, Top, Bottom) - A.y};
+                    const float U{(PX * (C.y - A.y) - PY * (C.x - A.x)) / Area};
+                    const float V{((B.x - A.x) * PY - (B.y - A.y) * PX) / Area};
+                    if (U >= 0 && V >= 0 && U + V <= 1) {
+                        Paint(X, Y, A.z + U * (B.z - A.z) + V * (C.z - A.z), Color);
+                    }
+                }
+            }
+        };
+
+        for (const auto* Level : GetWorld()->GetActiveLevels()) {
+            for (const auto& Actor : Level->GetActors()) {
+                if (!Actor->IsVisible() || Actor->IsPendingDestroy() || Combat::FindHealth(Actor.get())) {
+                    continue;
+                }
+                for (const auto& Component : Actor->GetComponents()) {
+                    if (const auto* Tile{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())}) {
+                        if (Tile->IsHiddenInGame()) {
+                            continue;
+                        }
+                        const auto Box{Tile->GetWorldBounds()};
+                        const auto Low{Project(Box.mMinimum)}, High{Project(Box.mMaximum)};
+                        for (int Y = static_cast<int>(std::max(0.0f, High.y)); Y < std::min(float(Height), Low.y); ++Y) {
+                            for (int X = static_cast<int>(std::max(0.0f, Low.x)); X < std::min(float(Width), High.x); ++X) {
+                                const FVector Origin{Bounds.z - (Y + 0.5f) * SpanX / Height, Bounds.y + (X + 0.5f) * SpanY / Width, Box.mMaximum.z + 1};
+                                float Distance{std::numeric_limits<float>::max()};
+                                if (Tile->Raycast({Origin, {0, 0, -1}}, Distance)) {
+                                    const float Z{Origin.z - Distance};
+                                    const float Shade{std::clamp(0.5f + (Z - mMinimapGroundZ) / std::max(SpanX, SpanY), 0.15f, 1.0f)};
+                                    Paint(X, Y, Z, {0.65f * Shade, Shade, 0.5f * Shade, 1});
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    const auto* Mesh{CoreUObject::Cast<Engine::UStaticMeshComponent>(Component.get())};
+                    if (!Mesh || Mesh->IsHiddenInGame() || !CoreUObject::Cast<Engine::AStaticMeshActor>(Actor.get())) {
+                        continue;
+                    }
+                    const auto& Data{Mesh->GetMeshData()};
+                    const auto& Matrix{Mesh->GetWorldMatrix()};
+                    Core::TArray<FVector> Vertices;
+                    Vertices.reserve(Data.GetPositions().size());
+                    for (const auto& P : Data.GetPositions()) {
+                        Vertices.push_back(Project(Matrix.TransformPosition(P)));
+                    }
+                    const auto* Material{Mesh->GetMaterial()};
+                    const auto Color{Material ? Material->GetBaseColor() : FVector4{1, 1, 1, 1}};
+                    const auto& Indices{Data.GetIndices()};
+                    for (size_t I = 0; I + 2 < Indices.size(); I += 3) {
+                        Rasterize(Vertices[Indices[I]], Vertices[Indices[I + 1]], Vertices[Indices[I + 2]], Color);
+                    }
+                }
+            }
+        }
+        auto Texture{CoreUObject::NewObject<Asset::UTexture2D>()};
+        if (Texture && Texture->SetPixels(Width, Height, Asset::ETextureFormat::RGBA8, std::move(Pixels))) {
+            mMinimapTerrain = std::move(Texture);
+        }
+        return true;
+    }
+
     void ATDBattlefieldHUD::DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
         const auto Rect{GetMinimapRect(View.mSize)};
         if (Rect.mWidth <= 0 || Rect.mHeight <= 0) {
@@ -444,6 +558,9 @@ namespace TowerDefense {
         }
         const auto Depth{mMinimapSlot.Get()->GetZOrder()};
         DrawList.AddSolidRect(Rect, {0.10f, 0.16f, 0.16f, 1}, Depth);
+        if (mMinimapTerrain) {
+            DrawList.AddTexturedRect(Rect, mMinimapTerrain.get(), {0, 0, 1, 1}, {1, 1, 1, 1}, Depth);
+        }
 
         auto ToMinimap = [&](const FVector& WorldPosition) -> FVector2 {
             const float U{(WorldPosition.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y)};
@@ -452,6 +569,34 @@ namespace TowerDefense {
         };
 
         const auto* Mode{ATDGameMode::Get(this)};
+        const FVector4 AllyColor{0.49f, 0.87f, 0.58f, 1}, EnemyColor{1.0f, 0.48f, 0.40f, 1};
+        if (Mode) {
+            for (const auto* Health : Mode->GetCombatants()) {
+                const auto* Owner{Health ? Health->GetOwner() : nullptr};
+                if (!Owner || Owner->IsPendingDestroy() || Health->IsDead() || Health->GetTeam() == ETeam::Neutral) {
+                    continue;
+                }
+                if (Health == Mode->GetBase(Health->GetTeam()) || Owner == mMinimapAllyBase.Get() || Owner == mMinimapEnemyBase.Get()) {
+                    continue;
+                }
+                const auto Center{ToMinimap(Owner->GetActorLocation())};
+                if (!Rect.Contains(Center.x, Center.y)) {
+                    continue;
+                }
+                const auto& Color{Health->GetTeam() == ETeam::Ally ? AllyColor : EnemyColor};
+                const auto& Components{Owner->GetComponents()};
+                const bool Building{std::any_of(Components.begin(), Components.end(), [](const auto& Item) {
+                    return CoreUObject::Cast<UTDBuildingComponent>(Item.get()) != nullptr;
+                })};
+                if (Building) {
+                    const float Left{std::max(Rect.mX, Center.x - 2.5f)}, Top{std::max(Rect.mY, Center.y - 2.5f)};
+                    const float Right{std::min(Rect.mX + Rect.mWidth, Center.x + 2.5f)}, Bottom{std::min(Rect.mY + Rect.mHeight, Center.y + 2.5f)};
+                    DrawList.AddSolidRect({Left, Top, Right - Left, Bottom - Top}, Color, Depth);
+                } else {
+                    DrawList.AddLine(Center, Center, 3, Rect, Color, Depth);
+                }
+            }
+        }
         for (const ETeam Team : {ETeam::Ally, ETeam::Enemy}) {
             const bool Allied{Team == ETeam::Ally};
             const auto* Health{Mode ? Mode->GetBase(Team) : nullptr};
@@ -464,7 +609,7 @@ namespace TowerDefense {
             }
 
             const FVector2 Center{ToMinimap(Base->GetActorLocation())};
-            const FVector4 Color{Allied ? FVector4{0.49f, 0.87f, 0.58f, 1} : FVector4{1.0f, 0.48f, 0.40f, 1}};
+            const auto& Color{Allied ? AllyColor : EnemyColor};
             const FVector2 Square[]{{-4, -4}, {4, -4}, {4, 4}, {-4, 4}};
             const FVector2 Diamond[]{{0, -5}, {5, 0}, {0, 5}, {-5, 0}};
             const auto& Corners{Allied ? Square : Diamond};
@@ -473,11 +618,12 @@ namespace TowerDefense {
             }
         }
 
-        const FVector2 Pixels[]{{0, 0}, {View.mSize.x, 0}, View.mSize, {0, View.mSize.y}, View.mSize * 0.5f};
-        FVector2 Points[5];
-        for (int Index = 0; Index < 5; ++Index) {
+        const FVector2 Pixels[]{{0, 0}, {View.mSize.x, 0}, View.mSize, {0, View.mSize.y}};
+        std::array<FVector2, 8> Footprint{};
+        size_t Count{};
+        for (const auto& Pixel : Pixels) {
             FRay Ray;
-            if (!View.Deproject(Pixels[Index], Ray) || Ray.mDirection.z >= -0.0001f) {
+            if (!View.Deproject(Pixel, Ray) || Ray.mDirection.z >= -0.0001f) {
                 return;
             }
             const float Distance{(mMinimapGroundZ - Ray.mOrigin.z) / Ray.mDirection.z};
@@ -485,15 +631,41 @@ namespace TowerDefense {
                 return;
             }
             const FVector Ground{Ray.mOrigin + Ray.mDirection * Distance};
-            Points[Index] = ToMinimap(Ground);
+            Footprint[Count++] = ToMinimap(Ground);
         }
 
         const FVector4 Outline{0.85f, 0.94f, 0.88f, 1};
-        for (int Edge = 0; Edge < 4; ++Edge) {
-            DrawList.AddLine(Points[Edge], Points[(Edge + 1) % 4], 1.5f, Rect, Outline, Depth);
+        // 카메라가 맵 끝을 넘으면 전장과 겹치는 시야의 둘레를 표시합니다.
+        auto Clip = [&](auto SignedDistance) {
+            if (Count == 0) {
+                return;
+            }
+            std::array<FVector2, 8> Clipped{};
+            size_t Written{};
+            FVector2 Previous{Footprint[Count - 1]};
+            float From{SignedDistance(Previous)};
+            for (size_t I = 0; I < Count; ++I) {
+                const auto Current{Footprint[I]};
+                const float To{SignedDistance(Current)};
+                if ((From < 0 && To > 0) || (From > 0 && To < 0)) {
+                    Clipped[Written++] = Previous + (Current - Previous) * (From / (From - To));
+                }
+                if (To >= 0) {
+                    Clipped[Written++] = Current;
+                }
+                Previous = Current;
+                From = To;
+            }
+            Footprint = Clipped;
+            Count = Written;
+        };
+        Clip([&](FVector2 P) { return P.x - Rect.mX; });
+        Clip([&](FVector2 P) { return Rect.mX + Rect.mWidth - P.x; });
+        Clip([&](FVector2 P) { return P.y - Rect.mY; });
+        Clip([&](FVector2 P) { return Rect.mY + Rect.mHeight - P.y; });
+        for (size_t I = 0; I < Count; ++I) {
+            DrawList.AddLine(Footprint[I], Footprint[(I + 1) % Count], 1.5f, Rect, Outline, Depth);
         }
-        // 시야가 전장보다 넓어 네 변이 모두 잘려도 카메라 중심은 남깁니다.
-        DrawList.AddLine(Points[4], Points[4], 4.0f, Rect, Outline, Depth);
     }
 
     void ATDBattlefieldHUD::SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect) {
