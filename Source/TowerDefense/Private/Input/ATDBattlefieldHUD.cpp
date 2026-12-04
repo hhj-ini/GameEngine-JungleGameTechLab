@@ -50,11 +50,10 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
-        if (mOrderCursor.z == 0.0f) {
+        if (mOrderCursor.z != 2.0f) {
             return;
         }
-        const bool Attack{mOrderCursor.z == 2.0f};
-        const auto* Icon{Attack ? mAttackCursorIcon.Get() : mMoveCursorIcon.Get()};
+        const auto* Icon{mAttackCursorIcon.Get()};
         if (Icon == nullptr) {
             return;
         }
@@ -72,23 +71,15 @@ namespace TowerDefense {
             return;
         }
 
-        // 커서 텍스처가 비어 있으면 14칸 기준으로 화살표와 열린 조준점을 그립니다.
+        // 커서 텍스처가 비어 있으면 14칸 기준으로 열린 조준점을 그립니다.
         auto Stroke = [&](float X, float Y, float Width, float Height) {
             const float SX{Rect.mWidth / 14.0f}, SY{Rect.mHeight / 14.0f};
             DrawList.AddSolidRect({Rect.mX + X * SX, Rect.mY + Y * SY, Width * SX, Height * SY}, Color, Depth);
         };
-        if (Attack) {
-            Stroke(6, 0, 2, 4);
-            Stroke(6, 10, 2, 4);
-            Stroke(0, 6, 4, 2);
-            Stroke(10, 6, 4, 2);
-        } else {
-            Stroke(0, 6, 12, 2);
-            for (int Step = 0; Step < 4; ++Step) {
-                Stroke(6.0f + 2 * Step, 2.0f + Step, 2, 2);
-                Stroke(6.0f + 2 * Step, 10.0f - Step, 2, 2);
-            }
-        }
+        Stroke(6, 0, 2, 4);
+        Stroke(6, 10, 2, 4);
+        Stroke(0, 6, 4, 2);
+        Stroke(10, 6, 4, 2);
     }
 
     bool ATDBattlefieldHUD::InitializeDefaultComponents() {
@@ -117,7 +108,6 @@ namespace TowerDefense {
         mProductionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ProductionPanel")));
         mUpgradePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("UpgradePanel")));
         mProductionBar = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UProgressBar>(FindWidget("ProductionBar")));
-        mMoveCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MoveCursor")));
         mAttackCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("AttackCursor")));
         mSelectionLabel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UTextBlock>(FindWidget("SelectionInfo")));
         mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPanel")));

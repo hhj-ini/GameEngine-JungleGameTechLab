@@ -55,12 +55,11 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         FVector4 mSelectionRect{};
 
-        /** @brief 포인터의 화면 좌표와 우클릭 동작입니다. Z가 0이면 숨기고 1이면 이동, 2면 공격입니다. */
+        /** @brief 공격 가능한 대상 위에서 Z가 2이면 XY 화면 좌표에 조준점을 표시합니다. */
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         FVector4 mOrderCursor{};
 
         void DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        CoreUObject::TObjectRef<Engine::UImage> mMoveCursorIcon{};
         CoreUObject::TObjectRef<Engine::UImage> mAttackCursorIcon{};
 
         /** @brief Lua에서 만든 선택 요약을 하단 위젯에 표시합니다. */

@@ -192,15 +192,15 @@ local function handlePointer(selected)
 end
 
 local function showCursor(kind, x, y)
-    if not kind then
-        x, y = nil, nil
+    if kind ~= "Attack" then
+        kind, x, y = nil, nil, nil
     end
     if cursorKind == kind and cursorX == x and cursorY == y then
         return
     end
 
     local hud = World.GetHUD()
-    local style = kind == "Move" and 1 or kind == "Attack" and 2 or 0
+    local style = kind and 2 or 0
     if hud and hud:SetVector4Property("OrderCursor", x or 0, y or 0, style, 0) then
         cursorKind, cursorX, cursorY = kind, x, y
     end
