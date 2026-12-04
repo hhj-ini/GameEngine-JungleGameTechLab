@@ -43,6 +43,11 @@ namespace TowerDefense {
     
         if (IsDead())
         {
+            // 보상 먼저
+            if (TowerDefense::ATDGameMode * GameMode{ TowerDefense::ATDGameMode::Get(GetOwner()) }) {
+                GameMode->NotifyCombatantDied(this);
+            }
+
             mOnDeath.Broadcast(Info.Instigator.Get());
         }
     }

@@ -45,6 +45,16 @@ namespace TowerDefense {
         mOnGoldChanged.Broadcast(mGold);
     }
 
+    void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead) 
+    {
+        if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy || Dead->GetBounty() <= 0) 
+        {
+            return;
+        }
+
+        AddGold(Dead->GetBounty());
+    }
+
     bool ATDGameMode::CanPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location, Core::FString& Reason) const {
         Reason.clear();
 

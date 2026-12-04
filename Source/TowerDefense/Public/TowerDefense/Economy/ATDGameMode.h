@@ -54,6 +54,8 @@ namespace TowerDefense {
         bool TrySpendGold(Int32 Cost);
         void AddGold(Int32 Amount);
 
+        void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
+
         // 타워가 놓아질 수 있는지 검사하는 함수
         bool CanPlaceTowerAt(const FVector& Location) const;
 
