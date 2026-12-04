@@ -16,6 +16,7 @@ namespace TowerDefense {
         using FActionHandler = std::function<bool(Core::FString&)>;
 
         void SetActionHandler(FActionHandler Handler);
+        /** @brief 현재 생산 중인 한 기를 포함한 전체 수량과 그 한 기의 남은 시간을 HUD에 전달합니다. */
         void SetProductionQueue(Int32 Count, float RemainingSeconds);
         void SetUpgradeState(Int32 Level, Int32 NextCost);
         bool IsSelectable() const;

@@ -107,6 +107,8 @@ namespace TowerDefense {
         }
 
         mRootPanel = CoreUObject::MakeObjectRef(Panel);
+        mProductionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ProductionPanel")));
+        mProductionBar = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UProgressBar>(FindWidget("ProductionBar")));
         mMoveCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("MoveCursor")));
         mAttackCursorIcon = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("AttackCursor")));
         mSelectionLabel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UTextBlock>(FindWidget("SelectionInfo")));
@@ -241,6 +243,31 @@ namespace TowerDefense {
         return true;
     }
 
+    bool ATDBattlefieldHUD::SetProductionInfo(const Core::FString& Text) {
+        mProductionInfo = Text;
+        SetWidgetText("ProductionInfo", Text);
+        if (auto* Panel{mProductionPanel.Get()}) {
+            Panel->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetWaitingInfo(const Core::FString& Text) {
+        mWaitingInfo = Text;
+        SetWidgetText("WaitingInfo", Text);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetProductionProgress(float Progress) {
+        auto* Bar{mProductionBar.Get()};
+        if (Bar == nullptr) {
+            return false;
+        }
+        mProductionProgress = Progress;
+        Bar->SetVisibility(Progress < 0 ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::HitTestInvisible);
+        return Bar->SetPercentImmediate(Progress);
+    }
+
     bool ATDBattlefieldHUD::SetSelectionInfo(const Core::FString& Text) {
         mSelectionInfo = Text;
         RefreshSelection();
@@ -342,7 +369,7 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-        for (auto* Panel : {mSelectionPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
+        for (auto* Panel : {mSelectionPanel.Get(), mProductionPanel.Get(), mStatusPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
                 return true;
             }

@@ -15,6 +15,8 @@ local function show(property, value)
     local applied
     if type(value) == "boolean" then
         applied = Actor:SetBoolProperty(property, value)
+    elseif type(value) == "number" then
+        applied = Actor:SetFloatProperty(property, value)
     else
         applied = Actor:SetStringProperty(property, value)
     end
@@ -27,6 +29,12 @@ local function isLocked()
     return mode and mode:IsValid() and mode:GetProperty("GameOver") == true
 end
 
+local function hideProduction()
+    show("ProductionInfo", "")
+    show("WaitingInfo", "")
+    show("ProductionProgress", -1)
+end
+
 local function clearBuilding()
     selectedBuilding = nil
     inspectedHealth, inspectedName = nil, nil
@@ -34,6 +42,7 @@ local function clearBuilding()
     orderNotice = ""
     show("BuildingInfo", "")
     show("ActionInfo", "")
+    hideProduction()
 end
 
 local function selectBuilding(target)
@@ -82,14 +91,17 @@ local function updateBuilding(gold, placing)
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
         local count = building:GetProperty("QueueCount")
-        local remaining = math.ceil(building:GetProperty("RemainingSeconds"))
+        local remaining = building:GetProperty("RemainingSeconds")
+        local duration = building:GetProperty("ProductionSeconds")
         if count > 0 then
-            title = string.format("%s   생산 %d기 · %d초", title, count, remaining)
+            show("ProductionInfo", string.format("%s 생산 중 · %d초", action, math.ceil(remaining)))
         else
-            title = title .. "   대기열 비어 있음"
+            show("ProductionInfo", "대기열 비어 있음")
         end
-        local seconds = math.ceil(building:GetProperty("ProductionSeconds"))
-        action = string.format("%s 생산 · %d초", action, seconds)
+        -- 대기 수량에서 현재 생산 중인 한 기를 뺀다.
+        show("WaitingInfo", count > 1 and string.format("대기 %d기", count - 1) or "")
+        show("ProductionProgress", count > 0 and duration > 0 and math.max(0, 1 - remaining / duration) or -1)
+        action = string.format("%s 생산 · %d초", action, math.ceil(duration))
     else
         title = string.format("%s   Lv.%d", title, building:GetProperty("Level"))
     end
@@ -198,6 +210,7 @@ local function handleInput(selected, handleCardAction)
     show("StatusInfo", string.format("골드 %d   %s", gold, waveText))
 
     if isLocked() then
+        hideProduction()
         if controller:GetProperty("AttackTargeting") then
             controller:SetBoolProperty("AttackTargeting", false)
         end

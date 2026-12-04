@@ -8,6 +8,7 @@ namespace Engine {
     class UTextBlock;
     class UWidget;
     class UPanelWidget;
+    class UProgressBar;
 }
 
 namespace TowerDefense {
@@ -39,6 +40,9 @@ namespace TowerDefense {
         /** @brief Lua에서 만든 선택 요약을 하단 위젯에 표시합니다. */
         bool SetSelectionInfo(const Core::FString& Text);
         bool SetCardPage(const Core::FString& Text);
+        bool SetProductionInfo(const Core::FString& Text);
+        bool SetWaitingInfo(const Core::FString& Text);
+        bool SetProductionProgress(float Progress);
         bool SetTypeFilter1(const Core::FString& Text);
         bool SetTypeFilter2(const Core::FString& Text);
         bool SetTypeFilter3(const Core::FString& Text);
@@ -84,6 +88,14 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetBuildingInfo, Meta = (LuaWritable = "true"))
         Core::FString mBuildingInfo{};
 
+        UPROPERTY(Transient, Setter = SetProductionInfo, Meta = (LuaWritable = "true"))
+        Core::FString mProductionInfo{};
+        UPROPERTY(Transient, Setter = SetWaitingInfo, Meta = (LuaWritable = "true"))
+        Core::FString mWaitingInfo{};
+        /** @brief 생산 진행률입니다. 음수면 진행 바를 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetProductionProgress, Meta = (LuaWritable = "true"))
+        float mProductionProgress{-1.0f};
+
         UPROPERTY(Transient, Setter = SetStatusInfo, Meta = (LuaWritable = "true"))
         Core::FString mStatusInfo{};
 
@@ -112,6 +124,8 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UPanelWidget> mRootPanel{};
         CoreUObject::TObjectRef<Engine::UTextBlock> mSelectionLabel{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mProductionPanel{};
+        CoreUObject::TObjectRef<Engine::UProgressBar> mProductionBar{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
         CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mNoticePanel{};
