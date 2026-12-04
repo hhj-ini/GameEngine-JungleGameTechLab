@@ -17,6 +17,7 @@ namespace CoreUObject {
 }
 
 namespace TowerDefense {
+    class ATDUnit;
 
     /**
      * @brief 생산 대기열의 한 항목입니다.
@@ -93,12 +94,24 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Production")
         FVector mSpawnOffset{ 0.0f, 3.0f, 0.9f };
 
+        /**
+         * @brief 생산한 유닛이 메시·애니·체력·공격·명령 받기를 본뜰 템플릿 유닛의 이름입니다.
+         * @details 맵에 IsSpawnTemplate을 켠 ATDUnit을 이 이름으로 둡니다. 웨이브 스포너의 EnemyTemplate과 같은 방식입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Production")
+        Core::FString mUnitTemplateName{"AllyTemplate"};
+
         Core::TArray<TowerDefense::FProductionOrder> mQueue{};
         FQueueChangedDelegate mOnQueueChanged{};
         FUnitProducedDelegate mOnUnitProduced{};
 
         // 유닛 스폰함수
         Engine::AActor* SpawnUnit(const TowerDefense::FProductionOrder& Order);
+
+        /**
+         * @brief 맵에서 mUnitTemplateName 이름의 템플릿 유닛을 찾습니다. 없으면 nullptr입니다.
+         */
+        const TowerDefense::ATDUnit* FindUnitTemplate() const;
     };
 
 }

@@ -341,7 +341,10 @@ local function handleInput(selected, handleCardAction, applySelection)
         hidePreview()
         local victory = mode:GetProperty("Victory")
         if pending == "Restart" then
-            restartError = World.OpenScene("Maps/Main.masset") and "" or "전장을 다시 열 수 없습니다"
+            -- 지금 연 맵을 다시 엽니다. 경로를 모르는 월드(파일에서 열지 않음)면 기본 맵 Main으로 갑니다.
+            local scene = World.GetScenePath()
+            if scene == "" then scene = "Maps/Main.masset" end
+            restartError = World.OpenScene(scene) and "" or "전장을 다시 열 수 없습니다"
         end
         show("Notice", restartError)
         show("ResultTitle", victory and "승리" or "패배")

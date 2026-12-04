@@ -220,6 +220,19 @@ namespace Engine {
         bool HasBegunPlay() const;
 
         /**
+         * @brief UWorld::SpawnActorDeferred로 미뤄 둔 스폰을 마치고 BeginPlay를 전달합니다.
+         * @details 언리얼 AActor::FinishSpawning과 같은 역할입니다. 우리 엔진에는 생성 스크립트가 없으므로 BeginPlay만 미룹니다.
+         *          이미 스폰을 마친 액터에서 부르면 아무 일도 하지 않습니다.
+         */
+        void FinishSpawning();
+
+        /**
+         * @brief 스폰을 마쳤는지 검사합니다.
+         * @return 지연 스폰 후 FinishSpawning 전이면 false, 그 밖에는 true입니다.
+         */
+        bool HasFinishedSpawning() const;
+
+        /**
          * @brief 지연 삭제가 예약되었는지 검사합니다.
          * @return 삭제 요청을 수락한 뒤 실제 해제 전이면 true입니다.
          */
@@ -351,6 +364,12 @@ namespace Engine {
          * @brief 액터가 시작 전달에 진입하여 아직 종료되지 않았는지 나타냅니다.
          */
         bool mHasBegunPlay{};
+
+        /**
+         * @brief 스폰을 마쳤는지 나타냅니다. false인 동안은 BeginPlay를 전달하지 않습니다.
+         * @note 지연 스폰만 false로 시작하므로 맵 로드나 일반 스폰은 지금처럼 동작합니다.
+         */
+        bool mHasFinishedSpawning{true};
 
         /**
          * @brief 액터 자체의 BeginPlay 호출 여부이며 부분 시작 시 EndPlay 짝을 구분합니다.

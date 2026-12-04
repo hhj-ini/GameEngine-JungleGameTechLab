@@ -78,10 +78,10 @@ namespace TowerDefense {
 
     private:
         /**
-         * @brief 공격이 닿는 거리입니다. 사거리 데칼(D)도 이 값을 씁니다.
+         * @brief 공격이 닿는 거리(m)입니다. 사거리 데칼(D)도 이 값을 씁니다. 유닛 캡슐 반지름이 0.3m입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Attack", Meta = (LuaReadable = "true"))
-        float mRange{6.0f};
+        float mRange{1.5f};
 
         /**
          * @brief 한 번 공격의 피해량입니다.
@@ -96,7 +96,7 @@ namespace TowerDefense {
         float mCooldown{1.0f};
 
         /**
-         * @brief 0이면 단일 대상, 0보다 크면 이 반경 안의 적 모두에게 피해를 줍니다.
+         * @brief 0이면 단일 대상, 0보다 크면 이 반경(m) 안의 적 모두에게 피해를 줍니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Attack")
         float mSplashRadius{};

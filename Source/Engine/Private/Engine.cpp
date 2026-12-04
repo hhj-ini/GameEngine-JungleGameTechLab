@@ -731,6 +731,7 @@ namespace Engine {
 		}
 
 		NextWorld->mIncomingPlayerStartTag = PlayerStartTag;
+		NextWorld->SetScenePath(ScenePath);
 		TransitionState.mLastScenePath = PreviousScenePath;
 		TransitionState.mCurrentScenePath = ScenePath;
 		++mWorldGeneration;
@@ -816,6 +817,7 @@ namespace Engine {
 		}
 
 		NextWorld->mIncomingPlayerStartTag = PlayerStartTag;
+		NextWorld->SetScenePath(ScenePath);
 		TransitionState.mLastScenePath = PreviousScenePath;
 		TransitionState.mCurrentScenePath = ScenePath;
 		++mWorldGeneration;
