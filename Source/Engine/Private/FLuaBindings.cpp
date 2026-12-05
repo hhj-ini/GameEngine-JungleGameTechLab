@@ -30,6 +30,7 @@
 #include "Core/Math/FRay.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorld.h"
+#include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/ULevel.h"
 #include "PhysicsRuntime/FPhysicsRuntime.h"
 #include "PhysicsRuntime/FVehicleManager.h"
@@ -435,6 +436,13 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         auto* Mesh{CoreUObject::Cast<Engine::USkeletalMeshComponent>(&Ref.Resolve())};
 
         return Mesh != nullptr && Mesh->SetSkeletonPath(SkeletonPath) && Mesh->SetMeshPath(MeshPath) && Mesh->GetSkeletalMesh() != nullptr && Mesh->GetSkeleton() != nullptr;
+    };
+    Component["RestartParticles"] = [](const FLuaComponentRef& Ref) {
+        if (auto* Particles = CoreUObject::Cast<Engine::UParticleSystemComponent>(&Ref.Resolve())) {
+            Particles->ActivateSystem(true);
+            return true;
+        }
+        return false;
     };
     Component["SetSkeletalCollisionEnabled"] = [](const FLuaComponentRef& Ref, bool Enabled) {
         auto* Mesh{CoreUObject::Cast<Engine::USkeletalMeshComponent>(&Ref.Resolve())};

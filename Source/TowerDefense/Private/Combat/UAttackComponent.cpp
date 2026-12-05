@@ -21,6 +21,39 @@ namespace TowerDefense {
 
     TowerDefense::UAttackComponent::~UAttackComponent() = default;
 
+    void UAttackComponent::BeginPlay() {
+        Engine::UActorComponent::BeginPlay();
+        if (!mAreaFireNotify.empty() && GetOwner() != nullptr) {
+            GetOwner()->GetOnAnimNotify().AddDynamic(this, &UAttackComponent::HandleAreaFireNotify);
+        }
+    }
+
+    void UAttackComponent::EndPlay() {
+        if (GetOwner() != nullptr) {
+            GetOwner()->GetOnAnimNotify().RemoveAll(this);
+        }
+        Engine::UActorComponent::EndPlay();
+    }
+
+    FVector UAttackComponent::GetBlastCenter() const {
+        return GetOwner()->GetActorTransform().TransformPositionNoScale(mBlastOffset);
+    }
+
+    void UAttackComponent::HandleAreaFireNotify(const Core::FString& Name) {
+        const auto* Health = Combat::FindHealth(GetOwner());
+        if (Name != mAreaFireNotify || mSplashRadius <= 0.0f || !CanAttack() ||
+            Health == nullptr || Health->IsDead() || Health->GetTeam() == ETeam::Neutral) {
+            return;
+        }
+        mCooldownRemaining = mCooldown;
+        FDamageInfo Info{};
+        Info.Amount = mDamage;
+        Info.Instigator = GetOwner();
+        Info.HitLocation = GetBlastCenter();
+        const ETeam HitTeam = Health->GetTeam() == ETeam::Enemy ? ETeam::Ally : ETeam::Enemy;
+        Combat::ApplyRadialDamage(GetOwner(), Info.HitLocation, mSplashRadius, HitTeam, Info);
+    }
+
     void TowerDefense::UAttackComponent::Tick(float DeltaTime) 
     {
         Engine::UActorComponent::Tick(DeltaTime);
@@ -111,6 +144,9 @@ namespace TowerDefense {
 
         // 발사체가 없거나 스폰에 실패하면 즉시 판정합니다.
         if (mSplashRadius > 0.0f) {
+            if (mBlastOffset.Dot(mBlastOffset) > 0.0f) {
+                Info.HitLocation = GetBlastCenter();
+            }
             TowerDefense::Combat::ApplyRadialDamage(GetOwner(), Info.HitLocation, mSplashRadius, TargetTeam, Info);
         }
         else {

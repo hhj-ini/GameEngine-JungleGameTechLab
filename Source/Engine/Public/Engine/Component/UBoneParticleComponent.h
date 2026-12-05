@@ -86,10 +86,23 @@ namespace Engine {
          */
         bool SetNotifyDuration(Core::FTime Duration);
 
+        const Core::FString& GetStopNotifyName() const;
+
+        /**
+         * @brief 이 노티파이를 받으면 재생 중인 이펙트의 생성을 멈춥니다. 비우면 Notify Duration으로만 멈춥니다.
+         * @details 이미 생긴 파티클은 수명이 다할 때까지 남습니다. 시작과 끝 노티파이가 따로 있는 빔·기 모으기에 씁니다.
+         */
+        void SetStopNotifyName(const Core::FString& NotifyName);
+
         /**
          * @brief 노티파이를 받은 것처럼 다음 Tick에 이펙트를 처음부터 재생합니다. 게임 코드에서 직접 불러도 됩니다.
          */
         void Trigger();
+
+        /**
+         * @brief Trigger로 시작한 재생의 생성을 멈춥니다. 멈춤 노티파이를 받았을 때와 같습니다.
+         */
+        void Stop();
 
         /**
          * @brief 대상 스켈레탈 메시의 본 이름 목록입니다. 대상이 없으면 비어 있습니다.
@@ -141,6 +154,9 @@ namespace Engine {
 
         UPROPERTY(Edit, Serialize, Category = "Activation", Name = "NotifyDuration", Getter = GetNotifyDuration, Setter = SetNotifyDuration)
         Core::FTime mNotifyDuration{};
+
+        UPROPERTY(Edit, Serialize, Category = "Activation", Name = "StopNotifyName", Getter = GetStopNotifyName, Setter = SetStopNotifyName)
+        Core::FString mStopNotifyName{};
 
         CoreUObject::FDelegateHandle mNotifyHandle{};
 

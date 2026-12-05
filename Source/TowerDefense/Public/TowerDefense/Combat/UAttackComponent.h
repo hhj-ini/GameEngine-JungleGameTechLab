@@ -35,6 +35,8 @@ namespace TowerDefense {
         UAttackComponent();
         ~UAttackComponent() override;
 
+        void BeginPlay() override;
+        void EndPlay() override;
         void Tick(float DeltaTime) override;
 
         /**
@@ -79,6 +81,16 @@ namespace TowerDefense {
 
     private:
         bool LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info);
+        void HandleAreaFireNotify(const Core::FString& Name);
+        FVector GetBlastCenter() const;
+
+        /** Offset in meters along the owner's local axes for a fixed, close-range blast. */
+        UPROPERTY(Edit, Serialize, Category = "Attack")
+        FVector mBlastOffset{};
+
+        /** Optional notify for an untargeted area attack. Targeted units already call Fire at AttackHit. */
+        UPROPERTY(Edit, Serialize, Category = "Attack")
+        Core::FString mAreaFireNotify{};
 
         UPROPERTY(Edit, Serialize, Category = "Attack")
         float mMuzzleHeight{ 1.5f };

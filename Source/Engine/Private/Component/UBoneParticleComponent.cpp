@@ -139,8 +139,25 @@ namespace Engine {
         return true;
     }
 
+    const Core::FString& Engine::UBoneParticleComponent::GetStopNotifyName() const {
+        return mStopNotifyName;
+    }
+
+    void Engine::UBoneParticleComponent::SetStopNotifyName(const Core::FString& NotifyName) {
+        mStopNotifyName = NotifyName;
+    }
+
     void Engine::UBoneParticleComponent::Trigger() {
         mPendingTrigger = true;
+    }
+
+    void Engine::UBoneParticleComponent::Stop() {
+        mPendingTrigger = false;
+
+        if (mTriggered) {
+            DeactivateSystem();
+            mTriggered = false;
+        }
     }
 
     Core::TArray<Core::FString> Engine::UBoneParticleComponent::GetAvailableBoneNames() const {
@@ -276,7 +293,15 @@ namespace Engine {
     }
 
     void Engine::UBoneParticleComponent::HandleAnimNotify(const Core::FString& NotifyName) {
-        if (IsNotifyDriven() && !mNotifyName.empty() && NotifyName == mNotifyName) {
+        if (!IsNotifyDriven()) {
+            return;
+        }
+
+        if (!mStopNotifyName.empty() && NotifyName == mStopNotifyName) {
+            Stop();
+        }
+
+        if (!mNotifyName.empty() && NotifyName == mNotifyName) {
             Trigger();
         }
     }
