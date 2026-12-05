@@ -1,6 +1,6 @@
 /**
  * @file ATDPoolField.cpp
- * @brief 피해 장판 구현입니다.
+ * @brief 장판 겉모습 액터 구현입니다.
  * @ingroup TowerDefense
  */
 
@@ -8,31 +8,28 @@
 #include "Core/Math/FTransform.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
-#include "CoreUObject/TObjectRef.h"
 #include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/Component/USceneComponent.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/EPrimitiveType.h"
-#include "TowerDefense/Combat/CombatLibrary.h"
-#include "TowerDefense/Combat/UHealthComponent.h"
-#include "TowerDefense/Economy/ATDGameMode.h"
-#include "TowerDefense/Economy/TowerDefenseBalance.h"
 
-#include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace {
     constexpr const char* DiscComponentName{ "PoolDisc" };
+    constexpr const char* MistComponentName{ "PoolMist" };
     constexpr const char* DiscMaterialPath{ "Materials/PoolPurple.masset" };
     constexpr const char* MistParticlePath{ "Particles/PS_PoolField.masset" };
 
-    // 원판 두께(m)와 바닥에서 띄우는 높이(m)입니다. 땅에 파묻혀 깜빡이지 않게 살짝 띄웁니다.
-    constexpr float DiscThickness{ 0.05f };
-    constexpr float DiscLift{ 0.03f };
-    // 깔릴 때 퍼지는 시간과 사라지기 전 오그라드는 시간(초)입니다.
-    constexpr float GrowSeconds{ 0.2f };
-    constexpr float ShrinkSeconds{ 0.3f };
-    constexpr float MinVisualScale{ 0.3f };
+    // 원판은 납작한 구라 가장자리로 갈수록 얇아집니다. 너무 얇으면 울퉁불퉁한 땅에 가장자리가 묻혀
+    // 장판이 피해 반경보다 작아 보이므로, 두께를 주고 중심을 바닥 가까이 두어 바닥 높이에서 단면이 피해 반경과 같게 합니다.
+    constexpr float DiscThickness{ 0.24f };
+    constexpr float DiscLift{ 0.02f };
+
+    // PS_PoolField는 반경 3.5m 장판에 맞춰 만들었습니다. 반경이 다르면 연기 컴포넌트를 가로로만 그 비율만큼 늘입니다.
+    // (연기 알갱이도 같은 비율로 조금 커집니다. 4.5m에서 약 1.3배입니다.)
+    constexpr float MistAuthoredRadius{ 3.5f };
 }
 
 namespace TowerDefense {
@@ -46,114 +43,83 @@ namespace TowerDefense {
             return false;
         }
 
-        // 크기가 1인 빈 루트를 두고 원판 크기는 원판 컴포넌트에만 줍니다. 연기 파티클이 같이 늘어나지 않게 합니다.
         auto Root{ CoreUObject::NewObject<Engine::USceneComponent>() };
         Root->SetName("PoolRoot");
         if (!AddComponent(std::move(Root))) {
             return false;
         }
 
-        // 납작하게 누른 구가 원판입니다. 크기는 Start에서 반경에 맞춥니다.
+        // 납작하게 누른 구가 원판입니다. 크기와 위치는 ShowField에서 맞춥니다.
         auto Disc{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
         Disc->SetName(DiscComponentName);
         Disc->SetPrimitiveType(Engine::EPrimitiveType::Sphere);
         Disc->SetMaterialPath(DiscMaterialPath);
         Disc->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
         Disc->SetRaycastEnabled(false);
-        Disc->SetTransform(FTransform{ FVector{ 0.0f, 0.0f, DiscLift }, FQuat{}, FVector{ 0.0f, 0.0f, DiscThickness } });
+        Disc->SetHiddenInGame(true);
         if (!AddComponent(std::move(Disc))) {
             return false;
         }
 
         auto Mist{ CoreUObject::NewObject<Engine::UParticleSystemComponent>() };
-        Mist->SetName("PoolMist");
+        Mist->SetName(MistComponentName);
+        Mist->SetAutoActivate(false);
         Mist->SetTemplatePath(MistParticlePath);
         Mist->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
         Mist->SetRaycastEnabled(false);
+        Mist->SetHiddenInGame(true);
 
         return AddComponent(std::move(Mist));
     }
 
-    void ATDPoolField::Start(const TowerDefense::FDamageInfo& Info, float Radius, float Duration, TowerDefense::ETeam HitTeam) {
-        mInfo = Info;
-        mRadius = Radius;
-        mDuration = Duration;
-        mHitTeam = HitTeam;
-        mAge = 0.0f;
-        mDamageTimer = 0.0f;
-        mStarted = true;
-        UpdateDiscScale();
-    }
-
-    void ATDPoolField::Tick(float DeltaTime) {
-        Engine::AActor::Tick(DeltaTime);
-
-        if (!mStarted) {
-            return;
-        }
-
-        const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
-        mAge += DeltaTime;
-
-        if (mAge >= mDuration || (GameMode != nullptr && GameMode->IsGameOver())) {
-            mStarted = false;
-            Destroy();
-            return;
-        }
-
-        UpdateDiscScale();
-
-        // 초당 피해를 일정 간격으로 나눠 넣습니다. 장판 위에 오래 있을수록 많이 맞습니다.
-        mDamageTimer += DeltaTime;
-
-        while (mDamageTimer >= TowerDefense::Balance::PoolTickInterval) {
-            mDamageTimer -= TowerDefense::Balance::PoolTickInterval;
-            DealDamage(TowerDefense::Balance::PoolTickInterval);
-        }
-    }
-
-    void ATDPoolField::DealDamage(float Seconds) {
-        // 피해로 대상이 죽거나 사라질 수 있으므로 먼저 약한 참조로 모아 둡니다.
-        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> Targets{};
-
-        for (Engine::AActor* Target : TowerDefense::Combat::FindTargets(this, GetActorLocation(), mRadius, mHitTeam)) {
-            Targets.push_back(Target);
-        }
-
-        for (const CoreUObject::TObjectRef<Engine::AActor>& Ref : Targets) {
-            Engine::AActor* Target{ Ref.Get() };
-            const TowerDefense::UHealthComponent* Health{ TowerDefense::Combat::FindHealth(Target) };
-
-            if (Target == nullptr || Health == nullptr || Health->IsDead()) {
-                continue;
-            }
-
-            // 잃은 체력 비율만큼 피해가 오릅니다. 다 죽어 가는 적은 최대 PoolMissingHPBonus배입니다.
-            const float MaxHP{ Health->GetMaxHP() };
-            const float Missing{ MaxHP > 0.0f ? std::clamp(1.0f - Health->GetHP() / MaxHP, 0.0f, 1.0f) : 0.0f };
-            const float Bonus{ 1.0f + (TowerDefense::Balance::PoolMissingHPBonus - 1.0f) * Missing };
-
-            TowerDefense::FDamageInfo Info{ mInfo };
-            Info.Amount = mInfo.Amount * Seconds * Bonus;
-            Info.HitLocation = Target->GetActorLocation();
-            TowerDefense::Combat::ApplyDamage(Target, Info);
-        }
-    }
-
-    void ATDPoolField::UpdateDiscScale() {
+    void ATDPoolField::ShowField(const FVector& Center, float Radius) {
         auto* Disc{ CoreUObject::Cast<Engine::UStaticMeshComponent>(FindDefaultComponent(Engine::UStaticMeshComponent::StaticClass(), Core::FName{ DiscComponentName })) };
+        auto* Mist{ CoreUObject::Cast<Engine::UParticleSystemComponent>(FindDefaultComponent(Engine::UParticleSystemComponent::StaticClass(), Core::FName{ MistComponentName })) };
 
-        if (Disc == nullptr) {
+        if (Disc == nullptr || Mist == nullptr) {
             return;
         }
 
-        // 깔릴 때 빠르게 퍼지고, 끝나기 직전에 오그라듭니다. 피해 반경은 그대로입니다.
-        const float Grow{ std::min(mAge / GrowSeconds, 1.0f) };
-        const float Shrink{ std::clamp((mDuration - mAge) / ShrinkSeconds, 0.0f, 1.0f) };
-        const float Visual{ MinVisualScale + (1.0f - MinVisualScale) * std::min(Grow, Shrink) };
-        const float Diameter{ mRadius * 2.0f * Visual };
+        const bool Moved{ (Center - mCenter).LengthSquared() > 0.0001f || std::abs(Radius - mRadius) > 0.001f };
 
-        Disc->SetTransform(FTransform{ FVector{ 0.0f, 0.0f, DiscLift }, FQuat{}, FVector{ Diameter, Diameter, DiscThickness } });
+        if (Moved || !mVisible) {
+            mCenter = Center;
+            mRadius = Radius;
+
+            // 컴포넌트 Transform은 월드 기준입니다. 루트를 먼저 옮긴 뒤 원판·연기를 월드 좌표로 다시 맞춥니다.
+            SetActorLocation(Center);
+
+            const float Diameter{ Radius * 2.0f };
+            Disc->SetTransform(FTransform{ Center + FVector{ 0.0f, 0.0f, DiscLift }, FQuat{}, FVector{ Diameter, Diameter, DiscThickness } });
+
+            const float MistScale{ Radius / MistAuthoredRadius };
+            Mist->SetTransform(FTransform{ Center, FQuat{}, FVector{ MistScale, MistScale, 1.0f } });
+        }
+
+        if (!mVisible) {
+            Disc->SetHiddenInGame(false);
+            Mist->ActivateSystem(true);
+            Mist->SetHiddenInGame(false);
+            mVisible = true;
+        }
+    }
+
+    void ATDPoolField::HideField() {
+        if (!mVisible) {
+            return;
+        }
+
+        if (auto* Disc{ CoreUObject::Cast<Engine::UStaticMeshComponent>(FindDefaultComponent(Engine::UStaticMeshComponent::StaticClass(), Core::FName{ DiscComponentName })) }) {
+            Disc->SetHiddenInGame(true);
+        }
+
+        // 파티클을 비우면 렌더러가 기본 Plane 메시를 그리므로 생성만 멈추고 숨깁니다.
+        if (auto* Mist{ CoreUObject::Cast<Engine::UParticleSystemComponent>(FindDefaultComponent(Engine::UParticleSystemComponent::StaticClass(), Core::FName{ MistComponentName })) }) {
+            Mist->DeactivateSystem();
+            Mist->SetHiddenInGame(true);
+        }
+
+        mVisible = false;
     }
 
 }

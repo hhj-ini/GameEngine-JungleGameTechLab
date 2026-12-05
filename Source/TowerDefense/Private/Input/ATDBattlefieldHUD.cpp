@@ -1351,7 +1351,7 @@ namespace TowerDefense {
             Detail = mLaserBuildEnabled ? "적을 레이저로 따라가며 지집니다. 오래 지질수록 세집니다." : "골드가 부족합니다.";
         } else if (Button == mCommandButtons[7].Get()) {
             Title = mPoolBuildInfo;
-            Detail = mPoolBuildEnabled ? "적이 모인 자리에 보라 장판을 깝니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다." : "골드가 부족합니다.";
+            Detail = mPoolBuildEnabled ? "탑 둘레에 보라 장판을 늘 깔아 둡니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다." : "골드가 부족합니다.";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
             if (mBuildInfo == "CANCEL")

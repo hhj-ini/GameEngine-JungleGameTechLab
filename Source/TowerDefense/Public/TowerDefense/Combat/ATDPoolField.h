@@ -1,23 +1,21 @@
 /**
  * @file ATDPoolField.h
- * @brief 장판탑이 바닥에 까는 피해 장판입니다.
+ * @brief 장판탑 둘레에 깔리는 장판의 겉모습만 맡는 액터입니다.
  * @ingroup TowerDefense
  */
 
 #pragma once
 
 #include "Engine/AActor.h"
-#include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDPoolField.generated.h"
 
 namespace TowerDefense {
 
     /**
-     * @brief 잠시 바닥에 남아 위를 지나는 적에게 계속 피해를 주는 보라 장판입니다. (소유: C)
-     * @details 반투명 보라 원판과 피어오르는 연기 파티클(Particles/PS_PoolField.masset)로 그립니다.
-     *          Balance::PoolTickInterval마다 반경 안의 적에게 초당 피해를 나눠 넣고,
-     *          잃은 체력이 많은 적일수록 Balance::PoolMissingHPBonus배까지 더 아프게 합니다.
-     *          체력이 없어 적이 노릴 수 없고, Balance::PoolDuration이 지나면 사라집니다.
+     * @brief 반투명 보라 원판과 피어오르는 연기 파티클(Particles/PS_PoolField.masset)입니다. 피해는 장판탑이 넣습니다. (소유: C)
+     * @details 장판을 타워의 컴포넌트로 두면 타워의 경계가 장판 끝까지 커져,
+     *          적 유닛이 목표 크기(ATDUnit의 GetTargetRadius)를 잴 때 장판까지 타워로 봅니다. 그래서 따로 둡니다(ATDLaserBeam과 같은 이유).
+     *          이 엔진은 컴포넌트 Transform이 월드 기준이라, 원판·연기 위치도 월드 좌표로 맞춥니다.
      */
     UCLASS()
     class ATDPoolField : public Engine::AActor {
@@ -28,24 +26,16 @@ namespace TowerDefense {
         ~ATDPoolField() override;
 
         bool InitializeDefaultComponents() override;
-        void Tick(float DeltaTime) override;
 
-        /**
-         * @param[in] Info Amount는 초당 피해입니다. Instigator는 장판탑입니다.
-         */
-        void Start(const TowerDefense::FDamageInfo& Info, float Radius, float Duration, TowerDefense::ETeam HitTeam);
+        /** @brief Center(바닥)를 중심으로 반경 Radius(m) 장판을 보입니다. 반경이 바뀌면 크기만 맞춥니다. */
+        void ShowField(const FVector& Center, float Radius);
+        void HideField();
 
     private:
-        void DealDamage(float Seconds);
-        void UpdateDiscScale();
-
-        TowerDefense::FDamageInfo mInfo{};
-        TowerDefense::ETeam mHitTeam{ TowerDefense::ETeam::Neutral };
-        float mRadius{};
-        float mDuration{};
-        float mAge{};
-        float mDamageTimer{};
-        bool mStarted{};
+        // 마지막으로 맞춘 중심과 반경입니다. 같으면 매 프레임 Transform을 다시 쓰지 않습니다.
+        FVector mCenter{};
+        float mRadius{ -1.0f };
+        bool mVisible{};
     };
 
 }

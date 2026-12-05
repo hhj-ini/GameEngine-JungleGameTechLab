@@ -107,11 +107,11 @@ namespace TowerDefense::Balance
     inline constexpr float LaserMaxRamp{ 2.0f };
     inline constexpr float LaserRampSeconds{ 2.5f };
 
-    // 장판탑 단계입니다. Range = 장판을 까는 사거리, Damage = 장판 위 초당 피해(DPS), Cooldown = 장판을 새로 까는 간격(초).
+    // 장판탑 단계입니다. 탑을 중심으로 늘 깔린 장판입니다. Range = 장판 반경, Damage = 장판 위 초당 피해(DPS), Cooldown = 피해를 나눠 넣는 간격(초).
     inline constexpr std::array<FTowerLevelStats, 3> PoolTowerLevels{ {
-        { 0,   7.0f, 10.0f, 5.0f, 1.0f },
-        { 85,  8.0f, 16.0f, 4.5f, 1.4f },
-        { 165, 9.0f, 25.0f, 4.0f, 1.8f },
+        { 0,   3.5f, 8.0f,  0.25f, 1.0f },
+        { 85,  4.0f, 13.0f, 0.25f, 1.4f },
+        { 165, 4.5f, 20.0f, 0.25f, 1.8f },
     } };
 
     static_assert(PoolTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
@@ -126,11 +126,7 @@ namespace TowerDefense::Balance
         return &PoolTowerLevels[static_cast<std::size_t>(Level - 1)];
     }
 
-    // 장판 공통 수치입니다. 장판은 PoolDuration 동안 남아 PoolTickInterval마다 위에 선 적에게 피해를 나눠 넣습니다.
-    // 체력이 적은 적일수록 더 아프게, 잃은 체력 비율만큼 최대 PoolMissingHPBonus배까지 피해가 오릅니다.
-    inline constexpr float PoolRadius{ 1.75f };          // m
-    inline constexpr float PoolDuration{ 4.5f };         // 초
-    inline constexpr float PoolTickInterval{ 0.25f };    // 초
+    // 장판 위 적은 잃은 체력 비율만큼 최대 PoolMissingHPBonus배까지 더 아프게 맞습니다(다 죽어 가는 적일수록 셉니다).
     inline constexpr float PoolMissingHPBonus{ 1.5f };
 
     struct FTowerKind
@@ -149,7 +145,7 @@ namespace TowerDefense::Balance
         { "치유탑",   "ATDHealingTower", 120,            5.0f },
         { "벌레탑",   "ATDDroneTower",   150,            8.0f },
         { "레이저탑", "ATDLaserTower",   140,            7.0f },
-        { "장판탑",   "ATDPoolTower",    130,            7.0f },
+        { "장판탑",   "ATDPoolTower",    130,            3.5f },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };

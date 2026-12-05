@@ -6,11 +6,14 @@
 
 #include "TowerDefense/Combat/ATDPoolTower.h"
 #include "CoreUObject/Reflection/Cast.h"
+#include "CoreUObject/Reflection/NewObject.h"
+#include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/ATDPoolField.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
 
@@ -30,6 +33,9 @@ namespace {
         { PoolMesh::Base, PoolMesh::Mid, PoolMesh::Top, nullptr },
         { PoolMesh::Base, PoolMesh::Mid, PoolMesh::Mid, PoolMesh::Top },
     } };
+
+    constexpr const char* AuraComponentName{ "PoolAura" };
+    constexpr const char* AuraParticlePath{ "Particles/PS_PoolTowerAura.masset" };
 
     static_assert(PoolLevelPieces.size() == TowerDefense::Balance::PoolTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
 
@@ -61,6 +67,17 @@ namespace TowerDefense {
             Building->SetDisplayName("장판탑");
         }
 
+        // 탑 밑동에서 보라 구슬이 떠오르는 효과입니다. 적이 탑 크기를 잴 때 이 파티클 경계도 들어가므로
+        // 에셋에서 가로 퍼짐을 탑 폭 안으로 묶어 두었습니다.
+        if (FindDefaultComponent(Engine::UParticleSystemComponent::StaticClass(), Core::FName{ AuraComponentName }) == nullptr) {
+            auto Aura{ CoreUObject::NewObject<Engine::UParticleSystemComponent>() };
+            Aura->SetName(AuraComponentName);
+            Aura->SetTemplatePath(AuraParticlePath);
+            Aura->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
+            Aura->SetRaycastEnabled(false);
+            AddComponent(std::move(Aura));
+        }
+
         return true;
     }
 
@@ -80,13 +97,32 @@ namespace TowerDefense {
         return "장판 초당 피해";
     }
 
-    void ATDPoolTower::TickTower(float DeltaTime) {
-        mCastCooldown = std::max(mCastCooldown - DeltaTime, 0.0f);
+    void ATDPoolTower::Tick(float DeltaTime) {
+        ATDTower::Tick(DeltaTime);
 
-        if (mCastCooldown > 0.0f) {
-            return;
+        // 부서졌거나 게임이 끝나면 TickTower가 불리지 않으므로 여기서 장판을 걷습니다.
+        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+        const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
+
+        if (Health == nullptr || Health->IsDead() || (GameMode != nullptr && GameMode->IsGameOver())) {
+            if (auto* Field{ CoreUObject::Cast<TowerDefense::ATDPoolField>(mField.Get()) }) {
+                Field->HideField();
+            }
+            mDamageTimer = 0.0f;
         }
+    }
 
+    void ATDPoolTower::EndPlay() {
+        // 타워가 사라지면 장판 액터도 함께 지웁니다.
+        if (Engine::AActor * Field{ mField.Get() }) {
+            Field->Destroy();
+        }
+        mField = {};
+
+        ATDTower::EndPlay();
+    }
+
+    void ATDPoolTower::TickTower(float DeltaTime) {
         const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
         const TowerDefense::UAttackComponent* Stats{ GetAttackComponent() };
 
@@ -94,70 +130,71 @@ namespace TowerDefense {
             return;
         }
 
+        // 장판은 탑 발밑을 중심으로 늘 깔려 있습니다. 강화로 반경(Range)이 바뀌면 크기도 따라갑니다.
+        const float Radius{ Stats->GetRange() };
+        ShowField(Radius);
+
         const TowerDefense::ETeam HitTeam{ GetOpposingTeam(Health->GetTeam()) };
 
         if (HitTeam == TowerDefense::ETeam::Neutral) {
             return;
         }
 
-        const Core::TArray<Engine::AActor*> InRange{ TowerDefense::Combat::FindTargets(this, GetActorLocation(), Stats->GetRange(), HitTeam) };
+        // 쿨타임 없이 초당 피해를 짧은 간격(Cooldown)으로 나눠 계속 넣습니다.
+        const float Interval{ std::max(Stats->GetCooldown(), 0.05f) };
+        mDamageTimer += DeltaTime;
 
-        if (InRange.empty()) {
+        if (mDamageTimer < Interval) {
             return;
         }
 
-        // 사거리 안 적마다 그 자리에 깔면 몇 명이 장판에 들어오는지 세어, 가장 많이 걸리는 적 발밑에 깝니다.
-        // 같으면 먼저 찾은 쪽입니다. 적 수가 많지 않아 전부 짝지어 세도 됩니다.
-        const float RadiusSquared{ TowerDefense::Balance::PoolRadius * TowerDefense::Balance::PoolRadius };
-        const Engine::AActor* Best{};
-        Int32 BestCount{ -1 };
+        const float Seconds{ mDamageTimer };
+        mDamageTimer = 0.0f;
 
-        for (const Engine::AActor* Candidate : InRange) {
-            const FVector Center{ Candidate->GetActorLocation() };
-            Int32 Count{};
+        // 피해로 대상이 죽거나 사라질 수 있으므로 먼저 약한 참조로 모아 둡니다.
+        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> Targets{};
 
-            for (const Engine::AActor* Other : InRange) {
-                if (Other->GetActorLocation().DistanceSquared(Center) <= RadiusSquared) {
-                    ++Count;
-                }
-            }
-
-            if (Count > BestCount) {
-                Best = Candidate;
-                BestCount = Count;
-            }
+        for (Engine::AActor* Target : TowerDefense::Combat::FindTargets(this, GetActorLocation(), Radius, HitTeam)) {
+            Targets.push_back(Target);
         }
 
-        if (Best != nullptr && CastPool(Best->GetActorLocation())) {
-            mCastCooldown = Stats->GetCooldown();
+        for (const CoreUObject::TObjectRef<Engine::AActor>& Ref : Targets) {
+            Engine::AActor* Target{ Ref.Get() };
+            const TowerDefense::UHealthComponent* TargetHealth{ TowerDefense::Combat::FindHealth(Target) };
+
+            if (Target == nullptr || TargetHealth == nullptr || TargetHealth->IsDead()) {
+                continue;
+            }
+
+            // 잃은 체력 비율만큼 피해가 오릅니다. 다 죽어 가는 적은 최대 PoolMissingHPBonus배입니다.
+            const float MaxHP{ TargetHealth->GetMaxHP() };
+            const float Missing{ MaxHP > 0.0f ? std::clamp(1.0f - TargetHealth->GetHP() / MaxHP, 0.0f, 1.0f) : 0.0f };
+            const float Bonus{ 1.0f + (TowerDefense::Balance::PoolMissingHPBonus - 1.0f) * Missing };
+
+            TowerDefense::FDamageInfo Info{};
+            Info.Amount = Stats->GetDamage() * Seconds * Bonus;
+            Info.Instigator = this;
+            Info.HitLocation = Target->GetActorLocation();
+            TowerDefense::Combat::ApplyDamage(Target, Info);
         }
     }
 
-    bool ATDPoolTower::CastPool(const FVector& Center) {
-        Engine::UWorld* World{ GetWorld() };
-        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
-        const TowerDefense::UAttackComponent* Stats{ GetAttackComponent() };
+    void ATDPoolTower::ShowField(float Radius) {
+        auto* Field{ CoreUObject::Cast<TowerDefense::ATDPoolField>(mField.Get()) };
 
-        if (World == nullptr || Health == nullptr || Stats == nullptr) {
-            return false;
+        // 처음 깔 때 장판 액터를 만듭니다.
+        if (Field == nullptr) {
+            Engine::UWorld* World{ GetWorld() };
+            Field = World != nullptr ? CoreUObject::Cast<TowerDefense::ATDPoolField>(World->SpawnActor(TowerDefense::ATDPoolField::StaticClass())) : nullptr;
+
+            if (Field == nullptr) {
+                return;
+            }
+
+            mField = Field;
         }
 
-        auto* Pool{ CoreUObject::Cast<TowerDefense::ATDPoolField>(World->SpawnActor(TowerDefense::ATDPoolField::StaticClass())) };
-
-        if (Pool == nullptr) {
-            return false;
-        }
-
-        // 유닛 발밑이 액터 위치라 그 자리가 곧 바닥입니다.
-        Pool->SetActorLocation(Center);
-
-        TowerDefense::FDamageInfo Info{};
-        Info.Amount = Stats->GetDamage();
-        Info.Instigator = this;
-
-        Pool->Start(Info, TowerDefense::Balance::PoolRadius, TowerDefense::Balance::PoolDuration, GetOpposingTeam(Health->GetTeam()));
-
-        return true;
+        Field->ShowField(GetActorLocation(), Radius);
     }
 
 }
