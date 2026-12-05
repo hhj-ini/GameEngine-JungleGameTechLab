@@ -209,6 +209,7 @@ namespace TowerDefense {
         mMenuOpenedAt = Seconds();
         mMenuError.clear();
         mFocusRow = 0;
+        mMenuCursorRow = -2;
         mDraggingMinimap = false;
         mHoveredCommand.Reset();
         mSelectionRect = {};
@@ -503,6 +504,8 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::OnMatchEnded(bool victory) {
         mResultTitle = victory ? "VICTORY" : "DEFEAT";
         OpenMenu(EMenu::Result);
+        // 결과 음악은 UI 신호처럼 메뉴 커서 소리에 끊기지 않도록 예고음으로 낸다.
+        if (mCommandSounds) mCommandSounds->Play(victory ? L"Victory" : L"Defeat", mPreferences.Effects, ETDSoundKind::Warning);
     }
 
     void ATDBattlefieldHUD::OnFighterGoldChanged(Int32 gold) {
@@ -690,7 +693,7 @@ namespace TowerDefense {
         }
         if (action == A::Music || action == A::Defaults)
             AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mDraft.Music * 10));
-        PlayCue(L"Confirm.wav");
+        PlayCue(action == A::Back ? L"MenuBack" : L"Confirm.wav");
         if (IsGameMenuOpen())
             RefreshMenu();
     }
@@ -703,14 +706,22 @@ namespace TowerDefense {
             return true;
         }
         if (input.WasPressed(K::Escape) && GetWorld()->GetWorldType() == Engine::EWorldType::Game) {
-            if (IsGameMenuOpen())
+            if (IsGameMenuOpen()) {
+                const auto previous = mMenu;
                 BackFromMenu();
+                if (mMenu != previous) PlayCue(L"MenuBack");
+            }
             else if (!GetOwningPlayerController() || !GetOwningPlayerController()->CancelPendingInput())
                 OpenMenu(EMenu::Pause);
             return true;
         }
         if (!IsGameMenuOpen())
             return false;
+        const auto mouseDelta = input.GetMouseDelta();
+        if (mKeyboardFocus && (mouseDelta.x != 0.f || mouseDelta.y != 0.f)) {
+            mKeyboardFocus = false;
+            RefreshMenuFocus();
+        }
         if (input.WasPressed(K::Home)) {
             mFocusRow = 0;
             mKeyboardFocus = true;
@@ -727,6 +738,23 @@ namespace TowerDefense {
                     mRowActions[mFocusRow] != EMenuAction::Back &&
                     (input.WasPressed(K::Left) || input.WasPressed(K::Right)))) {
             ActivateMenuRow(mFocusRow, input.WasPressed(K::Left) ? -1 : 1);
+        }
+        // 마우스가 다른 줄에 올라가거나 키보드 포커스가 옮겨 가면 커서 소리를 낸다. 메뉴를 막 연 프레임은 기억만 한다.
+        if (IsGameMenuOpen()) {
+            int cursor = mKeyboardFocus ? mFocusRow : -1;
+            if (!mKeyboardFocus) {
+                for (int i = 0; i < static_cast<int>(mRowActions.size()); ++i) {
+                    auto* button = CoreUObject::Cast<Engine::UButton>(Child(mMenuPanel.Get(), "MenuRow" + std::to_string(i + 1)));
+                    if (button && button->IsRendered() && button->IsHovered()) {
+                        cursor = i;
+                        break;
+                    }
+                }
+            }
+            if (cursor != mMenuCursorRow) {
+                if (cursor >= 0 && mMenuCursorRow != -2) PlayCue(L"MenuHover");
+                mMenuCursorRow = cursor;
+            }
         }
         if (auto* accent = Child(mMenuPanel.Get(), "MenuAccent"); accent && (mMenu == EMenu::Title || mMenu == EMenu::Pause || mMenu == EMenu::Result)) {
             const float progress = std::clamp(float((Seconds() - mMenuOpenedAt) * 8), 0.f, 1.f);

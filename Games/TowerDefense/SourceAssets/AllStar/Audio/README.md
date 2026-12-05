@@ -29,6 +29,18 @@
 | `Claude/Claude_Death_01.wav` | `EXPLDsgn_Anime Explosion 1.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaude::HandleDeath` |
 | `ChromeDino/Dino_Death_01.wav` | `hit.ogg` | Chromium (BSD) | `ATDChromeDino::HandleDeath`. 원작도 게임 오버 때 충돌음을 낸다 |
 
+UI 소리는 `Content/Audio/UI/`에 둔다. 예전 임시 `Confirm.wav`, `Denied.wav`, `Wave.wav`는 같은 이벤트의 변형으로 섞이지 않도록 지웠다. `Deploy.wav`는 그대로 쓴다.
+
+| 게임 파일 | 원본 | 출처 | 재생 위치 |
+|---|---|---|---|
+| `UI/Confirm_01.wav` | `JDSherbert … Select 2 (Sine)` | JDSherbert | 명령 확인, 건물 액션, 메뉴 선택 |
+| `UI/Denied_01.wav` | `JDSherbert … Error 2 (Sine)` | JDSherbert | 배치 불가, 훈련 실패 |
+| `UI/Wave_01.wav` | `Retro Event StereoUP 02.wav` | FreeSFX | 웨이브 시작 |
+| `UI/MenuHover_01.wav` | `JDSherbert … Cursor 1 (Sine)` | JDSherbert | `HandleMenuKeys` 메뉴 줄 커서 이동 |
+| `UI/MenuBack_01.wav` | `JDSherbert … Popup Close 1 (Sine)` | JDSherbert | BACK 줄, Esc로 뒤로 |
+| `UI/Victory_01.wav` | `Retro Success Melody 01 - sawtooth lead 1.wav` | FreeSFX | `OnMatchEnded` 승리 |
+| `UI/Defeat_01.wav` | `Retro Negative Long 12.wav` | FreeSFX | `OnMatchEnded` 패배 |
+
 교육생은 전장 유닛이나 병력판 카드를 직접 클릭하면 자기 랩의 녹음 파일 중 하나를 재생한다. 번호 순으로 대응하는 대사는 다음과 같다.
 
 | 교육생 음성 이벤트 | 대사 |

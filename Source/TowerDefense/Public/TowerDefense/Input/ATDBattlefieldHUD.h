@@ -63,6 +63,7 @@ namespace TowerDefense {
         EMenu mMenu{EMenu::Battle}, mReturnMenu{EMenu::Title};
         std::array<EMenuAction, 6> mRowActions{};
         int mFocusRow{};
+        int mMenuCursorRow{-2}; // 커서 소리용으로 기억한 줄. -2는 메뉴를 막 연 상태라 소리를 내지 않는다.
         bool mKeyboardFocus{};
         CoreUObject::TObjectRef<Engine::UUserWidget> mBattleWidget{}, mMenuWidget{}, mGuideWidget{}, mResultWidget{};
         CoreUObject::TObjectRef<Engine::UPanelWidget> mMenuPanel{};
