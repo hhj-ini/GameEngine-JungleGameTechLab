@@ -662,7 +662,7 @@ namespace Editor {
 		FWorldPartitionEditorCache& GetWorldPartitionCache();
 
         /**
-         * @brief 마지막 저장 이후 변경 여부를 반환합니다.
+         * @brief 마지막 저장 이후 변경 여부를 반환합니다. 에디터 카메라 이동은 변경으로 보지 않습니다.
          * @return 저장하지 않은 변경이 있으면 true입니다.
          */
         bool IsSceneDirty() const;

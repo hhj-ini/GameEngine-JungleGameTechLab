@@ -129,7 +129,7 @@ local function upgradeStats(building, attack)
     end
     if attack and attack:IsValid() then
         compare("사거리", attack:GetProperty("Range"), building:GetProperty("NextRange"))
-        compare("공격력", attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
+        compare(building:GetProperty("PowerLabel"), attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
     end
     return table.concat(parts, "   ")
 end
@@ -351,6 +351,30 @@ local function refreshSelectionPanel(selected)
     show("TowerSelected", not locked and selectedBuilding ~= nil and not selectedBuilding:GetProperty("IsBase"))
     showBuildingAction(building, not placing and action, gold)
     show("UnitActionsVisible", unitActions)
+    -- 치유탑 건설은 경비탑 왼쪽 칸(8번)입니다. 건물 동작(생산·강화)이 그 칸을 쓰는 동안과 설치 중에는 숨깁니다.
+    local healCost = controller:GetProperty("HealTowerCost")
+    local actionCost = building and building:GetProperty("ActionCost")
+    local slotTaken = action and actionCost and actionCost >= 0
+    if locked or inspectedHealth or placing or slotTaken or healCost < 0 then
+        show("HealBuildInfo", "")
+        show("HealBuildPrice", "")
+    else
+        local affordable = gold >= healCost
+        show("HealBuildInfo", controller:GetProperty("HealTowerName") .. " 건설")
+        show("HealBuildPrice", tostring(healCost) .. (affordable and "" or " 부족"))
+        show("HealBuildEnabled", affordable)
+    end
+    -- 벌레탑 건설은 치유탑 왼쪽 칸(7번)입니다. 다른 버튼과 겹치지 않으므로 설치 중에만 숨깁니다.
+    local droneCost = controller:GetProperty("DroneTowerCost")
+    if locked or inspectedHealth or placing or droneCost < 0 then
+        show("DroneBuildInfo", "")
+        show("DroneBuildPrice", "")
+    else
+        local affordable = gold >= droneCost
+        show("DroneBuildInfo", controller:GetProperty("DroneTowerName") .. " 건설")
+        show("DroneBuildPrice", tostring(droneCost) .. (affordable and "" or " 부족"))
+        show("DroneBuildEnabled", affordable)
+    end
     if locked or inspectedHealth then
         show("BuildInfo", "")
         show("BuildPrice", "")
@@ -361,7 +385,7 @@ local function refreshSelectionPanel(selected)
     else
         local cost = controller:GetProperty("TowerCost")
         local affordable = cost < 0 or gold >= cost
-        show("BuildInfo", "타워 건설")
+        show("BuildInfo", controller:GetProperty("TowerName") .. " 건설")
         show("BuildPrice", cost < 0 and "" or tostring(cost) .. (affordable and "" or " 부족"))
         show("BuildEnabled", affordable)
     end
@@ -507,11 +531,18 @@ local function handleInput(selected, handleCardAction, applySelection)
     if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
         controller:SetBoolProperty("AttackTargeting", false)
         handleCardAction(pending)
-    elseif pending == "Build" then
+    elseif pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         rejectedX, rejectedY, rejectedReason = nil, nil, nil
-        controller:SetBoolProperty("PlacementActive", not placing)
+        if placing then
+            -- 설치 중에는 경비탑 칸이 "건설 취소"이고 치유탑 칸은 숨어 있습니다.
+            controller:SetBoolProperty("PlacementActive", false)
+        else
+            local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower"})[pending] or "ATDTower"
+            controller:SetStringProperty("RequestedTower", towerClass)
+            controller:SetBoolProperty("PlacementActive", true)
+        end
         placing = controller:GetProperty("PlacementActive")
         notice = ""
     end
@@ -545,7 +576,10 @@ local function handleInput(selected, handleCardAction, applySelection)
         else
             notice = updatePlacement(applySelection)
         end
-        show("Notice", controller:GetProperty("PlacementActive") and notice == "" and "좌클릭 설치 / 우클릭 취소" or notice)
+        show("Notice", controller:GetProperty("PlacementActive") and notice == ""
+            and string.format("%s %d골드   좌클릭 설치 / 우클릭 취소",
+                controller:GetProperty("TowerName"), controller:GetProperty("TowerCost"))
+            or notice)
         return true, true
     end
 
