@@ -62,9 +62,9 @@ namespace TowerDefense {
         }
 
         // 화면 밖 유닛의 타격음은 생략된다. 종류별 규칙은 ETDSoundKind에 있다.
-        void PlayBattleCue(Engine::AActor& unit, const wchar_t* clip, ETDSoundKind kind = ETDSoundKind::Combat) {
+        void PlayBattleCue(Engine::AActor& unit, const wchar_t* clip, ETDSoundKind kind = ETDSoundKind::Combat, float pitch = 1.f) {
             if (auto* hud = CoreUObject::Cast<ATDBattlefieldHUD>(unit.GetWorld()->GetHUD())) {
-                hud->PlayUnitSound(clip, unit.GetActorLocation(), kind);
+                hud->PlayUnitSound(clip, unit.GetActorLocation(), kind, 0.f, pitch);
             }
         }
     }
@@ -260,6 +260,96 @@ namespace TowerDefense {
             FTransform tip;
             tip.mLocation = rayPose.TransformPosition(ClaudeRayTip - ClaudeRayCenter);
             trail->SetTransform(tip);
+        }
+    }
+
+    void ATDGemini::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"Gemini_Death");
+        ATDUnit::HandleDeath(killer);
+    }
+
+    void ATDGemini::BeginPlay() {
+        ATDUnit::BeginPlay();
+        if (IsSpawnTemplate()) return;
+        if (auto* attack = GetAttackComponent()) attack->SetProjectileClass(ATDGeminiStar::StaticClass());
+        mReleaseFlash = AddEffect(*this, "StarRelease", "Particles/GeminiRelease.masset");
+    }
+
+    bool ATDGemini::EnableRagdoll() {
+        // 마지막 충전 자세에서 로고의 기울기는 보존하고, 발사하지 않은 장식만 접는다.
+        auto* mesh = GetMesh();
+        auto locals = mesh->GetPose().GetLocalTransforms();
+        for (const char* name : {"ChargeA", "ChargeB"}) {
+            const auto index = mesh->GetBoneIndex(name);
+            if (index < locals.size()) locals[index] = FTransform{{}, FQuat{}, {.001f,.001f,.001f}}.ToMatrix();
+        }
+        mesh->SetAnimatedLocalPose(std::move(locals));
+        return ATDUnit::EnableRagdoll();
+    }
+
+    void ATDGemini::HandleAnimNotify(const Core::FString& name) {
+        const bool first = name == "AttackHit";
+        if ((!first && name != "StarEcho") || GetState() != EUnitState::Attack) return;
+        auto* attack = GetAttackComponent();
+        if (!attack || !attack->GetTarget() || attack->GetTarget() != GetValidTarget()) return;
+        FTransform muzzle;
+        auto* mesh = GetMesh();
+        if (!mesh->GetBoneWorldTransform(mesh->GetBoneIndex(first ? "ChargeA" : "ChargeB"), muzzle)) return;
+        attack->FireFrom(muzzle.mLocation);
+        // 한 크리스탈 음으로 "딩"을 내고 "링"은 5도 위(×1.498)로 올린다. 공격마다 기준음만 살짝 바꾼다.
+        if (first) {
+            static FRandomStream random = [] { FRandomStream r; r.GenerateNewSeed(); return r; }();
+            mBellPitch = random.FRandRange(.97f, 1.03f);
+        }
+        PlayBattleCue(*this, L"Gemini_Bell", ETDSoundKind::Combat, first ? mBellPitch : mBellPitch * 1.498f);
+        if (auto* flash = mReleaseFlash.Get()) {
+            flash->SetTransform(FTransform{muzzle.mLocation, FQuat{}, FVector{1,1,1}});
+            flash->ActivateSystem(true);
+        }
+    }
+
+    bool ATDGeminiStar::InitializeDefaultComponents() {
+        if (!ATDProjectile::InitializeDefaultComponents()) return false;
+        auto* mesh = GetMeshComponent();
+        mesh->SetMeshPath("Meshes/GeminiStar.masset");
+        mesh->SetMaterialPath("");
+        mesh->SetTransform(FTransform{});
+        return true;
+    }
+
+    void ATDGeminiStar::Launch(Engine::AActor* target, const FVector& aimPoint, const FDamageInfo& info, float splash, ETeam team) {
+        ATDProjectile::Launch(target, aimPoint, info, splash, team);
+        auto pose = GetActorTransform();
+        pose.mRotation = (aimPoint - pose.mLocation).Rotation().Quaternion();
+        SetActorTransform(pose);
+        mWake = AddEffect(*this, "PrismTrail", "Particles/GeminiTrail.masset");
+        mImpact = AddEffect(*this, "StarImpact", "Particles/GeminiImpact.masset");
+        if (auto* trail = mWake.Get()) {
+            pose.mLocation += pose.mRotation.RotateVector({-.15f,0,0});
+            trail->SetTransform(pose);
+            trail->SetAttachParent(GetRootComponent());
+            trail->ActivateSystem(true);
+        }
+    }
+
+    void ATDGeminiStar::FinishImpact(bool hit) {
+        GetMeshComponent()->SetHiddenInGame(true);
+        if (auto* trail = mWake.Get()) trail->DeactivateSystem();
+        if (hit) {
+            PlayBattleCue(*this, L"Gemini_Hit");
+            if (auto* burst = mImpact.Get()) {
+                burst->SetTransform(FTransform{GetActorLocation(), FQuat{}, FVector{1,1,1}});
+                burst->ActivateSystem(true);
+            }
+        }
+        mFadeRemaining = .55f;
+    }
+
+    void ATDGeminiStar::Tick(float dt) {
+        ATDProjectile::Tick(dt);
+        if (mFadeRemaining >= 0) {
+            mFadeRemaining -= dt;
+            if (mFadeRemaining <= 0) Destroy();
         }
     }
 

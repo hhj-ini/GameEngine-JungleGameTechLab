@@ -39,8 +39,9 @@ namespace TowerDefense {
          * @param Volume   효과음 설정값(0~100).
          * @param Location 전장 위치. 없으면 화면 안으로 본다.
          * @param Cooldown 같은 이벤트를 다시 재생하기까지 기다릴 초. 대사의 반복을 막을 때 쓴다.
+         * @param Pitch    재생 속도 배율. 1이 아닌 값을 주면 타격음의 ±5% 피치 흔들기를 하지 않는다.
          */
-        void Play(std::wstring_view Event, int Volume, ETDSoundKind Kind, const FVector* Location = nullptr, float Cooldown = 0.f);
+        void Play(std::wstring_view Event, int Volume, ETDSoundKind Kind, const FVector* Location = nullptr, float Cooldown = 0.f, float Pitch = 1.f);
 
     private:
         struct FImpl;

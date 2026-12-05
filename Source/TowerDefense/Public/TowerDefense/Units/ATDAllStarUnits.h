@@ -70,4 +70,31 @@ namespace TowerDefense {
         void FinishImpact(bool Hit) override;
     };
 
+    UCLASS()
+    class ATDGemini : public TowerDefense::ATDUnit {
+        GENERATED_BODY()
+    public:
+        void BeginPlay() override;
+    private:
+        void HandleDeath(Engine::AActor* Killer) override;
+        bool EnableRagdoll() override;
+        void HandleAnimNotify(const Core::FString& Name) override;
+        CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mReleaseFlash{};
+        float mBellPitch{1.f}; // 이번 공격의 "딩" 피치. "링"은 이 5도 위.
+    };
+
+    UCLASS()
+    class ATDGeminiStar : public TowerDefense::ATDProjectile {
+        GENERATED_BODY()
+    public:
+        bool InitializeDefaultComponents() override;
+        void Launch(Engine::AActor* Target, const FVector& AimPoint, const FDamageInfo& Info, float SplashRadius, ETeam HitTeam) override;
+        void Tick(float DeltaTime) override;
+    protected:
+        void FinishImpact(bool Hit) override;
+    private:
+        CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mWake{};
+        CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mImpact{};
+        float mFadeRemaining{-1.0f};
+    };
 }

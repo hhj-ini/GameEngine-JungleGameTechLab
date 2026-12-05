@@ -263,7 +263,7 @@ namespace TowerDefense {
         /**
          * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
          */
-        void HandleAnimNotify(const Core::FString& Name);
+        virtual void HandleAnimNotify(const Core::FString& Name);
 
         /**
          * @brief 피해를 받으면 피격 애니를 한 번 재생합니다.

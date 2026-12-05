@@ -210,7 +210,7 @@ namespace TowerDefense {
         mImpl->ViewSize = Size;
     }
 
-    void FTDSoundBank::Play(std::wstring_view Event, int Volume, ETDSoundKind Kind, const FVector* Location, float Cooldown) {
+    void FTDSoundBank::Play(std::wstring_view Event, int Volume, ETDSoundKind Kind, const FVector* Location, float Cooldown, float Pitch) {
         auto& I = *mImpl;
         if (!I.Output) return;
         std::wstring key{Event};
@@ -247,7 +247,9 @@ namespace TowerDefense {
         auto& slot = *std::min_element(clip.Slots.begin(), clip.Slots.end(), [](const auto& a, const auto& b) { return a.Ends < b.Ends; });
         if (slot.Ends > now) FImpl::Silence(slot);
 
-        const float pitch = Kind == ETDSoundKind::Combat ? 1.f + std::uniform_real_distribution<float>{-CombatPitchSpread, CombatPitchSpread}(I.Random) : 1.f;
+        // 호출한 쪽이 피치를 정했으면(GPT 글자 음계, Gemini 딩→링 5도) 음정이 의미가 있으므로 흔들지 않는다.
+        const float variation = Kind == ETDSoundKind::Combat && Pitch == 1.f ? 1.f + std::uniform_real_distribution<float>{-CombatPitchSpread, CombatPitchSpread}(I.Random) : 1.f;
+        const float pitch = std::clamp(Pitch * variation, XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_DEFAULT_FREQ_RATIO);
         XAUDIO2_BUFFER buffer{};
         buffer.Flags = XAUDIO2_END_OF_STREAM;
         buffer.AudioBytes = static_cast<UINT32>(clip.Samples.size());
