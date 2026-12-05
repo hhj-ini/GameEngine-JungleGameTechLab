@@ -13,6 +13,7 @@
 #include "CoreUObject/Reflection/UClass.h"
 #include "Core/Log/Log.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Economy/TowerDefenseTech.h"
 #include "TowerDefense/Units/ATDUnit.h"
 
 #include <algorithm>
@@ -140,6 +141,9 @@ namespace TowerDefense {
         } else if (TowerClass == nullptr || Cost < 0 || !TowerClass->IsChildOf(TowerDefense::ATDTower::StaticClass())) {
             // 클래스가 타워클래스가 아니면 설치안하게
             Reason = "BLOCKED";
+        } else if (!TowerDefense::Tech::GetMissingRequirement(*this, TowerClass->GetName(), TowerDefense::ETeam::Ally).empty()) {
+            // 선행 건물이 없거나 부서졌으면 상위 타워를 지을 수 없습니다.
+            Reason = "LOCKED";
         } else if (Cost > mGold) {
             Reason = "NO GOLD";
         } else if (!CanPlaceTowerAt(Location)) {
@@ -190,8 +194,27 @@ namespace TowerDefense {
         }
 
         Tower->SetActorLocation(Location);
+        ++mTowersBuilt;
 
         return Tower;
+    }
+
+    Int32 ATDGameMode::CountTowers(const CoreUObject::UClass* TowerClass, TowerDefense::ETeam Team) const {
+        if (TowerClass == nullptr) {
+            return 0;
+        }
+
+        Int32 Count{};
+
+        for (const TowerDefense::UHealthComponent* Health : mCombatants) {
+            const Engine::AActor* Owner{ Health != nullptr ? Health->GetOwner() : nullptr };
+
+            if (Owner != nullptr && Owner->GetClass() == TowerClass && Health->GetTeam() == Team && !Health->IsDead() && !Owner->IsPendingDestroy()) {
+                ++Count;
+            }
+        }
+
+        return Count;
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveStarted(Int32 WaveIndex) {
