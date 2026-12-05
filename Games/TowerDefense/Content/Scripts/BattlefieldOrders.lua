@@ -328,7 +328,7 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             reportOrder("집중 공격", issued, target)
         else
             showMoveMarker(target)
-            reportOrder(attackMove and "공격 이동 명령" or "이동 명령", issued)
+            reportOrder(attackMove and "공격 이동" or "이동", issued)
         end
     end
 end
@@ -407,7 +407,7 @@ local function handleTargeting(selected, command)
                 moveMarker:SetVisible(false)
             end
             markerRemaining = 0
-            reportOrder("정지 명령", issued)
+            reportOrder("정지", issued)
         end
         return true
     end

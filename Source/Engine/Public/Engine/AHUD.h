@@ -36,6 +36,9 @@ namespace Engine {
 
 		bool IsHUDVisible() const;
 		bool SetHUDVisible(bool Visible);
+		virtual bool IsGameMenuOpen() const { return false; }
+		virtual bool WantsBorderlessWindow() const { return false; }
+		virtual bool HandleMenuKeys(const Core::FInput&) { return false; }
 		virtual bool DrawsMouseCursor() const { return false; }
 
 		// 위젯 소유권을 등록하고 뷰포트 표시 계층에 추가

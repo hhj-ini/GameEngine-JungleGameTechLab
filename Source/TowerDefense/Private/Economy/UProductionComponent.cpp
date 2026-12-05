@@ -7,12 +7,17 @@
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Units/ATDUnit.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
+#include "TowerDefense/Input/ATDPlayerController.h"
+#include "TowerDefense/Input/UCommandableComponent.h"
+#include "Engine/Component/UCapsuleComponent.h"
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/UClass.h"
 #include "Engine/AActor.h"
 #include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
+#include <algorithm>
 
 namespace TowerDefense {
 
@@ -38,18 +43,30 @@ namespace TowerDefense {
 
         // 맨 앞 주문만 시간이 줄어듭니다.
         TowerDefense::FProductionOrder& Front{ mQueue.front() };
-        Front.Remaining -= DeltaTime;
+        Front.Remaining = std::max(0.0f, Front.Remaining - DeltaTime);
 
         if (Front.Remaining > 0.0f) 
         {
             return;
         }
 
-        // 스폰 도중 대기열이 바뀔 수 있으니 먼저 복사해 빼 둡니다.
+        mRetryRemaining -= DeltaTime;
+        if (mRetryRemaining > 0.0f) {
+            return;
+        }
+        auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetOwner()->GetWorld()->GetFirstPlayerController())};
+        const auto* Stats{Balance::FindProducibleUnit(Front.UnitIndex)};
+        FVector Ground;
+        if (!Controller || !Stats || !Controller->FindDeployment(Front.Anchor, Stats->Footprint, Ground)) {
+            mRetryRemaining = 0.25f;
+            return;
+        }
+        mRetryRemaining = 0;
         const TowerDefense::FProductionOrder Order{ Front };
         mQueue.erase(mQueue.begin());
+        Controller->FinishReadyPlacement(Order.Id);
 
-        if (Engine::AActor * Unit{ SpawnUnit(Order) }) 
+        if (Engine::AActor* Unit{SpawnUnit(Order, Ground)})
         {
             mOnUnitProduced.Broadcast(Unit);
         }
@@ -62,34 +79,49 @@ namespace TowerDefense {
         mOnQueueChanged.Broadcast();
     }
 
-    bool TowerDefense::UProductionComponent::TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime, const Core::FString& TemplateName) {
-        if (UnitClass == nullptr || static_cast<Int32>(mQueue.size()) >= mMaxQueueSize) {
+    bool UProductionComponent::TryQueueUnit(Int32 UnitIndex, const FVector& Anchor) {
+        const auto* Stats{Balance::FindProducibleUnit(UnitIndex)};
+        if (!Stats || static_cast<Int32>(mQueue.size()) >= mMaxQueueSize) {
             return false;
         }
 
         TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(GetOwner())};
 
-        if (GameMode == nullptr || GameMode->IsGameOver() || !GameMode->TrySpendGold(Cost)) {
+        if (GameMode == nullptr || GameMode->IsGameOver() || !GameMode->TrySpendGold(Stats->Cost)) {
             return false;
         }
 
-        mQueue.push_back(TowerDefense::FProductionOrder{UnitClass, Cost, BuildTime, BuildTime, TemplateName});
+        mQueue.push_back({ATDUnit::StaticClass(), Stats->Cost, Stats->BuildTime, Stats->BuildTime, Stats->TemplateName, Anchor, UnitIndex, ++mLastOrderId});
         mOnQueueChanged.Broadcast();
 
         return true;
     }
 
+    bool UProductionComponent::RetargetReady(Uint32 Id, const FVector& Anchor) {
+        if (mQueue.empty() || mQueue.front().Id != Id || mQueue.front().Remaining > 0) {
+            return false;
+        }
+        mQueue.front().Anchor = Anchor;
+        mRetryRemaining = 0;
+        return true;
+    }
+
     bool TowerDefense::UProductionComponent::CancelOrder(Int32 Index) {
-        if (Index < 0 || Index >= static_cast<Int32>(mQueue.size())) {
+        auto* Mode{ATDGameMode::Get(GetOwner())};
+        if (!Mode || Mode->IsGameOver() || Index < 0 || Index >= static_cast<Int32>(mQueue.size())) {
             return false;
         }
 
-        const Int32 Refund{mQueue[Index].Cost};
+        const auto Order{mQueue[Index]};
         mQueue.erase(mQueue.begin() + Index);
 
-        if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(GetOwner())}) {
-            GameMode->AddGold(Refund);
+        if (Index == 0) {
+            mRetryRemaining = 0;
         }
+        if (auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetOwner()->GetWorld()->GetFirstPlayerController())}) {
+            Controller->FinishReadyPlacement(Order.Id);
+        }
+        Mode->AddGold(Order.Cost);
 
         mOnQueueChanged.Broadcast();
 
@@ -112,7 +144,7 @@ namespace TowerDefense {
         return mOnUnitProduced;
     }
 
-    Engine::AActor* UProductionComponent::SpawnUnit(const TowerDefense::FProductionOrder& Order)
+    Engine::AActor* UProductionComponent::SpawnUnit(const TowerDefense::FProductionOrder& Order, const FVector& Ground)
     {
         Engine::AActor* Owner{ GetOwner() };
         Engine::UWorld* World{ Owner != nullptr ? Owner->GetWorld() : nullptr };
@@ -143,8 +175,15 @@ namespace TowerDefense {
                 return nullptr;
             }
 
-            Unit->SetActorLocation(Owner->GetActorLocation() + mSpawnOffset);
             Unit->CopySpawnSettingsFrom(*Template);
+            const auto* Capsule{Unit->GetCapsuleComponent()};
+            Unit->SetActorLocation(Ground + FVector{0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : mSpawnOffset.z});
+            const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
+            for (const auto& Part : Unit->GetComponents()) {
+                if (auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}; Command && Stats) {
+                    Command->SetHudIconPath(Stats->Portrait);
+                }
+            }
             Unit->FinishSpawning();
             UE_LOG(LogTemp, Log, "[Production] {}: produced {} from {}", Owner->GetName(), Unit->GetName(), TemplateName);
             return Unit;
@@ -154,7 +193,7 @@ namespace TowerDefense {
 
         if (Unit != nullptr)
         {
-            Unit->SetActorLocation(Owner->GetActorLocation() + mSpawnOffset);
+            Unit->SetActorLocation(Ground + FVector{0, 0, mSpawnOffset.z});
         }
 
         return Unit;

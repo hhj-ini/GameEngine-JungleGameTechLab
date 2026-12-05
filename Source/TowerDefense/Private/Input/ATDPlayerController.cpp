@@ -8,8 +8,237 @@
 #include "CoreUObject/Reflection/FReflectionRegistry.h"
 #include "CoreUObject/Reflection/UClass.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/ATDBase.h"
+#include "TowerDefense/Economy/UProductionComponent.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Core/Math/FRay.h"
+#include "Engine/Landscape/ULandscapeComponent.h"
+#include "Engine/Component/UPrimitiveComponent.h"
+#include "Engine/Component/UCapsuleComponent.h"
+#include "Engine/ACharacter.h"
+#include "Engine/FWorldHit.h"
+#include "Engine/MeshPicking.h"
+#include "Engine/Navigation/UNavigationSystem.h"
+#include "Engine/ULevel.h"
+#include "Engine/UWorld.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace TowerDefense {
+
+    static ATDBase* ProductionBase(const ATDPlayerController* Controller) {
+        const auto* Mode{ATDGameMode::Get(Controller)};
+        const auto* Health{Mode ? Mode->GetBase(ETeam::Ally) : nullptr};
+        return Health && !Health->IsDead() ? CoreUObject::Cast<ATDBase>(Health->GetOwner()) : nullptr;
+    }
+
+    bool ATDPlayerController::BindPlacementGround(const CoreUObject::TObjectRef<Engine::AActor>& Ground) {
+        mPlacementGround = Ground;
+        mPlacementTiles.clear();
+        if (!Ground.Get() || !GetWorld() || !GetWorld()->GetPersistentLevel()) {
+            return false;
+        }
+        for (const auto& Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
+            for (const auto& Component : Actor->GetComponents()) {
+                if (auto* Tile{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())}) {
+                    mPlacementTiles.push_back(CoreUObject::MakeObjectRef(Tile));
+                }
+            }
+        }
+        return true;
+    }
+
+    bool ATDPlayerController::ProbeGround(float X, float Y, float& Height) const {
+        auto* Ground{mPlacementGround.Get()};
+        if (!Ground) {
+            return false;
+        }
+        const FRay Ray{{X, Y, Ground->GetActorLocation().z + 512.0f}, {0, 0, -1}};
+        float Distance{std::numeric_limits<float>::max()};
+        bool Hit{};
+        if (mPlacementTiles.empty()) {
+            Engine::FWorldHit Result{};
+            Hit = Engine::RaycastActor(*Ground, Ray, Distance, Result);
+        } else {
+            for (const auto& Ref : mPlacementTiles) {
+                const auto* Tile{Ref.Get()};
+                if (Tile && Tile->GetWorldBounds().Intersects(Ray, Distance) && Tile->Raycast(Ray, Distance)) {
+                    Hit = true;
+                }
+            }
+        }
+        if (Hit) {
+            Height = Ray.mOrigin.z - Distance;
+        }
+        return Hit;
+    }
+
+    bool ATDPlayerController::ResolveDeployment(const FVector& Anchor, Int32 Footprint, bool Tower, FVector& Center, Core::FString& Reason) const {
+        Reason = "OUTSIDE";
+        const auto* Mode{ATDGameMode::Get(this)};
+        if (!Mode || !Anchor.IsFinite() || mGridCellSize <= 0 || Footprint < 1) {
+            return false;
+        }
+        const float Size{mGridCellSize};
+        const float X{mGridOriginX + std::floor((Anchor.x - mGridOriginX) / Size) * Size};
+        const float Y{mGridOriginY + std::floor((Anchor.y - mGridOriginY) / Size) * Size};
+        const float Width{Size * Footprint};
+        if (X < mDeploymentZone.x || Y < mDeploymentZone.y || X + Width > mDeploymentZone.z || Y + Width > mDeploymentZone.w) {
+            return false;
+        }
+        Reason = "BLOCKED";
+        if (Tower && X < mProtectedLane.z && Y < mProtectedLane.w && X + Width > mProtectedLane.x && Y + Width > mProtectedLane.y) {
+            return false;
+        }
+        // Occupancy follows the live unit positions. The selection box covers the base's entire footprint.
+        for (const auto* Health : Mode->GetCombatants()) {
+            const auto* Owner{Health ? Health->GetOwner() : nullptr};
+            if (!Owner || Health->IsDead() || Owner->IsPendingDestroy()) {
+                continue;
+            }
+            const FVector Position{Owner->GetActorLocation()};
+            if (std::abs(Position.x - X) > Width + 16 || std::abs(Position.y - Y) > Width + 16) {
+                continue;
+            }
+            if (CoreUObject::Cast<ATDBase>(Owner)) {
+                for (const auto& Component : Owner->GetComponents()) {
+                    const auto* Bounds{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
+                    if (Bounds && Bounds->GetName() == "Selection Bounds") {
+                        const auto Box{Bounds->GetWorldBounds()};
+                        if (Box.mMinimum.x < X + Width && Box.mMaximum.x > X && Box.mMinimum.y < Y + Width && Box.mMaximum.y > Y) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            const float DX{Position.x - std::clamp(Position.x, X, X + Width)};
+            const float DY{Position.y - std::clamp(Position.y, Y, Y + Width)};
+            if (Position.x >= X && Position.x < X + Width && Position.y >= Y && Position.y < Y + Width) {
+                return false;
+            }
+            float Radius{Health->GetHitRadius()};
+            if (const auto* Character{CoreUObject::Cast<Engine::ACharacter>(Owner)}; Character && Character->GetCapsuleComponent()) {
+                Radius = std::max(Radius, Character->GetCapsuleComponent()->GetScaledCapsuleRadius().GetBase());
+            }
+            if (DX * DX + DY * DY < Radius * Radius) {
+                return false;
+            }
+        }
+        const auto* Navigation{GetWorld()->GetSubsystem<Engine::UNavigationSystem>()};
+        for (Int32 Row{}; Row < Footprint; ++Row) {
+            for (Int32 Col{}; Col < Footprint; ++Col) {
+                FVector Cell{X + (Col + 0.5f) * Size, Y + (Row + 0.5f) * Size, 0};
+                if (!ProbeGround(Cell.x, Cell.y, Cell.z)) {
+                    return false;
+                }
+                // Sample the terrain around each occupied cell, including a one-cell footprint.
+                for (float DX : {-0.45f * Size, 0.45f * Size}) {
+                    for (float DY : {-0.45f * Size, 0.45f * Size}) {
+                        float Corner{};
+                        if (!ProbeGround(Cell.x + DX, Cell.y + DY, Corner) || std::abs(Corner - Cell.z) > 0.42f * Size) {
+                            return false;
+                        }
+                    }
+                }
+                if (Navigation && Navigation->GetDefaultNavData()) {
+                    const auto Path{Navigation->FindPath(Cell, Cell)};
+                    if (Path.mStatus != Engine::ENavigationPathStatus::Complete || Path.mPoints.empty()
+                        || std::abs(Path.mPoints.front().x - Cell.x) > Size * 0.25f
+                        || std::abs(Path.mPoints.front().y - Cell.y) > Size * 0.25f) {
+                        return false;
+                    }
+                }
+            }
+        }
+        Center = {X + Width * 0.5f, Y + Width * 0.5f, 0};
+        if (!ProbeGround(Center.x, Center.y, Center.z)) {
+            return false;
+        }
+        Reason.clear();
+        return true;
+    }
+
+    bool ATDPlayerController::FindDeployment(const FVector& Anchor, Int32 Footprint, FVector& Center) const {
+        Core::FString Reason;
+        if (ResolveDeployment(Anchor, Footprint, false, Center, Reason)) {
+            return true;
+        }
+        if (mGridCellSize <= 0) {
+            return false;
+        }
+        struct FCandidate { FVector Anchor; float Distance; };
+        Core::TArray<FCandidate> Candidates;
+        const float Size{mGridCellSize};
+        const float FirstX{mGridOriginX + std::ceil((mDeploymentZone.x - mGridOriginX) / Size) * Size};
+        const float FirstY{mGridOriginY + std::ceil((mDeploymentZone.y - mGridOriginY) / Size) * Size};
+        const float DesiredX{mGridOriginX + std::floor((Anchor.x - mGridOriginX) / Size) * Size};
+        const float DesiredY{mGridOriginY + std::floor((Anchor.y - mGridOriginY) / Size) * Size};
+        for (float Y{FirstY}; Y + Footprint * Size <= mDeploymentZone.w; Y += Size) {
+            for (float X{FirstX}; X + Footprint * Size <= mDeploymentZone.z; X += Size) {
+                const float DX{X - DesiredX}, DY{Y - DesiredY};
+                if (DX != 0 || DY != 0) {
+                    Candidates.push_back({{X + Size * 0.5f, Y + Size * 0.5f, 0}, DX * DX + DY * DY});
+                }
+            }
+        }
+        // In ties stable_sort preserves the enumeration's row/column order.
+        std::stable_sort(Candidates.begin(), Candidates.end(), [](const FCandidate& A, const FCandidate& B) { return A.Distance < B.Distance; });
+        for (const auto& Candidate : Candidates) {
+            if (ResolveDeployment(Candidate.Anchor, Footprint, false, Center, Reason)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool ATDPlayerController::BeginTraining(float Index) {
+        if (!std::isfinite(Index) || Index < 0 || Index >= Balance::ProducibleUnitCount || Index != std::floor(Index)) {
+            return false;
+        }
+        auto* Base{ProductionBase(this)};
+        const auto* Stats{Balance::FindProducibleUnit(static_cast<Int32>(Index))};
+        const auto* Mode{ATDGameMode::Get(this)};
+        auto* Production{Base ? Base->GetProductionComponent() : nullptr};
+        if (!Production || !Stats || !Mode || Mode->IsGameOver()) {
+            return false;
+        }
+        Base->SelectUnit(static_cast<Int32>(Index));
+        if (Production->GetQueue().size() >= static_cast<size_t>(Production->GetMaxQueueSize()) || Mode->GetGold() < Stats->Cost) {
+            mPlacementReason = Mode->GetGold() < Stats->Cost ? "NO GOLD" : "FULL";
+            return false;
+        }
+        BeginPlacing(nullptr, Stats->Cost);
+        mTrainingIndex = static_cast<Int32>(Index);
+        mFootprint = Stats->Footprint;
+        return true;
+    }
+
+    bool ATDPlayerController::BeginReadyPlacement(bool Active) {
+        const auto* Base{ProductionBase(this)};
+        const auto* Production{Base ? Base->GetProductionComponent() : nullptr};
+        if (!Active || !Production || Production->GetQueue().empty() || Production->GetQueue().front().Remaining > 0) {
+            return false;
+        }
+        const auto& Order{Production->GetQueue().front()};
+        const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
+        if (!Stats) {
+            return false;
+        }
+        BeginPlacing(nullptr, 0);
+        mTrainingIndex = Order.UnitIndex;
+        mFootprint = Stats->Footprint;
+        mReadyOrderId = Order.Id;
+        return true;
+    }
+
+    void ATDPlayerController::FinishReadyPlacement(Uint32 OrderId) {
+        if (OrderId != 0 && mReadyOrderId == OrderId) {
+            CancelPlacing();
+        }
+    }
 
     TowerDefense::ATDPlayerController::ATDPlayerController() {
         SetInputMode(Engine::EPlayerInputMode::GameAndUI);
@@ -99,6 +328,7 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDPlayerController::BeginPlacing(const CoreUObject::UClass* TowerClass, Int32 Cost) {
+        CancelPlacing();
         mPlacedTower = {};
         mInputState = TowerDefense::EInputState::Placing;
         mAttackTargeting = false;
@@ -135,7 +365,41 @@ namespace TowerDefense {
             return false;
         }
 
-        const FVector Center{Cell.x, Cell.y, Cell.z};
+        const FVector Anchor{Cell.x, Cell.y, Cell.z};
+        FVector Center;
+        if (!ResolveDeployment(Anchor, mFootprint, mTrainingIndex < 0, Center, mPlacementReason)) {
+            return false;
+        }
+        if (mTrainingIndex >= 0) {
+            auto* Base{ProductionBase(this)};
+            auto* Production{Base ? Base->GetProductionComponent() : nullptr};
+            if (!Production) {
+                mPlacementReason = "BLOCKED";
+                return false;
+            }
+            const auto& Queue{Production->GetQueue()};
+            if (mReadyOrderId && (Queue.empty() || Queue.front().Id != mReadyOrderId)) {
+                CancelPlacing();
+                return false;
+            }
+            if (!mReadyOrderId && static_cast<Int32>(Queue.size()) >= Production->GetMaxQueueSize()) {
+                mPlacementReason = "FULL";
+                return false;
+            }
+            if (Mode->GetGold() < mPlacingCost) {
+                mPlacementReason = "NO GOLD";
+                return false;
+            }
+            if (Cell.w == 0) {
+                return true;
+            }
+            if (!(mReadyOrderId ? Production->RetargetReady(mReadyOrderId, Anchor) : Production->TryQueueUnit(mTrainingIndex, Anchor))) {
+                mPlacementReason = "BLOCKED";
+                return false;
+            }
+            CancelPlacing();
+            return true;
+        }
         if (!Mode->CanPlaceTower(mPlacingTowerClass, mPlacingCost, Center, mPlacementReason)) {
             return false;
         }
@@ -144,7 +408,7 @@ namespace TowerDefense {
         }
         auto* Tower{Mode->TryPlaceTower(mPlacingTowerClass, mPlacingCost, Center)};
         if (Tower == nullptr) {
-            mPlacementReason = "설치 거절";
+            mPlacementReason = "BLOCKED";
             return false;
         }
         mPlacedTower = CoreUObject::MakeObjectRef(Tower);
@@ -153,6 +417,9 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDPlayerController::CancelPlacing() {
+        mReadyOrderId = 0;
+        mTrainingIndex = -1;
+        mFootprint = 1;
         mInputState = TowerDefense::EInputState::Default;
         mPlacingTowerClass = nullptr;
         mPlacingCost = -1;

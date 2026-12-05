@@ -12,6 +12,7 @@
 #include "CoreUObject/Reflection/UClass.h"
 #include "Core/Log/Log.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Units/ATDUnit.h"
 
 #include <algorithm>
 
@@ -76,26 +77,32 @@ namespace TowerDefense {
 
     void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead) 
     {
-        if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy || Dead->GetBounty() <= 0) 
+        if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy)
         {
             return;
         }
 
-        AddGold(Dead->GetBounty());
+        const auto* Unit{CoreUObject::Cast<ATDUnit>(Dead->GetOwner())};
+        if (Unit && !Unit->IsSpawnTemplate()) {
+            ++mKills;
+        }
+        if (Dead->GetBounty() > 0) {
+            AddGold(Dead->GetBounty());
+        }
     }
 
     bool ATDGameMode::CanPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location, Core::FString& Reason) const {
         Reason.clear();
 
         if (mGameOver || GetWorld() == nullptr || !Location.IsFinite()) {
-            Reason = "설치 불가";
+            Reason = "BLOCKED";
         } else if (TowerClass == nullptr || Cost < 0 || !TowerClass->IsChildOf(TowerDefense::ATDTower::StaticClass())) {
             // 클래스가 타워클래스가 아니면 설치안하게
-            Reason = "타워 정보 대기";
+            Reason = "BLOCKED";
         } else if (Cost > mGold) {
-            Reason = "골드 부족";
+            Reason = "NO GOLD";
         } else if (!CanPlaceTowerAt(Location)) {
-            Reason = "다른 타워와 너무 가까움";
+            Reason = "BLOCKED";
         }
 
         return Reason.empty();
@@ -103,19 +110,17 @@ namespace TowerDefense {
 
     bool ATDGameMode::CanPlaceTowerAt(const FVector& Location) const
     {
-        // TODO? : 타워 놓을 때 유닛이 지나가고 있으면 그땐 못놓게 해야하는거 아닌가?? -> 추후 보고 검증 필요시 로직 추가해야함.
-
-        // 다른 타워와의 거리가 mTowerSpacing보다 가까우면 타워를 놓을 수 없음.
-
-        // 거리 제곱끼리 비교
         const float SpacingSquared{ mTowerSpacing * mTowerSpacing };
 
         for (const TowerDefense::UHealthComponent* Health : mCombatants) {
             const Engine::AActor* Owner{ Health != nullptr ? Health->GetOwner() : nullptr };
 
             // 전투 대상 중 타워일때만 검증
-            if (CoreUObject::Cast<TowerDefense::ATDTower>(Owner) != nullptr && Owner->GetActorLocation().DistanceSquared(Location) < SpacingSquared) {
-                return false;
+            if (CoreUObject::Cast<TowerDefense::ATDTower>(Owner) != nullptr && !Health->IsDead()) {
+                const FVector Delta{Owner->GetActorLocation() - Location};
+                if (Delta.x * Delta.x + Delta.y * Delta.y < SpacingSquared) {
+                    return false;
+                }
             }
         }
 
@@ -155,7 +160,8 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveEnded(Int32 WaveIndex) {
-        if (mCurrentWave == WaveIndex) {
+        if (!mGameOver && mWaveActive && mCurrentWave == WaveIndex) {
+            ++mCompletedWaves;
             mWaveActive = false;
         }
         mOnWaveEnded.Broadcast(WaveIndex);

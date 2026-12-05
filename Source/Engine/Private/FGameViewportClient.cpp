@@ -153,6 +153,8 @@ namespace Engine {
         bool OverHUD{};
         bool BlockPointer{!Active || !PointerInside || mHUDOwnsPress};
 
+        const bool MenuWasOpen{RouteUI && Hud->IsGameMenuOpen()};
+        const bool HandledKey{RouteUI && Active && Hud->HandleMenuKeys(Input)};
         if (RouteUI) {
             OverHUD = Hud->HandlePointerMove(HudPoint, Size);
 
@@ -170,9 +172,17 @@ namespace Engine {
             }
         }
 
+        if (HandledKey || MenuWasOpen || (RouteUI && Hud->IsGameMenuOpen())) {
+            Core::FInput empty;
+            empty.SetGameInputEnabled(false);
+            World->Input(empty, DeltaTime, nullptr, nullptr, Size);
+            mWorldDragButton = Core::EKey::None;
+            return;
+        }
+
         if (!UsesVisiblePointer()) {
             mWorldDragButton = Core::EKey::None;
-            World->Input(Input, DeltaTime);
+            World->Input(Input, DeltaTime, nullptr, nullptr, Size);
             return;
         }
 
@@ -200,7 +210,7 @@ namespace Engine {
                 const float Y{Pointer.y < 0 ? -1.0f : (Pointer.y >= Size.y ? 1.0f : 0.0f)};
                 Routed.SetOutsideViewportDirection({X, Y});
             }
-            World->Input(Routed, DeltaTime);
+            World->Input(Routed, DeltaTime, nullptr, nullptr, Size);
             return;
         }
 
@@ -226,7 +236,7 @@ namespace Engine {
         }
 
         const bool HasPointerView{HasRay || (ContinueDrag && mHasPresentedView)};
-        World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr, HasPointerView ? &mPresentedView : nullptr);
+        World->Input(Routed, DeltaTime, HasRay ? &Ray : nullptr, HasPointerView ? &mPresentedView : nullptr, Size);
     }
 
     /**

@@ -1330,7 +1330,10 @@ namespace Engine {
     bool Engine::UWorld::Tick(Core::FTime DeltaTime) {
         const bool EditorTick{mPlayState == Engine::EWorldPlayState::Stopped && (mWorldType == Engine::EWorldType::Editor || mWorldType == Engine::EWorldType::EditorPreview)};
 
-        const bool PauseTick{mPlayState == Engine::EWorldPlayState::Paused};
+        // A game menu pauses simulation while the viewport continues to dispatch UI input.
+        const auto* HUD{GetHUD()};
+        const bool PauseTick{mPlayState == Engine::EWorldPlayState::Paused ||
+            (mPlayState == Engine::EWorldPlayState::Playing && HUD && HUD->IsGameMenuOpen())};
 
 		if (mPlayState == Engine::EWorldPlayState::Playing && mWorldSettings != nullptr) {
 			DeltaTime = DeltaTime * mWorldSettings->GetTimeDilation();
@@ -1338,7 +1341,7 @@ namespace Engine {
 
 		const bool Ticked{(mPlayState == Engine::EWorldPlayState::Playing || EditorTick || PauseTick) && TickActors(DeltaTime, EditorTick, PauseTick)};
 
-		if (Ticked && mPlayState == Engine::EWorldPlayState::Playing && !mShuttingDown && !mShutdownRequested && !mEndPlayRequested) {
+		if (Ticked && !PauseTick && mPlayState == Engine::EWorldPlayState::Playing && !mShuttingDown && !mShutdownRequested && !mEndPlayRequested) {
 			mSubsystems.TickWorldSubsystems(DeltaTime.GetBase());
 		}
 
@@ -1449,13 +1452,13 @@ namespace Engine {
     /**
      * @brief 뷰포트 입력을 받아 프레임 시간에 따라 액터의 동작을 갱신합니다.
      */
-    bool Engine::UWorld::Input(const Core::FInput& Input, float DeltaTime, const FRay* PointerRay, const Engine::FSceneView* PointerView) {
+    bool Engine::UWorld::Input(const Core::FInput& Input, float DeltaTime, const FRay* PointerRay, const Engine::FSceneView* PointerView, const FVector2& ViewportSize) {
         if ((mWorldType != Engine::EWorldType::Game && mWorldType != Engine::EWorldType::PIE) || mPlayState != Engine::EWorldPlayState::Playing || IsDispatching() || !CanBeginActor() || !std::isfinite(DeltaTime) || DeltaTime < 0.0f) {
             return false;
         }
 
         if (mLuaRuntime != nullptr) {
-            mLuaRuntime->SetFrameInput(Input, PointerRay, PointerView);
+            mLuaRuntime->SetFrameInput(Input, PointerRay, PointerView, ViewportSize);
         }
 
 		if (Engine::APlayerController* Controller{GetFirstPlayerController()}) {

@@ -2,7 +2,8 @@ Game-icons.net
 License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
 https://creativecommons.org/licenses/by/3.0/
 
-Original white-on-transparent PNGs. Filenames changed for use in TowerDefense.
+The icons listed below are white-on-transparent PNGs from
+Game-icons.net. Filenames were changed for use in TowerDefense.
 
 Infantry.png - Visored helm by Lorc
 https://game-icons.net/1x1/lorc/visored-helm.html
@@ -21,3 +22,42 @@ https://game-icons.net/1x1/lorc/on-target.html
 
 Stop.png - Plain square by Delapouite
 https://game-icons.net/1x1/delapouite/plain-square.html
+
+HomeCompass.png - Compass by Lorc
+https://game-icons.net/1x1/lorc/compass.html
+
+SelectArmy.png - Backup by Lorc
+https://game-icons.net/1x1/lorc/backup.html
+
+GuideSelect.png - Arrow cursor by Delapouite
+https://game-icons.net/1x1/delapouite/arrow-cursor.html
+
+GuideMove.png - Path distance by Delapouite
+https://game-icons.net/1x1/delapouite/path-distance.html
+
+GuideBuild.png - Chess rook by Skoll
+https://game-icons.net/1x1/skoll/chess-rook.html
+
+The three guide icons are scaled and centered on transparent canvases.
+
+Original TowerDefense artwork
+
+HeavyInfantry, Headquarters, Deploy, Back, Cancel and Settings were drawn for this game.
+
+ResultTrophy.png - Trophy cup by Delapouite, CC BY 3.0
+https://game-icons.net/1x1/delapouite/trophy-cup.html
+ResultBrokenShield.png - Broken Shield by Lorc, CC BY 3.0
+https://game-icons.net/1x1/lorc/broken-shield.html
+Both result icons were cropped to visible bounds, centered and resized.
+
+UI/Portraits/Infantry.png - Visored helm by Lorc, CC BY 3.0
+https://game-icons.net/1x1/lorc/visored-helm.html
+UI/Portraits/HeavyInfantry.png - Closed barbute by Delapouite, CC BY 3.0
+https://game-icons.net/1x1/delapouite/closed-barbute.html
+Both portraits are cropped to the visible silhouette and centered.
+
+UI/Portraits/Headquarters.png - Medieval gate by Delapouite, CC BY 3.0
+https://game-icons.net/1x1/delapouite/medieval-gate.html
+UI/Portraits/Tower.png - Stone tower by Lorc, CC BY 3.0
+https://game-icons.net/1x1/lorc/stone-tower.html
+Building silhouettes are scaled and optically centered on transparent canvases.
