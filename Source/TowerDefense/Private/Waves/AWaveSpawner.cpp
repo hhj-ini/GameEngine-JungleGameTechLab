@@ -26,10 +26,14 @@ namespace TowerDefense {
 
     TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit(TowerDefense::IMovementProvider* Provider) {
         Engine::UWorld* World{GetWorld()};
-        const TowerDefense::ATDUnit* Template{FindTemplate()};
+        const size_t initialCount{mAlternateTemplateName.empty() ? 1u : 2u};
+        const size_t slot{mSpawnedCount % (initialCount + mFollowingTemplateNames.size())};
+        const auto& templateName = slot >= initialCount ? mFollowingTemplateNames[slot - initialCount]
+            : (slot == 0 ? mTemplateName : mAlternateTemplateName);
+        const TowerDefense::ATDUnit* Template{FindTemplate(templateName)};
 
         if (World == nullptr || Template == nullptr) {
-            UE_LOG(LogTemp, Warning, "[Wave] {}: template '{}' not found", GetName(), mTemplateName);
+            UE_LOG(LogTemp, Warning, "[Wave] {}: template '{}' not found", GetName(), templateName);
             return nullptr;
         }
 
@@ -57,9 +61,9 @@ namespace TowerDefense {
         const auto* health = Combat::FindHealth(Unit);
         if (health && health->GetTeam() == ETeam::Enemy) {
             if (auto* mode = ATDGameMode::Get(this)) {
-                Core::FString name = mFighterDisplayName;
-                if (name.empty()) name = mTemplateName == "EnemyTemplate" ? "적 보병" : mTemplateName;
-                mode->GetOnEnemySummoned().Broadcast(mTemplateName, name);
+                Core::FString name = slot == 0 ? mFighterDisplayName : templateName;
+                if (name.empty()) name = templateName == "EnemyTemplate" ? "적 보병" : templateName;
+                mode->GetOnEnemySummoned().Broadcast(templateName, name);
             }
         }
 
@@ -84,7 +88,7 @@ namespace TowerDefense {
         return Unit;
     }
 
-    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::FindTemplate() const {
+    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::FindTemplate(const Core::FString& Name) const {
         if (GetWorld() == nullptr || GetWorld()->GetPersistentLevel() == nullptr) {
             return nullptr;
         }
@@ -92,7 +96,7 @@ namespace TowerDefense {
         for (const auto& Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
             auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
 
-            if (Unit != nullptr && Unit->IsSpawnTemplate() && Unit->GetName() == mTemplateName) {
+            if (Unit != nullptr && Unit->IsSpawnTemplate() && Unit->GetName() == Name) {
                 return Unit;
             }
         }
