@@ -72,11 +72,12 @@ namespace TowerDefense {
     }
 
     void ATDTrainee::OnKeyboardHit(Engine::AActor* target) {
-        PlayBattleCue(*this, L"KeyboardHit.wav");
+        PlayBattleCue(*this, L"Trainee_KeyHit");
+        PlayBattleCue(*this, L"Trainee_KeycapRattle");
         if (auto* effect = mKeycaps.Get()) {
             FTransform hit;
             const FVector towardTrainee = (GetActorLocation() - target->GetActorLocation()).Normalized();
-            hit.mLocation = target->GetActorLocation() + towardTrainee * 0.23f + FVector{0, 0, 0.15f};
+            hit.mLocation = target->GetActorLocation() + towardTrainee * 0.48f + FVector{0, 0, 0.15f};
             effect->SetTransform(hit);
             effect->ActivateSystem(true);
         }
