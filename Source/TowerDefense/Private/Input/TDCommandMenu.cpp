@@ -25,11 +25,8 @@
 #include <format>
 #include <windows.h>
 #include <mmsystem.h>
-#include <wrl/client.h>
-#include <xaudio2.h>
 
 #pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "xaudio2.lib")
 
 namespace TowerDefense {
     namespace {
@@ -67,71 +64,6 @@ namespace TowerDefense {
             return next > high ? low : next < low ? high : next;
         }
     } // namespace
-
-    // 짧은 명령음은 한 판에 한 번 읽고, 클릭 프레임에는 이미 준비된 PCM 버퍼만 제출한다.
-    struct ATDBattlefieldHUD::FCommandSounds {
-        struct FClip {
-            const wchar_t* File;
-            bool Combat{};
-            std::vector<BYTE> Samples{};
-            IXAudio2SourceVoice* Voice{};
-        };
-        std::array<FClip, 5> Clips{{{L"Confirm.wav"}, {L"Denied.wav"}, {L"Deploy.wav"}, {L"Wave.wav"},
-                                    {L"KeyboardHit.wav", true}}};
-        Microsoft::WRL::ComPtr<IXAudio2> Audio{};
-        IXAudio2MasteringVoice* Output{};
-        IXAudio2SourceVoice* Active{};
-
-        static bool ReadPCM(HMMIO input, WAVEFORMATEX& format, std::vector<BYTE>& samples) {
-            MMCKINFO riff{}, chunk{};
-            riff.fccType = mmioFOURCC('W','A','V','E');
-            chunk.ckid = mmioFOURCC('f','m','t',' ');
-            if (mmioDescend(input, &riff, nullptr, MMIO_FINDRIFF) || mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK)
-                || chunk.cksize < sizeof(PCMWAVEFORMAT) || mmioRead(input, reinterpret_cast<char*>(&format), sizeof(PCMWAVEFORMAT)) != sizeof(PCMWAVEFORMAT)
-                || format.wFormatTag != WAVE_FORMAT_PCM || mmioAscend(input, &chunk, 0)) return false;
-            chunk = {};
-            chunk.ckid = mmioFOURCC('d','a','t','a');
-            if (mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK) || !chunk.cksize || chunk.cksize > XAUDIO2_MAX_BUFFER_BYTES) return false;
-            samples.resize(chunk.cksize);
-            return mmioRead(input, reinterpret_cast<char*>(samples.data()), static_cast<LONG>(samples.size())) == static_cast<LONG>(samples.size());
-        }
-
-        explicit FCommandSounds(const std::filesystem::path& directory) {
-            if (FAILED(XAudio2Create(Audio.GetAddressOf())) || FAILED(Audio->CreateMasteringVoice(&Output))) return;
-            for (auto& clip : Clips) {
-                auto path = (directory / clip.File).wstring();
-                if (auto input = mmioOpenW(path.data(), nullptr, MMIO_READ | MMIO_ALLOCBUF)) {
-                    WAVEFORMATEX format{};
-                    if (ReadPCM(input, format, clip.Samples)) Audio->CreateSourceVoice(&clip.Voice, &format);
-                    mmioClose(input, 0);
-                }
-            }
-        }
-        ~FCommandSounds() {
-            for (auto& clip : Clips) if (clip.Voice) clip.Voice->DestroyVoice();
-            if (Output) Output->DestroyVoice();
-        }
-        void Play(const wchar_t* file, int volume) {
-            const auto clip = std::find_if(Clips.begin(), Clips.end(), [file](const auto& item) { return std::wstring_view(item.File) == file; });
-            if (clip == Clips.end() || !clip->Voice) return;
-            auto* previous = clip->Combat ? clip->Voice : Active;
-            if (previous) {
-                previous->Stop();
-                previous->FlushSourceBuffers();
-                if (!clip->Combat) Active = nullptr;
-            }
-            if (!volume) return;
-            XAUDIO2_BUFFER buffer{};
-            buffer.Flags = XAUDIO2_END_OF_STREAM;
-            buffer.AudioBytes = static_cast<UINT32>(clip->Samples.size());
-            buffer.pAudioData = clip->Samples.data();
-            clip->Voice->SetVolume(volume / 100.f);
-            if (SUCCEEDED(clip->Voice->SubmitSourceBuffer(&buffer))) {
-                if (!clip->Combat) Active = clip->Voice;
-                clip->Voice->Start();
-            }
-        }
-    };
 
     bool ATDBattlefieldHUD::IsGameMenuOpen() const { return mMenu != EMenu::Battle && mMenuWidget.IsValid(); }
     bool ATDBattlefieldHUD::WantsBorderlessWindow() const {
@@ -195,7 +127,10 @@ namespace TowerDefense {
         return true;
     }
     void ATDBattlefieldHUD::PlayCue(const wchar_t* file) const {
-        if (mCommandSounds) mCommandSounds->Play(file, IsGameMenuOpen() ? mDraft.Effects : mPreferences.Effects);
+        if (mCommandSounds) mCommandSounds->Play(file, IsGameMenuOpen() ? mDraft.Effects : mPreferences.Effects, ETDSoundKind::UI);
+    }
+    void ATDBattlefieldHUD::PlayUnitSound(const wchar_t* event, const FVector& location, ETDSoundKind kind, float cooldown) const {
+        if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, kind, &location, cooldown);
     }
     void ATDBattlefieldHUD::EndPlay() {
         if (mMenuWidget.IsValid()) {
@@ -234,7 +169,7 @@ namespace TowerDefense {
             button->GetOnClicked().Add([this] { OpenMenu(EMenu::Pause); });
         }
         if (const auto* assets = GetWorld()->GetAssets())
-            mCommandSounds = std::make_shared<FCommandSounds>(assets->GetContentRoot() / "Audio");
+            mCommandSounds = std::make_shared<FTDSoundBank>(assets->GetContentRoot() / "Audio");
         OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
         if (auto* mode = ATDGameMode::Get(this)) {
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);

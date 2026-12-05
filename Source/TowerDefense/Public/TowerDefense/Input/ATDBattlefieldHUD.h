@@ -2,6 +2,7 @@
 
 #include "Engine/AGameHUD.h"
 #include "Core/Math/FMatrix.h"
+#include "TowerDefense/Audio/TDSoundBank.h"
 #include <array>
 #include <deque>
 #include <set>
@@ -43,6 +44,8 @@ namespace TowerDefense {
         bool HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) override;
         bool HandlePointerUp(const FVector2& Position, const FVector2& ViewportSize) override;
         void PlayCue(const wchar_t* File) const;
+        /** 전장 유닛 소리. 이벤트 이름은 Content/Audio의 파일 이름에서 확장자와 `_01` 번호를 뗀 것이다. */
+        void PlayUnitSound(const wchar_t* Event, const FVector& Location, ETDSoundKind Kind = ETDSoundKind::Combat, float Cooldown = 0.f) const;
 
     private:
         enum class EMenu { Battle, Title, Intro, Pause, Help, Settings, Display, Sound, Controls, Credits, Result, Retry, Leave, DisplayConfirm };
@@ -84,8 +87,7 @@ namespace TowerDefense {
         bool SetBattleCue(const Core::FString& Cue);
         UPROPERTY(Transient, Setter = SetBattleCue, Meta = (LuaWritable = "true"))
         Core::FString mBattleCue{};
-        struct FCommandSounds;
-        std::shared_ptr<FCommandSounds> mCommandSounds{};
+        std::shared_ptr<FTDSoundBank> mCommandSounds{};
         Core::FString mMenuError{};
         double mMenuOpenedAt{};
         bool mDisplayKept{};

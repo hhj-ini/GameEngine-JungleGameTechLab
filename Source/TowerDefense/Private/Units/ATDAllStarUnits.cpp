@@ -32,9 +32,10 @@ namespace TowerDefense {
             return effect;
         }
 
-        void PlayBattleCue(ATDUnit& unit, const wchar_t* clip) {
+        // 화면 밖 유닛의 타격음은 생략된다. 종류별 규칙은 ETDSoundKind에 있다.
+        void PlayBattleCue(ATDUnit& unit, const wchar_t* clip, ETDSoundKind kind = ETDSoundKind::Combat) {
             if (auto* hud = CoreUObject::Cast<ATDBattlefieldHUD>(unit.GetWorld()->GetHUD())) {
-                hud->PlayCue(clip);
+                hud->PlayUnitSound(clip, unit.GetActorLocation(), kind);
             }
         }
     }

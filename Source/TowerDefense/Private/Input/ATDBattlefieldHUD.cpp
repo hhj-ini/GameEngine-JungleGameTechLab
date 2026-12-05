@@ -85,6 +85,7 @@ namespace TowerDefense {
             return;
         }
         if (View != nullptr) {
+            if (mCommandSounds) mCommandSounds->SetView(View->mViewProjection, View->mSize);
             auto LayoutView{*View};
             LayoutView.mSize = LayoutSize;
             DrawDeploymentGrid(OutDrawList, LayoutView);
