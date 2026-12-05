@@ -167,7 +167,7 @@ namespace TowerDefense {
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         static constexpr Int32 TrainSlots{6};
         // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑, 4 치유탑, 5 벌레탑, 6 레이저탑, 7 장판탑, 8 몸빵탑 건설
-        static constexpr Int32 FirstTrainButton{9};
+        static constexpr Int32 FirstTrainButton{10};
         static constexpr Int32 FirstQueueButton{FirstTrainButton + TrainSlots};
         std::array<CoreUObject::TObjectRef<Engine::UButton>, FirstQueueButton + 5> mCommandButtons{};
         Int32 mTrainPage{};
@@ -202,6 +202,9 @@ namespace TowerDefense {
         bool SetTankBuildInfo(const Core::FString& Text);
         bool SetTankBuildPrice(const Core::FString& Text);
         bool SetTankBuildEnabled(bool Enabled);
+        bool SetBuffBuildInfo(const Core::FString& Text);
+        bool SetBuffBuildPrice(const Core::FString& Text);
+        bool SetBuffBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
@@ -323,6 +326,12 @@ namespace TowerDefense {
         Core::FString mTankBuildPrice{};
         UPROPERTY(Transient, Setter = SetTankBuildEnabled, Meta = (LuaWritable = "true"))
         bool mTankBuildEnabled{true};
+        UPROPERTY(Transient, Setter = SetBuffBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mBuffBuildInfo{};
+        UPROPERTY(Transient, Setter = SetBuffBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mBuffBuildPrice{};
+        UPROPERTY(Transient, Setter = SetBuffBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mBuffBuildEnabled{true};
 
         // 테크 트리 잠금 이유("몸빵탑 필요" 등)입니다. 비어 있으면 열린 타워입니다. 툴팁에 씁니다.
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
@@ -337,6 +346,8 @@ namespace TowerDefense {
         Core::FString mPoolBuildLock{};
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         Core::FString mTankBuildLock{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        Core::FString mBuffBuildLock{};
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};
