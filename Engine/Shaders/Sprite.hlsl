@@ -72,5 +72,5 @@ FOutput VertexMain(uint Vertex : SV_VertexID) {
 float4 PixelMain(FOutput Input) : SV_TARGET {
     float4 Surface = SpriteTexture.Sample(SpriteSampler, Input.mUV) * Color;
     clip(Surface.a - 0.001f);
-    return Surface;
+    return float4(Surface.rgb, saturate(Surface.a));
 }

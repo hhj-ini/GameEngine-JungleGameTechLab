@@ -3056,6 +3056,7 @@ void FPhysicsAssetEditorToolkit::DrawViewportToolbar() {
         FEditorCheckBoxWidget::EditValue("Sky", Flags.mSky);
         FEditorCheckBoxWidget::EditValue("Shadows", Flags.mShadows);
         FEditorCheckBoxWidget::EditValue("FXAA", Flags.mFXAA);
+        FEditorCheckBoxWidget::EditValue("Bloom", Flags.mBloom);
         ImGui::EndPopup();
     }
 

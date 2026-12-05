@@ -58,6 +58,7 @@
 #include "Core/Math/FVector4.h"
 
 #include <d3dcompiler.h>
+#include <DirectXPackedVector.h>
 #include <dxgi1_5.h>
 #include <algorithm>
 #include <span>
@@ -260,6 +261,7 @@ namespace Renderer {
         mDefaultMaterial.reset();
         mDefaultMaterialTexture.reset();
         mCheckerboardBackground.Reset();
+        mCheckerboardSceneBackground.Reset();
         mMaterialSampler.Reset();
         mMaterialClampSampler.Reset();
 
@@ -458,6 +460,7 @@ namespace Renderer {
             Family.mShowFlags.mFog = false;
             Family.mShowFlags.mDepthOfField = false;
             Family.mShowFlags.mFXAA = false;
+            Family.mShowFlags.mBloom = false;
             Family.mGridSpacing = 0.0f;
             Family.mBackgroundOverlay = nullptr;
             Family.mCheckerboardBackground = false;
@@ -580,7 +583,7 @@ namespace Renderer {
         }
 
         FinishLighting();
-        mStats.mDrawCalls += mPostProcessResources->Render(mContext.Get(), *Target, Family, Scene->GetHeightFogs());
+        mStats.mDrawCalls += mPostProcessResources->Render(mContext.Get(), *Target, Family, Scene->GetHeightFogs(), mBloomSettings);
         RenderTarget = Target->GetRenderTargetView();
 
         if (DrawGrid && DepthVisualization) {
@@ -1047,6 +1050,20 @@ namespace Renderer {
                 !Compile("DepthOfField.hlsl", "BlurDepthOfField", "ps_5_0", BlurCode) ||
                 !Compile("DepthOfField.hlsl", "CompositeDepthOfField", "ps_5_0", CompositeCode) ||
                 !mPostProcessResources->CreateDepthOfFieldShaders(mDevice.Get(), SeparateCode->GetByteCode(), BlurCode->GetByteCode(), CompositeCode->GetByteCode())) {
+                return false;
+            }
+        }
+
+        // 블룸 셰이더가 없는 기존 프로젝트는 장면 컬러를 그대로 화면 범위로 자릅니다.
+        if (std::filesystem::is_regular_file(mShaderDirectory / "Bloom.hlsl", ShaderFileError)) {
+            CoreUObject::TObjectRef<RenderCore::UShader> DownsampleCode{};
+            CoreUObject::TObjectRef<RenderCore::UShader> UpsampleCode{};
+            CoreUObject::TObjectRef<RenderCore::UShader> HighlightCode{};
+
+            if (!Compile("Bloom.hlsl", "DownsampleBloom", "ps_5_0", DownsampleCode) ||
+                !Compile("Bloom.hlsl", "UpsampleBloom", "ps_5_0", UpsampleCode) ||
+                !Compile("Bloom.hlsl", "ComposeHighlights", "ps_5_0", HighlightCode) ||
+                !mPostProcessResources->CreateBloomShaders(mDevice.Get(), DownsampleCode->GetByteCode(), UpsampleCode->GetByteCode(), HighlightCode->GetByteCode())) {
                 return false;
             }
         }
@@ -1898,14 +1915,18 @@ namespace Renderer {
         const Uint32 Width{Target.GetSizeX()};
         const Uint32 Height{Target.GetSizeY()};
 
-        if (Width == 0 || Height == 0 || Target.GetTexture() == nullptr || Target.GetFormat() != Asset::ETextureFormat::RGBA8) {
+        // 장면 컬러는 HDR 형식이고 에셋 촬영 타깃은 RGBA8이므로 형식마다 배경을 따로 보관합니다.
+        const bool HDR{Target.GetFormat() == Asset::ETextureFormat::RGBA16Float};
+
+        if (Width == 0 || Height == 0 || Target.GetTexture() == nullptr || (!HDR && Target.GetFormat() != Asset::ETextureFormat::RGBA8)) {
             return false;
         }
 
+        Microsoft::WRL::ComPtr<ID3D11Texture2D>& Checkerboard{HDR ? mCheckerboardSceneBackground : mCheckerboardBackground};
         D3D11_TEXTURE2D_DESC Cached{};
 
-        if (mCheckerboardBackground != nullptr) {
-            mCheckerboardBackground->GetDesc(&Cached);
+        if (Checkerboard != nullptr) {
+            Checkerboard->GetDesc(&Cached);
         }
 
         if (Cached.Width != Width || Cached.Height != Height) {
@@ -1930,23 +1951,37 @@ namespace Renderer {
             Description.Height = Height;
             Description.MipLevels = 1;
             Description.ArraySize = 1;
-            Description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            Description.Format = HDR ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
             Description.SampleDesc.Count = 1;
             Description.Usage = D3D11_USAGE_IMMUTABLE;
             Description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
-            const D3D11_SUBRESOURCE_DATA Data{Pixels.data(), static_cast<UINT>(Width * sizeof(FPixel)), 0};
+            Core::TArray<DirectX::PackedVector::HALF> Halves{};
+
+            if (HDR) {
+                Halves.reserve(Pixels.size() * 4);
+
+                for (const FPixel& Pixel : Pixels) {
+                    for (const Uint8 Channel : Pixel) {
+                        Halves.push_back(DirectX::PackedVector::XMConvertFloatToHalf(static_cast<float>(Channel) / 255.0f));
+                    }
+                }
+            }
+
+            const void* Source{HDR ? static_cast<const void*>(Halves.data()) : static_cast<const void*>(Pixels.data())};
+            const UINT Pitch{static_cast<UINT>(Width * (HDR ? 4 * sizeof(DirectX::PackedVector::HALF) : sizeof(FPixel)))};
+            const D3D11_SUBRESOURCE_DATA Data{Source, Pitch, 0};
             Microsoft::WRL::ComPtr<ID3D11Texture2D> Background{};
 
             if (FAILED(mDevice->CreateTexture2D(&Description, &Data, Background.GetAddressOf()))) {
                 return false;
             }
 
-            mCheckerboardBackground = std::move(Background);
+            Checkerboard = std::move(Background);
         }
 
         mContext->OMSetRenderTargets(0, nullptr, nullptr);
-        mContext->CopyResource(Target.GetTexture(), mCheckerboardBackground.Get());
+        mContext->CopyResource(Target.GetTexture(), Checkerboard.Get());
 
         return true;
     }
