@@ -27,6 +27,8 @@ namespace TowerDefense {
         ~ATDBuffTower() override;
 
         bool InitializeDefaultComponents() override;
+        void Tick(float DeltaTime) override;
+        void EndPlay() override;
 
     protected:
         const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const override;
@@ -36,6 +38,12 @@ namespace TowerDefense {
         void TickTower(float DeltaTime) override;
 
     private:
+        // 버프 반경만큼 주황 장판(ATDBuffField)을 깔고, 없으면 만듭니다.
+        void ShowField(float Radius);
+
+        // 버프 범위 겉모습 액터입니다. 타워가 사라질 때 함께 지웁니다.
+        CoreUObject::TObjectRef<Engine::AActor> mField{};
+
         // 다음 버프까지 남은 시간입니다.
         float mBuffTimer{};
     };
