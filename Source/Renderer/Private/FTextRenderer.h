@@ -95,7 +95,7 @@ namespace Renderer {
         bool Draw(ID3D11DeviceContext* Context, const Engine::FDrawText& Text, const Engine::FSceneView& View);
 
 		// 뷰포트 크기만으로 화면 공간 텍스트를 그리는 함수
-		bool DrawScreenSpace(ID3D11DeviceContext* Context, const Engine::FDrawText& Text, const FVector2& ViewportSize);
+		bool DrawScreenSpace(ID3D11DeviceContext* Context, const Engine::FDrawText& Text, const FVector2& ViewportSize, Engine::EWidgetHorizontalAlignment Alignment = Engine::EWidgetHorizontalAlignment::Center);
 
         /**
          * @brief 아틀라스와 정점 및 상수 버퍼의 사용량을 반환합니다.
@@ -111,7 +111,7 @@ namespace Renderer {
          * @param[in] FontName 글꼴 이름입니다. 비우면 기본 글꼴입니다.
          * @return 문자가 존재하여 경계를 계산하면 true입니다.
          */
-        bool GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum, const Core::FString& FontName = {});
+        bool GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum, const Core::FString& FontName = {}, Engine::EWidgetHorizontalAlignment Alignment = Engine::EWidgetHorizontalAlignment::Center);
 
     private:
         /**
@@ -131,7 +131,7 @@ namespace Renderer {
         static std::unique_ptr<FFont> LoadFont(ID3D11Device* Device, const std::filesystem::path& FontPath);
 
 		// 정점 업로드와 드로우 호출을 공통 처리
-		bool SubmitText(ID3D11DeviceContext* Context, const FFont& Font, const Core::FString& FontName, const Core::FString& Text, const FTextConstants& Constants);
+		bool SubmitText(ID3D11DeviceContext* Context, const FFont& Font, const Core::FString& FontName, const Core::FString& Text, const FTextConstants& Constants, Engine::EWidgetHorizontalAlignment Alignment = Engine::EWidgetHorizontalAlignment::Center);
 
         /**
          * @brief 이름 없는 텍스트와 글꼴에 없는 문자를 그리는 기본 글꼴입니다.

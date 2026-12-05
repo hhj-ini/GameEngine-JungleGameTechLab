@@ -198,7 +198,7 @@ namespace Renderer {
     }
 
 	// 씬 뷰 없이 뷰포트 크기만으로 화면 공간 텍스트를 렌더링
-	bool Renderer::FTextRenderer::DrawScreenSpace(ID3D11DeviceContext* Context, const Engine::FDrawText& Text, const FVector2& ViewportSize) {
+	bool Renderer::FTextRenderer::DrawScreenSpace(ID3D11DeviceContext* Context, const Engine::FDrawText& Text, const FVector2& ViewportSize, Engine::EWidgetHorizontalAlignment Alignment) {
 		if (Context == nullptr || Text.mText.empty() || Text.mText.size() > 65536 || !std::isfinite(Text.mSize) || Text.mSize <= 0.0f || !Text.mPosition.IsFinite() || !Text.mScale.IsFinite() || !Text.mColor.IsFinite() || Text.mColor.w <= 0.0f || ViewportSize.x <= 0.0f || ViewportSize.y <= 0.0f) {
 			return false;
 		}
@@ -225,24 +225,24 @@ namespace Renderer {
 		Constants.mColor = Text.mColor;
 		Constants.mParameters = {Font->mAtlas.GetDistanceRange(), static_cast<float>(Font->mAtlas.GetWidth()), static_cast<float>(Font->mAtlas.GetHeight()), 0.0f};
 
-		return SubmitText(Context, *Font, Font == mDefaultFont.get() ? Core::FString{} : Text.mFontName, Text.mText, Constants);
+		return SubmitText(Context, *Font, Font == mDefaultFont.get() ? Core::FString{} : Text.mFontName, Text.mText, Constants, Alignment);
 	}
 
 	// 캐시된 텍스트 정점을 업로드하고 파이프라인에 제출
-	bool Renderer::FTextRenderer::SubmitText(ID3D11DeviceContext* Context, const FFont& Font, const Core::FString& FontName, const Core::FString& Text, const FTextConstants& Constants) {
+	bool Renderer::FTextRenderer::SubmitText(ID3D11DeviceContext* Context, const FFont& Font, const Core::FString& FontName, const Core::FString& Text, const FTextConstants& Constants, Engine::EWidgetHorizontalAlignment Alignment) {
 		if (Context == nullptr || Font.mTexture == nullptr || mVertexShader == nullptr || mPixelShader == nullptr || mLayout == nullptr) {
 			return false;
 		}
 
 		// 같은 문자열도 글꼴마다 배치가 다르므로 글꼴 이름을 키에 넣습니다. 이름에는 '\x1F'가 들어갈 수 없습니다.
-		const Core::FString Key{FontName + '\x1F' + Text};
+		const Core::FString Key{FontName + '\x1F' + static_cast<char>(Alignment) + Text};
 
 		if (!mLayouts.contains(Key)) {
 			if (mLayouts.size() >= 128) {
 				mLayouts.clear();
 			}
 
-			mLayouts.emplace(Key, Font.mAtlas.BuildVertices(Text));
+			mLayouts.emplace(Key, Font.mAtlas.BuildVertices(Text, Alignment));
 		}
 
 		const Core::TArray<Renderer::FTextVertex>& Vertices{mLayouts.at(Key)};
@@ -305,14 +305,14 @@ namespace Renderer {
     /**
      * @brief 문자 평면에서 문자열이 차지하는 경계 사각형을 계산합니다.
      */
-    bool Renderer::FTextRenderer::GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum, const Core::FString& FontName) {
+    bool Renderer::FTextRenderer::GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum, const Core::FString& FontName, Engine::EWidgetHorizontalAlignment Alignment) {
         const FFont* Font{Text.size() <= 65536 ? ResolveFont(FontName, Text) : nullptr};
 
         if (Font == nullptr) {
             return false;
         }
 
-        const Core::TArray<Renderer::FTextVertex> Vertices{Font->mAtlas.BuildVertices(Text)};
+        const Core::TArray<Renderer::FTextVertex> Vertices{Font->mAtlas.BuildVertices(Text, Alignment)};
 
         if (Vertices.empty()) {
             return false;

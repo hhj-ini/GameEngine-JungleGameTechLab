@@ -9,6 +9,7 @@
 #include "Core/ReflectionMacros.h"
 #include "Core/Math/FVector2.h"
 #include "Core/Math/FVector4.h"
+#include "Engine/UI/FWidgetDrawList.h"
 
 #include <filesystem>
 
@@ -73,7 +74,7 @@ namespace Renderer {
          * @param[in] Text UTF-8 문자열입니다.
          * @return 계산하거나 조회한 값입니다.
          */
-        Core::TArray<Renderer::FTextVertex> BuildVertices(const Core::FString& Text) const;
+        Core::TArray<Renderer::FTextVertex> BuildVertices(const Core::FString& Text, Engine::EWidgetHorizontalAlignment Alignment = Engine::EWidgetHorizontalAlignment::Center) const;
 
         /**
          * @brief 문자열의 모든 보이는 문자에 글리프가 있는지 확인합니다.
