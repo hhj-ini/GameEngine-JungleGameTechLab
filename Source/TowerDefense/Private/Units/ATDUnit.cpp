@@ -32,6 +32,7 @@
 #include "PhysicsRuntime/UPhysicsAsset.h"
 #include <limits>
 #include "Engine/ULevel.h"
+#include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/Navigation/NavigationPath.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Core/Log/Log.h"
@@ -75,6 +76,11 @@ namespace TowerDefense {
          * @brief 공격 애니에서 피해가 들어가는 순간을 알리는 노티파이 이름입니다. 언리얼의 AnimNotify 이름과 같은 역할입니다.
          */
         constexpr const char* AttackHitNotify{"AttackHit"};
+
+        /**
+         * @brief 스킬 애니에서 피해가 들어가는 순간을 알리는 노티파이 이름입니다.
+         */
+        constexpr const char* SkillHitNotify{"SkillHit"};
 
         /**
          * @brief 컴포넌트 클래스가 직접 선언한 편집 가능 값(예: Health의 MaxHP·Team)만 Source에서 Destination으로 복사합니다.
@@ -242,6 +248,11 @@ namespace TowerDefense {
             Capsule->SetHiddenInGame(true);
         }
 
+        // 본진에서 막 생산된 유닛만 등장 소리를 냅니다(맵에 처음부터 있던 유닛은 조용히 시작).
+        if (mSpawnedFromTemplate && !mIsSpawnTemplate) {
+            PlayUnitSound(mSpawnSound);
+        }
+
         // 템플릿은 스포너가 값만 본뜨는 원본입니다. 숨기고, 전투 대상 목록에서 빼고, 아무 행동도 하지 않습니다.
         if (mIsSpawnTemplate) {
             SetVisible(false);
@@ -302,6 +313,8 @@ namespace TowerDefense {
             return;
         }
 
+        mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
+
         // 한 번 재생 애니(공격·피격)가 끝났으면 지금 상태의 반복 애니로 돌아갑니다.
         if (mOneShotPlaying) {
             const Engine::USkeletalMeshComponent* Mesh{GetMesh()};
@@ -309,6 +322,7 @@ namespace TowerDefense {
 
             if (SingleNode == nullptr || !SingleNode->IsPlaying()) {
                 mOneShotPlaying = false;
+                mCastingSkill = false;
                 PlayStateAnimation();
             }
         }
@@ -983,6 +997,19 @@ namespace TowerDefense {
         mAttackHitRatio = Template.mAttackHitRatio;
         mDeathImpulse = Template.mDeathImpulse;
         mUseRagdoll = Template.mUseRagdoll;
+        mSkillAnimation = Template.mSkillAnimation;
+        mSkillCooldown = Template.mSkillCooldown;
+        mSkillRange = Template.mSkillRange;
+        mSkillDamage = Template.mSkillDamage;
+        mSkillRadius = Template.mSkillRadius;
+        mSkillHitRatio = Template.mSkillHitRatio;
+        mAttackSound = Template.mAttackSound;
+        mSkillCastSound = Template.mSkillCastSound;
+        mSkillImpactSound = Template.mSkillImpactSound;
+        mDeathSound = Template.mDeathSound;
+        mSpawnSound = Template.mSpawnSound;
+        mSoundVolume = Template.mSoundVolume;
+        mSpawnedFromTemplate = true;
         mCorpseLifeSpan = Template.mCorpseLifeSpan;
         mDebugShowState = Template.mDebugShowState;
 
@@ -1110,6 +1137,21 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::EnsureAttackHitNotify() {
+        // 스킬 애니에도 같은 방식으로 "SkillHit"을 넣습니다. 예: 길이 1.2초, 비율 0.5 → 0.6초에 번개가 떨어짐.
+        if (Asset::UAnimSequence* Skill{mSkillAnimation.empty() ? nullptr : LoadAnimation(mSkillAnimation)}) {
+            Core::TArray<Asset::FAnimNotifyEvent> SkillNotifies{Skill->GetNotifies()};
+            const bool HasSkillHit{std::any_of(SkillNotifies.begin(), SkillNotifies.end(), [](const Asset::FAnimNotifyEvent& Notify) { return Notify.mName == SkillHitNotify; })};
+
+            if (!HasSkillHit) {
+                SkillNotifies.push_back({SkillHitNotify, Skill->GetPlayLength() * std::clamp(mSkillHitRatio, 0.0f, 1.0f)});
+                Core::FString SkillError{};
+
+                if (!Skill->SetNotifies(std::move(SkillNotifies), SkillError)) {
+                    UE_LOG(LogTemp, Warning, "[Unit] {}: cannot add SkillHit notify: {}", GetName(), SkillError);
+                }
+            }
+        }
+
         Asset::UAnimSequence* Sequence{LoadAnimation(mAttackAnimation)};
 
         if (Sequence == nullptr) {
@@ -1135,15 +1177,58 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleAnimNotify(const Core::FString& Name) {
+        if (mState != TowerDefense::EUnitState::Attack) {
+            return;
+        }
+
+        if (Name == SkillHitNotify && mCastingSkill) {
+            ApplySkill();
+            return;
+        }
+
         // 칼이 닿는 프레임에서만 피해를 넣습니다. 그 사이에 상태가 바뀌었으면(목표가 도망감) 헛스윙입니다.
-        if (Name != AttackHitNotify || mState != TowerDefense::EUnitState::Attack) {
+        if (Name != AttackHitNotify || mCastingSkill) {
             return;
         }
 
         if (TowerDefense::UAttackComponent* Attack{mAttack.Get()}) {
             UE_LOG(LogTemp, Log, "[Unit] {}: AttackHit -> Fire", GetName());
+            PlayUnitSound(mAttackSound);
             Attack->Fire();
         }
+    }
+
+    bool TowerDefense::ATDUnit::IsSkillReady() const {
+        return !mSkillAnimation.empty() && mSkillCooldownRemaining <= 0.0f;
+    }
+
+    void TowerDefense::ATDUnit::ApplySkill() {
+        Engine::AActor* Target{GetValidTarget()};
+        const TowerDefense::UHealthComponent* TargetHealth{TowerDefense::Combat::FindHealth(Target)};
+
+        // 시전 도중 목표가 죽었으면 헛방입니다(쿨다운은 이미 돌기 시작함).
+        if (TargetHealth == nullptr || TargetHealth->IsDead()) {
+            return;
+        }
+
+        TowerDefense::FDamageInfo Info{};
+        Info.Amount = mSkillDamage;
+        Info.Instigator = this;
+        Info.HitLocation = Target->GetActorLocation();
+
+        // 예: 반경 2.5m → 목표 주변에 모인 적 3마리가 모두 25씩 맞습니다.
+        if (mSkillRadius > 0.0f) {
+            TowerDefense::Combat::ApplyRadialDamage(this, Info.HitLocation, mSkillRadius, TargetHealth->GetTeam(), Info);
+        } else {
+            TowerDefense::Combat::ApplyDamage(Target, Info);
+        }
+
+        PlayUnitSound(mSkillImpactSound);
+        UE_LOG(LogTemp, Log, "[Unit] {}: SkillHit -> {:.0f} damage in {:.1f}m around {}", GetName(), mSkillDamage, mSkillRadius, Target->GetName());
+    }
+
+    void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path) const {
+        Engine::FSoundPlayer::PlaySound2D(GetWorld(), Path, mSoundVolume);
     }
 
     void TowerDefense::ATDUnit::HandleDamaged(const TowerDefense::FDamageInfo& Info) {
@@ -1164,6 +1249,7 @@ namespace TowerDefense {
 
         mTarget = {};
         SetState(TowerDefense::EUnitState::Dead);
+        PlayUnitSound(mDeathSound);
 
         // M8: 죽는 순간 래그돌로 넘기고, 공격자 반대쪽으로 밉니다. 시뮬레이션하는 뼈는 물리 포즈가 애니 포즈를 덮으므로 죽음 애니는 보이지 않습니다.
         if (EnableRagdoll() && Killer != nullptr) {
@@ -1374,8 +1460,8 @@ namespace TowerDefense {
             return;
         }
 
-        // 목표가 사거리에서 확실히 벗어나면 다시 쫓아갑니다.
-        if (GetDistanceTo(*Target) > GetAttackRange() + LeaveRangeMargin) {
+        // 목표가 사거리에서 확실히 벗어나면 다시 쫓아갑니다. 휘두르거나 시전하는 중이면 동작을 끝까지 하고 쫓습니다.
+        if (!mOneShotPlaying && GetDistanceTo(*Target) > GetAttackRange() + LeaveRangeMargin) {
             mChaseGoal = GetFeetPoint(*Target, *this);
 
             if (mMovementProvider != nullptr && mMovementProvider->RequestMove(*this, mChaseGoal)) {
@@ -1391,6 +1477,16 @@ namespace TowerDefense {
 
         // 휘두르는 중이 아니고 쿨다운이 끝났으면 한 번 공격합니다. 피해는 애니의 AttackHit 순간에 Fire로 들어갑니다.
         TowerDefense::UAttackComponent* Attack{mAttack.Get()};
+
+        // 스킬이 준비됐으면 기본 공격보다 먼저 씁니다(자동 시전). 피해는 스킬 애니의 SkillHit 순간에 들어갑니다.
+        if (!mOneShotPlaying && IsSkillReady()) {
+            mSkillCooldownRemaining = mSkillCooldown;
+            mCastingSkill = true;
+            UE_LOG(LogTemp, Log, "[Unit] {}: cast skill at {}", GetName(), Target->GetName());
+            PlayUnitSound(mSkillCastSound);
+            PlayOneShot(mSkillAnimation);
+            return;
+        }
 
         if (Attack != nullptr && !mOneShotPlaying && Attack->CanAttack()) {
             Attack->BeginAttack(Target);
@@ -1460,7 +1556,10 @@ namespace TowerDefense {
 
     float TowerDefense::ATDUnit::GetAttackRange() const {
         const TowerDefense::UAttackComponent* Attack{mAttack.Get()};
-        return Attack != nullptr ? Attack->GetRange() : 0.0f;
+        const float Range{Attack != nullptr ? Attack->GetRange() : 0.0f};
+
+        // 스킬이 준비돼 있으면 스킬 사거리에서 멈춰 섭니다. 예: 근접 1.5m, 백만볼트 6m → 6m 앞에서 쏘고, 그다음 1.5m까지 다가감.
+        return IsSkillReady() ? std::max(Range, mSkillRange) : Range;
     }
 
 }

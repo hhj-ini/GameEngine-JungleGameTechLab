@@ -8,6 +8,7 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
+#include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/Navigation/NavigationPath.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "TowerDefense/Combat/ATDTower.h"
@@ -196,6 +197,11 @@ namespace TowerDefense {
 
         mGameOver = true;
         mVictory = Victory;
+
+        if (Victory) {
+            Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound);
+        }
+
         mOnGameOver.Broadcast(Victory);
     }
 

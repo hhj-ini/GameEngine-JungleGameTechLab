@@ -107,6 +107,12 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Economy", Meta = (LuaReadable = "true"))
         Int32 mGold{200};
 
+        /**
+         * @brief 이겼을 때 내는 효과음(Content 기준 wav)입니다. 비어 있으면 소리를 내지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mVictorySound{"Audio/Win.wav"};
+
         // 타워끼리 떨어져야 하는 최소 거리
         UPROPERTY(Edit, Serialize, Category = "Economy")
         float mTowerSpacing{ 1.0f };    

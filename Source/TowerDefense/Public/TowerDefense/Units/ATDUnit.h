@@ -257,6 +257,15 @@ namespace TowerDefense {
          */
         void EnsureAttackHitNotify();
 
+        /** @brief 스킬을 쓸 수 있는지(스킬 애니가 있고 쿨다운이 끝남)입니다. */
+        bool IsSkillReady() const;
+
+        /** @brief 스킬 애니의 "SkillHit" 순간에 목표 주변에 범위 피해를 넣습니다. */
+        void ApplySkill();
+
+        /** @brief 유닛 효과음을 냅니다. 경로가 비었으면 아무것도 하지 않습니다. */
+        void PlayUnitSound(const Core::FString& Path) const;
+
         /**
          * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
          */
@@ -356,6 +365,13 @@ namespace TowerDefense {
          */
         bool mOneShotPlaying{};
 
+        /** @brief 스킬 쿨다운 남은 시간(초)과, 지금 재생 중인 한 번짜리 애니가 스킬인지입니다. */
+        float mSkillCooldownRemaining{};
+        bool mCastingSkill{};
+
+        /** @brief 템플릿에서 생산된 유닛인지입니다. 생산 소리는 이 유닛만 냅니다. */
+        bool mSpawnedFromTemplate{};
+
         /**
          * @brief 지금 메시에 걸어 둔 애니 경로입니다. 같은 반복 애니를 매번 처음부터 다시 틀지 않으려고 기억합니다.
          */
@@ -402,6 +418,67 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Animation")
         float mAttackHitRatio{0.4f};
+
+        /**
+         * @brief 스킬 애니입니다. 비어 있으면 스킬이 없는 유닛입니다. 예: 피카츄 백만볼트 = Spell_Simple_Shoot.
+         * @details 언리얼 GAS의 어빌리티처럼 기본 공격과 따로 쿨다운을 가지며, 준비되면 기본 공격보다 먼저 자동으로 씁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill", Meta = (AssetType = "AnimSequence"))
+        Core::FString mSkillAnimation{};
+
+        /**
+         * @brief 스킬을 다시 쓰기까지 걸리는 시간(초)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillCooldown{8.0f};
+
+        /**
+         * @brief 스킬 사거리(m)입니다. 기본 공격(근접)보다 멀리서 쏠 수 있습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillRange{6.0f};
+
+        /**
+         * @brief 스킬 피해량입니다. 맞은 점에서 mSkillRadius 안의 적 모두에게 들어갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillDamage{25.0f};
+
+        /**
+         * @brief 스킬 범위 반지름(m)입니다. 0이면 목표 하나만 맞습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillRadius{2.5f};
+
+        /**
+         * @brief 스킬 애니에서 피해가 들어가는 순간(애니 길이의 비율 0~1)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillHitRatio{0.5f};
+
+        /**
+         * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mAttackSound{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mSkillCastSound{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mSkillImpactSound{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mDeathSound{};
+
+        /**
+         * @brief 본진에서 생산되어 나올 때 내는 소리입니다. 맵에 처음부터 놓인 유닛은 내지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mSpawnSound{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        float mSoundVolume{0.8f};
 
         /**
          * @brief 죽을 때 맞은 뼈에 주는 충격량(kg·m/s)입니다.
