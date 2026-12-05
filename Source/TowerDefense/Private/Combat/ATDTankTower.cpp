@@ -8,23 +8,25 @@
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
 
+#include <algorithm>
 #include <array>
 
 namespace {
-    // 둥근 탑들과 달리 네모난 성벽 블록을 쌓고 톱니 테두리를 얹어, 한눈에 단단한 요새로 보이게 합니다.
-    namespace TankMesh {
-        constexpr const char* Base{ "Meshes/Castle/Models/FBX format/wall-fortified-paint/wall-fortified-paint.masset" };
-        constexpr const char* Mid{ "Meshes/Castle/Models/FBX format/wall-fortified/wall-fortified.masset" };
-        constexpr const char* Top{ "Meshes/Castle/Models/FBX format/tower-edge/tower-edge.masset" };
-    }
+    // 책(Real-Time Rendering 4e) 메시 하나를 씁니다. 단계가 올라도 모양은 같고 크기만 커집니다.
+    constexpr const char* BookMesh{ "Meshes/tower/RealTimeRendering_4e/RealTimeRendering_4e.masset" };
 
     constexpr std::array<TowerDefense::ATDTower::FTowerPieces, 3> TankLevelPieces{ {
-        { TankMesh::Base, TankMesh::Top, nullptr, nullptr },
-        { TankMesh::Base, TankMesh::Mid, TankMesh::Top, nullptr },
-        { TankMesh::Base, TankMesh::Mid, TankMesh::Mid, TankMesh::Top },
+        { BookMesh, nullptr, nullptr, nullptr },
+        { BookMesh, nullptr, nullptr, nullptr },
+        { BookMesh, nullptr, nullptr, nullptr },
     } };
 
+    // 책 원본은 실제 크기(폭 0.18m, 두께 0.06m, 높이 0.24m)입니다. 몸빵답게 다른 탑(1.6m)보다 조금 넓게 키우고, 단계마다 더 키웁니다.
+    // 폭/높이(m): 1단계 1.8/2.4, 2단계 2.16/2.88, 3단계 2.52/3.36
+    constexpr std::array<float, 3> BookScales{ 10.0f, 12.0f, 14.0f };
+
     static_assert(TankLevelPieces.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
+    static_assert(BookScales.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");
 }
 
 namespace TowerDefense {
@@ -56,6 +58,11 @@ namespace TowerDefense {
         }
 
         return &TankLevelPieces[static_cast<std::size_t>(Level - 1)];
+    }
+
+    float ATDTankTower::GetPieceScale(Int32 Level) const {
+        const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(BookScales.size())) - 1 };
+        return BookScales[static_cast<std::size_t>(Index)];
     }
 
     const char* ATDTankTower::GetPowerLabel() const {
