@@ -355,7 +355,7 @@ namespace TowerDefense {
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
-        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton", "DroneBuildButton", "LaserBuildButton", "PoolBuildButton"};
+        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton", "DroneBuildButton", "LaserBuildButton", "PoolBuildButton", "TankBuildButton"};
         for (size_t Index{}; Index < Names.size(); ++Index) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Names[Index]))};
             mCommandButtons[Index] = CoreUObject::MakeObjectRef(Button);
@@ -393,6 +393,11 @@ namespace TowerDefense {
         if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("PoolBuildButton"))}) {
             Build->GetOnClicked().Add([this]() {
                 mPendingAction = mPoolBuildEnabled ? "BuildPool" : "Denied";
+            });
+        }
+        if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("TankBuildButton"))}) {
+            Build->GetOnClicked().Add([this]() {
+                mPendingAction = mTankBuildEnabled ? "BuildTank" : "Denied";
             });
         }
 
@@ -531,7 +536,7 @@ namespace TowerDefense {
         };
         if (Prefix != "Action") {
             placeArt(Prefix == "HealBuild" ? "HealTowerIcon" : Prefix == "DroneBuild" ? "DroneTowerIcon"
-                    : Prefix == "LaserBuild" ? "LaserTowerIcon" : Prefix == "PoolBuild" ? "PoolTowerIcon" : "TowerIcon", 0.f);
+                    : Prefix == "LaserBuild" ? "LaserTowerIcon" : Prefix == "PoolBuild" ? "PoolTowerIcon" : Prefix == "TankBuild" ? "TankTowerIcon" : "TowerIcon", 0.f);
         } else {
             placeArt("InfantryActionIcon", 0.f);
             placeArt("UpgradeActionIcon", ArtSize * .04f);
@@ -695,6 +700,28 @@ namespace TowerDefense {
         mPoolBuildEnabled = Enabled;
         SetAvailability(mCommandButtons[7].Get(), Enabled);
         for (const auto* Name : {"PoolBuildCaption", "PoolTowerIcon"})
+            TintCommandPart(FindWidget(Name), Enabled ? HUDPalette::Ink : HUDPalette::Sub);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetTankBuildInfo(const Core::FString& Text) {
+        mTankBuildInfo = Text;
+        SetWidgetText("TankBuildButton", Text);
+        SetWidgetText("TankBuildCaption", Text);
+        ShowDecoration("TankTowerIcon", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetTankBuildPrice(const Core::FString& Text) {
+        mTankBuildPrice = Text;
+        LayoutCommandCost("TankBuild", Text);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetTankBuildEnabled(bool Enabled) {
+        mTankBuildEnabled = Enabled;
+        SetAvailability(mCommandButtons[8].Get(), Enabled);
+        for (const auto* Name : {"TankBuildCaption", "TankTowerIcon"})
             TintCommandPart(FindWidget(Name), Enabled ? HUDPalette::Ink : HUDPalette::Sub);
         return true;
     }
@@ -1352,6 +1379,9 @@ namespace TowerDefense {
         } else if (Button == mCommandButtons[7].Get()) {
             Title = mPoolBuildInfo;
             Detail = mPoolBuildEnabled ? "탑 둘레에 보라 장판을 늘 깔아 둡니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다." : "골드가 부족합니다.";
+        } else if (Button == mCommandButtons[8].Get()) {
+            Title = mTankBuildInfo;
+            Detail = mTankBuildEnabled ? "공격하지 않지만 체력이 아주 많은 벽입니다. 적의 길목에서 대신 맞아 줍니다." : "골드가 부족합니다.";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
             if (mBuildInfo == "CANCEL")

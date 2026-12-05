@@ -129,6 +129,26 @@ namespace TowerDefense::Balance
     // 장판 위 적은 잃은 체력 비율만큼 최대 PoolMissingHPBonus배까지 더 아프게 맞습니다(다 죽어 가는 적일수록 셉니다).
     inline constexpr float PoolMissingHPBonus{ 1.5f };
 
+    // 몸빵탑 단계입니다. 공격하지 않고 체력만 아주 많습니다. Range·Damage·Cooldown은 쓰지 않으며, 강화하면 최대 체력만 오릅니다.
+    // MaxHPScale은 1단계 기본 체력(100)에 곱합니다. 경비탑 1단계의 6배에서 시작합니다(본진은 2000).
+    inline constexpr std::array<FTowerLevelStats, 3> TankTowerLevels{ {
+        { 0,   0.0f, 0.0f, 1.0f, 6.0f },
+        { 70,  0.0f, 0.0f, 1.0f, 9.0f },
+        { 140, 0.0f, 0.0f, 1.0f, 13.0f },
+    } };
+
+    static_assert(TankTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindTankTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &TankTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
     struct FTowerKind
     {
         const char* DisplayName{};
@@ -140,12 +160,13 @@ namespace TowerDefense::Balance
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
-    inline constexpr std::array<FTowerKind, 5> BuildableTowers{ {
+    inline constexpr std::array<FTowerKind, 6> BuildableTowers{ {
         { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
         { "치유탑",   "ATDHealingTower", 120,            5.0f },
         { "벌레탑",   "ATDDroneTower",   150,            8.0f },
         { "레이저탑", "ATDLaserTower",   140,            7.0f },
         { "장판탑",   "ATDPoolTower",    130,            3.5f },
+        { "몸빵탑",   "ATDTankTower",    110,            0.0f },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };

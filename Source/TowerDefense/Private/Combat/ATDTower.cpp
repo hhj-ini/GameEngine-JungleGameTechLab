@@ -291,7 +291,12 @@ namespace TowerDefense {
             return;
         }
 
-        Building->SetUpgradeState(mLevel, Next->UpgradeCost, Next->Range, Next->Damage);
+        // 1단계 최대 체력(mBaseMaxHP)은 ApplyLevelStats에서 처음 정해집니다. 아직이면 지금 최대 체력으로 대신합니다.
+        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+        const float BaseMaxHP{ mBaseMaxHP > 0.0f ? mBaseMaxHP : (Health != nullptr ? Health->GetMaxHP() : 0.0f) };
+        const float NextMaxHP{ BaseMaxHP > 0.0f ? BaseMaxHP * Next->MaxHPScale : -1.0f };
+
+        Building->SetUpgradeState(mLevel, Next->UpgradeCost, Next->Range, Next->Damage, NextMaxHP);
     }
 
     void ATDTower::Tick(float DeltaTime)
