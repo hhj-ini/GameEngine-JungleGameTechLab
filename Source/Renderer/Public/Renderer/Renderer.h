@@ -271,6 +271,10 @@ namespace Renderer {
 
         void SetDecalSettings(const RenderCore::FDecalSettings& Settings) override { mDecalSettings = Settings; }
 
+        RenderCore::FBloomSettings GetBloomSettings() const override { return mBloomSettings; }
+
+        void SetBloomSettings(const RenderCore::FBloomSettings& Settings) override { mBloomSettings = Settings; }
+
         /**
          * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.
          * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
@@ -492,6 +496,7 @@ namespace Renderer {
         RenderCore::FShadowSettings mShadowSettings{};
 
         RenderCore::FDecalSettings mDecalSettings{};
+        RenderCore::FBloomSettings mBloomSettings{};
 
         /**
          * @brief 그림자 아틀라스 타일마다 그림자 생성 메시의 깊이를 기록하는 메시 패스입니다.
@@ -530,6 +535,7 @@ namespace Renderer {
          */
         std::unique_ptr<Asset::UTexture2D> mDefaultMaterialTexture{};
         Microsoft::WRL::ComPtr<ID3D11Texture2D> mCheckerboardBackground{};
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> mCheckerboardSceneBackground{};
 
         /**
          * @brief 머티리얼 텍스처용 반복 샘플러입니다.

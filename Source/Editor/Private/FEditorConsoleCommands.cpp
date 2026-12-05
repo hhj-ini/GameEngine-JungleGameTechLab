@@ -25,6 +25,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <format>
 #include <optional>
 #include <sstream>
 #include <type_traits>
@@ -464,6 +465,36 @@ namespace Editor {
         RegisterDecalNumber("r.Decal.MaxDistance", &RenderCore::FDecalSettings::mMaxDistance);
         RegisterDecalNumber("r.Decal.MaxCount", &RenderCore::FDecalSettings::mMaxCount);
         RegisterDecalNumber("r.Decal.NormalDistance", &RenderCore::FDecalSettings::mNormalDistance);
+        const auto RegisterBloomNumber{[this](Core::FString Name, float RenderCore::FBloomSettings::*Field) {
+            mConsoleCommands.Register({Name, "[0-64]", {}, [this, Field](const Editor::FConsoleInvocation& Invocation) {
+                const std::optional<Core::FString> Value{ReadConsoleValue(Invocation.mArguments)};
+                RenderCore::IRendererModule* Renderer{GetRenderer()};
+
+                if (!Value || Renderer == nullptr) {
+                    AddLog(MakeUsage(Invocation));
+                    return;
+                }
+
+                RenderCore::FBloomSettings Settings{Renderer->GetBloomSettings()};
+
+                if (!Value->empty()) {
+                    float Parsed{};
+                    const auto [End, Error]{std::from_chars(Value->data(), Value->data() + Value->size(), Parsed)};
+
+                    if (Error != std::errc{} || End != Value->data() + Value->size() || !(Parsed >= 0.0f && Parsed <= 64.0f)) {
+                        AddLog(MakeUsage(Invocation));
+                        return;
+                    }
+
+                    Settings.*Field = Parsed;
+                    Renderer->SetBloomSettings(Settings);
+                }
+
+                AddLog(Lowercase(Invocation.mName) + " = " + std::format("{}", Settings.*Field));
+            }});
+        }};
+        RegisterBloomNumber("r.Bloom.Intensity", &RenderCore::FBloomSettings::mIntensity);
+        RegisterBloomNumber("r.Bloom.Threshold", &RenderCore::FBloomSettings::mThreshold);
         RegisterShadowNumber("r.shadow.CacheWholeSceneShadows", "[0/1]", {"0", "1"}, &RenderCore::FShadowSettings::mCacheWholeSceneShadows, 0, 1, 1, "r.shadow.CWSS");
         RegisterShadowNumber("r.shadow.CSM.Count", "[0-10] (0 uses the light's CascadeCount)", {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}, &RenderCore::FShadowSettings::mCascadeOverride, 0, 10);
         RegisterShadowNumber("r.shadow.PCF.Size", "[3/5/7]", {"3", "5", "7"}, &RenderCore::FShadowSettings::mPCFSize, 3, 7, 2);
@@ -513,6 +544,7 @@ namespace Editor {
         RegisterShowFlag("ShowFlag.Fog", &Engine::FEngineShowFlags::mFog);
         RegisterShowFlag("ShowFlag.DepthOfField", &Engine::FEngineShowFlags::mDepthOfField);
         RegisterShowFlag("ShowFlag.FXAA", &Engine::FEngineShowFlags::mFXAA);
+        RegisterShowFlag("ShowFlag.Bloom", &Engine::FEngineShowFlags::mBloom);
         RegisterShowFlag("ShowFlag.Shadows", &Engine::FEngineShowFlags::mShadows);
         RegisterShowFlag("ShowFlag.Sky", &Engine::FEngineShowFlags::mSky);
 

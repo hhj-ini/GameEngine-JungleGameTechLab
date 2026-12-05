@@ -61,8 +61,10 @@ FOutput VertexMain(uint VertexIndex : SV_VertexID) {
  * @brief 띠 텍스처 색에 띠 색을 곱합니다.
  */
 float4 PixelMain(FOutput Input) : SV_TARGET {
-    const float4 Surface = TrailTexture.Sample(TrailSampler, Input.mUV) * Input.mColor;
+    float4 Surface = TrailTexture.Sample(TrailSampler, Input.mUV) * Input.mColor;
 
+    // 장면 컬러는 HDR 형식이라 값이 잘리지 않습니다. RGB는 1을 넘겨 블룸에 쓰고, 블렌드 비율인 알파와 음수는 여기서 막습니다.
+    Surface = float4(max(Surface.rgb, 0.0f), saturate(Surface.a));
     clip(Surface.a - 0.001f);
 
     return Surface;
