@@ -74,6 +74,15 @@ namespace TowerDefense {
         mMaxHP = MaxHP;
     }
 
+    void UHealthComponent::Heal(float Amount)
+    {
+        if (IsDead() || Amount <= 0.0f) {
+            return;
+        }
+
+        mHP = std::min(mHP + Amount, mMaxHP);
+    }
+
     Int32 TowerDefense::UHealthComponent::GetBounty() const {
         return mBounty;
     }

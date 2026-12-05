@@ -355,7 +355,7 @@ namespace TowerDefense {
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
-        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton"};
+        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton", "DroneBuildButton"};
         for (size_t Index{}; Index < Names.size(); ++Index) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Names[Index]))};
             mCommandButtons[Index] = CoreUObject::MakeObjectRef(Button);
@@ -373,6 +373,16 @@ namespace TowerDefense {
         if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("BuildButton"))}) {
             Build->GetOnClicked().Add([this]() {
                 mPendingAction = mBuildEnabled ? "Build" : "Denied";
+            });
+        }
+        if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("HealBuildButton"))}) {
+            Build->GetOnClicked().Add([this]() {
+                mPendingAction = mHealBuildEnabled ? "BuildHeal" : "Denied";
+            });
+        }
+        if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("DroneBuildButton"))}) {
+            Build->GetOnClicked().Add([this]() {
+                mPendingAction = mDroneBuildEnabled ? "BuildDrone" : "Denied";
             });
         }
 
@@ -483,24 +493,23 @@ namespace TowerDefense {
 
     bool ATDBattlefieldHUD::SetBuildPrice(const Core::FString& Text) {
         mBuildPrice = Text;
-        LayoutCommandCost(true, Text);
+        LayoutCommandCost("Build", Text);
         return true;
     }
 
     bool ATDBattlefieldHUD::SetActionPrice(const Core::FString& Text) {
         mActionPrice = Text;
-        LayoutCommandCost(false, Text);
+        LayoutCommandCost("Action", Text);
         return true;
     }
 
-    void ATDBattlefieldHUD::LayoutCommandCost(bool Build, const Core::FString& Price) {
-        const Core::FString Prefix{Build ? "Build" : "Action"};
+    void ATDBattlefieldHUD::LayoutCommandCost(const Core::FString& Prefix, const Core::FString& Price) {
         SetWidgetText(Prefix + "Price", Price);
         const bool HasPrice{!Price.empty()};
         const bool HasCoin{HasPrice && !Price.starts_with("NEED ")};
         TintCommandPart(FindWidget(Prefix + "Price"), HasPrice && !HasCoin ? HUDPalette::Alert : HUDPalette::Ink);
         ShowDecoration(Prefix + "Coin", HasCoin);
-        const auto* Button{FindWidget(Build ? "BuildButton" : "BuildingAction")};
+        const auto* Button{FindWidget(Prefix == "Action" ? "BuildingAction" : Prefix + "Button")};
         if (!Button) return;
         const auto Rect{Button->ComputeRect({})};
         const float CenterX{Rect.mX + Rect.mWidth * .5f};
@@ -510,8 +519,8 @@ namespace TowerDefense {
             if (auto* Image{FindWidget(Name)})
                 Image->SetOffsets(CenterX - ArtSize * .5f, ArtTop + VerticalCorrection, ArtSize, ArtSize);
         };
-        if (Build) {
-            placeArt("TowerIcon", 0.f);
+        if (Prefix != "Action") {
+            placeArt(Prefix == "HealBuild" ? "HealTowerIcon" : Prefix == "DroneBuild" ? "DroneTowerIcon" : "TowerIcon", 0.f);
         } else {
             placeArt("InfantryActionIcon", 0.f);
             placeArt("UpgradeActionIcon", ArtSize * .04f);
@@ -587,6 +596,50 @@ namespace TowerDefense {
         mBuildEnabled = Enabled;
         SetAvailability(mCommandButtons[3].Get(), Enabled);
         for (const auto* Name : {"BuildCaption", "TowerIcon"})
+            TintCommandPart(FindWidget(Name), Enabled ? HUDPalette::Ink : HUDPalette::Sub);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetHealBuildInfo(const Core::FString& Text) {
+        mHealBuildInfo = Text;
+        SetWidgetText("HealBuildButton", Text);
+        SetWidgetText("HealBuildCaption", Text);
+        ShowDecoration("HealTowerIcon", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetHealBuildPrice(const Core::FString& Text) {
+        mHealBuildPrice = Text;
+        LayoutCommandCost("HealBuild", Text);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetHealBuildEnabled(bool Enabled) {
+        mHealBuildEnabled = Enabled;
+        SetAvailability(mCommandButtons[4].Get(), Enabled);
+        for (const auto* Name : {"HealBuildCaption", "HealTowerIcon"})
+            TintCommandPart(FindWidget(Name), Enabled ? HUDPalette::Ink : HUDPalette::Sub);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetDroneBuildInfo(const Core::FString& Text) {
+        mDroneBuildInfo = Text;
+        SetWidgetText("DroneBuildButton", Text);
+        SetWidgetText("DroneBuildCaption", Text);
+        ShowDecoration("DroneTowerIcon", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetDroneBuildPrice(const Core::FString& Text) {
+        mDroneBuildPrice = Text;
+        LayoutCommandCost("DroneBuild", Text);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetDroneBuildEnabled(bool Enabled) {
+        mDroneBuildEnabled = Enabled;
+        SetAvailability(mCommandButtons[5].Get(), Enabled);
+        for (const auto* Name : {"DroneBuildCaption", "DroneTowerIcon"})
             TintCommandPart(FindWidget(Name), Enabled ? HUDPalette::Ink : HUDPalette::Sub);
         return true;
     }
@@ -1232,6 +1285,12 @@ namespace TowerDefense {
             if (!mActionEnabled) {
                 Detail = mActionInfo == "MAX" ? "이 타워는 최고 단계입니다." : "강화에 필요한 골드가 부족합니다.";
             }
+        } else if (Button == mCommandButtons[4].Get()) {
+            Title = mHealBuildInfo;
+            Detail = mHealBuildEnabled ? "주변 아군 유닛·타워를 치유합니다." : "골드가 부족합니다.";
+        } else if (Button == mCommandButtons[5].Get()) {
+            Title = mDroneBuildInfo;
+            Detail = mDroneBuildEnabled ? "다가온 적에게 자폭 벌레를 보내 범위 피해를 줍니다." : "골드가 부족합니다.";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
             if (mBuildInfo == "CANCEL")

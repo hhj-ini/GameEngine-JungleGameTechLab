@@ -158,7 +158,7 @@ namespace TowerDefense {
         bool SetStatusInfo(const Core::FString& Text);
         bool SetGoldText(const Core::FString& Text);
         bool SetBuildPrice(const Core::FString& Text);
-        void LayoutCommandCost(bool Build, const Core::FString& Price);
+        void LayoutCommandCost(const Core::FString& Prefix, const Core::FString& Price);
         bool SetActionPrice(const Core::FString& Text);
         bool SetActionIcon(const Core::FString& Name);
         bool SetTowerSelected(bool Selected);
@@ -166,7 +166,7 @@ namespace TowerDefense {
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         static constexpr Int32 TrainSlots{6};
-        static constexpr Int32 FirstTrainButton{4};
+        static constexpr Int32 FirstTrainButton{6};
         static constexpr Int32 FirstQueueButton{FirstTrainButton + TrainSlots};
         std::array<CoreUObject::TObjectRef<Engine::UButton>, FirstQueueButton + 5> mCommandButtons{};
         Int32 mTrainPage{};
@@ -186,6 +186,12 @@ namespace TowerDefense {
         bool SetBuildInfo(const Core::FString& Text);
         bool SetActionInfo(const Core::FString& Text);
         bool SetBuildEnabled(bool Enabled);
+        bool SetHealBuildInfo(const Core::FString& Text);
+        bool SetHealBuildPrice(const Core::FString& Text);
+        bool SetHealBuildEnabled(bool Enabled);
+        bool SetDroneBuildInfo(const Core::FString& Text);
+        bool SetDroneBuildPrice(const Core::FString& Text);
+        bool SetDroneBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
@@ -267,6 +273,22 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetActionEnabled, Meta = (LuaWritable = "true"))
         bool mActionEnabled{true};
+
+        /** @brief 경비탑 건설 왼쪽 칸(8번)의 치유탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetHealBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mHealBuildInfo{};
+        UPROPERTY(Transient, Setter = SetHealBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mHealBuildPrice{};
+        UPROPERTY(Transient, Setter = SetHealBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mHealBuildEnabled{true};
+
+        /** @brief 치유탑 건설 왼쪽 칸(7번)의 벌레탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetDroneBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mDroneBuildInfo{};
+        UPROPERTY(Transient, Setter = SetDroneBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mDroneBuildPrice{};
+        UPROPERTY(Transient, Setter = SetDroneBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mDroneBuildEnabled{true};
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};

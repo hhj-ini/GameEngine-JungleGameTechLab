@@ -137,8 +137,8 @@ local function upgradeStats(building, attack)
         end
     end
     if attack and attack:IsValid() then
-        compare("RNG", attack:GetProperty("Range"), building:GetProperty("NextRange"))
-        compare("ATK", attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
+        compare("사거리", attack:GetProperty("Range"), building:GetProperty("NextRange"))
+        compare(building:GetProperty("PowerLabel"), attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
     end
     return table.concat(parts, "   ")
 end
@@ -153,7 +153,7 @@ local function updateBuilding(building, placing)
         action = "TRAIN"
     else
         local level = building:GetProperty("Level")
-        title = string.format("TOWER   LV.%d", level)
+        title = string.format("%s   LV.%d", title, level)
         if cost >= 0 then
             action = string.format("UPGRADE\nLV.%d", level + 1)
         end
@@ -391,6 +391,14 @@ local function refreshSelectionPanel(selected)
         showBuildingAction(building, not placing and not trainMenu and action, gold)
     end
     show("UnitActionsVisible", unitActions)
+    for _, kind in ipairs({"Heal", "Drone"}) do
+        local cost = controller:GetProperty(kind .. "TowerCost")
+        local visible = friendly and not trainMenu and not placing and cost >= 0
+        local prefix = kind .. "Build"
+        show(prefix .. "Info", visible and controller:GetProperty(kind .. "TowerName") or "")
+        show(prefix .. "Price", visible and (gold >= cost and tostring(cost) or "NEED " .. tostring(cost - gold)) or "")
+        show(prefix .. "Enabled", visible and gold >= cost)
+    end
     if not friendly then
         show("BuildInfo", "")
         show("BuildPrice", "")
@@ -405,7 +413,7 @@ local function refreshSelectionPanel(selected)
     else
         local cost = controller:GetProperty("TowerCost")
         local affordable = cost < 0 or gold >= cost
-        show("BuildInfo", "BUILD")
+        show("BuildInfo", controller:GetProperty("TowerName"))
         show("BuildPrice", cost < 0 and "" or (affordable and tostring(cost) or "NEED " .. tostring(cost - gold)))
         show("BuildEnabled", affordable)
     end
@@ -602,12 +610,16 @@ local function handleInput(selected, selectArmySlot, applySelection)
         orderNotice, orderTime = "훈련을 취소하고 골드를 돌려받았습니다.", 1.25
         return true
     end
-    if pending == "Build" and friendly then
+    if friendly and (pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone") then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         if trainMenu then
             trainMenu = false
         else
+            if not placing then
+                local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower"})[pending] or "ATDTower"
+                controller:SetStringProperty("RequestedTower", towerClass)
+            end
             controller:SetBoolProperty("PlacementActive", not placing)
         end
         notice = ""
@@ -669,7 +681,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
         end
         if controller:GetProperty("PlacementActive") and notice == "" then
             local troop = controller:GetProperty("TrainingIndex") >= 0
-            notice = troop and "배치할 칸 클릭   우클릭으로 취소" or "타워를 세울 칸 클릭   우클릭으로 취소"
+            notice = troop and "배치할 칸 클릭   우클릭으로 취소" or controller:GetProperty("TowerName") .. " 배치할 칸 클릭   우클릭으로 취소"
         end
         show("Notice", notice)
         return true, true

@@ -79,6 +79,12 @@ namespace TowerDefense {
         /** @brief 미리보기와 확정 시 같은 셀 중심을 사용합니다. W가 1이면 설치를 요청합니다. */
         bool UpdatePlacement(const FVector4& Cell);
 
+        /**
+         * @brief 건설할 타워를 Balance::BuildableTowers에서 클래스 이름으로 고릅니다. 설치 중이면 미리보기도 바뀝니다.
+         * @details 설치가 끝나거나 취소되면 기본(경비탑)으로 돌아갑니다.
+         */
+        bool SelectTower(const Core::FString& ClassName);
+
     private:
         bool SetAttackTargeting(bool Active);
         bool BindPlacementGround(const CoreUObject::TObjectRef<Engine::AActor>& Ground);
@@ -101,6 +107,31 @@ namespace TowerDefense {
         Int32 mTrainingIndex{-1};
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Int32 mFootprint{1};
+
+        void ApplyTowerKind();
+
+        // Balance::BuildableTowers에서 지금 고른 타워 번호입니다.
+        Int32 mTowerIndex{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mTowerName{};
+
+        UPROPERTY(Transient, Setter = SelectTower, Meta = (LuaWritable = "true"))
+        Core::FString mRequestedTower{};
+
+        /** @brief 치유탑 건설 버튼이 쓰는 이름과 비용입니다. 고른 종류와 상관없이 고정입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mHealTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mHealTowerCost{-1};
+
+        /** @brief 벌레탑 건설 버튼이 쓰는 이름과 비용입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mDroneTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mDroneTowerCost{-1};
 
         UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mAttackTargeting{};

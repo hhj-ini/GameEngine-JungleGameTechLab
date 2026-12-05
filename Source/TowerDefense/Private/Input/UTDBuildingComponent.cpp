@@ -49,6 +49,14 @@ namespace TowerDefense {
         mNextDamage = NextDamage;
     }
 
+    void UTDBuildingComponent::SetPowerLabel(const Core::FString& Label) {
+        mPowerLabel = Label;
+    }
+
+    void UTDBuildingComponent::SetDisplayName(const Core::FString& Name) {
+        mDisplayName = Name;
+    }
+
     bool UTDBuildingComponent::IsSelectable() const {
         const auto* Health{Combat::FindHealth(GetOwner())};
         return Health != nullptr && Health->GetTeam() == ETeam::Ally && !Health->IsDead();
