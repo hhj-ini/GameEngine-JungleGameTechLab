@@ -137,9 +137,11 @@ local function pickOrderTarget()
     return nil, target
 end
 
-local function reportOrder(action, count, target)
+local function reportOrder(action, count, target, sound)
     if World.BattlefieldHUD then
-        World.BattlefieldHUD.showOrderResult(action, count, target)
+        World.BattlefieldHUD.showOrderResult(action, count, target, sound)
+    elseif sound then
+        Audio.PlaySound(sound, 0.8)
     end
 end
 
@@ -292,7 +294,6 @@ end
 -- 우클릭 이동 명령 소리입니다. 유닛마다가 아니라 명령 한 번에 한 번만 냅니다(RTS의 "명령 확인" 소리). (B)
 -- 고른 유닛 중 MoveSound가 있는 한 마리 것을 냅니다. 예: 포도 3 + 고양이 2 → 그중 한 마리 소리. 아무도 없으면 공용 Move.wav.
 local moveOrderSound = "Audio/Move.wav"
-local moveOrderVolume = 0.8
 
 -- 걷는 동안 스스로 소리를 내는 유닛(MoveLoopSound, 예: 고양이)만 골랐으면 명령 소리는 내지 않습니다(nil).
 local function pickMoveSound(selected)
@@ -351,14 +352,8 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             markerRemaining = 0
             reportOrder("집중 공격", issued, target)
         else
-            if not attackMove then
-                local sound = pickMoveSound(selected)
-                if sound then
-                    Audio.PlaySound(sound, moveOrderVolume)
-                end
-            end
             showMoveMarker(target)
-            reportOrder(attackMove and "공격 이동" or "이동", issued)
+            reportOrder(attackMove and "공격 이동" or "이동", issued, nil, not attackMove and pickMoveSound(selected))
         end
     end
 end

@@ -1383,6 +1383,13 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path) const {
+        if (Path.empty()) return;
+        if (Path.starts_with("Audio/") && GetWorld()) {
+            if (auto* Hud{CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD())}) {
+                Hud->PlayUnitSound(Core::FilePath::FromUtf8(Path).wstring().c_str(), GetActorLocation(), ETDSoundKind::Combat, 0.f, 1.f, std::clamp(mSoundVolume, 0.f, 2.f));
+                return;
+            }
+        }
         Engine::FSoundPlayer::PlaySound2D(GetWorld(), Path, mSoundVolume);
     }
 

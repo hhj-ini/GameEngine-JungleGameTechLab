@@ -6,6 +6,7 @@
 
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
 #include "Engine/Audio/FSoundPlayer.h"
@@ -270,7 +271,8 @@ namespace TowerDefense {
         mGameOver = true;
         mVictory = Victory;
 
-        if (Victory) {
+        const auto* Hud{GetWorld() ? CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()) : nullptr};
+        if (Victory && !(Hud && Hud->HasResultScreen())) {
             Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound);
         }
 

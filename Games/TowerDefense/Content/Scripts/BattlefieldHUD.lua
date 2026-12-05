@@ -125,8 +125,8 @@ local function focusSelection(x, y)
     show("Notice", orderNotice)
 end
 
-local function showOrderResult(action, count, target)
-    if count > 0 then Actor:SetStringProperty("BattleCue", "Confirm") end
+local function showOrderResult(action, count, target, sound)
+    if count > 0 then Actor:SetStringProperty("BattleCue", sound or "Confirm") end
     orderNotice = string.format("아군 %d기  %s", count, action)
     if target and target:IsValid() then
         orderNotice = orderNotice .. " -> " .. targetName(target)

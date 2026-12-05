@@ -3,6 +3,7 @@
 
 #include "Asset/FAssetManager.h"
 #include "Core/FAtomicFileWriter.h"
+#include "Core/FilePath.h"
 #include "Core/Input.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/APlayerController.h"
@@ -123,6 +124,8 @@ namespace TowerDefense {
             PlayCue(L"Denied.wav");
         else if (cue == "Confirm")
             PlayCue(L"Confirm.wav");
+        else if (cue.starts_with("Audio/") && mCommandSounds)
+            mCommandSounds->Play(Core::FilePath::FromUtf8(cue).wstring(), mPreferences.Effects * 8 / 10, ETDSoundKind::UI);
         else
             return false;
         return true;
@@ -139,8 +142,8 @@ namespace TowerDefense {
         if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, ETDSoundKind::SelectionVoice);
     }
 
-    void ATDBattlefieldHUD::PlayUnitSound(const wchar_t* event, const FVector& location, ETDSoundKind kind, float cooldown, float pitch) const {
-        if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, kind, &location, cooldown, pitch);
+    void ATDBattlefieldHUD::PlayUnitSound(const wchar_t* event, const FVector& location, ETDSoundKind kind, float cooldown, float pitch, float volume) const {
+        if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, static_cast<int>(mPreferences.Effects * volume), kind, &location, cooldown, pitch);
     }
     void ATDBattlefieldHUD::EndPlay() {
         if (mMenuWidget.IsValid()) {
@@ -508,7 +511,7 @@ namespace TowerDefense {
         mResultTitle = victory ? "VICTORY" : "DEFEAT";
         OpenMenu(EMenu::Result);
         // 결과 음악은 UI 신호처럼 메뉴 커서 소리에 끊기지 않도록 예고음으로 낸다.
-        if (mCommandSounds) mCommandSounds->Play(victory ? L"Victory" : L"Defeat", mPreferences.Effects, ETDSoundKind::Warning);
+        if (HasResultScreen() && mCommandSounds) mCommandSounds->Play(victory ? L"Victory" : L"Defeat", mPreferences.Effects, ETDSoundKind::Warning);
     }
 
     void ATDBattlefieldHUD::OnFighterGoldChanged(Int32 gold) {

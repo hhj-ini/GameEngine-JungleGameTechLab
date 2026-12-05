@@ -46,7 +46,8 @@ namespace TowerDefense {
         void PlayCue(const wchar_t* File) const;
         void PlaySelectionVoice(const wchar_t* Event) const;
         /** 전장 유닛 소리. 이벤트 이름은 Content/Audio의 파일 이름에서 확장자와 `_01` 번호를 뗀 것이다. */
-        void PlayUnitSound(const wchar_t* Event, const FVector& Location, ETDSoundKind Kind = ETDSoundKind::Combat, float Cooldown = 0.f, float Pitch = 1.f) const;
+        void PlayUnitSound(const wchar_t* Event, const FVector& Location, ETDSoundKind Kind = ETDSoundKind::Combat, float Cooldown = 0.f, float Pitch = 1.f, float Volume = 1.f) const;
+        bool HasResultScreen() const { return mResultWidget.IsValid(); }
 
     protected:
         void InitializeUnitSounds();
