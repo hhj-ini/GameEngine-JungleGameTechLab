@@ -91,8 +91,6 @@ namespace TowerDefense {
             // same optical center and approximately 88% of the assigned image slot.
             struct FIconFrame { const char* Path; float CenterX, CenterY, Span; };
             static constexpr FIconFrame Frames[]{
-                {"UI/Icons/Infantry.png", .503f, .482f, 1.072f},
-                {"UI/Icons/HeavyInfantry.png", .476f, .499f, .994f},
                 {"UI/Icons/Tower.png", .521f, .497f, 1.039f},
                 {"UI/Icons/Deploy.png", .497f, .494f, .977f},
                 {"UI/Icons/Back.png", .518f, .465f, .852f},

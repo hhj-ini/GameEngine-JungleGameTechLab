@@ -42,6 +42,7 @@ namespace TowerDefense {
         bool HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) override;
         bool HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) override;
         bool HandlePointerUp(const FVector2& Position, const FVector2& ViewportSize) override;
+        void PlayCue(const wchar_t* File) const;
 
     private:
         enum class EMenu { Battle, Title, Intro, Pause, Help, Settings, Display, Sound, Controls, Credits, Result, Retry, Leave, DisplayConfirm };
@@ -83,7 +84,6 @@ namespace TowerDefense {
         bool SetBattleCue(const Core::FString& Cue);
         UPROPERTY(Transient, Setter = SetBattleCue, Meta = (LuaWritable = "true"))
         Core::FString mBattleCue{};
-        void PlayCue(const wchar_t* File) const;
         struct FCommandSounds;
         std::shared_ptr<FCommandSounds> mCommandSounds{};
         Core::FString mMenuError{};

@@ -43,6 +43,8 @@ namespace TowerDefense {
         void SetSelected(bool Selected);
         float GetSelectRadius() const;
         const Core::FString& GetUnitName() const;
+        const Core::FString& GetCardName() const { return mCardName.empty() ? mUnitName : mCardName; }
+        void SetCardName(const Core::FString& Name) { mCardName = Name; }
         const Core::FString& GetHudIconPath() const;
         void SetHudIconPath(const Core::FString& Path) { mHudIconPath = Path; }
 
@@ -62,6 +64,9 @@ namespace TowerDefense {
         /** @brief 같은 병종의 선택 수량을 묶을 때 쓰는 표시 이름입니다. */
         UPROPERTY(Edit, Serialize, Category = "Selection", Meta = (LuaReadable = "true"))
         Core::FString mUnitName{"기본 병사"};
+
+        UPROPERTY(Transient, ReadOnly, Getter = GetCardName, Meta = (LuaReadable = "true"))
+        Core::FString mCardName{};
 
         /** @brief 선택 카드에 사용할 병종 아이콘입니다. 비우면 이름만 표시합니다. */
         UPROPERTY(Edit, Serialize, Category = "Selection")

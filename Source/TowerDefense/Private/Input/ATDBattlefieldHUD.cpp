@@ -29,6 +29,7 @@
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
 
@@ -547,7 +548,7 @@ namespace TowerDefense {
         }
         mActionIcon = Name;
         if (Name == "Train" || Name == "Infantry")
-            SetCommandTexture("InfantryActionIcon", Name == "Train" ? "UI/Icons/Deploy.png" : "UI/Icons/Infantry.png");
+            SetCommandTexture("InfantryActionIcon", Name == "Train" ? "UI/Icons/Deploy.png" : "UI/Icons/Trainee.png");
         ShowDecoration("InfantryActionIcon", Name == "Infantry" || Name == "Train");
         ShowDecoration("UpgradeActionIcon", Name == "Upgrade");
         return true;
@@ -742,7 +743,6 @@ namespace TowerDefense {
         configure(Button.get(), "", 2);
         configure(Icon.get(), "Icon", 3);
         configure(HealthBar.get(), "Health", 3);
-        Icon->SetColorAndOpacity(HUDPalette::Ink);
         HealthBar->SetBackgroundColor(HUDPalette::Slot);
         HealthBar->SetBorderColor(HUDPalette::Ink);
         Button->GetOnClicked().Add([this, Index]() {
@@ -787,12 +787,21 @@ namespace TowerDefense {
                 Button->SetPressedColor(HUDPalette::Mint);
                 Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
                 Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
-                const auto& Path{Command->GetHudIconPath()};
+                Core::FString Path{Command->GetHudIconPath()};
+                bool usePortraitColor{};
+                for (const auto& Kind : Balance::ProducibleUnits) {
+                    if (Command->GetUnitName() == Kind.DisplayName) {
+                        usePortraitColor = !Path.empty() && Path != Kind.Portrait && Path != Kind.Icon;
+                        if (!usePortraitColor) Path = Kind.Icon;
+                        break;
+                    }
+                }
                 if (Slot.IconPath != Path || !Icon->GetTexture()) {
                     auto* Assets{GetWorld()->GetAssets()};
                     Core::FString Error;
                     auto* Texture{Assets && !Path.empty() ? Assets->LoadTexture(Core::FilePath::FromUtf8(Path), Error) : nullptr};
-                    if (!Texture && Assets) Texture = Assets->LoadTexture("UI/Portraits/Infantry.png", Error);
+                    Icon->SetColorAndOpacity(Texture && usePortraitColor ? FVector4{1, 1, 1, 1} : HUDPalette::Ink);
+                    if (!Texture && Assets) Texture = Assets->LoadTexture("UI/Portraits/Trainee.png", Error);
                     Icon->SetTexture(Texture);
                     Slot.IconPath = Path;
                 }

@@ -105,7 +105,7 @@ namespace TowerDefense {
          * @brief 템플릿 유닛의 설정(메시, 애니, 체력·공격 수치)을 본떠 이 유닛에 적용합니다. 위치는 바꾸지 않습니다.
          * @details SpawnActorDeferred 뒤, FinishSpawning 전에 부르면 BeginPlay가 처음부터 올바른 값으로 한 번만 돕니다.
          */
-        void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
+        virtual void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
 
         /**
          * @brief 웨이브가 본뜰 원본(템플릿)인지 반환합니다. 템플릿은 숨겨진 채 아무것도 하지 않습니다.
@@ -117,6 +117,7 @@ namespace TowerDefense {
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
          */
         void SetState(TowerDefense::EUnitState State);
+        TowerDefense::UAttackComponent* GetAttackComponent() const;
 
     private:
         /**

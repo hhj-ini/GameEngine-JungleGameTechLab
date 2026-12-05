@@ -72,10 +72,12 @@ namespace TowerDefense {
     struct ATDBattlefieldHUD::FCommandSounds {
         struct FClip {
             const wchar_t* File;
+            bool Combat{};
             std::vector<BYTE> Samples{};
             IXAudio2SourceVoice* Voice{};
         };
-        std::array<FClip, 4> Clips{{{L"Confirm.wav"}, {L"Denied.wav"}, {L"Deploy.wav"}, {L"Wave.wav"}}};
+        std::array<FClip, 5> Clips{{{L"Confirm.wav"}, {L"Denied.wav"}, {L"Deploy.wav"}, {L"Wave.wav"},
+                                    {L"KeyboardHit.wav", true}}};
         Microsoft::WRL::ComPtr<IXAudio2> Audio{};
         IXAudio2MasteringVoice* Output{};
         IXAudio2SourceVoice* Active{};
@@ -112,10 +114,11 @@ namespace TowerDefense {
         void Play(const wchar_t* file, int volume) {
             const auto clip = std::find_if(Clips.begin(), Clips.end(), [file](const auto& item) { return std::wstring_view(item.File) == file; });
             if (clip == Clips.end() || !clip->Voice) return;
-            if (Active) {
-                Active->Stop();
-                Active->FlushSourceBuffers();
-                Active = nullptr;
+            auto* previous = clip->Combat ? clip->Voice : Active;
+            if (previous) {
+                previous->Stop();
+                previous->FlushSourceBuffers();
+                if (!clip->Combat) Active = nullptr;
             }
             if (!volume) return;
             XAUDIO2_BUFFER buffer{};
@@ -124,8 +127,8 @@ namespace TowerDefense {
             buffer.pAudioData = clip->Samples.data();
             clip->Voice->SetVolume(volume / 100.f);
             if (SUCCEEDED(clip->Voice->SubmitSourceBuffer(&buffer))) {
-                Active = clip->Voice;
-                Active->Start();
+                if (!clip->Combat) Active = clip->Voice;
+                clip->Voice->Start();
             }
         }
     };
@@ -355,7 +358,7 @@ namespace TowerDefense {
         switch (mMenu) {
         case P::Title:
             title = "TOWER DEFENSE";
-            body = "적 본진을 파괴하면 승리합니다.\n\n본진을 선택하세요. TRAIN으로 병사를 훈련하고\nBUILD로 타워를 세울 수 있습니다.";
+            body = "적 본진을 파괴하면 승리합니다.\n\n본진에서 TRAIN을 눌러 교육생이나 코치를 소환하세요.\nBUILD로 타워를 세울 수 있습니다.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
             row(A::Settings, "SETTINGS");

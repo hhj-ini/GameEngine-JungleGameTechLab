@@ -975,6 +975,7 @@ namespace TowerDefense {
         mHitAnimation = Template.mHitAnimation;
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
+        mMeshYawOffset = Template.mMeshYawOffset;
         mDeathImpulse = Template.mDeathImpulse;
         mCorpseLifeSpan = Template.mCorpseLifeSpan;
         mDebugShowState = Template.mDebugShowState;
@@ -1240,7 +1241,16 @@ namespace TowerDefense {
 
         // 4) 뼈별 바디를 키네마틱(애니를 따라감) → 시뮬레이션(중력·충돌을 따름)으로 바꿉니다. 바꾸는 순간 지금 애니 포즈에서 시작합니다.
         Mesh->SetAllBodiesSimulatePhysics(true);
-        const bool Simulating{Mesh->IsBodySimulatingPhysics("pelvis")};
+        const auto* Asset = Mesh->GetPhysicsAsset();
+        const bool Simulating = Asset && std::any_of(Asset->mSkeletalBodySetups.begin(), Asset->mSkeletalBodySetups.end(),
+            [Mesh](const auto& Body) { return Body && Mesh->IsBodySimulatingPhysics(Body->GetBoneName()); });
+        if (Simulating) {
+            // 물리 바디가 없는 손가락과 장비도 사망 순간의 로컬 포즈를 유지한다.
+            if (auto* Animation = CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance())) {
+                Animation->Stop();
+            }
+            mOneShotPlaying = false;
+        }
         UE_LOG(LogTemp, Log, "[Ragdoll] {}: {}", GetName(), Simulating ? "on" : "no physics bodies, death animation only");
         return Simulating;
     }
@@ -1383,6 +1393,10 @@ namespace TowerDefense {
             Attack->BeginAttack(Target);
             PlayOneShot(mAttackAnimation);
         }
+    }
+
+    UAttackComponent* ATDUnit::GetAttackComponent() const {
+        return mAttack.Get();
     }
 
     bool TowerDefense::ATDUnit::TryAcquireTarget() {

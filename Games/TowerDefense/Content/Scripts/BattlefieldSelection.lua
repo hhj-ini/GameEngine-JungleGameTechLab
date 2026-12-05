@@ -226,7 +226,7 @@ local function updateSelectionInfo()
 
     local text = ""
     if count == 1 then
-        text = string.format("%s   HP %.0f / %.0f", single.name, math.ceil(singleHP), math.ceil(single.health:GetProperty("MaxHP")))
+        text = string.format("%s   HP %.0f / %.0f", single.command:GetProperty("CardName"), math.ceil(singleHP), math.ceil(single.health:GetProperty("MaxHP")))
     end
     local hud = World.GetHUD()
     if hud and text ~= lastSelectionInfo and hud:SetStringProperty("SelectionInfo", text) then
