@@ -289,6 +289,30 @@ local function toggleStateText()
     end
 end
 
+-- 우클릭 이동 명령 소리입니다. 유닛마다가 아니라 명령 한 번에 한 번만 냅니다(RTS의 "명령 확인" 소리). (B)
+-- 고른 유닛 중 MoveSound가 있는 한 마리 것을 냅니다. 예: 포도 3 + 고양이 2 → 그중 한 마리 소리. 아무도 없으면 공용 Move.wav.
+local moveOrderSound = "Audio/Move.wav"
+local moveOrderVolume = 0.8
+
+-- 걷는 동안 스스로 소리를 내는 유닛(MoveLoopSound, 예: 고양이)만 골랐으면 명령 소리는 내지 않습니다(nil).
+local function pickMoveSound(selected)
+    local hasLoopOnly = true
+    for _, unit in pairs(selected) do
+        local owner = unit.command:IsValid() and unit.command.Owner
+        if owner and owner:IsValid() then
+            local sound = owner:GetProperty("MoveSound")
+            if sound and sound ~= "" then
+                return sound
+            end
+            local loop = owner:GetProperty("MoveLoopSound")
+            if not loop or loop == "" then
+                hasLoopOnly = false
+            end
+        end
+    end
+    return (not hasLoopOnly) and moveOrderSound or nil
+end
+
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = 0
@@ -327,6 +351,12 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             markerRemaining = 0
             reportOrder("집중 공격", issued, target)
         else
+            if not attackMove then
+                local sound = pickMoveSound(selected)
+                if sound then
+                    Audio.PlaySound(sound, moveOrderVolume)
+                end
+            end
             showMoveMarker(target)
             reportOrder(attackMove and "공격 이동" or "이동", issued)
         end

@@ -121,6 +121,29 @@ namespace Engine {
             Tile.release();
             return true;
         }
+
+        // 구운 NavMesh를 타일 바이트째로 복사합니다. 타일 번호(TileRef)도 그대로 유지합니다.
+        bool CloneNavMesh(const dtNavMesh& Source, Engine::FDetourNavMeshPtr& OutMesh, Core::FString& Error) {
+            Engine::FDetourNavMeshPtr Mesh{dtAllocNavMesh(), dtFreeNavMesh};
+            if (Mesh == nullptr || dtStatusFailed(Mesh->init(Source.getParams()))) {
+                Error = "Could not initialize the Detour navigation mesh copy.";
+                return false;
+            }
+
+            for (int Index{}; Index < Source.getMaxTiles(); ++Index) {
+                const auto* Tile{Source.getTile(Index)};
+                if (Tile->header == nullptr) {
+                    continue;
+                }
+
+                if (!AddBakedTile(*Mesh, {Tile->data, static_cast<std::size_t>(Tile->dataSize)}, Source.getTileRef(Tile), Error)) {
+                    return false;
+                }
+            }
+
+            OutMesh = std::move(Mesh);
+            return true;
+        }
     }
 
     class FPImplRecastNavMesh {
@@ -131,6 +154,7 @@ namespace Engine {
         bool InitializeQuery();
         const Engine::ARecastNavMesh::FBakedNavMesh& GetMesh() const;
         Engine::FNavigationPath FindPath(const FVector& Start, const FVector& Goal) const;
+        bool ProjectPoint(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const;
         void Draw(Engine::FPrimitiveDrawInterface& DrawInterface) const;
 
     private:
@@ -159,6 +183,27 @@ namespace Engine {
 
     const Engine::ARecastNavMesh::FBakedNavMesh& FPImplRecastNavMesh::GetMesh() const {
         return mMesh;
+    }
+
+    bool FPImplRecastNavMesh::ProjectPoint(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const {
+        if (!Point.IsFinite()) {
+            return false;
+        }
+
+        // FindPath와 같은 방식이지만, 찾는 박스 크기를 호출하는 쪽이 정합니다(Recast는 Y가 위쪽).
+        const FVector RecastPoint{Engine::ToRecastPosition(Point)};
+        const float Position[]{RecastPoint.x, RecastPoint.y, RecastPoint.z};
+        const float Extents[]{HorizontalExtent, VerticalExtent, HorizontalExtent};
+        const dtQueryFilter Filter{};
+        dtPolyRef Ref{};
+        float Projected[3]{};
+
+        if (dtStatusFailed(mQuery->findNearestPoly(Position, Extents, &Filter, &Ref, Projected)) || Ref == 0) {
+            return false;
+        }
+
+        OutLocation = Engine::FromRecastPosition(Projected);
+        return true;
     }
 
     Engine::FNavigationPath FPImplRecastNavMesh::FindPath(const FVector& Start, const FVector& Goal) const {
@@ -340,21 +385,35 @@ namespace Engine {
             return SetBakedNavMesh(nullptr, Error);
         }
 
-        Engine::FDetourNavMeshPtr Mesh{dtAllocNavMesh(), dtFreeNavMesh};
-        if (Mesh == nullptr || dtStatusFailed(Mesh->init(SourceMesh->getParams()))) {
+        // 원본 타일을 돌며 복사본에 같은 타일을 추가. 
+        Engine::FDetourNavMeshPtr Mesh{nullptr, dtFreeNavMesh};
+        if (!CloneNavMesh(*SourceMesh, Mesh, Error)) {
             return false;
         }
 
-        // 원본 타일을 돌며 복사본에 같은 타일을 추가. 
-        for (int Index{}; Index < SourceMesh->getMaxTiles(); ++Index) {
-            const auto* Tile{SourceMesh->getTile(Index)};
-            if (Tile->header == nullptr) {
-                continue;
-            }
+        return SetBakedNavMesh(std::move(Mesh), Error);
+    }
 
-            if (!AddBakedTile(*Mesh, {Tile->data, static_cast<std::size_t>(Tile->dataSize)}, SourceMesh->getTileRef(Tile), Error)) {
-                return false;
-            }
+    bool ARecastNavMesh::RebuildNavigationInArea(const Core::TArray<FBox>& Bounds, const FBox& Area, Core::FString& Error) {
+        Error.clear();
+        const auto* World{GetWorld()};
+        const auto Current{GetBakedNavMesh()};
+
+        // 아직 구운 적이 없으면 고칠 타일도 없으므로 전체를 굽습니다.
+        if (World == nullptr || Current == nullptr || Bounds.empty()) {
+            return BuildNavigation(Bounds, Error);
+        }
+
+        // 지금 NavMesh는 여러 곳이 함께 읽는 읽기 전용(shared_ptr<const>)입니다. 그래서 복사본의 타일을 바꾼 뒤 통째로 갈아 끼웁니다.
+        // 예: 타일 64개 중 2개만 다시 굽고, 나머지 62개는 바이트 복사만 합니다.
+        Engine::FDetourNavMeshPtr Mesh{nullptr, dtFreeNavMesh};
+        if (!CloneNavMesh(*Current, Mesh, Error)) {
+            return false;
+        }
+
+        Int32 RebuiltTiles{};
+        if (!Engine::FRecastNavMeshGenerator::RebuildTiles(*World, *this, Bounds, Area, *Mesh, RebuiltTiles, Error)) {
+            return false;
         }
 
         return SetBakedNavMesh(std::move(Mesh), Error);
@@ -485,6 +544,10 @@ namespace Engine {
 
     Engine::FNavigationPath ARecastNavMesh::FindPath(const FVector& Start, const FVector& Goal) const {
         return mImpl != nullptr ? mImpl->FindPath(Start, Goal) : Engine::FNavigationPath{};
+    }
+
+    bool ARecastNavMesh::ProjectPoint(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const {
+        return mImpl != nullptr && mImpl->ProjectPoint(Point, HorizontalExtent, VerticalExtent, OutLocation);
     }
 
     void ARecastNavMesh::DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const {

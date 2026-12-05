@@ -67,14 +67,13 @@ namespace Engine {
         static bool RasterizeHeightField(rcContext& Context, const rcConfig& Config, const FRecastHeightField& HeightField, Core::TArray<unsigned char>& Areas, rcHeightfield& Solid);
     };
 
-    bool FRecastNavMeshGenerator::Build(const Engine::UWorld& World, const Engine::ARecastNavMesh& NavData, const Core::TArray<FBox>& Bounds, Engine::FDetourNavMeshPtr& OutMesh, Core::FString& Error) {
-        FRecastBuildSettings Settings{};
-
+    bool FRecastNavMeshGenerator::PrepareBuild(const Engine::ARecastNavMesh& NavData, const Core::TArray<FBox>& Bounds, FRecastBuildSettings& Settings, Core::TArray<FBox>& RecastBounds, std::set<std::pair<int, int>>& Tiles, Core::FString& Error) {
+        // 전체 굽기와 부분 굽기가 같은 설정·같은 타일 목록·같은 높이 범위를 쓰도록 한곳에서 계산합니다.
         if (!ConfigureBuild(NavData, Settings, Error)) {
             return false;
         }
 
-        Core::TArray<FBox> RecastBounds{};
+        RecastBounds.clear();
         RecastBounds.reserve(Bounds.size());
         float MinHeight{std::numeric_limits<float>::infinity()};
         float MaxHeight{-std::numeric_limits<float>::infinity()};
@@ -94,7 +93,7 @@ namespace Engine {
             MaxHeight = std::max(MaxHeight, RecastBounds.back().mMaximum.y);
         }
 
-        std::set<std::pair<int, int>> Tiles{};
+        Tiles.clear();
 
         // Recast 좌표계에서 타일 후보를 수집합니다. 
         // 여러개의 바운드가 하나의 타일 영역을 포함하는 경우 한번만 빌드되도록 합니다. 
@@ -116,6 +115,18 @@ namespace Engine {
             return false;
         }
 
+        return true;
+    }
+
+    bool FRecastNavMeshGenerator::Build(const Engine::UWorld& World, const Engine::ARecastNavMesh& NavData, const Core::TArray<FBox>& Bounds, Engine::FDetourNavMeshPtr& OutMesh, Core::FString& Error) {
+        FRecastBuildSettings Settings{};
+        Core::TArray<FBox> RecastBounds{};
+        std::set<std::pair<int, int>> Tiles{};
+
+        if (!PrepareBuild(NavData, Bounds, Settings, RecastBounds, Tiles, Error)) {
+            return false;
+        }
+
         
         Core::TArray<FRecastGeometry> Geometry{};
         Core::TArray<FRecastHeightField> HeightFields{};
@@ -129,6 +140,7 @@ namespace Engine {
         constexpr int TileAndPolyBits{22};
         const int TileBits{static_cast<int>(std::bit_width(static_cast<unsigned int>(Tiles.size() - 1)))};
 
+        const auto& Config{Settings.mConfig};
         dtNavMeshParams Params{};
         Params.orig[1] = Config.bmin[1];
         Params.tileWidth = Settings.mTileWorldSize;
@@ -160,6 +172,71 @@ namespace Engine {
         }
 
         OutMesh = HasWalkableTiles ? std::move(Mesh) : Engine::FDetourNavMeshPtr{nullptr, dtFreeNavMesh};
+
+        return true;
+    }
+
+    bool FRecastNavMeshGenerator::RebuildTiles(const Engine::UWorld& World, const Engine::ARecastNavMesh& NavData, const Core::TArray<FBox>& Bounds, const FBox& DirtyArea, dtNavMesh& Mesh, Int32& OutRebuiltTiles, Core::FString& Error) {
+        // 언리얼 FRecastNavMeshGenerator::MarkDirtyTiles + RebuildDirtyAreas의 단순한 버전입니다.
+        // 단순화: 언리얼은 더러운 타일을 모아 여러 프레임·여러 스레드에 나눠 굽지만, 우리는 호출한 자리에서 바로 굽습니다.
+        OutRebuiltTiles = 0;
+
+        if (!DirtyArea.mMinimum.IsFinite() || !DirtyArea.mMaximum.IsFinite()) {
+            Error = "Invalid dirty area.";
+
+            return false;
+        }
+
+        FRecastBuildSettings Settings{};
+        Core::TArray<FBox> RecastBounds{};
+        std::set<std::pair<int, int>> Tiles{};
+
+        if (!PrepareBuild(NavData, Bounds, Settings, RecastBounds, Tiles, Error)) {
+            return false;
+        }
+
+        // 타일 하나는 자기 칸보다 Padding만큼 넓게 지형을 읽어 굽습니다. 그래서 바뀐 곳이 옆 타일 가장자리 근처면 옆 타일도 다시 굽습니다.
+        // 예: 타일 한 변 16m, Padding 1m, 타워가 x=15.5~17m면 X=0 타일과 X=1 타일 둘 다 다시 굽습니다.
+        const FVector A{Engine::ToRecastPosition(DirtyArea.mMinimum)};
+        const FVector B{Engine::ToRecastPosition(DirtyArea.mMaximum)};
+        const FVector Minimum{A.Min(B)};
+        const FVector Maximum{A.Max(B)};
+        const float Padding{static_cast<float>(Settings.mConfig.borderSize) * Settings.mConfig.cs};
+        const int FirstX{static_cast<int>(std::floor((Minimum.x - Padding) / Settings.mTileWorldSize))};
+        const int FirstY{static_cast<int>(std::floor((Minimum.z - Padding) / Settings.mTileWorldSize))};
+        const int LastX{static_cast<int>(std::floor((Maximum.x + Padding) / Settings.mTileWorldSize))};
+        const int LastY{static_cast<int>(std::floor((Maximum.z + Padding) / Settings.mTileWorldSize))};
+
+        Core::TArray<FRecastGeometry> Geometry{};
+        Core::TArray<FRecastHeightField> HeightFields{};
+
+        if (!CollectRecastGeometry(World, Geometry, HeightFields, Error)) {
+            return false;
+        }
+
+        for (int X{FirstX}; X <= LastX; ++X) {
+            for (int Y{FirstY}; Y <= LastY; ++Y) {
+                // NavMesh Bounds Volume 밖 타일은 처음부터 굽지 않았으므로 건드리지 않습니다.
+                if (!Tiles.contains({X, Y})) {
+                    continue;
+                }
+
+                // 옛 타일을 빼고(Detour가 버퍼를 해제) 같은 자리에 새로 굽습니다. 걸을 곳이 없으면 새 타일은 추가되지 않습니다.
+                if (const dtTileRef Old{Mesh.getTileRefAt(X, Y, 0)}; Old != 0 && dtStatusFailed(Mesh.removeTile(Old, nullptr, nullptr))) {
+                    Error = "Could not remove NavMesh tile (" + std::to_string(X) + ", " + std::to_string(Y) + ").";
+
+                    return false;
+                }
+
+                if (!FRecastTileGenerator::Build(Settings, RecastBounds, Geometry, HeightFields, X, Y, Mesh, Error)) {
+                    Error = "NavMesh tile (" + std::to_string(X) + ", " + std::to_string(Y) + "): " + Error;
+
+                    return false;
+                }
+
+                ++OutRebuiltTiles;
+            }
+        }
 
         return true;
     }

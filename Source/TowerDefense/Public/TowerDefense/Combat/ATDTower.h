@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Core/Math/FBox.h"
 #include "Engine/AActor.h"
 #include <array>
 #include <cstddef>
@@ -45,6 +46,17 @@ namespace TowerDefense {
             TowerDefense::UHealthComponent* GetHealthComponent() const;
             TowerDefense::UAttackComponent* GetAttackComponent() const;
             TowerDefense::UTDBuildingComponent* GetBuildingComponent() const;
+
+            /**
+             * @brief 타워 조각 메시들을 모두 감싸는 월드 박스입니다. NavMesh에서 "여기가 바뀌었다"고 알릴 범위로 씁니다.
+             */
+            FBox GetObstacleBounds() const;
+
+            /**
+             * @brief Area 근처 NavMesh 타일만 다시 굽습니다. 설치 직후(게임 모드)와 제거 직후(Tick)에 부릅니다.
+             * @details 언리얼은 충돌 컴포넌트가 등록·해제될 때 엔진이 알아서 AddDirtyArea를 부르지만, 우리 엔진에는 그 자동 연결이 없어 직접 부릅니다.
+             */
+            void RebuildNavigationAround(const FBox& Area) const;
 
             static constexpr std::size_t PieceCount{ 4 };
             // 단계별로 아래 칸부터 쌓을 메시 경로입니다. nullptr 칸은 숨깁니다.

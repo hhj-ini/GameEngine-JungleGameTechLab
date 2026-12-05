@@ -194,9 +194,16 @@ namespace TowerDefense::Balance
     };
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
-    inline constexpr std::array<FUnitStats, 2> ProducibleUnits{ {
+    // 등급: 약(기본 병사·치이카와) / 중(페페·포도·고양이) / 강(히토리). 약·중·강 칸 UI가 생기기 전까지는 순서대로 돌려 고릅니다.
+    // 새 캐릭터 줄은 전용 아이콘이 없어 기본 병사(약·중)·중갑병(강) 아이콘을 빌려 씁니다.
+    inline constexpr std::array<FUnitStats, 7> ProducibleUnits{ {
         { "기본 병사", "AllyTemplate",       50,  5.0f, 1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
         { "중갑병",    "AllyHeavyTemplate", 150, 10.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png" },
+        { "페페",     "AllyPepeTemplate",     120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
+        { "포도",     "AllyGrapeTemplate",    120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
+        { "고양이",   "AllyCatTemplate",      120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
+        { "히토리",   "AllyHitoriTemplate",   250, 14.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png" },
+        { "치이카와", "AllyChiikawaTemplate", 50,  5.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };
