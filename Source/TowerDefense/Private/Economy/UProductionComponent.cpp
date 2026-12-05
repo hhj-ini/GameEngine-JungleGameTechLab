@@ -9,6 +9,7 @@
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/ATDPlayerController.h"
+#include "TowerDefense/Input/UCommandableComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -177,6 +178,12 @@ namespace TowerDefense {
             Unit->CopySpawnSettingsFrom(*Template);
             const auto* Capsule{Unit->GetCapsuleComponent()};
             Unit->SetActorLocation(Ground + FVector{0, 0, Capsule ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : mSpawnOffset.z});
+            const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
+            for (const auto& Part : Unit->GetComponents()) {
+                if (auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}; Command && Stats) {
+                    Command->SetHudIconPath(Stats->Portrait);
+                }
+            }
             Unit->FinishSpawning();
             UE_LOG(LogTemp, Log, "[Production] {}: produced {} from {}", Owner->GetName(), Unit->GetName(), TemplateName);
             return Unit;

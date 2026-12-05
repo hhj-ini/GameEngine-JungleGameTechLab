@@ -13,14 +13,9 @@ local groupKeys = {
 }
 local controlGroups = {}
 local lastGroup, groupRemaining = nil, 0
-local selectionChanged = false
-local lastHP, lastMaxHP
-local cardOrder, visibleCards = {}, {}
-local cardPage, cardPageText = 1, ""
-local cardsPerPage = 3
+local lastSelectionInfo
 local openingView = true
 local frontView
-local typeCounts, filterLabels = {}, {}
 
 local function applySelection(candidates, additive)
     if World.BattlefieldHUD then
@@ -47,8 +42,6 @@ local function applySelection(candidates, additive)
     if World.BattlefieldHUD then
         World.BattlefieldHUD.selectionTrace(selected)
     end
-    cardPage = 1
-    selectionChanged = true
 end
 
 local function removeUnit(id, silent)
@@ -60,36 +53,31 @@ local function removeUnit(id, silent)
     if not silent and World.BattlefieldHUD then
         World.BattlefieldHUD.selectionTrace(selected)
     end
-    selectionChanged = true
 end
 
-local function handleCardAction(action)
-    local filter = selected[action:match("^SelectType/(.+)$")]
-    if filter and filter.command:IsValid() then
-        local members = {}
-        for _, unit in pairs(selected) do
-            if unit.name == filter.name then
-                table.insert(members, unit.command)
+local function selectArmySlot(target)
+    if not target or not target:IsValid() then return end
+    local command = target:GetComponentByClass("UCommandableComponent")
+    if not command or not command:GetProperty("Selectable") then return end
+    if Input.IsDown(Key.Control) then
+        local name = command:GetProperty("UnitName")
+        local matching = {}
+        if selected[target.UUID] then
+            for _, member in pairs(selected) do
+                if member.name == name then table.insert(matching, member.command) end
+            end
+        else
+            for _, candidate in ipairs(World.FindComponentsByClass("UCommandableComponent")) do
+                if candidate:GetProperty("Selectable") and candidate:GetProperty("UnitName") == name then
+                    table.insert(matching, candidate)
+                end
             end
         end
-        if #members > 0 then
-            applySelection(members)
-        end
-        return
-    end
-    if action == "CardPage" then
-        local pages = math.max(1, math.ceil(#cardOrder / cardsPerPage))
-        cardPage = cardPage % pages + 1
-        return
-    end
-    local id = action:match("^SelectUnit/(.+)$")
-    local unit = selected[id]
-    if unit then
-        if Input.IsDown(Key.Shift) then
-            removeUnit(id)
-        else
-            applySelection({unit.command})
-        end
+        applySelection(matching)
+    elseif Input.IsDown(Key.Shift) and selected[target.UUID] then
+        removeUnit(target.UUID)
+    else
+        applySelection({command}, Input.IsDown(Key.Shift))
     end
 end
 
@@ -225,96 +213,24 @@ local function selectClickedUnit(x, y)
     clickRemaining = clickWindow
 end
 
-local function updateCards(hud, visible)
-    if selectionChanged then
-        cardOrder = {}
-        typeCounts = {}
-        for id, unit in pairs(selected) do
-            table.insert(cardOrder, id)
-            typeCounts[unit.name] = (typeCounts[unit.name] or 0) + 1
-        end
-        -- 체력이 변해도 칸 순서는 유지한다. 같은 병종끼리는 고유 ID로 정렬한다.
-        table.sort(cardOrder, function(a, b)
-            if selected[a].name == selected[b].name then
-                return a < b
-            end
-            return selected[a].name < selected[b].name
-        end)
-    end
-
-    local pages = math.max(1, math.ceil(#cardOrder / cardsPerPage))
-    cardPage = math.min(cardPage, pages)
-    local pageText = visible and pages > 1 and string.format("%d/%d >", cardPage, pages) or ""
-    if pageText ~= cardPageText and hud:SetStringProperty("CardPage", pageText) then
-        cardPageText = pageText
-    end
-
-    -- 같은 페이지에서 같은 병종은 한 번만 표시하고 수량은 선택 전체에서 센다.
-    local firstType = next(typeCounts)
-    local mixed = firstType and next(typeCounts, firstType)
-    local lastType
-    for slot = 1, cardsPerPage do
-        local id = visible and cardOrder[(cardPage - 1) * cardsPerPage + slot] or nil
-        local unit = selected[id]
-        local name = mixed and unit and unit.name or nil
-        local label = name and name ~= lastType and string.format("%s %d기", name, typeCounts[name]) or ""
-        lastType = name
-        if label ~= (filterLabels[slot] or "") and hud:SetStringProperty("TypeFilter" .. slot, label) then
-            filterLabels[slot] = label
-        end
-        local previous = visibleCards[slot]
-        if unit then
-            local maxHP = unit.health:GetProperty("MaxHP")
-            if not previous or previous.id ~= id or previous.hp ~= unit.hp or previous.maxHP ~= maxHP then
-                if hud:SetActorProperty("UnitCard" .. slot, unit.command.Owner) then
-                    visibleCards[slot] = {id = id, hp = unit.hp, maxHP = maxHP}
-                end
-            end
-        elseif previous and hud:SetActorProperty("UnitCard" .. slot, nil) then
-            visibleCards[slot] = nil
-        end
-    end
-end
-
-local function updateSelectionInfo(cardsVisible)
-    local count, single = 0, nil
+local function updateSelectionInfo()
+    local count, single, singleHP = 0, nil, nil
     for id, unit in pairs(selected) do
         local hp = unit.health and unit.health:IsValid() and unit.health:GetProperty("HP")
         if not hp or hp <= 0 or not unit.command:IsValid() or not unit.command:GetProperty("Selected") then
             removeUnit(id, true)
         else
-            count = count + 1
-            single = unit
-            unit.hp = hp
+            count, single, singleHP = count + 1, unit, hp
         end
-    end
-
-    local hud = World.GetHUD()
-    if not hud then
-        return
-    end
-    updateCards(hud, cardsVisible)
-
-    local hp, maxHP
-    if count == 1 then
-        hp, maxHP = single.hp, single.health:GetProperty("MaxHP")
-    end
-    if not selectionChanged and hp == lastHP and maxHP == lastMaxHP then
-        return
     end
 
     local text = ""
     if count == 1 then
-        text = string.format("%s   HP %.0f / %.0f", single.name, math.ceil(hp), math.ceil(maxHP))
-    elseif count > 1 then
-        local name = next(typeCounts)
-        local title = name and not next(typeCounts, name) and name or "선택 부대"
-        text = string.format("%s   %d기", title, count)
+        text = string.format("%s   HP %.0f / %.0f", single.name, math.ceil(singleHP), math.ceil(single.health:GetProperty("MaxHP")))
     end
-
-    if hud:SetStringProperty("SelectionInfo", text) then
-        lastHP, lastMaxHP = hp, maxHP
-        selectionChanged = false
+    local hud = World.GetHUD()
+    if hud and text ~= lastSelectionInfo and hud:SetStringProperty("SelectionInfo", text) then
+        lastSelectionInfo = text
     end
 end
 
@@ -345,11 +261,11 @@ local function handleInput(dt)
         openingView = not visitBase(false)
     end
 
-    local handled, hideCards
+    local handled
     if World.BattlefieldHUD then
-        handled, hideCards = World.BattlefieldHUD.handleInput(selected, handleCardAction, applySelection)
+        handled = World.BattlefieldHUD.handleInput(selected, selectArmySlot, applySelection)
     end
-    updateSelectionInfo(not hideCards)
+    updateSelectionInfo()
     if handled then
         clickRemaining, groupRemaining = 0, 0
         endGesture()
@@ -423,7 +339,7 @@ local function handleInput(dt)
                 end
             end
         end
-        updateSelectionInfo(true)
+        updateSelectionInfo()
         endGesture()
     elseif not Input.IsDown(Key.MouseLeft) then
         endGesture()

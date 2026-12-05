@@ -46,12 +46,14 @@ namespace TowerDefense::Balance
         Int32 Cost{};
         float BuildTime{};
         Int32 Footprint{};
+        const char* Icon{};
+        const char* Portrait{};
     };
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
     inline constexpr std::array<FUnitStats, 2> ProducibleUnits{ {
-        { "기본 병사", "AllyTemplate",       50,  5.0f, 1 },
-        { "중갑병",    "AllyHeavyTemplate", 150, 10.0f, 2 },
+        { "기본 병사", "AllyTemplate",       50,  5.0f, 1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
+        { "중갑병",    "AllyHeavyTemplate", 150, 10.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png" },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };

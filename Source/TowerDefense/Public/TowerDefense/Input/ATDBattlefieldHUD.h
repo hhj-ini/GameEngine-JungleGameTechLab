@@ -38,6 +38,14 @@ namespace TowerDefense {
         bool HandlePointerUp(const FVector2& Position, const FVector2& ViewportSize) override;
 
     private:
+        float GetHUDScale(const FVector2& Size) const;
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mCameraSpeed{1.0f};
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mZoomSpeed{1.0f};
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        bool mEdgeScroll{true};
+
         Engine::FWidgetRect GetMinimapRect(const FVector2& ViewportSize) const;
         void DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         bool SetMinimapBounds(const FVector4& Bounds);
@@ -86,22 +94,23 @@ namespace TowerDefense {
         FVector4 mPlacementHint{};
 
         void DrawPointerHint(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
+        void DrawHealthBars(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
+        bool SetHealthCardTarget(const CoreUObject::TObjectRef<Engine::AActor>& Target);
+        UPROPERTY(Transient, Setter = SetHealthCardTarget, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mHealthCardTarget{};
+        void DrawDeploymentGrid(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         void DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         CoreUObject::TObjectRef<Engine::UImage> mAttackCursorIcon{};
 
         /** @brief Lua에서 만든 선택 요약을 하단 위젯에 표시합니다. */
         bool SetSelectionInfo(const Core::FString& Text);
-        bool SetCardPage(const Core::FString& Text);
         bool SetProductionInfo(const Core::FString& Text);
         bool SetWaitingInfo(const Core::FString& Text);
         bool SetProductionProgress(float Progress);
-        bool SetTypeFilter1(const Core::FString& Text);
-        bool SetTypeFilter2(const Core::FString& Text);
-        bool SetTypeFilter3(const Core::FString& Text);
-        bool RefreshUnitCard(const Core::FString& Name, const CoreUObject::TObjectRef<Engine::AActor>& Unit);
-        bool SetUnitCard1(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
-        bool SetUnitCard2(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
-        bool SetUnitCard3(const CoreUObject::TObjectRef<Engine::AActor>& Unit);
+        void AddArmySlot();
+        void LayoutArmyGrid(const FVector2& Size) const;
+        void RefreshArmyGrid();
+        void DrawArmySelection(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         void RefreshSelection();
         bool SetBuildingInfo(const Core::FString& Text);
         bool SetUpgradeInfo(const Core::FString& Text);
@@ -111,12 +120,29 @@ namespace TowerDefense {
         bool SetStatusInfo(const Core::FString& Text);
         bool SetGoldText(const Core::FString& Text);
         bool SetBuildPrice(const Core::FString& Text);
+        void LayoutCommandCost(bool Build, const Core::FString& Price);
         bool SetActionPrice(const Core::FString& Text);
         bool SetActionIcon(const Core::FString& Name);
         bool SetTowerSelected(bool Selected);
+        bool SetBaseSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        std::array<CoreUObject::TObjectRef<Engine::UButton>, 4> mCommandButtons{};
+        static constexpr Int32 TrainSlots{6};
+        static constexpr Int32 FirstTrainButton{4};
+        static constexpr Int32 FirstQueueButton{FirstTrainButton + TrainSlots};
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, FirstQueueButton + 5> mCommandButtons{};
+        Int32 mTrainPage{};
+        void BindDeploymentControls();
+        void RefreshDeploymentControls();
+        void SetCommandTexture(const Core::FString& Widget, const Core::FString& Path);
+        bool GetDeploymentTooltip(const Engine::UButton* Button, Core::FString& Title, Core::FString& Detail) const;
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        bool mTrainMenu{};
+        std::array<Uint32, 5> mDisplayedOrders{};
+        Uint32 mPressedOrder{};
+        Int32 mRosterMask{-1};
+        Int32 mRosterGold{-1};
+        Int32 mRosterQueueCount{-1};
         CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};
         float mHoverSeconds{};
         bool SetBuildInfo(const Core::FString& Text);
@@ -132,24 +158,23 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetSelectionInfo, Meta = (LuaWritable = "true"))
         Core::FString mSelectionInfo{};
 
-        /** @brief 현재 페이지에 보이는 유닛입니다. 빈 참조를 받으면 해당 칸을 감춥니다. */
-        UPROPERTY(Transient, Setter = SetUnitCard1, Meta = (LuaWritable = "true"))
-        CoreUObject::TObjectRef<Engine::AActor> mUnitCard1{};
-        UPROPERTY(Transient, Setter = SetUnitCard2, Meta = (LuaWritable = "true"))
-        CoreUObject::TObjectRef<Engine::AActor> mUnitCard2{};
-        UPROPERTY(Transient, Setter = SetUnitCard3, Meta = (LuaWritable = "true"))
-        CoreUObject::TObjectRef<Engine::AActor> mUnitCard3{};
-        UPROPERTY(Transient, Setter = SetCardPage, Meta = (LuaWritable = "true"))
-        Core::FString mCardPage{};
-
-        UPROPERTY(Transient, Setter = SetTypeFilter1, Meta = (LuaWritable = "true"))
-        Core::FString mTypeFilter1{};
-        UPROPERTY(Transient, Setter = SetTypeFilter2, Meta = (LuaWritable = "true"))
-        Core::FString mTypeFilter2{};
-        UPROPERTY(Transient, Setter = SetTypeFilter3, Meta = (LuaWritable = "true"))
-        Core::FString mTypeFilter3{};
-
+        struct FArmySlot {
+            CoreUObject::TObjectRef<Engine::UButton> Button{};
+            CoreUObject::TObjectRef<Engine::UImage> Icon{};
+            CoreUObject::TObjectRef<Engine::UProgressBar> HealthBar{};
+            CoreUObject::TObjectRef<Engine::AActor> Unit{};
+            Core::FString IconPath{};
+            bool Selected{};
+        };
+        Core::TArray<FArmySlot> mArmySlots{};
+        size_t mArmyCount{};
+        mutable FVector2 mArmyLayoutSize{};
+        mutable size_t mArmyLayoutCount{static_cast<size_t>(-1)};
+        mutable bool mArmyLayoutDetail{};
+        CoreUObject::TObjectRef<Engine::UImage> mArmyPanel{};
         CoreUObject::TObjectRef<Engine::AActor> mPressedCardUnit{};
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mArmyClickTarget{};
 
         UPROPERTY(Transient, Setter = SetBuildingInfo, Meta = (LuaWritable = "true"))
         Core::FString mBuildingInfo{};
@@ -178,6 +203,8 @@ namespace TowerDefense {
         Core::FString mActionIcon{};
         UPROPERTY(Transient, Setter = SetTowerSelected, Meta = (LuaWritable = "true"))
         bool mTowerSelected{};
+        UPROPERTY(Transient, Setter = SetBaseSelected, Meta = (LuaWritable = "true"))
+        bool mBaseSelected{};
 
         UPROPERTY(Transient, Setter = SetResultTitle, Meta = (LuaWritable = "true"))
         Core::FString mResultTitle{};
@@ -209,6 +236,7 @@ namespace TowerDefense {
         /** @brief 버튼에서 완성된 클릭 한 건을 Lua 입력 단계로 넘깁니다. */
         UPROPERTY(Transient, Meta = (LuaReadable = "true", LuaWritable = "true"))
         Core::FString mPendingAction{};
+        int mHomeHealthPercent{-2};
 
         CoreUObject::TObjectRef<Engine::UPanelWidget> mRootPanel{};
         CoreUObject::TObjectRef<Engine::UTextBlock> mSelectionLabel{};

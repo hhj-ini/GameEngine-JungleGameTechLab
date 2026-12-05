@@ -2,7 +2,8 @@ Game-icons.net
 License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
 https://creativecommons.org/licenses/by/3.0/
 
-Original white-on-transparent PNGs. Filenames changed for use in TowerDefense.
+The icons listed below are white-on-transparent PNGs from
+Game-icons.net. Filenames were changed for use in TowerDefense.
 
 Infantry.png - Visored helm by Lorc
 https://game-icons.net/1x1/lorc/visored-helm.html
@@ -21,3 +22,25 @@ https://game-icons.net/1x1/lorc/on-target.html
 
 Stop.png - Plain square by Delapouite
 https://game-icons.net/1x1/delapouite/plain-square.html
+
+HomeCompass.png - Compass by Lorc
+https://game-icons.net/1x1/lorc/compass.html
+
+SelectArmy.png - Backup by Lorc
+https://game-icons.net/1x1/lorc/backup.html
+
+Original TowerDefense artwork
+
+HeavyInfantry, Headquarters, Deploy, Back and Cancel were drawn for this game.
+
+UI/Portraits/Infantry.png - Visored helm by Lorc, CC BY 3.0
+https://game-icons.net/1x1/lorc/visored-helm.html
+UI/Portraits/HeavyInfantry.png - Closed barbute by Delapouite, CC BY 3.0
+https://game-icons.net/1x1/delapouite/closed-barbute.html
+Both portraits are cropped to the visible silhouette and centered.
+
+UI/Portraits/Headquarters.png - Medieval gate by Delapouite, CC BY 3.0
+https://game-icons.net/1x1/delapouite/medieval-gate.html
+UI/Portraits/Tower.png - Stone tower by Lorc, CC BY 3.0
+https://game-icons.net/1x1/lorc/stone-tower.html
+Building silhouettes are scaled and optically centered on transparent canvases.
