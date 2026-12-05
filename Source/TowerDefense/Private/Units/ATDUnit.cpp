@@ -1041,7 +1041,7 @@ namespace TowerDefense {
         mHitAnimation = Template.mHitAnimation;
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
-        mDeathImpulse = Template.mDeathImpulse;
+        mDeathPushSpeed = Template.mDeathPushSpeed;
         mUseRagdoll = Template.mUseRagdoll;
         mSkillAnimation = Template.mSkillAnimation;
         mSkillCooldown = Template.mSkillCooldown;
@@ -1365,36 +1365,19 @@ namespace TowerDefense {
 
         Direction = Direction / Direction.Length();
 
-        // 2) 맞은 점 = 몸 중심에서 공격자 쪽으로 캡슐 반지름만큼, 가슴 높이. 예: 중심 (1.5,0,0.9) → (1.2,0,1.3).
-        constexpr float CapsuleRadius{0.3f};
-        constexpr float ChestAboveCenter{0.4f};
-        const FVector HitPoint{GetActorLocation() - Direction * CapsuleRadius + FVector{0.0f, 0.0f, ChestAboveCenter}};
-
-        // 3) 맞은 점에서 가장 가까운 물리 바디의 뼈를 맞은 뼈로 씁니다. 이 에셋은 바디 13개(골반·척추·머리·팔·손·다리·발)입니다.
-        Core::FString HitBone{};
-        float BestDistance{std::numeric_limits<float>::max()};
+        // 2) 몸의 모든 바디에 같은 속도를 줍니다(무게 무시). 살짝 위로(0.3) 띄워야 바닥 마찰에 바로 붙지 않고 뒤로 넘어갑니다.
+        //    예: 방향 (1,0,0), 속도 2 → (1.92, 0, 0.58)m/s. 30kg 몸통도 0.16kg 귀도 같은 속도라 몸이 한 덩어리로 쓰러집니다.
+        FVector Velocity{Direction + FVector{0.0f, 0.0f, 0.3f}};
+        Velocity = Velocity / Velocity.Length() * mDeathPushSpeed;
+        Int32 Pushed{};
 
         for (const auto& BodySetup : PhysicsAsset->mSkeletalBodySetups) {
-            FTransform BoneTransform{};
-
-            if (BodySetup == nullptr || !Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex(BodySetup->GetBoneName()), BoneTransform)) {
-                continue;
-            }
-
-            const float Distance{(BoneTransform.mLocation - HitPoint).Length()};
-
-            if (Distance < BestDistance) {
-                BestDistance = Distance;
-                HitBone = BodySetup->GetBoneName();
+            if (BodySetup != nullptr && Mesh->AddImpulseToBody(BodySetup->GetBoneName(), Velocity, true)) {
+                ++Pushed;
             }
         }
 
-        // 4) 그 뼈를 맞은 점에서 밉니다. 살짝 위로(0.3) 띄워야 바닥 마찰에 바로 붙지 않고 뒤로 넘어갑니다.
-        FVector ImpulseDirection{Direction + FVector{0.0f, 0.0f, 0.3f}};
-        ImpulseDirection = ImpulseDirection / ImpulseDirection.Length();
-        const bool Pushed{!HitBone.empty() && Mesh->AddImpulseAtLocationToBody(HitBone, ImpulseDirection * mDeathImpulse, HitPoint)};
-        UE_LOG(LogTemp, Log, "[Ragdoll] {}: hit bone {} ({:.2f}m from hit point), push ({:.2f},{:.2f}) x {:.1f} {}", GetName(), HitBone, BestDistance,
-            Direction.x, Direction.y, mDeathImpulse, Pushed ? "ok" : "failed");
+        UE_LOG(LogTemp, Log, "[Ragdoll] {}: push ({:.2f},{:.2f}) at {:.1f}m/s, {} bodies", GetName(), Direction.x, Direction.y, mDeathPushSpeed, Pushed);
     }
 
     bool TowerDefense::ATDUnit::EnableRagdoll() {

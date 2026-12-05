@@ -514,11 +514,12 @@ namespace TowerDefense {
         float mSoundVolume{0.8f};
 
         /**
-         * @brief 죽을 때 맞은 뼈에 주는 충격량(kg·m/s)입니다.
-         * @details 언리얼 UDamageType::DamageImpulse 기본값 800(cm 단위)을 미터로 바꾼 8에서 시작합니다.
+         * @brief 죽을 때 몸 전체에 주는 속도(m/s)입니다. 공격자 반대쪽으로, 살짝 위로 밉니다.
+         * @details 언리얼 AddImpulse(bVelChange = true)처럼 무게와 상관없이 같은 속도가 붙습니다.
+         *          예전처럼 뼈 하나에 충격량 8을 주면 0.16kg 귀는 8 ÷ 0.16 = 50m/s로 날아갔습니다. 지금은 몸 전체가 2m/s로 넘어갑니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Ragdoll")
-        float mDeathImpulse{8.0f};
+        float mDeathPushSpeed{2.0f};
 
         /**
          * @brief 죽을 때 래그돌을 켤지입니다. 끄면 죽음 애니메이션만 재생합니다.
