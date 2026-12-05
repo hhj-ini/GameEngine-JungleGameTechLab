@@ -216,7 +216,7 @@ namespace TowerDefense {
         auto& I = *mImpl;
         if (!I.Output) return;
         std::wstring key{Event};
-        if (key.size() > 4 && key.ends_with(L".wav")) key.resize(key.size() - 4);
+        if (key.ends_with(L".wav")) key = EventName(std::filesystem::path(key).stem().wstring());
         const auto found = I.Events.find(key);
         if (found == I.Events.end()) {
             if (I.ReportedMissing.insert(key).second)

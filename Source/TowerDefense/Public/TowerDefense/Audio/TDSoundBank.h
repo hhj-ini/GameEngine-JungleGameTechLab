@@ -36,7 +36,7 @@ namespace TowerDefense {
         void SetView(const FMatrix& ViewProjection, const FVector2& Size);
 
         /**
-         * @param Event    이벤트 이름. `.wav`가 붙어 있어도 된다.
+         * @param Event    이벤트 이름 또는 Content 기준 WAV 경로. 경로는 파일 이름으로 이벤트를 찾는다.
          * @param Volume   효과음 설정값(0~100).
          * @param Location 전장 위치. 없으면 화면 안으로 본다.
          * @param Cooldown 같은 이벤트를 다시 재생하기까지 기다릴 초. 대사의 반복을 막을 때 쓴다.
