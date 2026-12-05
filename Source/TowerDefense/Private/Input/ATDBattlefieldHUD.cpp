@@ -29,8 +29,10 @@
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/ATDTower.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
@@ -292,21 +294,23 @@ namespace TowerDefense {
             const auto* Actor{Target.Get()};
             const auto* Health{Combat::FindHealth(Actor)};
             const char* icon = Actor ? FindCombatIcon(*Actor) : nullptr;
-            if (icon && Health && Health->GetTeam() == ETeam::Ally)
+            const bool allied = Health && Health->GetTeam() == ETeam::Ally;
+            const bool alliedTower = allied && CoreUObject::Cast<ATDTower>(Actor);
+            if (alliedTower && icon)
                 SetCommandTexture("SelectedTowerIcon", icon);
-            if (Actor && (!Health || Health->GetTeam() != ETeam::Ally)) {
-                if (icon && GetWorld()->GetAssets()) {
-                    Core::FString error;
-                    Texture = GetWorld()->GetAssets()->LoadTexture(Core::FilePath::FromUtf8(icon), error);
-                }
-                for (const auto& Part : Actor->GetComponents()) {
-                    if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}) {
-                        Core::FString Error;
-                        if (auto* Assets{GetWorld()->GetAssets()})
-                            Texture = Assets->LoadTexture(Core::FilePath::FromUtf8(Command->GetHudIconPath()), Error);
-                        break;
+            if (Actor && !alliedTower && !(allied && CoreUObject::Cast<ATDBase>(Actor))) {
+                Core::FString path{icon ? icon : ""};
+                if (path.empty()) {
+                    for (const auto& Part : Actor->GetComponents()) {
+                        if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}) {
+                            path = Command->GetHudIconPath();
+                            break;
+                        }
                     }
                 }
+                Core::FString error;
+                if (auto* assets{GetWorld()->GetAssets()}; assets && !path.empty())
+                    Texture = assets->LoadTexture(Core::FilePath::FromUtf8(path), error);
             }
             Portrait->SetTexture(Texture);
             ShowDecoration("SelectionPortrait", Texture != nullptr);
