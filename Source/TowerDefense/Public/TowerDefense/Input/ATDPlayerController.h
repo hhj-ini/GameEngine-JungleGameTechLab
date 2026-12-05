@@ -159,6 +159,10 @@ namespace TowerDefense {
         // 선행 타워가 부서지면 다시 잠기므로 매 프레임 갱신합니다. mTowerLock은 지금 고른 종류(mTowerName)의 것입니다.
         void RefreshTechLocks();
 
+        // 설치 중인 타워의 실제 모양 미리보기(ATDTowerPreview)입니다. Feet가 nullptr이면 숨깁니다. Blocked면 빨갛게 보입니다.
+        void UpdateTowerPreview(const FVector* Feet, bool Blocked);
+        CoreUObject::TObjectRef<Engine::AActor> mTowerPreview{};
+
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Core::FString mTowerLock{};
 

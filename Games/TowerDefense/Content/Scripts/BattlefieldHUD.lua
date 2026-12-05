@@ -320,13 +320,11 @@ local function showPreview(center, size, blocked, troop)
         hidePreviewModel()
         return
     end
+    -- 타워 모양 미리보기는 컨트롤러가 그립니다(ATDTowerPreview). 맵의 옛 상자 모델은 쓰지 않습니다.
+    hidePreviewModel()
     if troop then
-        hidePreviewModel()
         hideMark(range)
         return
-    elseif previewModel and previewModel:IsValid() then
-        previewModel:SetActorLocation(center)
-        previewModel:SetVisible(true)
     end
     showRange(center, controller:GetProperty("TowerPreviewRange"))
 end

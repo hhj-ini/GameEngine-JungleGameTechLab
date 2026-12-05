@@ -10,6 +10,7 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/TowerDefenseTech.h"
+#include "TowerDefense/Combat/ATDTowerPreview.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -309,6 +310,29 @@ namespace TowerDefense {
         RefreshTechLocks();
     }
 
+    void ATDPlayerController::UpdateTowerPreview(const FVector* Feet, bool Blocked) {
+        auto* Preview{CoreUObject::Cast<ATDTowerPreview>(mTowerPreview.Get())};
+
+        if (Feet == nullptr || mPlacingTowerClass == nullptr) {
+            if (Preview != nullptr) {
+                Preview->HideTower();
+            }
+            return;
+        }
+
+        // 처음 보일 때 만들고, 이후엔 같은 액터를 옮겨 씁니다.
+        if (Preview == nullptr) {
+            Engine::UWorld* World{GetWorld()};
+            Preview = World != nullptr ? CoreUObject::Cast<ATDTowerPreview>(World->SpawnActor(ATDTowerPreview::StaticClass())) : nullptr;
+            if (Preview == nullptr) {
+                return;
+            }
+            mTowerPreview = CoreUObject::MakeObjectRef(static_cast<Engine::AActor*>(Preview));
+        }
+
+        Preview->ShowTower(mPlacingTowerClass, *Feet, Blocked);
+    }
+
     void ATDPlayerController::RefreshTechLocks() {
         const auto* Mode{ATDGameMode::Get(this)};
         const auto Lock = [Mode](std::string_view ClassName) {
@@ -396,9 +420,11 @@ namespace TowerDefense {
         const FVector Anchor{Cell.x, Cell.y, Cell.z};
         FVector Center;
         if (!ResolveDeployment(Anchor, mFootprint, mTrainingIndex < 0, Center, mPlacementReason)) {
+            UpdateTowerPreview(nullptr, false);
             return false;
         }
         if (mTrainingIndex >= 0) {
+            UpdateTowerPreview(nullptr, false);
             auto* Base{ProductionBase(this)};
             auto* Production{Base ? Base->GetProductionComponent() : nullptr};
             if (!Production) {
@@ -428,7 +454,10 @@ namespace TowerDefense {
             CancelPlacing();
             return true;
         }
-        if (!Mode->CanPlaceTower(mPlacingTowerClass, mPlacingCost, Center, mPlacementReason)) {
+        const bool Placeable{Mode->CanPlaceTower(mPlacingTowerClass, mPlacingCost, Center, mPlacementReason)};
+        // 놓을 수 없는 칸이어도 모양은 빨갛게 보여 줘, 어떤 타워를 어디에 놓으려는지 알 수 있게 합니다.
+        UpdateTowerPreview(&Center, !Placeable);
+        if (!Placeable) {
             return false;
         }
         if (Cell.w == 0.0f) {
@@ -452,6 +481,7 @@ namespace TowerDefense {
         mPlacingTowerClass = nullptr;
         mPlacingCost = -1;
         mPlacementReason.clear();
+        UpdateTowerPreview(nullptr, false);
         // 다음 건설은 버튼이 다시 종류를 고릅니다. 그 전까지 TowerName·TowerCost는 기본(경비탑)을 가리킵니다.
         mTowerIndex = 0;
         ApplyTowerKind();
