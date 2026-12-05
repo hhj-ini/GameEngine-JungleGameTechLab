@@ -149,6 +149,29 @@ namespace TowerDefense::Balance
         return &TankTowerLevels[static_cast<std::size_t>(Level - 1)];
     }
 
+    // 버프탑(공격력 증가탑) 단계입니다. 공격하지 않고, 반경(Range) 안 아군 타워·유닛의 피해를 키웁니다.
+    // Damage = 피해 배율(1.25면 25% 증가), Cooldown = 버프를 다시 거는 간격(초)입니다.
+    inline constexpr std::array<FTowerLevelStats, 3> BuffTowerLevels{ {
+        { 0,   5.0f, 1.25f, 0.5f, 1.0f },
+        { 90,  5.5f, 1.4f,  0.5f, 1.4f },
+        { 180, 6.0f, 1.6f,  0.5f, 1.8f },
+    } };
+
+    static_assert(BuffTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindBuffTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &BuffTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 버프는 다시 걸지 않으면 이만큼 뒤에 풀립니다. 반경을 벗어난 아군은 곧 원래 피해로 돌아갑니다.
+    inline constexpr float BuffLingerSeconds{ 1.0f };
+
     struct FTowerKind
     {
         const char* DisplayName{};
@@ -160,13 +183,14 @@ namespace TowerDefense::Balance
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
-    inline constexpr std::array<FTowerKind, 6> BuildableTowers{ {
+    inline constexpr std::array<FTowerKind, 7> BuildableTowers{ {
         { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
         { "치유탑",   "ATDHealingTower", 100,            5.0f },
         { "벌레탑",   "ATDDroneTower",   200,            8.0f },
         { "레이저탑", "ATDLaserTower",   200,            7.0f },
         { "장판탑",   "ATDPoolTower",    100,            3.5f },
         { "몸빵탑",   "ATDTankTower",    110,            0.0f },
+        { "버프탑",   "ATDBuffTower",    200,            5.0f },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };
