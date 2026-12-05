@@ -511,6 +511,14 @@ namespace TowerDefense {
         Core::FString mDeathEffect{"Particles/PS_UnitDeath.masset"};
 
         /**
+         * @brief 캐릭터마다 다른 공격 이펙트입니다(맵 템플릿에서 정함). 비어 있으면 없습니다.
+         * @details 공격이 맞는 프레임(AttackHit)에 목표 몸 가운데에 띄웁니다. 예: 피카츄는 노란 전기, 포도는 보라 즙.
+         *          CharacterTest의 Q(헛스윙)에서는 목표가 없으니 내 앞 1.2m에 띄웁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        Core::FString mAttackEffect{};
+
+        /**
          * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Sound")

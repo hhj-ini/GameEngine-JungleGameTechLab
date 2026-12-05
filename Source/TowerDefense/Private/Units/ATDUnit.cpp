@@ -1063,6 +1063,7 @@ namespace TowerDefense {
         mSpawnEffect = Template.mSpawnEffect;
         mHitEffect = Template.mHitEffect;
         mDeathEffect = Template.mDeathEffect;
+        mAttackEffect = Template.mAttackEffect;
         mMoveSound = Template.mMoveSound;
         mMoveLoopSound = Template.mMoveLoopSound;
         mSoundVolume = Template.mSoundVolume;
@@ -1185,6 +1186,8 @@ namespace TowerDefense {
         if (Action == "Attack") {
             PlayOneShot(mAttackAnimation);
             PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
+            // 목표가 없는 헛스윙이라 내 앞(+X) 1.2m, 몸 높이에 공격 이펙트를 띄웁니다.
+            SpawnEffectAt(mAttackEffect, GetActorLocation() + GetActorTransform().mRotation.ForwardVector() * 1.2f, 1.5f);
         } else if (Action == "Hit") {
             PlayOneShot(mHitAnimation);
         } else if (Action == "Death") {
@@ -1298,6 +1301,11 @@ namespace TowerDefense {
         if (TowerDefense::UAttackComponent* Attack{mAttack.Get()}) {
             UE_LOG(LogTemp, Log, "[Unit] {}: AttackHit -> Fire", GetName());
             PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
+
+            // 캐릭터 공격 이펙트는 맞는 쪽 몸 가운데에 띄웁니다. 피해를 넣기 전에 띄워야 목표가 이번 공격에 죽어도 위치를 압니다.
+            if (const Engine::AActor* Target{GetValidTarget()}) {
+                SpawnEffectAt(mAttackEffect, Target->GetActorLocation(), 1.5f);
+            }
             Attack->Fire();
         }
     }
