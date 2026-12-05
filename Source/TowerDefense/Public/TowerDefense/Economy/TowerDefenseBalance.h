@@ -107,6 +107,32 @@ namespace TowerDefense::Balance
     inline constexpr float LaserMaxRamp{ 2.0f };
     inline constexpr float LaserRampSeconds{ 2.5f };
 
+    // 장판탑 단계입니다. Range = 장판을 까는 사거리, Damage = 장판 위 초당 피해(DPS), Cooldown = 장판을 새로 까는 간격(초).
+    inline constexpr std::array<FTowerLevelStats, 3> PoolTowerLevels{ {
+        { 0,   7.0f, 10.0f, 5.0f, 1.0f },
+        { 85,  8.0f, 16.0f, 4.5f, 1.4f },
+        { 165, 9.0f, 25.0f, 4.0f, 1.8f },
+    } };
+
+    static_assert(PoolTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindPoolTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &PoolTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 장판 공통 수치입니다. 장판은 PoolDuration 동안 남아 PoolTickInterval마다 위에 선 적에게 피해를 나눠 넣습니다.
+    // 체력이 적은 적일수록 더 아프게, 잃은 체력 비율만큼 최대 PoolMissingHPBonus배까지 피해가 오릅니다.
+    inline constexpr float PoolRadius{ 1.75f };          // m
+    inline constexpr float PoolDuration{ 4.5f };         // 초
+    inline constexpr float PoolTickInterval{ 0.25f };    // 초
+    inline constexpr float PoolMissingHPBonus{ 1.5f };
+
     struct FTowerKind
     {
         const char* DisplayName{};
@@ -118,11 +144,12 @@ namespace TowerDefense::Balance
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
-    inline constexpr std::array<FTowerKind, 4> BuildableTowers{ {
+    inline constexpr std::array<FTowerKind, 5> BuildableTowers{ {
         { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
         { "치유탑",   "ATDHealingTower", 120,            5.0f },
         { "벌레탑",   "ATDDroneTower",   150,            8.0f },
         { "레이저탑", "ATDLaserTower",   140,            7.0f },
+        { "장판탑",   "ATDPoolTower",    130,            7.0f },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };

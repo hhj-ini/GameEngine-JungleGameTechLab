@@ -117,7 +117,7 @@ namespace TowerDefense {
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑 건설, 4 치유탑 건설, 5 벌레탑 건설, 6 레이저탑 건설
-        std::array<CoreUObject::TObjectRef<Engine::UButton>, 7> mCommandButtons{};
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, 8> mCommandButtons{};
         CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};
         float mHoverSeconds{};
         bool SetBuildInfo(const Core::FString& Text);
@@ -132,6 +132,9 @@ namespace TowerDefense {
         bool SetLaserBuildInfo(const Core::FString& Text);
         bool SetLaserBuildPrice(const Core::FString& Text);
         bool SetLaserBuildEnabled(bool Enabled);
+        bool SetPoolBuildInfo(const Core::FString& Text);
+        bool SetPoolBuildPrice(const Core::FString& Text);
+        bool SetPoolBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
@@ -236,6 +239,14 @@ namespace TowerDefense {
         Core::FString mLaserBuildPrice{};
         UPROPERTY(Transient, Setter = SetLaserBuildEnabled, Meta = (LuaWritable = "true"))
         bool mLaserBuildEnabled{true};
+
+        /** @brief 레이저탑 왼쪽 칸(5번)의 장판탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetPoolBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mPoolBuildInfo{};
+        UPROPERTY(Transient, Setter = SetPoolBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mPoolBuildPrice{};
+        UPROPERTY(Transient, Setter = SetPoolBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mPoolBuildEnabled{true};
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};

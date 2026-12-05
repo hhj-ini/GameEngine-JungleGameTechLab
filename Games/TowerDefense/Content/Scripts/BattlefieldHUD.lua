@@ -386,6 +386,17 @@ local function refreshSelectionPanel(selected)
         show("LaserBuildPrice", tostring(laserCost) .. (affordable and "" or " 부족"))
         show("LaserBuildEnabled", affordable)
     end
+    -- 장판탑 건설은 레이저탑 왼쪽 칸(5번)입니다. 다른 버튼과 겹치지 않으므로 설치 중에만 숨깁니다.
+    local poolCost = controller:GetProperty("PoolTowerCost")
+    if locked or inspectedHealth or placing or poolCost < 0 then
+        show("PoolBuildInfo", "")
+        show("PoolBuildPrice", "")
+    else
+        local affordable = gold >= poolCost
+        show("PoolBuildInfo", controller:GetProperty("PoolTowerName") .. " 건설")
+        show("PoolBuildPrice", tostring(poolCost) .. (affordable and "" or " 부족"))
+        show("PoolBuildEnabled", affordable)
+    end
     if locked or inspectedHealth then
         show("BuildInfo", "")
         show("BuildPrice", "")
@@ -542,7 +553,7 @@ local function handleInput(selected, handleCardAction, applySelection)
     if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
         controller:SetBoolProperty("AttackTargeting", false)
         handleCardAction(pending)
-    elseif pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" then
+    elseif pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         rejectedX, rejectedY, rejectedReason = nil, nil, nil
@@ -550,7 +561,7 @@ local function handleInput(selected, handleCardAction, applySelection)
             -- 설치 중에는 경비탑 칸이 "건설 취소"이고 치유탑 칸은 숨어 있습니다.
             controller:SetBoolProperty("PlacementActive", false)
         else
-            local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower", BuildLaser = "ATDLaserTower"})[pending] or "ATDTower"
+            local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower", BuildLaser = "ATDLaserTower", BuildPool = "ATDPoolTower"})[pending] or "ATDTower"
             controller:SetStringProperty("RequestedTower", towerClass)
             controller:SetBoolProperty("PlacementActive", true)
         end
