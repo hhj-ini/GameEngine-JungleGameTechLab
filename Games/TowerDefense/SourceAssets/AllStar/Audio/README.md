@@ -28,6 +28,7 @@
 | `Gemini/Gemini_Death_01.wav` | `Future Hologram Turn Off_02.wav` | Shapeforms | `ATDGemini::HandleDeath` |
 | `Claude/Claude_Death_01.wav` | `EXPLDsgn_Anime Explosion 1.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaude::HandleDeath` |
 | `ChromeDino/Dino_Death_01.wav` | `hit.ogg` | Chromium (BSD) | `ATDChromeDino::HandleDeath`. 원작도 게임 오버 때 충돌음을 낸다 |
+| `Santa/Santa_Bonus_01.wav` | `MAGMisc_Magic Christmas Bells 2` | Sonniss GDC | 산타 연출용. 아직 재생하는 코드 없음 |
 
 UI 소리는 `Content/Audio/UI/`에 둔다. 예전 임시 `Confirm.wav`, `Denied.wav`, `Wave.wav`는 같은 이벤트의 변형으로 섞이지 않도록 지웠다. `Deploy.wav`는 그대로 쓴다.
 
