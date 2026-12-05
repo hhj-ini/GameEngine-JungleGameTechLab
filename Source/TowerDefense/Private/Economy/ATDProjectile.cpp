@@ -11,7 +11,9 @@
 
 namespace {
     constexpr const char* MeshComponentName{ "ProjectileMesh" };
-    constexpr float MeshScale{ 0.25f };
+    constexpr const char* MeshPath{ "Meshes/Gizmo/SM_Gizmo.masset" };
+    // 화살표 하나가 1m인 메시라 0.5배면 축마다 0.5m입니다.
+    constexpr float MeshScale{ 0.5f };
 }
 
 namespace TowerDefense {
@@ -27,8 +29,8 @@ namespace TowerDefense {
 
         auto Mesh{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
         Mesh->SetName(MeshComponentName);
-        Mesh->SetPrimitiveType(Engine::EPrimitiveType::Sphere);
-        Mesh->SetMaterialPath("Materials/AttackRed.masset");
+        // 에디터 이동 기즈모(X 빨강, Y 초록, Z 파랑 화살표) 모양 메시입니다. 색은 메시 정점 색이라 머티리얼을 덮어쓰지 않습니다.
+        Mesh->SetMeshPath(MeshPath);
         Mesh->SetTransform(FTransform{ FVector{}, FQuat{}, FVector{ MeshScale, MeshScale, MeshScale } });
         Mesh->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
         Mesh->SetRaycastEnabled(false);
