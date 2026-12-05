@@ -144,8 +144,12 @@ void FLuaRuntime::ReloadChangedScripts() {
     }
 }
 
-void FLuaRuntime::SetFrameInput(const Core::FInput& Input, const FRay* PointerRay, const FSceneView* PointerView) {
+void FLuaRuntime::SetFrameInput(const Core::FInput& Input, const FRay* PointerRay, const FSceneView* PointerView, const FVector2& ViewportSize) {
     mFrameInput = Input;
+    mViewportSize = ViewportSize;
+    if (PointerView && (mViewportSize.x <= 0 || mViewportSize.y <= 0)) {
+        mViewportSize = PointerView->mSize;
+    }
     mPointerRay = PointerRay != nullptr ? std::optional<FRay>{*PointerRay} : std::nullopt;
     mPointerView = PointerView != nullptr ? std::optional<FSceneView>{*PointerView} : std::nullopt;
 }

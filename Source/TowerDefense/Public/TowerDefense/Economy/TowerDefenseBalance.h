@@ -14,15 +14,17 @@ namespace TowerDefense::Balance
         float Range{};
         float Damage{};
         float Cooldown{};
+        // 맵에 정한 1단계 최대 체력에 곱하는 배율입니다.
+        float MaxHPScale{ 1.0f };
     };
 
     inline constexpr Int32 TowerBuildCost{ 100 };
 
-    
+
     inline constexpr std::array<FTowerLevelStats, 3> TowerLevels{ {
-        { 0,   6.0f, 10.0f, 1.0f  },
-        { 60,  8.0f, 16.0f, 0.9f  },
-        { 120, 9.0f, 25.0f, 0.75f },
+        { 0,   6.0f, 10.0f, 1.0f,  1.0f },
+        { 60,  8.0f, 16.0f, 0.9f,  1.4f },
+        { 120, 9.0f, 25.0f, 0.75f, 1.8f },
     } };
 
     inline constexpr Int32 TowerMaxLevel{ static_cast<Int32>(TowerLevels.size()) };
@@ -38,6 +40,79 @@ namespace TowerDefense::Balance
         return &TowerLevels[static_cast<std::size_t>(Level - 1)];
     }
 
+    // 치유탑 단계입니다. Damage는 한 번에 채우는 체력, Cooldown은 치유 간격(초)으로 읽습니다.
+    inline constexpr std::array<FTowerLevelStats, 3> HealingTowerLevels{ {
+        { 0,   5.0f, 8.0f,  1.0f, 1.0f },
+        { 70,  6.0f, 14.0f, 1.0f, 1.4f },
+        { 140, 7.0f, 22.0f, 1.0f, 1.8f },
+    } };
+
+    static_assert(HealingTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindHealingTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &HealingTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 자폭 벌레탑 단계입니다. Range는 적을 찾아 벌레를 내보내는 반경, Damage는 벌레 한 마리의 폭발 피해, Cooldown은 벌레 생산 간격(초)으로 읽습니다.
+    inline constexpr std::array<FTowerLevelStats, 3> DroneTowerLevels{ {
+        { 0,   8.0f,  30.0f, 4.0f, 1.0f },
+        { 80,  9.0f,  45.0f, 3.5f, 1.4f },
+        { 160, 10.0f, 65.0f, 3.0f, 1.8f },
+    } };
+
+    static_assert(DroneTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindDroneTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &DroneTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 자폭 벌레 공통 수치입니다(코드 이름은 Drone).
+    inline constexpr float DroneSpeed{ 4.0f };          // m/s. 내달릴 땐 1.4배, 멈칫하는 시간을 합치면 평균 약 4m/s입니다.
+    inline constexpr float DroneSplashRadius{ 1.5f };   // 폭발 반경(m)
+    inline constexpr float DroneLifetime{ 15.0f };      // 표적을 못 찾으면 이 시간 뒤 사라집니다.
+    inline constexpr Int32 DroneMaxActive{ 3 };         // 타워 하나가 동시에 띄우는 최대 수
+
+    struct FTowerKind
+    {
+        const char* DisplayName{};
+        // 설치할 때 만들 ATDTower 계열 클래스 이름입니다.
+        const char* ClassName{};
+        Int32 Cost{};
+        // 설치 미리보기에 그릴 사거리입니다. 1단계 Range와 같게 둡니다.
+        float PreviewRange{};
+    };
+
+    // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
+    inline constexpr std::array<FTowerKind, 3> BuildableTowers{ {
+        { "경비탑", "ATDTower",        TowerBuildCost, 6.0f },
+        { "치유탑", "ATDHealingTower", 120,            5.0f },
+        { "벌레탑", "ATDDroneTower",   150,            8.0f },
+    } };
+
+    inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };
+
+    inline const FTowerKind* FindBuildableTower(Int32 Index)
+    {
+        if (Index < 0 || Index >= BuildableTowerCount)
+        {
+            return nullptr;
+        }
+
+        return &BuildableTowers[static_cast<std::size_t>(Index)];
+    }
+
     struct FUnitStats
     {
         const char* DisplayName{};
@@ -45,12 +120,15 @@ namespace TowerDefense::Balance
         const char* TemplateName{};
         Int32 Cost{};
         float BuildTime{};
+        Int32 Footprint{};
+        const char* Icon{};
+        const char* Portrait{};
     };
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
     inline constexpr std::array<FUnitStats, 2> ProducibleUnits{ {
-        { "보병",   "AllyTemplate",      50,  5.0f  },
-        { "중장병", "AllyHeavyTemplate", 150, 10.0f },
+        { "기본 병사", "AllyTemplate",       50,  5.0f, 1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
+        { "중갑병",    "AllyHeavyTemplate", 150, 10.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png" },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };

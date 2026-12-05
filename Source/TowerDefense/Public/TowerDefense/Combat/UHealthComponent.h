@@ -49,6 +49,8 @@ namespace TowerDefense {
         float GetHP() const;
         float GetMaxHP() const;
         void SetMaxHP(float MaxHP);
+        /** @brief 최대 HP를 넘지 않게 회복합니다. 이미 죽었으면 무시합니다. */
+        void Heal(float Amount);
 
         Int32 GetBounty() const;
         bool IsDead() const;

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "Core/Literals/QuantityTypes.h"
+#include "Core/Math/FVector2.h"
 
 #include "CoreUObject/TObjectRef.h"
 
@@ -266,9 +267,10 @@ namespace Engine {
          * @param[in] DeltaTime 이전 갱신 이후의 경과 시간이며 초 단위입니다.
          * @param[in] PointerRay Lua 입력에 전달할 월드 광선이며, 사용할 수 없으면 nullptr입니다.
          * @param[in] PointerView 광선을 만든 화면 뷰입니다. 화면 영역 질의에 사용합니다.
+         * @param[in] ViewportSize 포인터 포획 여부와 관계없이 현재 게임 화면의 픽셀 크기입니다.
          * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
          */
-        bool Input(const Core::FInput& Input, float DeltaTime, const FRay* PointerRay = nullptr, const Engine::FSceneView* PointerView = nullptr);
+        bool Input(const Core::FInput& Input, float DeltaTime, const FRay* PointerRay = nullptr, const Engine::FSceneView* PointerView = nullptr, const FVector2& ViewportSize = {});
 
         /**
          * @brief 실행 중인 월드의 카메라 관리자를 반환합니다.
