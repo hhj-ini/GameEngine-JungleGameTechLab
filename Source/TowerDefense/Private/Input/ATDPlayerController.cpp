@@ -253,6 +253,15 @@ namespace TowerDefense {
             } else if (Core::FString{Kind.ClassName} == "ATDDroneTower") {
                 mDroneTowerName = Kind.DisplayName;
                 mDroneTowerCost = Kind.Cost;
+            } else if (Core::FString{Kind.ClassName} == "ATDLaserTower") {
+                mLaserTowerName = Kind.DisplayName;
+                mLaserTowerCost = Kind.Cost;
+            } else if (Core::FString{Kind.ClassName} == "ATDPoolTower") {
+                mPoolTowerName = Kind.DisplayName;
+                mPoolTowerCost = Kind.Cost;
+            } else if (Core::FString{Kind.ClassName} == "ATDTankTower") {
+                mTankTowerName = Kind.DisplayName;
+                mTankTowerCost = Kind.Cost;
             }
         }
     }
