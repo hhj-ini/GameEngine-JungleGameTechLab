@@ -68,6 +68,7 @@ namespace Engine {
 
         /** @brief 게임 뷰포트가 커서를 표시하고 UI 입력을 받는지 반환합니다. */
         bool UsesVisiblePointer() const;
+        bool UsesHUDCursor() const;
 
         /** @brief 현재 뷰포트 크기를 기준으로 포인터 위치와 입력 범위를 계산합니다. */
         void ProcessInput(const Core::FInput& Input, float DeltaTime, const FVector2& Size);

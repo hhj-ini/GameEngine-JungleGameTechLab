@@ -1,4 +1,5 @@
 #include "Engine/UI/UImage.h"
+#include "Engine/UI/WidgetImageSlices.h"
 #include "Asset/UTexture2D.h"
 #include "CoreUObject/Reflection/Cast.h"
 
@@ -56,7 +57,10 @@ namespace Engine {
 		Asset::UTexture2D* Texture{GetTexture()};
 
 		if (Texture != nullptr) {
-			OutDrawList.AddTexturedRect(AllocatedRect, Texture, mUVRect, FinalColor, FinalZOrder);
+			DrawWidgetImageSlices(AllocatedRect, mUVRect, static_cast<float>(Texture->GetSizeX()), static_cast<float>(Texture->GetSizeY()),
+			                      mSliceMargin, 1.0f, [&](const FWidgetRect& Part, const FVector4& UV) {
+				OutDrawList.AddTexturedRect(Part, Texture, UV, FinalColor, FinalZOrder);
+			});
 		} else {
 			OutDrawList.AddSolidRect(AllocatedRect, FinalColor, FinalZOrder);
 		}

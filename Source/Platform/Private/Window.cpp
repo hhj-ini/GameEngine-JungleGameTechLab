@@ -224,6 +224,7 @@ namespace Platform {
      * @brief 종속 객체를 역순으로 정리하고 여러 번 호출해도 안전한 종료 상태로 만듭니다.
      */
     void Platform::FWindowsApplication::Shutdown() {
+        SetClientCursorHidden(false);
         ReleaseMouseCapture();
         mMouseCapture.reset();
         mMessageHandler = {};
@@ -240,6 +241,22 @@ namespace Platform {
         mMinimumWidth = 0;
         mMinimumHeight = 0;
         mInput = {};
+    }
+
+    void FWindowsApplication::SetClientCursorHidden(bool Hidden) {
+        Hidden = Hidden && mInput.IsFocused() && !mPointerLeftClient;
+        if (mClientCursorHidden == Hidden) {
+            return;
+        }
+        mClientCursorHidden = Hidden;
+
+        // 정지한 커서도 즉시 바꾸되 다른 창이나 제목 표시줄의 커서는 건드리지 않습니다.
+        POINT Point{};
+        RECT Bounds{};
+        if (GetCursorPos(&Point) && WindowFromPoint(Point) == mWindow && ScreenToClient(mWindow, &Point)
+            && GetClientRect(mWindow, &Bounds) && PtInRect(&Bounds, Point) && !IsMouseCaptured()) {
+            SetCursor(Hidden ? nullptr : LoadCursorW(nullptr, IDC_ARROW));
+        }
     }
 
     bool FWindowsApplication::CaptureMouse(const RECT& Bounds) {
@@ -551,6 +568,7 @@ namespace Platform {
 
             break;
         case WM_KILLFOCUS:
+            SetClientCursorHidden(false);
             ReleaseMouseCapture();
             mInput.SetFocused(false);
 
@@ -593,6 +611,7 @@ namespace Platform {
             break;
         }
         case WM_MOUSELEAVE:
+            SetClientCursorHidden(false);
             mTrackingMouseLeave = false;
             // 캡처 중인 드래그는 창 밖에서도 실제 좌표를 계속 받습니다.
             if (GetCapture() != Window) {
@@ -642,6 +661,11 @@ namespace Platform {
 
         if (Application != nullptr) {
             Application->ProcessInputMessage(Window, Message, WParam, LParam);
+
+            if (Message == WM_SETCURSOR && LOWORD(LParam) == HTCLIENT && Application->mClientCursorHidden) {
+                SetCursor(nullptr);
+                return TRUE;
+            }
 
             if (Application->mCustomTitleBar) {
                 if (Message == WM_NCCALCSIZE) {

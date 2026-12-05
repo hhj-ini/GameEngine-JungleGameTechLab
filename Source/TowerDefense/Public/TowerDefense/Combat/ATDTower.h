@@ -43,8 +43,17 @@ namespace TowerDefense {
 
         private:
             void ApplyLevelStats();
+            void ApplyLevelVisual();
             void RefreshUpgradeState();
+            void HandleDeath(Engine::AActor* Killer);
 
+            // 죽으면 켜고, 다음 Tick에 제거합니다.
+            bool mPendingRemoval{};
+
+            /**
+             * @brief 현재 단계입니다. 맵에 2·3단계 타워를 바로 놓을 수 있게 저장합니다.
+             */
+            UPROPERTY(Edit, Serialize, Category = "Tower")
             Int32 mLevel{ 1 };
     };
 

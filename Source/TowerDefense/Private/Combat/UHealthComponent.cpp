@@ -1,6 +1,6 @@
 /**
  * @file UHealthComponent.cpp
- * @brief 전투 대상 컴포넌트의 스텁 구현입니다. 등록·접근자만 채웠고 피해 계산은 C가 채웁니다.
+ * @brief 전투 대상 컴포넌트 구현입니다. 체력·팀·몸집과 피해 처리, 사망 시 보상 알림을 담습니다.
  * @ingroup TowerDefense
  */
 

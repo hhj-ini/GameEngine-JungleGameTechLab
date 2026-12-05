@@ -60,7 +60,7 @@ namespace Editor {
          * @brief 별도 창의 메시지·크기·입력을 처리하고 게임 프레임을 표시합니다.
          * @return 프레임을 표시하거나 최소화로 생략했으면 true이며 렌더링에 실패하면 false입니다.
          */
-        bool Draw();
+        bool Draw(bool UsesHUDCursor);
 
         /**
          * @brief PIE 창이 열려 있고 닫기 요청이 없는지 검사합니다.

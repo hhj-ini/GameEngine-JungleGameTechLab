@@ -155,6 +155,19 @@ namespace Engine {
          */
         bool OpenScene(const Core::FString& ScenePath);
 
+        /**
+         * @brief 이 월드를 불러온 장면 파일의 콘텐츠 상대 경로를 반환합니다. 예) "Maps/MapGame.masset"
+         * @return 게임 시작·장면 전환·PIE로 연 월드면 그 경로, 파일에서 열지 않은 월드면 빈 문자열입니다.
+         * @details "다시 시작"처럼 지금 맵을 다시 열 때 OpenScene에 그대로 넘깁니다.
+         */
+        const Core::FString& GetScenePath() const;
+
+        /**
+         * @brief 이 월드를 불러온 장면 파일 경로를 기록합니다. 월드를 만든 쪽(엔진 전환, 게임 시작, PIE)이 부릅니다.
+         * @param ScenePath 콘텐츠 상대 경로입니다.
+         */
+        void SetScenePath(const Core::FString& ScenePath);
+
 		// 목적지 씬과 시작 태그로 레벨 전환 예약
 		bool RequestLevelTransition(const Core::FString& TargetScenePath, const Core::FString& TargetPlayerStartTag = {});
 
@@ -412,8 +425,16 @@ namespace Engine {
          */
         Engine::AActor* SpawnActor(const CoreUObject::UClass* Class);
 
-		// 지정한 레벨에 액터 클래스 인스턴스를 생성해 추가
-		Engine::AActor* SpawnActorInLevel(const CoreUObject::UClass* Class, Engine::ULevel* TargetLevel);
+        /**
+         * @brief SpawnActor와 같지만 BeginPlay를 미룹니다. 값을 채운 뒤 AActor::FinishSpawning을 불러야 시작합니다.
+         * @details 언리얼 UWorld::SpawnActorDeferred와 같은 역할입니다.
+         * @param[in] Class 팩터리를 제공하는 AActor 파생 클래스 메타데이터입니다.
+         * @return 레벨에 추가되었지만 아직 시작하지 않은 액터이며, 실패하면 nullptr입니다.
+         */
+        Engine::AActor* SpawnActorDeferred(const CoreUObject::UClass* Class);
+
+		// 지정한 레벨에 액터 클래스 인스턴스를 생성해 추가. DeferBeginPlay이면 FinishSpawning까지 BeginPlay를 미룸
+		Engine::AActor* SpawnActorInLevel(const CoreUObject::UClass* Class, Engine::ULevel* TargetLevel, bool DeferBeginPlay = false);
 
         /**
          * @brief 지정한 기본 메시 종류의 액터를 생성하여 영속 레벨에 추가합니다.
@@ -609,6 +630,7 @@ namespace Engine {
 		Engine::FLevelTransitionRequest mPendingTransitionRequest{};
 		bool mHasPendingTransitionRequest{};
 		Core::FString mIncomingPlayerStartTag{};
+		Core::FString mScenePath{}; ///< 이 월드를 불러온 장면 파일의 콘텐츠 상대 경로입니다.
 
         /**
          * @brief 활성 카메라 컴포넌트의 비소유 객체 핸들입니다.

@@ -119,6 +119,7 @@ namespace Game {
 
             mEngine.SynchronizeWorld();
             mViewport->Draw();
+            mPlatform.SetClientCursorHidden(!LoadingScene && mGameClient.UsesHUDCursor());
 
             if (!mRenderer.CopyToBackBuffer(mViewport->GetRenderTarget())) {
                 return ReportFailure("Cannot display the game viewport");
@@ -177,6 +178,8 @@ namespace Game {
         if (Context == nullptr) {
             return false;
         }
+
+        Context->GetWorld()->SetScenePath(Startup);
 
         if (Context->GetWorld()->GetActiveCamera() == nullptr) {
             Error = "The startup scene requires an active world camera. Set one in the editor and save the scene.";

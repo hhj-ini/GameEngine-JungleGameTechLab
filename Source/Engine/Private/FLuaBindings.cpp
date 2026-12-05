@@ -610,6 +610,12 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Actor["SetStringProperty"] = [](const FActorRef& Ref, const Core::FString& Name, const Core::FString& Value) {
         return WriteLuaProperty(Ref.Resolve(), Name, CoreUObject::EPropertyType::String, Value);
     };
+    // HUD 액터에서만 동작합니다. 예: World.GetHUD():SetWidgetFont("ResultTitle", "Paperlogy-Black")
+    Actor["SetWidgetFont"] = [](const FActorRef& Ref, const Core::FString& WidgetName, const Core::FString& FontName) {
+        auto* Hud{CoreUObject::Cast<Engine::AHUD>(&Ref.Resolve())};
+
+        return Hud != nullptr && Hud->SetWidgetFont(WidgetName, FontName);
+    };
     Actor["GetActorProperty"] = [](const FActorRef& Ref, const Core::FString& Name) -> sol::optional<FActorRef> {
         const auto& Owner{Ref.Resolve()};
         const auto* Property{Owner.GetClass()->FindProperty(Name)};
@@ -854,6 +860,10 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     };
 	World["OpenScene"] = [this](const Core::FString& ScenePath) {
 		return mWorld.OpenScene(ScenePath);
+	};
+	// 지금 월드를 불러온 장면 경로(예: "Maps/MapGame.masset")입니다. 파일에서 열지 않은 월드면 빈 문자열입니다.
+	World["GetScenePath"] = [this]() {
+		return mWorld.GetScenePath();
 	};
 	World["RequestLevelTransition"] = [this](const Core::FString& TargetScenePath, sol::optional<Core::FString> TargetTag) {
 		return mWorld.RequestLevelTransition(TargetScenePath, TargetTag.value_or(Core::FString{}));

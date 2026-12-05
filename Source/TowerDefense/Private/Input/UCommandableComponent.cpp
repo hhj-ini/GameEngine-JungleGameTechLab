@@ -22,6 +22,7 @@ namespace TowerDefense {
     TowerDefense::UCommandableComponent::~UCommandableComponent() = default;
 
     void UCommandableComponent::EndPlay() {
+        SetSelectionPreview(false);
         SetSelected(false);
         Engine::UActorComponent::EndPlay();
     }
@@ -113,17 +114,33 @@ namespace TowerDefense {
         }
 
         mSelected = Selected;
+        UpdateSelectionRing();
+        mOnSelectionChanged.Broadcast(mSelected);
+    }
+
+    bool UCommandableComponent::SetSelectionPreview(bool Preview) {
+        Preview = Preview && IsLivingAlly();
+        if (mSelectionPreview != Preview) {
+            mSelectionPreview = Preview;
+            UpdateSelectionRing();
+        }
+        return true;
+    }
+
+    void UCommandableComponent::UpdateSelectionRing() {
+        const bool Visible{mSelected || mSelectionPreview};
         auto* Ring{mSelectionRing.Get()};
-        if (Selected && Ring == nullptr) {
+        if (Visible && Ring == nullptr) {
             Ring = CreateSelectionRing();
             mSelectionRing = CoreUObject::MakeObjectRef(Ring);
         }
 
         if (Ring != nullptr) {
-            Ring->SetHiddenInGame(!Selected);
+            if (Visible) {
+                Ring->SetMeshPath(mSelected ? "Meshes/SelectionRing.masset" : "Meshes/SelectionPreviewRing.masset");
+            }
+            Ring->SetHiddenInGame(!Visible);
         }
-
-        mOnSelectionChanged.Broadcast(mSelected);
     }
 
     Engine::UStaticMeshComponent* UCommandableComponent::CreateSelectionRing() {
@@ -137,8 +154,7 @@ namespace TowerDefense {
         Mesh->SetCollisionEnabled(false);
         Mesh->SetRaycastEnabled(false);
         Mesh->SetCastShadow(false);
-        Mesh->SetMeshPath("Meshes/SelectionRing.masset");
-        Mesh->SetMaterialPath("Materials/SelectionRingGreen.masset");
+        Mesh->SetMaterialPath("Materials/SelectionGreen.masset");
 
         // 원본 메시의 바깥 반경은 1.18m입니다.
         const float Scale{mSelectRadius / 1.18f};
@@ -157,6 +173,10 @@ namespace TowerDefense {
 
     const Core::FString& UCommandableComponent::GetUnitName() const {
         return mUnitName;
+    }
+
+    const Core::FString& UCommandableComponent::GetHudIconPath() const {
+        return mHudIconPath;
     }
 
     TowerDefense::UCommandableComponent::FCommandDelegate& TowerDefense::UCommandableComponent::GetOnCommand() {

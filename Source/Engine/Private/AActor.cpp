@@ -502,11 +502,27 @@ namespace Engine {
         return Handles;
     }
 
+    void Engine::AActor::FinishSpawning() {
+        if (mHasFinishedSpawning) {
+            return;
+        }
+
+        mHasFinishedSpawning = true;
+
+        if (mWorld != nullptr) {
+            mWorld->NotifyActorAdded(this);
+        }
+    }
+
+    bool Engine::AActor::HasFinishedSpawning() const {
+        return mHasFinishedSpawning;
+    }
+
     /**
      * @brief 컴포넌트를 먼저 시작한 뒤 살아 있는 액터의 시작 콜백을 전달합니다.
      */
     void Engine::AActor::DispatchBeginPlay() {
-        if (mHasBegunPlay || mPendingDestroy || mWorld == nullptr || !mWorld->CanBeginActor()) {
+        if (mHasBegunPlay || !mHasFinishedSpawning || mPendingDestroy || mWorld == nullptr || !mWorld->CanBeginActor()) {
             return;
         }
 

@@ -10,6 +10,7 @@
 #include "Core/Math/FVector4.h"
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "Engine/APlayerController.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "ATDPlayerController.generated.h"
 
 namespace CoreUObject {
@@ -81,10 +82,10 @@ namespace TowerDefense {
         Int32 mPlacingCost{-1};
 
         UPROPERTY(Edit, Serialize, Category = "Construction")
-        Core::FString mTowerClassName{};
+        Core::FString mTowerClassName{"ATDTower"};
 
         UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
-        Int32 mTowerCost{-1};
+        Int32 mTowerCost{Balance::TowerBuildCost};
 
         UPROPERTY(Edit, Serialize, Category = "Construction", Meta = (LuaReadable = "true"))
         float mTowerPreviewRange{6.0f};

@@ -9,12 +9,24 @@
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/ACharacter.h"
+#include "Engine/Component/UPathFollowingComponent.h"
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDUnit.generated.h"
+
+namespace Asset {
+    class UAnimSequence;
+}
+
+namespace Engine {
+    class UBillboardTextComponent;
+}
 
 namespace TowerDefense {
 
     class IMovementProvider;
+    class UAttackComponent;
+    class UAvoidanceDebugComponent;
+    class UHealthComponent;
 
     /**
      * @brief 유닛 상태입니다. 아군·적 모두 같은 이름과 전이를 씁니다.
@@ -78,6 +90,28 @@ namespace TowerDefense {
          */
         void SetMovementProvider(TowerDefense::IMovementProvider* Provider);
 
+        /**
+         * @brief NavMesh 경로를 들고 있는 엔진 컴포넌트입니다. BeginPlay에서 없으면 붙입니다.
+         */
+        Engine::UPathFollowingComponent* GetPathFollowing() const;
+
+        /**
+         * @brief 붙어 있는 컴포넌트(경로·공격·체력)를 다시 찾고, 체력 알림을 다시 구독하고, 상태 애니를 다시 틉니다.
+         * @details BeginPlay가 부릅니다. 이미 시작한 유닛에 컴포넌트를 나중에 붙였을 때도 다시 부릅니다.
+         */
+        void RefreshComponents();
+
+        /**
+         * @brief 템플릿 유닛의 설정(메시, 애니, 체력·공격 수치)을 본떠 이 유닛에 적용합니다. 위치는 바꾸지 않습니다.
+         * @details SpawnActorDeferred 뒤, FinishSpawning 전에 부르면 BeginPlay가 처음부터 올바른 값으로 한 번만 돕니다.
+         */
+        void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
+
+        /**
+         * @brief 웨이브가 본뜰 원본(템플릿)인지 반환합니다. 템플릿은 숨겨진 채 아무것도 하지 않습니다.
+         */
+        bool IsSpawnTemplate() const;
+
     protected:
         /**
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
@@ -85,10 +119,362 @@ namespace TowerDefense {
         void SetState(TowerDefense::EUnitState State);
 
     private:
+        /**
+         * @brief Chase: 목표에게 걸어가다가 사거리 안에 들어오면 멈추고 Attack으로 바꿉니다.
+         */
+        void UpdateChase(float DeltaTime);
+
+        /**
+         * @brief AttackMove 중 시야 반경 안의 가장 가까운 적을 찾아 Chase로 바꿉니다. 찾았으면 true입니다.
+         * @details 탐색은 C의 Combat::FindClosestTarget에 맡깁니다. 그 함수가 아직 nullptr만 돌려주면 AttackMove는 Move와 똑같이 움직입니다.
+         */
+        bool TryAcquireTarget();
+
+        /**
+         * @brief 목표를 잃었을 때 부릅니다. AttackMove 중이었으면 원래 목적지로 다시 걷고, 아니면 Idle로 섭니다.
+         */
+        void ResumeAttackMoveOrIdle();
+
+        /**
+         * @brief M6 3단계 밀어내기: 너무 가까운 유닛에게서 멀어지는 방향을 이번 프레임 이동 입력에 더합니다.
+         * @details 이동 방식(흐름장·NavMesh)이 넣은 방향과 합쳐지고, 합의 길이가 1을 넘으면 엔진이 1로 줄입니다.
+         *          예: 간격 1m, 옆 유닛과 0.6m → 겹침 0.4 → 세기 0.4 × 1.5 = 0.6만큼 옆 유닛 반대쪽으로.
+         *          Move·Chase·Idle에서만 씁니다. 공격 중에는 자리를 지키고, 대신 다른 유닛이 비켜 갑니다.
+         *          단순화: 언리얼 RVO처럼 상대 속도를 보지 않고 지금 위치만 봅니다. 주변 유닛 찾기도 격자 없이 전체를 훑습니다(수십 명 기준).
+         */
+        void ApplySeparation();
+
+        /**
+         * @brief 비켜 주기: 서 있는(Idle) 유닛이, 0.5초 안에 자기와 부딪힐 길로 걸어오는 같은 편 유닛의 진행선 옆으로 물러납니다.
+         * @details RVO는 움직이는 쪽만 피하므로, 서 있는 유닛이 길 한가운데 있으면 걸어오는 쪽이 좌우로 흔들리며 돌아가야 합니다.
+         *          여기서는 서 있는 쪽이 진행선에서 먼 쪽(내가 이미 있는 쪽)으로 한 걸음씩 비켜 길을 엽니다.
+         *          언리얼 RVO에는 없는 기능입니다. 비킨 뒤 원래 자리로 돌아가지는 않습니다(단순화).
+         */
+        void ApplyYield();
+
+        /**
+         * @brief RVO 6단계: 같은 이동 명령을 받은 동료인지입니다. 이동 그룹 번호가 같으면 true입니다(먼저 도착해 서 있어도).
+         *        같은 그룹끼리는 RVO로 피하지도, 비켜 주지도 않고 밀어내기로만 간격을 맞춥니다.
+         * @details 언리얼은 AvoidanceGroup·GroupsToIgnore 비트로 "이 그룹끼리는 피하지 않음"을 정합니다.
+         *          단순화: 그룹을 따로 정하지 않고, 같은 프레임에 받은 이동 명령을 한 그룹으로 봅니다(HandleCommand).
+         */
+        bool IsSameMoveGroup(const TowerDefense::ATDUnit& Other) const;
+
+        /**
+         * @brief Direction 쪽으로 0.4m 앞이 NavMesh 위인지입니다. 밀어내기·비켜 주기가 박스나 벽 쪽으로 밀지 않게 할 때 씁니다.
+         * @details NavMesh 길은 장애물에서 에이전트 반지름(0.35m) 떨어져 있고 몸 반지름은 0.3m라 여유가 5cm뿐입니다.
+         *          동료가 옆으로 밀면 박스에 몸을 붙이고 비비며 갑니다. 언리얼 RVO도 벽을 보지 않고(캐릭터 이동이 벽을 따라 미끄러짐),
+         *          벽까지 피하는 것은 Detour Crowd의 일입니다. 여기서는 단순화해서 박스 쪽 밀기만 버립니다.
+         */
+        bool IsNavigableToward(const FVector& Direction) const;
+
+        /**
+         * @brief 막힘 판정 보조: 0.5초마다 위치를 찍어 최근 3개를 둡니다. Tick 맨 앞에서 부릅니다.
+         * @details 이동 방식(NavMesh·흐름장)은 "1초 동안 목표에 가까워지지 않으면 막힘"으로 끝냅니다. RVO로 85° 꺾어 돌거나
+         *          비켜 주는 동료에게 밀리면 걷고 있어도 그렇게 됩니다. 언리얼 UPathFollowingComponent::IsBlocked는
+         *          "0.5초마다 찍은 위치 10개가 모두 10cm 안"일 때만 막힘으로 봅니다. 즉 목표 쪽이 아니라 아예 제자리인지를 봅니다.
+         *          단순화: 엔진 코드(UPathFollowingComponent)는 고치지 않고, 막힘을 받은 뒤 최근 1초 이동 거리로 다시 판단합니다.
+         */
+        void UpdateTravelSamples(float DeltaTime);
+
+        /**
+         * @brief 가장 오래된 위치 샘플(1~1.5초 전)부터 지금까지 수평으로 움직인 거리(m)입니다. 샘플이 모자라면 0입니다.
+         */
+        float GetRecentTravel() const;
+
+        /**
+         * @brief 막힘을 받아도 이만큼(m) 이상 움직였으면 돌아가는 중으로 봅니다.
+         */
+        static constexpr float MinDetourTravel{0.3f};
+
+        /**
+         * @brief 이동 명령 하나에서 다시 출발할 수 있는 최대 횟수입니다. 목적지에 다른 유닛이 계속 서 있는 경우처럼 끝없이 맴도는 것을 막습니다.
+         */
+        static constexpr Int32 MaxMoveRetries{5};
+
+        /**
+         * @brief 속도 Velocity로 걸으면 0.5초 안에 가장 먼저 부딪힐 유닛과 그 시각(초)을 찾습니다. 없으면 −1입니다. (RVO 1단계)
+         * @details 언리얼 UAvoidanceManager처럼 0.5초 앞을 봅니다. 언리얼은 충돌 원뿔(평면 두 장)로 검사하지만,
+         *          여기서는 "상대 기준으로 내가 움직이는 선이 반지름 합 원에 닿는 시각"을 직접 구합니다. 뜻은 같습니다.
+         */
+        float FindSoonestCollision(const FVector& Velocity, const TowerDefense::ATDUnit*& OutOther) const;
+
+        /**
+         * @brief RVO 2단계: 걸으려는 방향으로 0.5초 안에 부딪히면, 옆으로 꺾은 후보 8개 중 안 부딪히고 가장 앞으로 가는 방향으로 바꿉니다.
+         * @details 언리얼과 같은 후보 각도(±23°, ±40°, ±55°, ±85°)와 점수(후보 · 원래 속도)를 씁니다.
+         *          다른 점: 언리얼은 막히지 않은 후보가 없으면 멈추지만, 여기서는 가장 늦게 부딪히는 후보를 고릅니다.
+         *          멈추면 흐름장 이동이 1초 뒤 "막힘"으로 끝나 버리기 때문입니다.
+         *          3단계: 꺾은 방향은 0.2초 동안 고정하고 그동안 후보 검사를 건너뜁니다(언리얼 AvoidanceLockTimer).
+         *          고정이 없으면 매 프레임 +85°와 −85°를 번갈아 골라 제자리에서 떨립니다.
+         */
+        void ApplyAvoidance(float DeltaTime);
+
+        /**
+         * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
+         */
+        void UpdateAttack(float DeltaTime);
+
+        /**
+         * @brief 목표가 아직 살아 있는(월드에 남아 있는) 액터인지 확인합니다.
+         */
+        Engine::AActor* GetValidTarget() const;
+
+        /**
+         * @brief 목표 가장자리까지 수평 거리(m)입니다. 중심 거리에서 목표 반지름(캡슐 또는 상자 반폭)을 뺍니다. 높이 차이는 무시합니다.
+         */
+        float GetDistanceTo(const Engine::AActor& Target) const;
+
+        /**
+         * @brief 공격 사거리(m)입니다. UAttackComponent가 없으면 0입니다.
+         */
+        float GetAttackRange() const;
+
+        /**
+         * @brief 현재 상태에 맞는 반복 애니(대기·달리기·전투 대기·사망)를 재생합니다. 한 번 재생 애니(공격·피격)가 도는 중이면 끝날 때까지 기다립니다.
+         */
+        void PlayStateAnimation();
+
+        /**
+         * @brief 에셋 경로의 애니를 메시에 재생합니다.
+         * @param[in] Looping false면 한 번 재생하고 마지막 자세에서 멈춥니다.
+         * @return 애니를 찾아 재생했으면 true입니다.
+         */
+        bool PlayAnimationAsset(const Core::FString& Path, bool Looping);
+
+        /**
+         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
+         */
+        void PlayOneShot(const Core::FString& Path);
+
+        /**
+         * @brief 경로의 애니 시퀀스를 에셋 관리자에서 불러옵니다. 실패하면 nullptr입니다.
+         */
+        Asset::UAnimSequence* LoadAnimation(const Core::FString& Path) const;
+
+        /**
+         * @brief 공격 애니에 "AttackHit" 노티파이가 없으면 mAttackHitRatio 지점에 하나 넣어 둡니다.
+         * @details 에디터 애니 타임라인에서 직접 넣은 노티파이가 있으면 그대로 씁니다.
+         */
+        void EnsureAttackHitNotify();
+
+        /**
+         * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
+         */
+        void HandleAnimNotify(const Core::FString& Name);
+
+        /**
+         * @brief 피해를 받으면 피격 애니를 한 번 재생합니다.
+         */
+        void HandleDamaged(const TowerDefense::FDamageInfo& Info);
+
+        /**
+         * @brief 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다.
+         */
+        void HandleDeath(Engine::AActor* Killer);
+
+        /**
+         * @brief 죽은 몸을 래그돌로 바꿉니다. 캡슐 충돌과 이동을 끄고, 물리 에셋의 뼈별 바디를 모두 시뮬레이션합니다.
+         * @return 시뮬레이션할 바디가 있어 래그돌이 켜졌으면 true. 물리 에셋이 없으면 false라 죽음 애니로 쓰러집니다.
+         */
+        bool EnableRagdoll();
+
+        /**
+         * @brief 래그돌을 공격자 반대쪽으로 한 번 밉니다.
+         * @details 언리얼은 광선이 맞은 뼈(HitInfo.BoneName)를 밉니다. 우리 공격은 광선이 없어 "공격자 쪽 가슴께"를 맞은 점으로 정하고,
+         *          그 점에서 가장 가까운 물리 바디의 뼈를 맞은 뼈로 씁니다.
+         */
+        void PushRagdoll(const Engine::AActor& Killer);
+
+        /**
+         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
+         */
+        void FaceTarget(const Engine::AActor& Target);
+
+        /**
+         * @brief 메시를 캡슐 기준으로 mMeshYawOffset만큼 돌려 붙입니다. 모델의 앞이 엔진의 앞(+X)과 다를 때 맞춥니다.
+         * @details 언리얼은 캐릭터 블루프린트에서 메시의 상대 회전으로 같은 일을 합니다. 우리 맵 파일은 자식의 월드 변환을 저장하므로
+         *          캡슐 Yaw + 보정값을 매번 새로 계산해 넣습니다. 여러 번 불러도 결과가 같습니다.
+         */
+        void ApplyMeshYawOffset();
+
+        /**
+         * @brief 머리 위 상태 글자를 붙입니다. mDebugShowState가 꺼져 있으면 붙이지 않습니다.
+         */
+        void CreateStateText();
+
+        /**
+         * @brief 머리 위 글자를 현재 상태 이름과 색으로 바꿉니다.
+         */
+        void UpdateStateText();
+
         TowerDefense::EUnitState mState{TowerDefense::EUnitState::Idle};
+
+        /**
+         * @brief RVO 1단계 로그용: 지난 프레임에 가장 빨리 부딪힐 것으로 예측한 유닛입니다. 바뀔 때만 로그를 남기려고 비교에만 씁니다.
+         */
+        const TowerDefense::ATDUnit* mPredictedHit{};
+
+        /**
+         * @brief RVO 로그용: 지난 프레임에 고른 회피 각도(도)입니다. 0이면 피하지 않음. 바뀔 때만 로그를 남깁니다.
+         */
+        float mAvoidTurn{};
+
+        /**
+         * @brief RVO 3단계: 마지막으로 꺾은 방향(길이 1, 월드 기준)과 남은 고정 시간(초)입니다. 타이머가 0보다 크면 이 방향을 그대로 씁니다.
+         */
+        FVector mAvoidLockDirection{};
+        float mAvoidLockTimer{};
+        FVector mAvoidLockHitLocation{}; ///< 꺾을 때 부딪힐 뻔한 상대 위치입니다. 디버그 노란 선에만 씁니다.
+        CoreUObject::TObjectRef<TowerDefense::UAvoidanceDebugComponent> mAvoidanceDebug{};
+
+        /**
+         * @brief RVO 5단계 도는 쪽 기억: 마지막으로 피한 상대, 그때 고른 쪽(+1 왼쪽, −1 오른쪽), 남은 기억 시간(초)입니다.
+         * @details 같은 상대를 기억 시간 안에 또 피하면 같은 쪽 후보만 봅니다. 상대 포인터는 비교에만 씁니다(가리키는 유닛을 읽지 않음).
+         *          언리얼 RVO에는 없는 보완입니다. 언리얼은 0.2초 고정만 하고, 고정이 풀리면 좌우를 새로 고릅니다.
+         */
+        const TowerDefense::ATDUnit* mAvoidSideOpponent{};
+        float mAvoidSide{};
+        float mAvoidSideTimer{};
+
+        /**
+         * @brief 비켜 주기 로그용: 지난 프레임에 비켜 준 상대입니다. 바뀔 때만 로그를 남기려고 비교에만 씁니다.
+         */
+        const TowerDefense::ATDUnit* mYieldTo{};
+
+        FVector mTravelSamples[3]{};  ///< 최근 위치 샘플입니다. [0]이 가장 오래된 것입니다.
+        Int32 mTravelSampleCount{};
+        float mTravelSampleTimer{};
+        Int32 mMoveRetries{};         ///< 이번 이동 명령에서 다시 출발한 횟수입니다.
+        Int32 mMoveGroup{};           ///< 이동 명령 그룹 번호입니다. 0이면 그룹 없음.
         TowerDefense::IMovementProvider* mMovementProvider{};
+        CoreUObject::TObjectRef<Engine::UPathFollowingComponent> mPathFollowing{};
+        CoreUObject::TObjectRef<TowerDefense::UAttackComponent> mAttack{};
+        CoreUObject::TObjectRef<TowerDefense::UHealthComponent> mHealth{};
+
+        /**
+         * @brief 공격·피격처럼 한 번만 도는 애니가 재생 중이면 true입니다. 끝나면 상태 애니로 돌아갑니다.
+         */
+        bool mOneShotPlaying{};
+
+        /**
+         * @brief 지금 메시에 걸어 둔 애니 경로입니다. 같은 반복 애니를 매번 처음부터 다시 틀지 않으려고 기억합니다.
+         */
+        Core::FString mCurrentAnimation{};
+
+        /**
+         * @brief Idle 상태에서 반복할 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mIdleAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Idle_Loop.masset"};
+
+        /**
+         * @brief Move·Chase 상태에서 반복할 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mMoveAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Jog_Fwd_Loop.masset"};
+
+        /**
+         * @brief Attack 상태에서 쿨다운을 기다리는 동안 반복할 전투 대기 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mCombatIdleAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Sword_Idle.masset"};
+
+        /**
+         * @brief 공격 한 번에 한 번 재생할 애니입니다. "AttackHit" 노티파이 순간에 피해가 들어갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mAttackAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Sword_Attack.masset"};
+
+        /**
+         * @brief 피해를 받을 때 한 번 재생할 애니입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mHitAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Hit_Chest.masset"};
+
+        /**
+         * @brief 죽을 때 재생하고 마지막 자세로 멈출 애니입니다. M8에서 래그돌로 바꿉니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation", Meta = (AssetType = "AnimSequence"))
+        Core::FString mDeathAnimation{"Characters/UAL1_Standard/Animations/UAL1_Standard_Anim_Armature_Death01.masset"};
+
+        /**
+         * @brief 공격 애니에 "AttackHit" 노티파이가 없을 때 넣을 위치입니다. 애니 길이의 비율(0~1)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Animation")
+        float mAttackHitRatio{0.4f};
+
+        /**
+         * @brief 죽을 때 맞은 뼈에 주는 충격량(kg·m/s)입니다.
+         * @details 언리얼 UDamageType::DamageImpulse 기본값 800(cm 단위)을 미터로 바꾼 8에서 시작합니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        float mDeathImpulse{8.0f};
+
+        /**
+         * @brief 죽은 뒤 시체가 남아 있는 시간(초)입니다. 0 이하면 지우지 않습니다.
+         * @details 언리얼 AActor::SetLifeSpan처럼 시간이 다 되면 Destroy합니다. 래그돌 바디는 매 프레임 물리 계산을 쓰고 길도 막으므로 오래 두지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        float mCorpseLifeSpan{5.0f};
+
+        /**
+         * @brief 죽은 뒤 지난 시간(초)입니다.
+         */
+        float mTimeSinceDeath{};
+
+        /**
+         * @brief Chase 중 마지막으로 경로를 요청한 지점입니다. 목표가 여기서 멀어지면 경로를 다시 잡습니다.
+         */
+        FVector mChaseGoal{};
+
+        /**
+         * @brief 머리 위에 현재 상태(Idle/Move/Chase/Attack/Dead)를 띄우는 글자입니다. 디버깅용입니다.
+         */
+        CoreUObject::TObjectRef<Engine::UBillboardTextComponent> mStateText{};
+
+        /**
+         * @brief 켜면 웨이브 스포너가 본뜰 원본으로만 씁니다. 숨겨지고, 움직이지 않고, 전투 대상 목록에서도 빠집니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        bool mIsSpawnTemplate{};
+
+        /**
+         * @brief 머리 위 상태 글자("Move", "Attack" 등)를 처음부터 보일지 정합니다.
+         * @details 글자는 항상 붙이되 기본은 숨깁니다. 게임 중에는 Lua가 H 키로 "StateText" 컴포넌트를 모두 보이거나 숨깁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        bool mDebugShowState{false};
+
+        /**
+         * @brief 켜면 시작할 때 mDebugMoveGoal로 Move 명령을 스스로 보냅니다. 클릭 입력(A)이 없을 때 이동 확인용입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        bool mDebugMoveOnBeginPlay{};
+
+        /**
+         * @brief 시작할 때 걸어갈 테스트 목표 지점(월드 좌표, m)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        FVector mDebugMoveGoal{};
+
+        /**
+         * @brief 비어 있지 않으면 시작할 때 이 이름의 액터에게 Attack 명령을 스스로 보냅니다. 클릭 입력(A)이 없을 때 추적 확인용입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        Core::FString mDebugAttackTargetName{};
         CoreUObject::TObjectRef<Engine::AActor> mTarget{};
         FVector mMoveGoal{};
+
+        /**
+         * @brief AttackMove 명령으로 걷는 중이면 true입니다. 교전이 끝나면 mMoveGoal로 다시 걷습니다. 다른 명령이 오면 false가 됩니다.
+         */
+        bool mAttackMoving{};
+
+        /**
+         * @brief 메시를 캡슐 기준으로 돌려 붙일 각도(도)입니다. UAL1 모델은 얼굴이 캡슐 앞에서 왼쪽 90도를 보므로 오른쪽으로 90도 돌립니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Mesh")
+        float mMeshYawOffset{90.0f};
     };
 
 }

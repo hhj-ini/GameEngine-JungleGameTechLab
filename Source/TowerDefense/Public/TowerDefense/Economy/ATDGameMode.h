@@ -37,6 +37,8 @@ namespace TowerDefense {
         ATDGameMode();
         ~ATDGameMode() override;
 
+        void Tick(float DeltaTime) override;
+
         /**
          * @brief 월드의 게임 모드가 ATDGameMode면 돌려줍니다. 아니면 nullptr입니다.
          */
@@ -93,6 +95,11 @@ namespace TowerDefense {
         FGameOverDelegate& GetOnGameOver();
 
     private:
+        /** @brief 부대 선택을 유지한 채 생산 요청을 보낼 본진입니다. */
+        CoreUObject::TObjectRef<Engine::AActor> GetProductionBase() const;
+        UPROPERTY(Transient, ReadOnly, Getter = GetProductionBase, Meta = (LuaReadable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mProductionBase{};
+
         /**
          * @brief 시작 골드입니다.
          */
@@ -127,6 +134,12 @@ namespace TowerDefense {
         FWaveDelegate mOnWaveStarted{};
         FWaveDelegate mOnWaveEnded{};
         FGameOverDelegate mOnGameOver{};
+
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        bool mLogTargetQueryStats{ true };
+        // 단순 성능 측정용
+
+        float mStatsTimer{};
     };
 
 }
