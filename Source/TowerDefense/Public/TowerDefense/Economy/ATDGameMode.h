@@ -93,6 +93,8 @@ namespace TowerDefense {
         const Core::TArray<TowerDefense::UHealthComponent*>& GetCombatants() const;
 
         FGoldChangedDelegate& GetOnGoldChanged();
+        using FEnemySummonDelegate = CoreUObject::TDelegate<const Core::FString&, const Core::FString&>;
+        FEnemySummonDelegate& GetOnEnemySummoned() { return mOnEnemySummoned; }
         FWaveDelegate& GetOnWaveStarted();
         FWaveDelegate& GetOnWaveEnded();
         FGameOverDelegate& GetOnGameOver();
@@ -135,6 +137,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mVictory{};
         FGoldChangedDelegate mOnGoldChanged{};
+        FEnemySummonDelegate mOnEnemySummoned{};
         FWaveDelegate mOnWaveStarted{};
         FWaveDelegate mOnWaveEnded{};
         FGameOverDelegate mOnGameOver{};

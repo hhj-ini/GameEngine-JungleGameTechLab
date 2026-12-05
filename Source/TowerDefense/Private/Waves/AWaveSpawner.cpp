@@ -5,6 +5,9 @@
  */
 
 #include "TowerDefense/Waves/AWaveSpawner.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -50,6 +53,15 @@ namespace TowerDefense {
 
         // 4) 값이 다 찼으니 스폰을 마칩니다. 여기서 유닛·체력·공격의 BeginPlay가 올바른 값으로 한 번만 돕니다.
         Unit->FinishSpawning();
+
+        const auto* health = Combat::FindHealth(Unit);
+        if (health && health->GetTeam() == ETeam::Enemy) {
+            if (auto* mode = ATDGameMode::Get(this)) {
+                Core::FString name = mFighterDisplayName;
+                if (name.empty()) name = mTemplateName == "EnemyTemplate" ? "적 보병" : mTemplateName;
+                mode->GetOnEnemySummoned().Broadcast(mTemplateName, name);
+            }
+        }
 
         // 5) 이동 방식을 정하고 아군 본진 앞으로 진군시킵니다. 명령보다 먼저 바꿔야 진군 요청이 그 방식으로 갑니다.
         if (Provider != nullptr) {

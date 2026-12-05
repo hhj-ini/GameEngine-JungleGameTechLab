@@ -67,6 +67,10 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         Core::FString mTemplateName{"EnemyTemplate"};
 
+        /** 첫 소환 띠에 사용할 병종명입니다. 비우면 템플릿 이름을 사용합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        Core::FString mFighterDisplayName{};
+
         /**
          * @brief 진군할 목표 액터 이름입니다. 보통 아군 본진입니다.
          */

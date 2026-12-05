@@ -15,6 +15,7 @@
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 
 #include <algorithm>
 #include <chrono>
@@ -212,6 +213,8 @@ namespace TowerDefense {
         auto* result = AddWidgetFromAsset("UI/MatchResult.masset", 80);
         mGuideWidget = CoreUObject::MakeObjectRef(guide);
         mResultWidget = CoreUObject::MakeObjectRef(result);
+        mAllyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/FighterUnlock.masset", 140));
+        mEnemyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/EnemySummon.masset", 140));
         for (auto* widget : {menu, guide, result}) {
             if (!widget) continue;
             auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
@@ -230,8 +233,11 @@ namespace TowerDefense {
         if (const auto* assets = GetWorld()->GetAssets())
             mCommandSounds = std::make_shared<FCommandSounds>(assets->GetContentRoot() / "Audio");
         OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
-        if (auto* mode = ATDGameMode::Get(this))
+        if (auto* mode = ATDGameMode::Get(this)) {
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
+            mode->GetOnGoldChanged().AddDynamic(this, &ATDBattlefieldHUD::OnFighterGoldChanged);
+            mode->GetOnEnemySummoned().AddDynamic(this, &ATDBattlefieldHUD::OnEnemySummoned);
+        }
         LoadPreferences();
         AudioCommand(L"play td_field_music from 0 repeat");
         auto* session{GetWorld()->GetGameInstance()};
@@ -247,6 +253,12 @@ namespace TowerDefense {
             return;
         using Engine::ESlateVisibility;
         mMenu = page;
+        for (auto* banner : {mAllyBanner.Widget.Get(), mEnemyBanner.Widget.Get()}) {
+            if (banner) banner->SetVisibility(ESlateVisibility::Collapsed);
+        }
+        if (page == EMenu::Battle) {
+            if (auto* mode = ATDGameMode::Get(this)) OnFighterGoldChanged(mode->GetGold());
+        }
         mMenuOpenedAt = Seconds();
         mMenuError.clear();
         mFocusRow = 0;
@@ -544,6 +556,48 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::OnMatchEnded(bool victory) {
         mResultTitle = victory ? "VICTORY" : "DEFEAT";
         OpenMenu(EMenu::Result);
+    }
+
+    void ATDBattlefieldHUD::OnFighterGoldChanged(Int32 gold) {
+        for (const auto& unit : Balance::ProducibleUnits) {
+            if (gold >= unit.Cost && mAllyBanner.Seen.insert(unit.TemplateName).second)
+                mAllyBanner.Pending.push_back({unit.DisplayName, unit.Icon});
+        }
+    }
+
+    void ATDBattlefieldHUD::OnEnemySummoned(const Core::FString& templateName, const Core::FString& displayName) {
+        if (mEnemyBanner.Seen.insert(templateName).second)
+            mEnemyBanner.Pending.push_back({displayName, {}});
+    }
+
+    void ATDBattlefieldHUD::UpdateFighterBanner(FFighterBanner& banner, float deltaTime, float entryOffset) {
+        auto* widget = banner.Widget.Get();
+        if (!widget || mMenu != EMenu::Battle) return;
+        auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
+        if (!root) return;
+        constexpr float duration = 1.5f;
+        banner.Remaining = std::max(0.f, banner.Remaining - deltaTime);
+        if (banner.Remaining == 0.f) {
+            if (banner.Pending.empty()) {
+                if (widget->IsRendered()) widget->SetVisibility(Engine::ESlateVisibility::Collapsed);
+                return;
+            }
+            const auto& next = banner.Pending.front();
+            if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(Child(root, "FighterName")))
+                label->SetText(next.Name);
+            if (!next.Icon.empty()) {
+                if (auto* image = CoreUObject::Cast<Engine::UImage>(Child(root, "FighterPortrait"))) {
+                    Core::FString error;
+                    image->SetTexture(GetWorld()->GetAssets()->LoadTexture(next.Icon, error));
+                }
+            }
+            banner.Pending.pop_front();
+            banner.Remaining = duration;
+        }
+        const float slide = mPreferences.Motion ? std::clamp(1.f - (duration - banner.Remaining) / .22f, 0.f, 1.f) : 0.f;
+        const float offset = entryOffset * slide * slide;
+        root->SetOffsets(offset, 0, -offset, 0);
+        widget->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
     }
 
     void ATDBattlefieldHUD::RestartBattle(bool toTitle) {

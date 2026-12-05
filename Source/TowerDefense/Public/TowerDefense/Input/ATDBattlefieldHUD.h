@@ -3,6 +3,8 @@
 #include "Engine/AGameHUD.h"
 #include "Core/Math/FMatrix.h"
 #include <array>
+#include <deque>
+#include <set>
 #include <optional>
 #include "ATDBattlefieldHUD.generated.h"
 
@@ -62,6 +64,19 @@ namespace TowerDefense {
         void BackFromMenu();
         void RestartBattle(bool ToTitle);
         void OnMatchEnded(bool Victory);
+        struct FFighterNotice {
+            Core::FString Name, Icon;
+        };
+        struct FFighterBanner {
+            CoreUObject::TObjectRef<Engine::UUserWidget> Widget{};
+            std::set<Core::FString> Seen{};
+            std::deque<FFighterNotice> Pending{};
+            float Remaining{};
+        };
+        FFighterBanner mAllyBanner{}, mEnemyBanner{};
+        void OnFighterGoldChanged(Int32 Gold);
+        void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
+        void UpdateFighterBanner(FFighterBanner& Banner, float DeltaTime, float EntryOffset);
         void LoadPreferences();
         bool SavePreferences() const;
         void ApplyPreferences();

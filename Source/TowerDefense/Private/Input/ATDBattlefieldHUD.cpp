@@ -1217,6 +1217,8 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::Tick(float DeltaTime) {
         Engine::AGameHUD::Tick(DeltaTime);
+        UpdateFighterBanner(mAllyBanner, DeltaTime, -480.f);
+        UpdateFighterBanner(mEnemyBanner, DeltaTime, 480.f);
         const auto* Mode{ATDGameMode::Get(this)};
         const auto* Base{Mode ? Mode->GetBase(ETeam::Ally) : nullptr};
         const int Percent{Base && Base->GetMaxHP() > 0.f
