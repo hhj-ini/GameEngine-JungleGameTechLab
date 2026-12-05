@@ -157,6 +157,7 @@ namespace TowerDefense {
 
         auto Building{ CoreUObject::NewObject<TowerDefense::UTDBuildingComponent>() };
         Building->SetName(BuildingComponentName);
+        Building->SetDisplayName("경비탑");
 
         return AddComponent(std::move(Building));
     }
