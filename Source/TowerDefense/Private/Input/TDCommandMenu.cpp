@@ -15,6 +15,7 @@
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 
 #include <algorithm>
 #include <chrono>
@@ -24,11 +25,8 @@
 #include <format>
 #include <windows.h>
 #include <mmsystem.h>
-#include <wrl/client.h>
-#include <xaudio2.h>
 
 #pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "xaudio2.lib")
 
 namespace TowerDefense {
     namespace {
@@ -66,68 +64,6 @@ namespace TowerDefense {
             return next > high ? low : next < low ? high : next;
         }
     } // namespace
-
-    // 짧은 명령음은 한 판에 한 번 읽고, 클릭 프레임에는 이미 준비된 PCM 버퍼만 제출한다.
-    struct ATDBattlefieldHUD::FCommandSounds {
-        struct FClip {
-            const wchar_t* File;
-            std::vector<BYTE> Samples{};
-            IXAudio2SourceVoice* Voice{};
-        };
-        std::array<FClip, 4> Clips{{{L"Confirm.wav"}, {L"Denied.wav"}, {L"Deploy.wav"}, {L"Wave.wav"}}};
-        Microsoft::WRL::ComPtr<IXAudio2> Audio{};
-        IXAudio2MasteringVoice* Output{};
-        IXAudio2SourceVoice* Active{};
-
-        static bool ReadPCM(HMMIO input, WAVEFORMATEX& format, std::vector<BYTE>& samples) {
-            MMCKINFO riff{}, chunk{};
-            riff.fccType = mmioFOURCC('W','A','V','E');
-            chunk.ckid = mmioFOURCC('f','m','t',' ');
-            if (mmioDescend(input, &riff, nullptr, MMIO_FINDRIFF) || mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK)
-                || chunk.cksize < sizeof(PCMWAVEFORMAT) || mmioRead(input, reinterpret_cast<char*>(&format), sizeof(PCMWAVEFORMAT)) != sizeof(PCMWAVEFORMAT)
-                || format.wFormatTag != WAVE_FORMAT_PCM || mmioAscend(input, &chunk, 0)) return false;
-            chunk = {};
-            chunk.ckid = mmioFOURCC('d','a','t','a');
-            if (mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK) || !chunk.cksize || chunk.cksize > XAUDIO2_MAX_BUFFER_BYTES) return false;
-            samples.resize(chunk.cksize);
-            return mmioRead(input, reinterpret_cast<char*>(samples.data()), static_cast<LONG>(samples.size())) == static_cast<LONG>(samples.size());
-        }
-
-        explicit FCommandSounds(const std::filesystem::path& directory) {
-            if (FAILED(XAudio2Create(Audio.GetAddressOf())) || FAILED(Audio->CreateMasteringVoice(&Output))) return;
-            for (auto& clip : Clips) {
-                auto path = (directory / clip.File).wstring();
-                if (auto input = mmioOpenW(path.data(), nullptr, MMIO_READ | MMIO_ALLOCBUF)) {
-                    WAVEFORMATEX format{};
-                    if (ReadPCM(input, format, clip.Samples)) Audio->CreateSourceVoice(&clip.Voice, &format);
-                    mmioClose(input, 0);
-                }
-            }
-        }
-        ~FCommandSounds() {
-            for (auto& clip : Clips) if (clip.Voice) clip.Voice->DestroyVoice();
-            if (Output) Output->DestroyVoice();
-        }
-        void Play(const wchar_t* file, int volume) {
-            const auto clip = std::find_if(Clips.begin(), Clips.end(), [file](const auto& item) { return std::wstring_view(item.File) == file; });
-            if (clip == Clips.end() || !clip->Voice) return;
-            if (Active) {
-                Active->Stop();
-                Active->FlushSourceBuffers();
-                Active = nullptr;
-            }
-            if (!volume) return;
-            XAUDIO2_BUFFER buffer{};
-            buffer.Flags = XAUDIO2_END_OF_STREAM;
-            buffer.AudioBytes = static_cast<UINT32>(clip->Samples.size());
-            buffer.pAudioData = clip->Samples.data();
-            clip->Voice->SetVolume(volume / 100.f);
-            if (SUCCEEDED(clip->Voice->SubmitSourceBuffer(&buffer))) {
-                Active = clip->Voice;
-                Active->Start();
-            }
-        }
-    };
 
     bool ATDBattlefieldHUD::IsGameMenuOpen() const { return mMenu != EMenu::Battle && mMenuWidget.IsValid(); }
     bool ATDBattlefieldHUD::WantsBorderlessWindow() const {
@@ -177,6 +113,7 @@ namespace TowerDefense {
         mZoomSpeed = mPreferences.Zoom / 100.f;
         mEdgeScroll = mPreferences.Edge;
         SetUnitActionsVisible(mUnitActionsVisible);
+        SetQuestionCooldown(mQuestionCooldown);
         AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mPreferences.Music * 10));
     }
     bool ATDBattlefieldHUD::SetBattleCue(const Core::FString& cue) {
@@ -191,7 +128,19 @@ namespace TowerDefense {
         return true;
     }
     void ATDBattlefieldHUD::PlayCue(const wchar_t* file) const {
-        if (mCommandSounds) mCommandSounds->Play(file, IsGameMenuOpen() ? mDraft.Effects : mPreferences.Effects);
+        if (mCommandSounds) mCommandSounds->Play(file, IsGameMenuOpen() ? mDraft.Effects : mPreferences.Effects, ETDSoundKind::UI);
+    }
+    void ATDBattlefieldHUD::InitializeUnitSounds() {
+        if (const auto* assets = GetWorld()->GetAssets())
+            mCommandSounds = std::make_shared<FTDSoundBank>(assets->GetContentRoot() / "Audio");
+    }
+
+    void ATDBattlefieldHUD::PlaySelectionVoice(const wchar_t* event) const {
+        if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, ETDSoundKind::SelectionVoice);
+    }
+
+    void ATDBattlefieldHUD::PlayUnitSound(const wchar_t* event, const FVector& location, ETDSoundKind kind, float cooldown, float pitch) const {
+        if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, kind, &location, cooldown, pitch);
     }
     void ATDBattlefieldHUD::EndPlay() {
         if (mMenuWidget.IsValid()) {
@@ -212,6 +161,8 @@ namespace TowerDefense {
         auto* result = AddWidgetFromAsset("UI/MatchResult.masset", 80);
         mGuideWidget = CoreUObject::MakeObjectRef(guide);
         mResultWidget = CoreUObject::MakeObjectRef(result);
+        mAllyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/FighterUnlock.masset", 140));
+        mEnemyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/EnemySummon.masset", 140));
         for (auto* widget : {menu, guide, result}) {
             if (!widget) continue;
             auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
@@ -227,11 +178,16 @@ namespace TowerDefense {
         if (auto* button = CoreUObject::Cast<Engine::UButton>(FindWidget("MenuOpen"))) {
             button->GetOnClicked().Add([this] { OpenMenu(EMenu::Pause); });
         }
-        if (const auto* assets = GetWorld()->GetAssets())
-            mCommandSounds = std::make_shared<FCommandSounds>(assets->GetContentRoot() / "Audio");
+        InitializeUnitSounds();
         OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
-        if (auto* mode = ATDGameMode::Get(this))
+        if (auto* mode = ATDGameMode::Get(this)) {
+            for (const auto& unit : Balance::ProducibleUnits) {
+                if (mode->GetGold() >= unit.Cost) mAllyBanner.Seen.insert(unit.TemplateName);
+            }
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
+            mode->GetOnGoldChanged().AddDynamic(this, &ATDBattlefieldHUD::OnFighterGoldChanged);
+            mode->GetOnEnemySummoned().AddDynamic(this, &ATDBattlefieldHUD::OnEnemySummoned);
+        }
         LoadPreferences();
         AudioCommand(L"play td_field_music from 0 repeat");
         auto* session{GetWorld()->GetGameInstance()};
@@ -247,9 +203,16 @@ namespace TowerDefense {
             return;
         using Engine::ESlateVisibility;
         mMenu = page;
+        for (auto* banner : {mAllyBanner.Widget.Get(), mEnemyBanner.Widget.Get()}) {
+            if (banner) banner->SetVisibility(ESlateVisibility::Collapsed);
+        }
+        if (page == EMenu::Battle) {
+            if (auto* mode = ATDGameMode::Get(this)) OnFighterGoldChanged(mode->GetGold());
+        }
         mMenuOpenedAt = Seconds();
         mMenuError.clear();
         mFocusRow = 0;
+        mMenuCursorRow = -2;
         mDraggingMinimap = false;
         mHoveredCommand.Reset();
         mSelectionRect = {};
@@ -343,7 +306,7 @@ namespace TowerDefense {
         switch (mMenu) {
         case P::Title:
             title = "TOWER DEFENSE";
-            body = "적 본진을 파괴하면 승리합니다.\n\n본진을 선택하세요. TRAIN으로 병사를 훈련하고\nBUILD로 타워를 세울 수 있습니다.";
+            body = "적 본진을 파괴하면 승리합니다.\n\n본진에서 TRAIN을 눌러 교육생이나 코치를 소환하세요.\nBUILD로 타워를 세울 수 있습니다.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
             row(A::Settings, "SETTINGS");
@@ -544,6 +507,68 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::OnMatchEnded(bool victory) {
         mResultTitle = victory ? "VICTORY" : "DEFEAT";
         OpenMenu(EMenu::Result);
+        // 결과 음악은 UI 신호처럼 메뉴 커서 소리에 끊기지 않도록 예고음으로 낸다.
+        if (mCommandSounds) mCommandSounds->Play(victory ? L"Victory" : L"Defeat", mPreferences.Effects, ETDSoundKind::Warning);
+    }
+
+    void ATDBattlefieldHUD::OnFighterGoldChanged(Int32 gold) {
+        for (const auto& unit : Balance::ProducibleUnits) {
+            if (gold >= unit.Cost && mAllyBanner.Seen.insert(unit.TemplateName).second)
+                mAllyBanner.Pending.push_back({unit.DisplayName, unit.Icon});
+        }
+    }
+
+    void ATDBattlefieldHUD::OnEnemySummoned(const Core::FString& templateName, const Core::FString& displayName) {
+        if (!mEnemyBanner.Seen.insert(templateName).second) return;
+        const auto* actor = GetWorld()->FindActor(templateName);
+        const char* icon = actor ? FindCombatIcon(*actor) : nullptr;
+        mEnemyBanner.Pending.push_back({displayName, icon ? icon : "UI/Icons/HeavyInfantry.png"});
+    }
+
+    void ATDBattlefieldHUD::UpdateFighterBanner(FFighterBanner& banner, float deltaTime, float entryOffset) {
+        auto* widget = banner.Widget.Get();
+        if (!widget || mMenu != EMenu::Battle) return;
+        auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
+        if (!root) return;
+        constexpr float enterSeconds = .26f;
+        constexpr float holdSeconds = 1.65f;
+        constexpr float exitSeconds = .22f;
+        constexpr float duration = enterSeconds + holdSeconds + exitSeconds;
+        banner.Remaining = std::max(0.f, banner.Remaining - deltaTime);
+        if (banner.Remaining == 0.f) {
+            if (banner.Pending.empty()) {
+                if (widget->IsRendered()) widget->SetVisibility(Engine::ESlateVisibility::Collapsed);
+                return;
+            }
+            const auto& next = banner.Pending.front();
+            if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(Child(root, "FighterName")))
+                label->SetText(next.Name);
+            if (!next.Icon.empty()) {
+                if (auto* image = CoreUObject::Cast<Engine::UImage>(Child(root, "FighterPortrait"))) {
+                    Core::FString error;
+                    image->SetTexture(GetWorld()->GetAssets()->LoadTexture(next.Icon, error));
+                }
+            }
+            banner.Pending.pop_front();
+            banner.Remaining = duration;
+        }
+        float offset = 0.f;
+        float opacity = 1.f;
+        if (mPreferences.Motion) {
+            const float elapsed = duration - banner.Remaining;
+            if (elapsed < enterSeconds) {
+                const float left = 1.f - elapsed / enterSeconds;
+                offset = entryOffset * left * left * left;
+            } else if (banner.Remaining < exitSeconds) {
+                const float progress = 1.f - banner.Remaining / exitSeconds;
+                const float ease = progress * progress;
+                offset = entryOffset * ease;
+                opacity = 1.f - ease;
+            }
+        }
+        root->SetOffsets(offset, 0, -offset, 0);
+        widget->SetRenderOpacity(opacity);
+        widget->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
     }
 
     void ATDBattlefieldHUD::RestartBattle(bool toTitle) {
@@ -673,7 +698,7 @@ namespace TowerDefense {
         }
         if (action == A::Music || action == A::Defaults)
             AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mDraft.Music * 10));
-        PlayCue(L"Confirm.wav");
+        PlayCue(action == A::Back ? L"MenuBack" : L"Confirm.wav");
         if (IsGameMenuOpen())
             RefreshMenu();
     }
@@ -686,14 +711,22 @@ namespace TowerDefense {
             return true;
         }
         if (input.WasPressed(K::Escape) && GetWorld()->GetWorldType() == Engine::EWorldType::Game) {
-            if (IsGameMenuOpen())
+            if (IsGameMenuOpen()) {
+                const auto previous = mMenu;
                 BackFromMenu();
+                if (mMenu != previous) PlayCue(L"MenuBack");
+            }
             else if (!GetOwningPlayerController() || !GetOwningPlayerController()->CancelPendingInput())
                 OpenMenu(EMenu::Pause);
             return true;
         }
         if (!IsGameMenuOpen())
             return false;
+        const auto mouseDelta = input.GetMouseDelta();
+        if (mKeyboardFocus && (mouseDelta.x != 0.f || mouseDelta.y != 0.f)) {
+            mKeyboardFocus = false;
+            RefreshMenuFocus();
+        }
         if (input.WasPressed(K::Home)) {
             mFocusRow = 0;
             mKeyboardFocus = true;
@@ -710,6 +743,23 @@ namespace TowerDefense {
                     mRowActions[mFocusRow] != EMenuAction::Back &&
                     (input.WasPressed(K::Left) || input.WasPressed(K::Right)))) {
             ActivateMenuRow(mFocusRow, input.WasPressed(K::Left) ? -1 : 1);
+        }
+        // 마우스가 다른 줄에 올라가거나 키보드 포커스가 옮겨 가면 커서 소리를 낸다. 메뉴를 막 연 프레임은 기억만 한다.
+        if (IsGameMenuOpen()) {
+            int cursor = mKeyboardFocus ? mFocusRow : -1;
+            if (!mKeyboardFocus) {
+                for (int i = 0; i < static_cast<int>(mRowActions.size()); ++i) {
+                    auto* button = CoreUObject::Cast<Engine::UButton>(Child(mMenuPanel.Get(), "MenuRow" + std::to_string(i + 1)));
+                    if (button && button->IsRendered() && button->IsHovered()) {
+                        cursor = i;
+                        break;
+                    }
+                }
+            }
+            if (cursor != mMenuCursorRow) {
+                if (cursor >= 0 && mMenuCursorRow != -2) PlayCue(L"MenuHover");
+                mMenuCursorRow = cursor;
+            }
         }
         if (auto* accent = Child(mMenuPanel.Get(), "MenuAccent"); accent && (mMenu == EMenu::Title || mMenu == EMenu::Pause || mMenu == EMenu::Result)) {
             const float progress = std::clamp(float((Seconds() - mMenuOpenedAt) * 8), 0.f, 1.f);

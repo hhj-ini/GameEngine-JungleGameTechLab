@@ -12,6 +12,7 @@
 #include "CoreUObject/Reflection/UClass.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/ATDProjectile.h"
+#include "TowerDefense/Units/ATDUnit.h"
 
 #include <algorithm>
 
@@ -24,7 +25,11 @@ namespace TowerDefense {
     void TowerDefense::UAttackComponent::Tick(float DeltaTime) 
     {
         Engine::UActorComponent::Tick(DeltaTime);
-        mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime, 0.0f);
+        if (mCooldownRemaining > 0) {
+            const auto* Unit{CoreUObject::Cast<ATDUnit>(GetOwner())};
+            const float Rate{Unit ? Unit->GetBasicAttackRate() : 1.0f};
+            mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime * Rate, 0.0f);
+        }
 
         // 대상 속도 추정: 같은 대상을 연속으로 보고 있으면 (위치 변화 / 시간)입니다.
         Engine::AActor* Target{ mTarget.Get() };
@@ -85,6 +90,12 @@ namespace TowerDefense {
     }
 
     void TowerDefense::UAttackComponent::Fire() {
+        if (const Engine::AActor* Owner = GetOwner()) {
+            FireFrom(Owner->GetActorLocation() + FVector{0, 0, mMuzzleHeight});
+        }
+    }
+
+    void TowerDefense::UAttackComponent::FireFrom(const FVector& Muzzle) {
         Engine::AActor* Target{ mTarget.Get() };
         const TowerDefense::UHealthComponent* TargetHealth{ TowerDefense::Combat::FindHealth(Target) };
 
@@ -105,7 +116,7 @@ namespace TowerDefense {
         mOnAttackFired.Broadcast(Target);
 
         // 발사체가 있으면 피해는 착탄 때 들어갑니다.
-        if (mProjectileClass != nullptr && LaunchProjectile(Target, TargetTeam, Info)) {
+        if (mProjectileClass != nullptr && LaunchProjectile(Target, TargetTeam, Info, Muzzle)) {
             return;
         }
 
@@ -118,7 +129,7 @@ namespace TowerDefense {
         }
     }
 
-    bool TowerDefense::UAttackComponent::LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info) {
+    bool TowerDefense::UAttackComponent::LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info, const FVector& Muzzle) {
         Engine::AActor* Owner{ GetOwner() };
         Engine::UWorld* World{ Owner != nullptr ? Owner->GetWorld() : nullptr };
 
@@ -133,7 +144,6 @@ namespace TowerDefense {
             return false;
         }
 
-        const FVector Muzzle{ Owner->GetActorLocation() + FVector{ 0.0f, 0.0f, mMuzzleHeight } };
         Projectile->SetActorLocation(Muzzle);
         Projectile->Launch(Target, ComputeAimPoint(Target, Muzzle, Projectile->GetSpeed()), Info, mSplashRadius, HitTeam);
 

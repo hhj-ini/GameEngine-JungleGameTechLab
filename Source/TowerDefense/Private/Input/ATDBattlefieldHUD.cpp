@@ -1,5 +1,7 @@
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "TowerDefense/Input/TDHUDPalette.h"
+#include "TowerDefense/Units/ATDUnit.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
 #include "Asset/FMeshData.h"
@@ -29,6 +31,7 @@
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
 
@@ -39,6 +42,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <vector>
 
 namespace TowerDefense {
 
@@ -46,6 +50,45 @@ namespace TowerDefense {
 
     namespace {
         constexpr float WarningHealthFraction{0.25f};
+        constexpr float ArmyRowPitch{43.f};
+        constexpr float ArmyInset{12.f};
+
+        void DrawCoachQuestions(Engine::FWidgetDrawList& List, const Engine::FWidgetRect& Viewport,
+                                const std::vector<FVector2>& Heads, std::vector<Engine::FWidgetRect>& Occupied) {
+            using Rect = Engine::FWidgetRect;
+            constexpr float W{65.f}, H{27.f};
+            for (const auto& Head : Heads) {
+                const float Y{Head.y - H - 8.f};
+                if (Y < 2 || Head.y >= Viewport.mHeight || Head.x < 0 || Head.x >= Viewport.mWidth || Viewport.mWidth < W + 4.f) continue;
+                // Slide the body around the speaker while the tail stays at the projected head.
+                for (const float TailPosition : {.30f, .70f, .50f}) {
+                    const float X{std::clamp(Head.x - W * TailPosition, 2.f, Viewport.mWidth - W - 2.f)};
+                    const Rect Bounds{X, Y, W, H + 7};
+                    if (std::any_of(Occupied.begin(), Occupied.end(), [&](const Rect& R) {
+                        return X < R.mX + R.mWidth + 2 && X + W + 2 > R.mX &&
+                               Y < R.mY + R.mHeight + 2 && Y + Bounds.mHeight + 2 > R.mY;
+                    })) continue;
+                    const float TailX{std::clamp(Head.x, X + 6, X + W - 6)};
+                    const auto& Edge{HUDPalette::Mint};
+                    const auto& Face{HUDPalette::FrameDeep};
+                    const auto Box = [&](float Inset, const FVector4& Color) {
+                        List.AddSolidRect({X + Inset + 2, Y + Inset, W - 2 * Inset - 4, H - 2 * Inset}, Color, -1);
+                        List.AddSolidRect({X + Inset, Y + Inset + 2, W - 2 * Inset, H - 2 * Inset - 4}, Color, -1);
+                    };
+                    Box(0, Edge);
+                    Box(2.f, Face);
+                    for (int I{}; I < 3; ++I) {
+                        const float Half{5.f - 1.5f * I};
+                        List.AddSolidRect({TailX - Half, Y + H - 1 + 2 * I, 2 * Half, 2}, Edge, -1);
+                        List.AddSolidRect({TailX - Half + 1, Y + H - 2 + 2 * I, 2 * Half - 2, 2}, Face, -1);
+                    }
+                    List.AddText({X, Y, W, H}, "왜요?", 16.f, HUDPalette::Key,
+                                 Engine::EWidgetHorizontalAlignment::Center, Engine::EWidgetVerticalAlignment::Center, -1);
+                    Occupied.push_back(Bounds);
+                    break;
+                }
+            }
+        }
 
         void SetAvailability(Engine::UButton* Button, bool Enabled) {
             if (!Button) return;
@@ -86,10 +129,11 @@ namespace TowerDefense {
             return;
         }
         if (View != nullptr) {
+            if (mCommandSounds) mCommandSounds->SetView(View->mViewProjection, View->mSize);
             auto LayoutView{*View};
             LayoutView.mSize = LayoutSize;
             DrawDeploymentGrid(OutDrawList, LayoutView);
-            DrawHealthBars(OutDrawList, LayoutView);
+            DrawCombatantHUD(OutDrawList, LayoutView);
             DrawMinimap(OutDrawList, LayoutView);
             DrawPointerHint(OutDrawList, LayoutView);
         }
@@ -102,7 +146,7 @@ namespace TowerDefense {
             OutDrawList.AddSolidRect({Rect.mX, Rect.mY, Width, Rect.mHeight}, HUDPalette::Mint, Layer);
             OutDrawList.AddSolidRect({Rect.mX + Rect.mWidth - Width, Rect.mY, Width, Rect.mHeight}, HUDPalette::Mint, Layer);
         }
-        DrawArmySelection(OutDrawList, LayoutSize);
+        DrawArmySlotAccents(OutDrawList, LayoutSize);
         DrawCommandTooltip(OutDrawList, LayoutSize);
         OutDrawList.ScaleCommandsFrom(First, Scale);
 
@@ -125,11 +169,13 @@ namespace TowerDefense {
         OutDrawList.AddSolidRect({X + Width - Vertical, Y, Vertical, Height}, Edge, -1);
     }
 
-    void ATDBattlefieldHUD::DrawHealthBars(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
+    void ATDBattlefieldHUD::DrawCombatantHUD(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
         const auto* Mode{ATDGameMode::Get(this)};
         if (!Mode || Mode->IsGameOver()) return;
 
         const Engine::FWidgetRect Viewport{0, 0, View.mSize.x, View.mSize.y};
+        std::vector<FVector2> coachHeads;
+        std::vector<Engine::FWidgetRect> Occupied;
         const auto DrawBar = [&](const Engine::FWidgetRect& Rect, const UHealthComponent& Health, int Layer) {
             const bool Enemy{Health.GetTeam() == ETeam::Enemy};
             const float Fraction{std::clamp(Health.GetHP() / Health.GetMaxHP(), 0.f, 1.f)};
@@ -167,7 +213,29 @@ namespace TowerDefense {
                 if (CoreUObject::Cast<UTDBuildingComponent>(Part.get())) Building = true;
                 if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}) Selected = Command->IsSelected();
             }
-            if (!Building && !Selected && !Inspected && Owner != mPointerHintTarget.Get() && Health->GetHP() >= Health->GetMaxHP()) continue;
+            const auto* Unit{CoreUObject::Cast<ATDUnit>(Owner)};
+            if (const auto* coach = CoreUObject::Cast<ATDCoach>(Owner);
+                coach && coach->IsAsking() && coach->GetCapsuleComponent() && Health->GetTeam() == ETeam::Ally) {
+                FVector2 head;
+                if (Core::Math::Project(coach->GetActorLocation() + FVector{0, 0, coach->GetCapsuleComponent()->GetScaledCapsuleHalfHeight().GetBase()},
+                                        View.mViewProjection, View.mSize, head)) coachHeads.push_back(head);
+            }
+            if (Unit && Unit->GetCoachEntryTimeRemaining() > 0) {
+                FVector2 Head;
+                if (Core::Math::Project(Owner->GetActorLocation() + FVector{0, 0, 1.2f}, View.mViewProjection, View.mSize, Head)) {
+                    Head.y += 12 * Unit->GetCoachEntryTimeRemaining();
+                    const FVector2 Tip{Head.x, Head.y - 12};
+                    for (const bool Outline : {true, false}) {
+                        const float Width{Outline ? 4.5f : 2.5f};
+                        const auto Color{Outline ? HUDPalette::Ink : HUDPalette::MintHover};
+                        DrawList.AddLine(Head, Tip, Width, Viewport, Color, -1);
+                        DrawList.AddLine(Tip, Tip + FVector2{-4, 4}, Width, Viewport, Color, -1);
+                        DrawList.AddLine(Tip, Tip + FVector2{4, 4}, Width, Viewport, Color, -1);
+                    }
+                }
+            }
+            const bool Stunned{Unit && Unit->IsQuestionStunned()};
+            if (!Building && !Selected && !Inspected && !Stunned && Owner != mPointerHintTarget.Get() && Health->GetHP() >= Health->GetMaxHP()) continue;
             if (Building) {
                 // Attach at the front edge of the projected footprint, below the visible model.
                 for (const auto& Part : Owner->GetComponents()) {
@@ -186,14 +254,51 @@ namespace TowerDefense {
             const Engine::FWidgetRect Bar{Pixel.x - Width * 0.5f, Pixel.y + 3, Width, Building ? 7.f : 5.f};
             if (!Viewport.Contains(Bar.mX,Bar.mY) || !Viewport.Contains(Bar.mX + Bar.mWidth,Bar.mY + Bar.mHeight)) continue;
             DrawBar(Bar, *Health, -2);
+            Occupied.push_back(Bar);
+            if (Stunned) {
+                const Engine::FWidgetRect Badge{Bar.mX + Width + 2, Bar.mY - 5, 15, 15};
+                Occupied.push_back(Badge);
+                DrawList.AddSolidRect(Badge, HUDPalette::Slot, -2);
+                DrawList.AddText(Badge, "?", 14, HUDPalette::Mint, Engine::EWidgetHorizontalAlignment::Center,
+                                 Engine::EWidgetVerticalAlignment::Center, -1);
+            }
         }
+        if (coachHeads.empty()) return;
+        for (auto* Panel : {mConsole.Get(), mCommandDeck.Get(), mSelectionPanel.Get(), mArmyPanel.Get(), mMinimapFrame.Get(),
+                            mStatusPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
+            if (Panel && Panel->IsRendered()) Occupied.push_back(Panel->ComputeRect(Viewport));
+        }
+        DrawCoachQuestions(DrawList, Viewport, coachHeads, Occupied);
+    }
+
+    const char* ATDBattlefieldHUD::FindCombatIcon(const Engine::AActor& Actor) {
+        const auto& type = Actor.GetClass()->GetName();
+        if (type == "ATDClaude") return "UI/Icons/Claude.png";
+        if (type == "ATDGemini") return "UI/Icons/Gemini.png";
+        if (type == "ATDGPT") return "UI/Icons/GPT.png";
+        if (type == "ATDChromeDino") return "UI/Icons/ChromeDino.png";
+        if (type == "ATDBase") return "UI/Icons/Headquarters.png";
+        for (const auto& kind : Balance::BuildableTowers) {
+            if (type == kind.ClassName) return kind.Icon;
+        }
+        return nullptr;
     }
 
     bool ATDBattlefieldHUD::SetHealthCardTarget(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
+        if (mHealthCardTarget.Get() != Target.Get()) mArmyLayoutCount = static_cast<size_t>(-1);
         mHealthCardTarget = Target;
         if (auto* Portrait{mSelectionPortrait.Get()}) {
             Asset::UTexture2D* Texture{};
-            if (const auto* Actor{Target.Get()}) {
+            const auto* Actor{Target.Get()};
+            const auto* Health{Combat::FindHealth(Actor)};
+            const char* icon = Actor ? FindCombatIcon(*Actor) : nullptr;
+            if (icon && Health && Health->GetTeam() == ETeam::Ally)
+                SetCommandTexture("SelectedTowerIcon", icon);
+            if (Actor && (!Health || Health->GetTeam() != ETeam::Ally)) {
+                if (icon && GetWorld()->GetAssets()) {
+                    Core::FString error;
+                    Texture = GetWorld()->GetAssets()->LoadTexture(Core::FilePath::FromUtf8(icon), error);
+                }
                 for (const auto& Part : Actor->GetComponents()) {
                     if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}) {
                         Core::FString Error;
@@ -214,6 +319,7 @@ namespace TowerDefense {
         const bool Placing{mPlacementHint.w != 0};
         const bool Blocked{mPlacementHint.w < 0};
         const bool Attack{!Placing && mOrderCursor.z == 2.0f};
+        const bool Question{Attack && mQuestionTargeting};
         FVector Center{}, Low{}, High{};
         if (Placing) {
             Center = {mPlacementHint.x, mPlacementHint.y, mPlacementHint.z};
@@ -272,9 +378,9 @@ namespace TowerDefense {
             // 마우스 윤곽 안에서 해당 버튼 쪽만 채웁니다.
             DrawList.AddSolidRect({X + 8, Y + 4, 12, 16}, Accent, Layer);
             DrawList.AddSolidRect({X + 9, Y + 5, 10, 14}, HUDPalette::Ink, Layer);
-            DrawList.AddSolidRect({X + (Attack ? 15 : 9), Y + 5, 4, 6}, Accent, Layer);
+            DrawList.AddSolidRect({X + (Attack && !Question ? 15 : 9), Y + 5, 4, 6}, Accent, Layer);
         }
-        const char* Text{Placing ? (Blocked ? "BLOCKED" : "PLACE") : (Attack ? "ATTACK" : "SELECT")};
+        const char* Text{Placing ? (Blocked ? "BLOCKED" : "PLACE") : (Question ? "왜요?" : Attack ? "ATTACK" : "SELECT")};
         DrawList.AddText({X + 26, Y, Width - 30, Height}, Text, 14,
             HUDPalette::Key, Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, Layer);
     }
@@ -417,7 +523,12 @@ namespace TowerDefense {
                 });
             }
         }
+        if (auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget("CoachQuestion"))}) {
+            mCommandButtons[QuestionButtonIndex] = CoreUObject::MakeObjectRef(Button);
+            Button->GetOnClicked().Add([this]() { mPendingAction = "CoachQuestion"; });
+        }
         mArmyPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ArmyPanel")));
+        mArmyReserve = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ArmyReserve")));
         RefreshSelection();
         BindDeploymentControls();
         InitializeMenu(Widget);
@@ -521,13 +632,10 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::LayoutCommandCost(const Core::FString& Prefix, const Core::FString& Price) {
-        SetWidgetText(Prefix + "Price", Price);
-        const bool HasPrice{!Price.empty()};
-        const bool HasCoin{HasPrice && !Price.starts_with("NEED ")};
-        TintCommandPart(FindWidget(Prefix + "Price"), HasPrice && !HasCoin ? HUDPalette::Alert : HUDPalette::Ink);
-        ShowDecoration(Prefix + "Coin", HasCoin);
         const auto* Button{FindWidget(Prefix == "Action" ? "BuildingAction" : Prefix + "Button")};
+        SetCommandPriceRow(Prefix, Price, Button);
         if (!Button) return;
+        const bool HasPrice{!Price.empty()};
         const auto Rect{Button->ComputeRect({})};
         const float CenterX{Rect.mX + Rect.mWidth * .5f};
         const float ArtSize{HasPrice ? 22.f : 25.f};
@@ -545,7 +653,19 @@ namespace TowerDefense {
         }
         if (auto* Label{FindWidget(Prefix + "Caption")})
             Label->SetOffsets(Rect.mX, Rect.mY + (HasPrice ? 24.f : 33.f), Rect.mWidth, 12.f);
+    }
+
+    void ATDBattlefieldHUD::SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button) {
+        SetWidgetText(Prefix + "Price", Price);
+        const bool Full{Price == "FULL"};
+        const bool Shortfall{Price.starts_with("NEED ")};
+        const bool HasCoin{!Price.empty() && Price.front() >= '0' && Price.front() <= '9'};
+        ShowDecoration(Prefix + "Coin", HasCoin);
+        if (Price.empty() || !Button) return;
+        const auto Rect{Button->ComputeRect({})};
+        const float CenterX{Rect.mX + Rect.mWidth * .5f};
         if (auto* Label{FindWidget(Prefix + "Price")}) {
+            TintCommandPart(Label, Shortfall ? HUDPalette::Alert : (Full ? HUDPalette::Sub : HUDPalette::Ink));
             // Bebas Neue digits share a 0.4 em advance in the bundled atlas.
             const float Advance{5.6f * static_cast<float>(Price.size())};
             constexpr float CoinSize{11.f}, Gap{2.f};
@@ -565,7 +685,7 @@ namespace TowerDefense {
         }
         mActionIcon = Name;
         if (Name == "Train" || Name == "Infantry")
-            SetCommandTexture("InfantryActionIcon", Name == "Train" ? "UI/Icons/Deploy.png" : "UI/Icons/Infantry.png");
+            SetCommandTexture("InfantryActionIcon", Name == "Train" ? "UI/Icons/Deploy.png" : "UI/Icons/Trainee.png");
         ShowDecoration("InfantryActionIcon", Name == "Infantry" || Name == "Train");
         ShowDecoration("UpgradeActionIcon", Name == "Upgrade");
         return true;
@@ -596,9 +716,20 @@ namespace TowerDefense {
 
     bool ATDBattlefieldHUD::SetBuildInfo(const Core::FString& Text) {
         mBuildInfo = Text;
+        // The first construction slot becomes a navigation command on the other pages.
+        const bool Navigation{Text == "BACK" || Text == "CANCEL"};
+        const auto* Slot{FindWidget(Navigation ? "CommandSlot9" : "CommandSlot4")};
+        auto* Button{FindWidget("BuildButton")};
+        if (Slot && Button) {
+            const auto Cell{Slot->ComputeRect({})};
+            const auto& Anchor{Button->GetAnchorData()};
+            const float W{Anchor.mOffsetRight}, H{Anchor.mOffsetBottom};
+            Button->SetOffsets(Cell.mX + (Cell.mWidth + W) * .5f, Cell.mY + (Cell.mHeight + H) * .5f, W, H);
+            LayoutCommandCost("Build", mBuildPrice);
+        }
         if (!Text.empty()) SetCommandTexture("TowerIcon", Text == "CANCEL" ? "UI/Icons/Cancel.png" : Text == "BACK" ? "UI/Icons/Back.png" : "UI/Icons/Tower.png");
         SetWidgetText("BuildButton", Text);
-        SetWidgetText("BuildCaption", Text);
+        SetWidgetText("BuildCaption", Text == "BACK" ? "뒤로" : Text == "CANCEL" ? "취소" : Text);
         ShowDecoration("TowerIcon", !Text.empty());
         return true;
     }
@@ -736,6 +867,43 @@ namespace TowerDefense {
         return true;
     }
 
+    bool ATDBattlefieldHUD::SetQuestionTargeting(bool Targeting) {
+        mQuestionTargeting = Targeting;
+        return SetQuestionCooldown(mQuestionCooldown);
+    }
+
+    bool ATDBattlefieldHUD::SetQuestionCooldown(float Seconds) {
+        auto* Button{mCommandButtons[QuestionButtonIndex].Get()};
+        if (!Button) return false;
+        const bool Visible{Seconds >= 0};
+        if (Visible != (mQuestionCooldown >= 0)) {
+            const auto* First{FindWidget("CommandSlot1")};
+            const auto* Extra{FindWidget("CoachQuestionSlot")};
+            auto* Deck{mCommandDeck.Get()};
+            if (Deck && First && Extra) {
+                const float Pitch{First->ComputeRect({}).mX - Extra->ComputeRect({}).mX};
+                const auto Slot{Deck->GetAnchorData()};
+                Deck->SetOffsets(Slot.mOffsetLeft, Slot.mOffsetTop, Slot.mOffsetRight + (Visible ? Pitch : -Pitch), Slot.mOffsetBottom);
+                mArmyLayoutCount = static_cast<size_t>(-1);
+            }
+        }
+        mQuestionCooldown = Seconds;
+        Button->SetVisibility(Visible ? Engine::ESlateVisibility::Visible : Engine::ESlateVisibility::Collapsed);
+        SetAvailability(Button, Seconds <= 0);
+        if (mQuestionTargeting && Seconds == 0) {
+            Button->SetNormalColor(HUDPalette::Mint);
+            Button->SetHoveredColor(HUDPalette::MintHover);
+        }
+        SetWidgetText("CoachQuestionCaption", !Visible ? "" : Seconds > 0 ? std::format("{}초", static_cast<int>(Seconds)) : "왜요?");
+        for (const auto* Name : {"CoachQuestionCaption", "CoachQuestionIcon"})
+            TintCommandPart(FindWidget(Name), Seconds > 0 ? HUDPalette::Key : HUDPalette::Ink);
+        ShowDecoration("CoachQuestionSlot", Visible);
+        ShowDecoration("CoachQuestionIcon", Visible);
+        ShowDecoration("CoachQuestionKeyPlate", Visible && mPreferences.Keys);
+        ShowDecoration("CoachQuestionKey", Visible && mPreferences.Keys);
+        return true;
+    }
+
     bool ATDBattlefieldHUD::SetUnitActionsVisible(bool Visible) {
         mUnitActionsVisible = Visible;
         using Engine::ESlateVisibility;
@@ -762,7 +930,7 @@ namespace TowerDefense {
                 const auto& Slot{Icon->GetAnchorData()};
                 const bool Attack{IconName == "AttackMoveIcon"};
                 // The arrow on the target shifts the weighted center of its artwork.
-                const float CenterX{Rect.mX + (mPreferences.Keys ? 21.f : Rect.mWidth * .5f)};
+                const float CenterX{Rect.mX + (Attack && mPreferences.Keys ? 21.f : Rect.mWidth * .5f)};
                 Icon->SetOffsets(CenterX - Slot.mOffsetRight * (Attack ? .589f : .5f),
                     Rect.mY + Rect.mHeight * .5f - Slot.mOffsetBottom * (Attack ? .577f : .5f),
                     Slot.mOffsetRight, Slot.mOffsetBottom);
@@ -826,7 +994,6 @@ namespace TowerDefense {
         configure(Button.get(), "", 2);
         configure(Icon.get(), "Icon", 3);
         configure(HealthBar.get(), "Health", 3);
-        Icon->SetColorAndOpacity(HUDPalette::Ink);
         HealthBar->SetBackgroundColor(HUDPalette::Slot);
         HealthBar->SetBorderColor(HUDPalette::Ink);
         Button->GetOnClicked().Add([this, Index]() {
@@ -850,7 +1017,7 @@ namespace TowerDefense {
         const auto* Mode{ATDGameMode::Get(this)};
         if (!Mode || !mArmyPanel.IsValid() || IsGameMenuOpen()) return;
         using Engine::ESlateVisibility;
-        size_t Count{};
+        size_t Count{}, SelectedCount{};
         for (auto* Health : Mode->GetCombatants()) {
             if (!Health || Health->GetTeam() != ETeam::Ally || Health->IsDead()) continue;
             auto* Owner{Health->GetOwner()};
@@ -862,21 +1029,39 @@ namespace TowerDefense {
                 auto& Slot{mArmySlots[Count++]};
                 Slot.Unit = CoreUObject::MakeObjectRef(Owner);
                 Slot.Selected = Command->IsSelected();
+                if (Slot.Selected) ++SelectedCount;
+                const auto& LabColor{Command->GetLabStripeColor()};
                 auto* Button{Slot.Button.Get()};
                 auto* Icon{Slot.Icon.Get()};
                 auto* Bar{Slot.HealthBar.Get()};
                 Button->SetVisibility(ESlateVisibility::Visible);
-                Button->SetNormalColor(Slot.Selected ? HUDPalette::Mint : HUDPalette::Key);
+                Button->SetNormalColor(Slot.Selected ? HUDPalette::Mint : HUDPalette::Sub);
                 Button->SetHoveredColor(Slot.Selected ? HUDPalette::MintHover : HUDPalette::KeyHover);
                 Button->SetPressedColor(HUDPalette::Mint);
                 Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
                 Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
-                const auto& Path{Command->GetHudIconPath()};
+                Core::FString Path{Command->GetHudIconPath()};
+                bool usePortraitColor{};
+                size_t Tier{};
+                for (const auto& Kind : Balance::ProducibleUnits) {
+                    if (Command->GetUnitName() == Kind.DisplayName) {
+                        usePortraitColor = LabColor.w == 0 && !Path.empty() && Path != Kind.Portrait && Path != Kind.Icon;
+                        if (!usePortraitColor) Path = Kind.Icon;
+                        Tier = static_cast<size_t>(Kind.Tier);
+                        break;
+                    }
+                }
+                if (Slot.Tier != Tier || (Slot.LabStripeColor.w > 0) != (LabColor.w > 0)) {
+                    mArmyLayoutCount = static_cast<size_t>(-1);
+                }
+                Slot.Tier = Tier;
+                Slot.LabStripeColor = LabColor;
                 if (Slot.IconPath != Path || !Icon->GetTexture()) {
                     auto* Assets{GetWorld()->GetAssets()};
                     Core::FString Error;
                     auto* Texture{Assets && !Path.empty() ? Assets->LoadTexture(Core::FilePath::FromUtf8(Path), Error) : nullptr};
-                    if (!Texture && Assets) Texture = Assets->LoadTexture("UI/Portraits/Infantry.png", Error);
+                    Icon->SetColorAndOpacity(Texture && usePortraitColor ? FVector4{1, 1, 1, 1} : HUDPalette::Ink);
+                    if (!Texture && Assets) Texture = Assets->LoadTexture("UI/Portraits/Trainee.png", Error);
                     Icon->SetTexture(Texture);
                     Slot.IconPath = Path;
                 }
@@ -894,7 +1079,11 @@ namespace TowerDefense {
             Slot.Icon.Get()->SetVisibility(ESlateVisibility::Collapsed);
             Slot.HealthBar.Get()->SetVisibility(ESlateVisibility::Collapsed);
         }
-        mArmyCount = Count;
+        if (mArmyCount != Count || mSelectedArmyCount != SelectedCount) {
+            mArmyCount = Count;
+            mSelectedArmyCount = SelectedCount;
+            RefreshSelection();
+        }
     }
 
     void ATDBattlefieldHUD::LayoutArmyGrid(const FVector2& Size) const {
@@ -903,73 +1092,114 @@ namespace TowerDefense {
         const auto* Deck{mCommandDeck.Get()};
         auto* Details{mSelectionPanel.Get()};
         if (!Panel || !Map || !Deck || !Details) return;
-        const bool HasDetails{Details->IsRendered()};
-        if (mArmyLayoutSize == Size && mArmyLayoutCount == mArmyCount && mArmyLayoutDetail == HasDetails) return;
+        const auto* Portrait{mSelectionPortrait.Get()};
+        const bool HasPortrait{mBaseSelected || mTowerSelected || (Portrait && Portrait->IsRendered())};
+        if (mArmyLayoutSize == Size && mArmyLayoutCount == mArmyCount && mArmyLayoutPortrait == HasPortrait) return;
         mArmyLayoutSize = Size;
         mArmyLayoutCount = mArmyCount;
-        mArmyLayoutDetail = HasDetails;
+        mArmyLayoutPortrait = HasPortrait;
         const Engine::FWidgetRect Viewport{0, 0, Size.x, Size.y};
         const auto MapRect{Map->ComputeRect(Viewport)};
         const auto DeckRect{Deck->ComputeRect(Viewport)};
         const float Left{MapRect.mX + MapRect.mWidth + 10.f}, Right{DeckRect.mX - 10.f};
         const float Bottom{std::min(MapRect.mY + MapRect.mHeight, DeckRect.mY + DeckRect.mHeight) - Size.y};
         const float Width{std::max(1.f, Right - Left)};
-        const float DetailWidth{HasDetails ? std::min(230.f, Width * .33f) : 0.f};
-        const float Start{Left + 7.f + (HasDetails ? DetailWidth + 7.f : 0.f)};
-        const float Available{std::max(1.f, Right - 7.f - Start)};
-        constexpr float PreferredPitch{43};
-        const float MaxHeight{std::clamp(Size.y * .15f, PreferredPitch, 108.f)};
-        const size_t Count{std::max<size_t>(1, mArmyCount)};
-        const auto columnsFor = [&](float Pitch) { return std::max<size_t>(1, static_cast<size_t>(Available / Pitch)); };
-        const auto rowsFor = [&](size_t Columns) { return 1 + (Count - 1) / Columns; };
-        float Pitch{std::min(PreferredPitch, Available)};
-        size_t Columns{columnsFor(Pitch)};
-        if (rowsFor(Columns) * Pitch > MaxHeight) {
-            // Fit all members. The best square-cell grid is near the aspect-ratio solution.
-            const size_t Low{std::max<size_t>(1, static_cast<size_t>(std::sqrt(Count * MaxHeight / Available)))};
-            const auto fittedPitch = [&](size_t Rows) {
-                return std::min(MaxHeight / Rows, Available / rowsFor(Rows));
-            };
-            Pitch = std::min(PreferredPitch, std::max(fittedPitch(Low), fittedPitch(Low + 1)));
-            Columns = columnsFor(Pitch);
-        }
-        const size_t Rows{rowsFor(Columns)};
-        const float Height{std::max(58.f, Rows * Pitch + 12.f)};
-        const float Top{Bottom - Height};
+        const float Height{DeckRect.mHeight}, Top{Bottom - Height};
         Panel->SetOffsets(Left, Top, Width, Height);
-        if (HasDetails) {
-            const float X{Left + 6}, Y{Top + (Height - 48.f) * .5f};
-            Details->SetOffsets(X, Y, DetailWidth, 48);
-            auto place = [&](const char* Name, float DX, float DY, float W, float H) {
-                if (auto* Widget{FindWidget(Name)}) Widget->SetOffsets(X + DX, Y + DY, W, H);
-            };
-            place("PortraitFrame", 2, 2, 44, 44);
-            for (const char* Name : {"SelectedBasePortrait", "SelectedTowerIcon", "SelectionPortrait"})
-                place(Name, 4, 4, 40, 40);
-            place("SelectionInfo", 51, 1, DetailWidth - 55, 17);
-            place("UpgradeInfo", 51, 28, DetailWidth - 55, 17);
+
+        // Units use a status line above the roster. Inspected buildings and enemy portraits
+        // get a detail column within the same outer frame.
+        const float Start{Left + ArmyInset};
+        const float InnerWidth{Width - 2.f * ArmyInset};
+        const float DetailWidth{HasPortrait ? std::min(316.f, InnerWidth * .38f) : InnerWidth};
+        const float Available{std::max(1.f, HasPortrait ? InnerWidth - DetailWidth - ArmyInset : InnerWidth)};
+        const float RowsHeight{3.f * ArmyRowPitch};
+        const float GridTop{HasPortrait ? Top + (Height - RowsHeight) * .5f : Bottom - 7.f - RowsHeight};
+        const float DetailX{HasPortrait ? Right - ArmyInset - DetailWidth : Start};
+        const float DetailY{Top + 6.f};
+        const float DetailHeight{HasPortrait ? Height - 12.f : GridTop - DetailY - 5.f};
+        Details->SetOffsets(DetailX - 6.f, DetailY, DetailWidth + 12.f, DetailHeight);
+        float TextX{DetailX}, TextY{DetailY + (DetailHeight - (mHealthCardTarget.IsValid() ? 23.f : 17.f)) * .5f};
+        if (HasPortrait) {
+            const float PortraitSize{std::min(64.f, DetailWidth * .28f)};
+            const float PortraitY{DetailY + ArmyInset};
+            if (auto* Frame{FindWidget("PortraitFrame")}) Frame->SetOffsets(DetailX, PortraitY, PortraitSize, PortraitSize);
+            for (const char* Name : {"SelectedBasePortrait", "SelectedTowerIcon", "SelectionPortrait"}) {
+                if (auto* Image{FindWidget(Name)})
+                    Image->SetOffsets(DetailX + 2.f, PortraitY + 2.f, PortraitSize - 4.f, PortraitSize - 4.f);
+            }
+            TextX += PortraitSize + 8.f;
+            TextY = PortraitY + (PortraitSize - 23.f) * .5f;
+            if (auto* Upgrade{FindWidget("UpgradeInfo")})
+                Upgrade->SetOffsets(DetailX, PortraitY + PortraitSize + 8.f, DetailWidth, 32.f);
         }
-        const float GridTop{Top + (Height - Rows * Pitch) * .5f};
-        const float Cell{Pitch * .93f};
+        if (auto* Label{mSelectionLabel.Get()})
+            Label->SetOffsets(TextX, TextY, DetailX + DetailWidth - TextX, 17.f);
+
+        std::array<size_t, 3> Counts{};
+        for (size_t I{}; I < mArmyCount; ++I) ++Counts[mArmySlots[I].Tier];
+        // Each tier keeps its own band, even when empty. Only a crowded band packs more tightly.
+        std::array<size_t, 3> Columns{};
+        std::array<float, 3> Pitches{};
+        for (size_t T{}; T < Counts.size(); ++T) {
+            const size_t Count{std::max<size_t>(Counts[T], 1)};
+            for (size_t Rows{1}; ArmyRowPitch / Rows > Pitches[T]; ++Rows) {
+                const size_t Cols{1 + (Count - 1) / Rows};
+                const float Fit{std::min(ArmyRowPitch / Rows, Available / Cols)};
+                if (Fit > Pitches[T]) {
+                    Columns[T] = Cols;
+                    Pitches[T] = Fit;
+                }
+                if (Rows == Count) break;
+            }
+        }
+        const auto Middle{static_cast<size_t>(Balance::EArmyTier::Medium)};
+        if (auto* Reserve{mArmyReserve.Get()}) {
+            Reserve->SetVisibility(Engine::ESlateVisibility::Collapsed);
+            const float Cell{Pitches[Middle] * .93f};
+            Reserve->SetOffsets(Start, GridTop + Middle * ArmyRowPitch, Cell, Cell);
+        }
+        std::array<size_t, 3> Placed{};
         for (size_t I{}; I < mArmyCount; ++I) {
             const auto& Slot{mArmySlots[I]};
-            const float X{Start + (I % Columns) * Pitch}, Y{GridTop + (I / Columns) * Pitch};
+            const auto T{Slot.Tier}, Index{Placed[T]++};
+            const float Pitch{Pitches[T]}, Cell{Pitch * .93f};
+            const float X{Start + (Index % Columns[T]) * Pitch};
+            const float Y{GridTop + T * ArmyRowPitch + (Index / Columns[T]) * Pitch};
             Slot.Button.Get()->SetOffsets(X, Y, Cell, Cell);
-            const float Art{Cell * .66f};
-            Slot.Icon.Get()->SetOffsets(X + (Cell - Art) * .5f, Y + .055f * Cell, Art, Art);
+            const bool HasStripe{Slot.LabStripeColor.w > 0};
+            const float Art{Cell * (HasStripe ? .78f : .66f)};
+            const float IconCenterX{X + Cell * (HasStripe ? .55f : .5f)};
+            Slot.Icon.Get()->SetOffsets(IconCenterX - Art * .5f, Y + .055f * Cell, Art, Art);
             auto* Bar{Slot.HealthBar.Get()};
             Bar->SetBorderThickness(Cell * .025f);
             Bar->SetOffsets(X + .1f * Cell, Y + .78f * Cell, .8f * Cell, .135f * Cell);
         }
     }
 
-    void ATDBattlefieldHUD::DrawArmySelection(Engine::FWidgetDrawList& List, const FVector2& Size) const {
-        for (const auto& Slot : mArmySlots) {
+    void ATDBattlefieldHUD::DrawArmySlotAccents(Engine::FWidgetDrawList& List, const FVector2& Size) const {
+        const Engine::FWidgetRect Viewport{0, 0, Size.x, Size.y};
+        const auto* Panel{mArmyPanel.Get()};
+        const auto* Details{mSelectionPanel.Get()};
+        const auto* Reserve{mArmyReserve.Get()};
+        if (Panel && Details && Reserve && Panel->IsRendered()) {
+            const auto Frame{Panel->ComputeRect(Viewport)}, Middle{Reserve->ComputeRect(Viewport)};
+            const float End{mArmyLayoutPortrait ? Details->ComputeRect(Viewport).mX - 6.f : Frame.mX + Frame.mWidth - ArmyInset};
+            for (float Y : {Middle.mY - 2.f, Middle.mY + ArmyRowPitch - 2.f})
+                List.AddSolidRect({Middle.mX, Y, End - Middle.mX, 1.f}, HUDPalette::Slot, Panel->GetZOrder() + 1);
+        }
+        for (size_t I{}; I < mArmyCount; ++I) {
+            const auto& Slot{mArmySlots[I]};
             const auto* Button{Slot.Button.Get()};
-            if (!Slot.Selected || !Button || !Button->IsRendered()) continue;
+            if (!Button || !Button->IsRendered()) continue;
             const auto R{Button->ComputeRect({0, 0, Size.x, Size.y})};
-            const float W{std::min(2.f, R.mWidth * .06f)};
             const int Layer{Button->GetZOrder() + 4};
+            if (Slot.LabStripeColor.w > 0) {
+                List.AddSolidRect({R.mX + R.mWidth * .10f, R.mY + R.mHeight * .18f,
+                                   R.mWidth * .065f, R.mHeight * .42f}, Slot.LabStripeColor, Layer);
+            }
+            if (!Slot.Selected) continue;
+            const float W{std::min(2.f, R.mWidth * .06f)};
             List.AddSolidRect({R.mX, R.mY, R.mWidth, W}, HUDPalette::Mint, Layer);
             List.AddSolidRect({R.mX, R.mY + R.mHeight - W, R.mWidth, W}, HUDPalette::Mint, Layer);
             List.AddSolidRect({R.mX, R.mY, W, R.mHeight}, HUDPalette::Mint, Layer);
@@ -980,16 +1210,16 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::RefreshSelection() {
         const auto* Portrait{mSelectionPortrait.Get()};
         ShowDecoration("PortraitFrame", mTowerSelected || mBaseSelected || (Portrait && Portrait->IsRendered()));
-        const auto& Text{mBuildingInfo.empty() ? mSelectionInfo : mBuildingInfo};
-        using Engine::ESlateVisibility;
-        const auto Visibility{Text.empty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible};
+        Core::FString Text{mBuildingInfo.empty() ? mSelectionInfo : mBuildingInfo};
+        if (Text.empty()) {
+            Text = mSelectedArmyCount ? std::format("선택 병력  {}기", mSelectedArmyCount)
+                                      : std::format("보유 병력  {}기", mArmyCount);
+        }
         if (auto* Label{mSelectionLabel.Get()}) {
             Label->SetText(Text);
-            Label->SetVisibility(Visibility);
+            Label->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
         }
-        if (auto* Panel{mSelectionPanel.Get()}) {
-            Panel->SetVisibility(Visibility);
-        }
+        if (auto* Panel{mSelectionPanel.Get()}) Panel->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
     }
 
     bool ATDBattlefieldHUD::IsOverInfoPanel(const FVector2& Position, const FVector2& ViewportSize) const {
@@ -1203,6 +1433,17 @@ namespace TowerDefense {
                     }
                     if (Building)
                         DrawList.AddLine({Center.x - 1, Center.y + 1}, {Center.x + 1, Center.y - 1}, 1, Rect, HUDPalette::Ink, Depth);
+                    if (const auto* Dino{CoreUObject::Cast<ATDChromeDino>(Owner)}; Dino && Dino->IsWindingUp()) {
+                        const auto& Path{Dino->GetChargePath()};
+                        const FVector2 Start{ToMinimap(Path.front())}, Tip{ToMinimap(Path.back())};
+                        const FVector2 Forward{(Tip - Start).Normalized()}, Side{-Forward.y, Forward.x};
+                        for (const float Width : {4.f, 2.f}) {
+                            const auto Color{Width == 4.f ? HUDPalette::Ink : HUDPalette::Alert};
+                            DrawList.AddLine(Start, Tip, Width, Rect, Color, Depth);
+                            DrawList.AddLine(Tip - Forward * 3 + Side * 2.5f, Tip, Width, Rect, Color, Depth);
+                            DrawList.AddLine(Tip - Forward * 3 - Side * 2.5f, Tip, Width, Rect, Color, Depth);
+                        }
+                    }
                 }
             }
         }
@@ -1301,7 +1542,15 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::Tick(float DeltaTime) {
         Engine::AGameHUD::Tick(DeltaTime);
+        UpdateFighterBanner(mAllyBanner, DeltaTime, -480.f);
+        UpdateFighterBanner(mEnemyBanner, DeltaTime, 480.f);
         const auto* Mode{ATDGameMode::Get(this)};
+        if (Mode && !Mode->IsGameOver() && !IsGameMenuOpen() && mSecondsToLunchBell > 0.f) {
+            mSecondsToLunchBell -= DeltaTime;
+            if (mSecondsToLunchBell <= 0.f) {
+                PlayCue(L"LunchBell.wav");
+            }
+        }
         const auto* Base{Mode ? Mode->GetBase(ETeam::Ally) : nullptr};
         const int Percent{Base && Base->GetMaxHP() > 0.f
             ? std::clamp(static_cast<int>(std::lround(100. * Base->GetHP() / Base->GetMaxHP())), Base->GetHP() > 0.f ? 1 : 0, 100) : -1};
@@ -1387,6 +1636,10 @@ namespace TowerDefense {
             BuildTooltip(mPoolBuildInfo, mPoolBuildLock, mPoolBuildEnabled, "탑 둘레에 보라 장판을 늘 깔아 둡니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다.");
         } else if (Button == mCommandButtons[8].Get()) {
             BuildTooltip(mTankBuildInfo, mTankBuildLock, mTankBuildEnabled, "공격하지 않지만 체력이 아주 많은 벽입니다. 적의 길목에서 대신 맞아 줍니다.");
+        } else if (Button == mCommandButtons[QuestionButtonIndex].Get()) {
+            Title = "왜요?";
+            Detail = "사거리 7m / 기절 1초 / 재사용 4초";
+            Key = "Q";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
             if (mBuildInfo == "CANCEL")

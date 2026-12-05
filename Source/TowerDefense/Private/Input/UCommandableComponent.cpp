@@ -8,12 +8,14 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/AActor.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Input/ATDPlayerController.h"
+#include "TowerDefense/Input/ATDBattlefieldHUD.h"
 
 namespace TowerDefense {
 
@@ -65,6 +67,14 @@ namespace TowerDefense {
         return Controller != nullptr && Controller->GetInputState() == EInputState::Default;
     }
 
+    bool UCommandableComponent::TryPlaySelectionVoice(bool requested) {
+        if (!requested || !mSelectionVoice || !IsSelected() || !IsLivingAlly()) return false;
+        auto* hud = CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD());
+        if (!hud) return false;
+        hud->PlaySelectionVoice(mSelectionVoice);
+        return true;
+    }
+
     bool UCommandableComponent::TryIssueMove(const FVector& Destination) {
         if (!Destination.IsFinite() || !CanIssueOrder()) {
             return false;
@@ -93,6 +103,15 @@ namespace TowerDefense {
         return true;
     }
 
+    float UCommandableComponent::GetQuestionCooldown() const {
+        const auto* Coach{CoreUObject::Cast<ATDCoach>(GetOwner())};
+        return Coach ? Coach->GetQuestionCooldown() : 0.f;
+    }
+
+    bool UCommandableComponent::IsCoach() const {
+        return CoreUObject::Cast<ATDCoach>(GetOwner()) != nullptr;
+    }
+
     bool UCommandableComponent::TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
         const auto* Actor{Target.Get()};
         if (Actor == nullptr || Actor->IsPendingDestroy() || Actor->GetWorld() != GetWorld() || !CanIssueOrder()) {
@@ -104,6 +123,9 @@ namespace TowerDefense {
             return false;
         }
 
+        if (auto* coach = CoreUObject::Cast<ATDCoach>(GetOwner())) {
+            return coach->TryAsk(CoreUObject::Cast<ATDUnit>(Target.Get()));
+        }
         IssueCommand({ECommandType::Attack, {}, Target});
         return true;
     }

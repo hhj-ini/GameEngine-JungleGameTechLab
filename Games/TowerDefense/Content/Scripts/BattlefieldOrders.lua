@@ -406,6 +406,19 @@ local function showCursor(kind, x, y, target)
     end
 end
 
+local questionTargeting = false
+local questionHint
+local function questionCooldown(selected)
+    local remaining
+    for _, unit in pairs(selected) do
+        if unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand") then
+            local seconds = unit.command:GetProperty("QuestionCooldown")
+            remaining = remaining and math.min(remaining, seconds) or seconds
+        end
+    end
+    return remaining
+end
+
 local function handleTargeting(selected, command)
     local controller = World.GetPlayerController()
     if not controller then
@@ -413,7 +426,9 @@ local function handleTargeting(selected, command)
     end
 
     local targeting = controller:GetProperty("AttackTargeting")
-    if not next(selected) then
+    if not targeting then questionTargeting = false end
+    if not next(selected) or (questionTargeting and questionCooldown(selected) == nil) then
+        questionTargeting = false
         if targeting then
             controller:SetBoolProperty("AttackTargeting", false)
         end
@@ -442,7 +457,20 @@ local function handleTargeting(selected, command)
         return true
     end
 
+    if command == "CoachQuestion" or Input.WasPressed(Key.Q) then
+        local remaining = questionCooldown(selected)
+        if remaining ~= nil then
+            if remaining > 0 then
+                World.BattlefieldHUD.showQuestionFailure(string.format("왜요? 재사용까지 %d초", math.ceil(remaining)))
+            else
+                questionHint = "7m 안의 적 클릭 (우클릭 취소)"
+                questionTargeting = controller:SetBoolProperty("AttackTargeting", true)
+            end
+            return true
+        end
+    end
     if command == "AttackMove" or Input.WasPressed(Key.A) then
+        questionTargeting = false
         targeting = controller:SetBoolProperty("AttackTargeting", true)
         if command == "AttackMove" then
             return true
@@ -451,15 +479,34 @@ local function handleTargeting(selected, command)
     if not targeting then
         return false
     end
-    if Input.GetPointerPosition() then
+    local x, y = Input.GetPointerPosition()
+    if x then
         if Input.WasPressed(Key.MouseRight) then
             controller:SetBoolProperty("AttackTargeting", false)
         elseif Input.WasPressed(Key.MouseLeft) then
             local kind, target, health = pickOrderTarget()
-            if kind then
+            if questionTargeting then
+                local issued = 0
+                for _, unit in pairs(selected) do
+                    if kind == "Attack" and unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand")
+                        and unit.command:SetActorProperty("AttackTarget", target) then issued = issued + 1 end
+                end
+                if issued == 0 then
+                    questionHint = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
+                        and "코치를 적에게 더 가까이 옮겨 주세요"
+                        or "적 유닛을 클릭하세요"
+                    World.BattlefieldHUD.showQuestionFailure(questionHint)
+                    return true
+                end
+                reportOrder("왜요? 시전", issued)
+            elseif kind then
                 issuePointerOrder(selected, true, kind, target, health)
             end
             controller:SetBoolProperty("AttackTargeting", false)
+        elseif questionTargeting then
+            local kind, target = pickOrderTarget()
+            local enemy = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
+            return true, "Attack", x, y, enemy and target or nil
         end
     end
     return true
@@ -472,6 +519,8 @@ function BeginPlay()
         table.insert(freeMarkers, attackMarker)
     end
     World.BattlefieldOrders = {
+        questionCooldown = questionCooldown,
+        questionPrompt = function() return questionTargeting and questionHint end,
         handlePointer = handlePointer, showCursor = showCursor,
         handleTargeting = handleTargeting, updateFocusMarkers = updateFocusMarkers
     }

@@ -28,10 +28,13 @@ namespace TowerDefense {
             void Tick(float DeltaTime) override;
 
             // 조준점을 향해 날려보냄
-            void Launch(Engine::AActor* Target, const FVector& AimPoint, const TowerDefense::FDamageInfo& Info, float SplashRadius, TowerDefense::ETeam HitTeam);
+            virtual void Launch(Engine::AActor* Target, const FVector& AimPoint, const TowerDefense::FDamageInfo& Info, float SplashRadius, TowerDefense::ETeam HitTeam);
 
             float GetSpeed() const;
             Engine::UStaticMeshComponent* GetMeshComponent() const;
+
+        protected:
+            virtual void FinishImpact(bool Hit);
 
         private:
             void Impact();
