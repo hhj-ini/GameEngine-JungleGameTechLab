@@ -9,6 +9,7 @@
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/ACharacter.h"
+#include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDUnit.generated.h"
@@ -270,8 +271,8 @@ namespace TowerDefense {
         /** @brief 스킬 애니의 "SkillHit" 순간에 목표 주변에 범위 피해를 넣습니다. */
         void ApplySkill();
 
-        /** @brief 유닛 효과음을 냅니다. 경로가 비었으면 아무것도 하지 않습니다. */
-        void PlayUnitSound(const Core::FString& Path) const;
+        /** @brief 유닛 효과음을 냅니다. Kind는 우선순위·동시 재생 수 규칙을 고릅니다(FSoundPlayer::GetKindRule). 경로가 비었으면 아무것도 하지 않습니다. */
+        void PlayUnitSound(const Core::FString& Path, Engine::ESoundKind Kind) const;
 
         /** @brief 목표 머리 위 mSkillEffectHeight(m)에 스킬 파티클을 띄웁니다. 경로가 비었으면 아무것도 하지 않습니다. */
         void SpawnSkillEffect(const FVector& TargetLocation);

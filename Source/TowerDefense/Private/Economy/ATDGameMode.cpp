@@ -269,7 +269,7 @@ namespace TowerDefense {
         mVictory = Victory;
 
         if (Victory) {
-            Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound);
+            Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound, 1.0f, Engine::ESoundKind::Alert);
         }
 
         mOnGameOver.Broadcast(Victory);

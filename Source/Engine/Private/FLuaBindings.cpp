@@ -975,9 +975,18 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Audio["StopMusic"] = [] {
         StopLuaMusic();
     };
-    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Move.wav", 0.8)
-    Audio["PlaySound"] = [this](const Core::FString& Path, sol::optional<float> Volume) {
-        return Engine::FSoundPlayer::PlaySound2D(&mWorld, Path, Volume.value_or(1.0f));
+    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Move.wav", 0.8, "Voice")
+    // 세 번째 값은 소리 종류(UI·Voice·Combat·Death·Alert)이고, 없으면 UI입니다. 종류마다 우선순위·동시 재생 수가 다릅니다.
+    Audio["PlaySound"] = [this](const Core::FString& Path, sol::optional<float> Volume, sol::optional<Core::FString> Kind) {
+        Engine::ESoundKind SoundKind{Engine::ESoundKind::UI};
+        const Core::FString Name{Kind.value_or("UI")};
+
+        if (Name == "Voice") SoundKind = Engine::ESoundKind::Voice;
+        else if (Name == "Combat") SoundKind = Engine::ESoundKind::Combat;
+        else if (Name == "Death") SoundKind = Engine::ESoundKind::Death;
+        else if (Name == "Alert") SoundKind = Engine::ESoundKind::Alert;
+
+        return Engine::FSoundPlayer::PlaySound2D(&mWorld, Path, Volume.value_or(1.0f), SoundKind);
     };
 
     auto Input{Lua.create_named_table("Input")};

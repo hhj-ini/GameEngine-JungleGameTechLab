@@ -354,7 +354,7 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             if not attackMove then
                 local sound = pickMoveSound(selected)
                 if sound then
-                    Audio.PlaySound(sound, moveOrderVolume)
+                    Audio.PlaySound(sound, moveOrderVolume, "Voice")
                 end
             end
             showMoveMarker(target)
