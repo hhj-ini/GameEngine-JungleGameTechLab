@@ -263,6 +263,7 @@ namespace TowerDefense {
         // 본진에서 막 생산된 유닛만 등장 소리를 냅니다(맵에 처음부터 있던 유닛은 조용히 시작).
         if (mSpawnedFromTemplate && !mIsSpawnTemplate) {
             PlayUnitSound(mSpawnSound);
+            SpawnEffectAt(mSpawnEffect, GetFootLocation(), 1.0f);
         }
 
         // 템플릿은 스포너가 값만 본뜨는 원본입니다. 숨기고, 전투 대상 목록에서 빼고, 아무 행동도 하지 않습니다.
@@ -1059,6 +1060,9 @@ namespace TowerDefense {
         mSkillEffectDuration = Template.mSkillEffectDuration;
         mDeathSound = Template.mDeathSound;
         mSpawnSound = Template.mSpawnSound;
+        mSpawnEffect = Template.mSpawnEffect;
+        mHitEffect = Template.mHitEffect;
+        mDeathEffect = Template.mDeathEffect;
         mMoveSound = Template.mMoveSound;
         mMoveLoopSound = Template.mMoveLoopSound;
         mSoundVolume = Template.mSoundVolume;
@@ -1194,6 +1198,7 @@ namespace TowerDefense {
             UpdateMoveLoopSound(true);
         } else if (Action == "Spawn") {
             PlayUnitSound(mSpawnSound);
+            SpawnEffectAt(mSpawnEffect, GetFootLocation(), 1.0f);
         } else if (Action == "Idle") {
             UpdateMoveLoopSound(false);
             mOneShotPlaying = false;
@@ -1349,6 +1354,17 @@ namespace TowerDefense {
             return;
         }
 
+        // 예: 목표가 (10, 4, 0)이면 (10, 4, 8)에 띄우고, 빔은 아래로 8m 뻗어 목표에 닿습니다.
+        SpawnEffectAt(mSkillEffect, TargetLocation + FVector{0.0f, 0.0f, mSkillEffectHeight}, mSkillEffectDuration);
+    }
+
+    void TowerDefense::ATDUnit::SpawnEffectAt(const Core::FString& Path, const FVector& Location, float Duration) {
+        Engine::UWorld* World{GetWorld()};
+
+        if (Path.empty() || World == nullptr || mIsSpawnTemplate) {
+            return;
+        }
+
         // 언리얼 UGameplayStatics::SpawnEmitterAtLocation과 같은 일입니다. 템플릿을 정한 뒤 BeginPlay가 돌게 지연 스폰합니다.
         auto* Effect{CoreUObject::Cast<Engine::AParticleSystemActor>(World->SpawnActorDeferred(Engine::AParticleSystemActor::StaticClass()))};
         Engine::UParticleSystemComponent* Particles{Effect != nullptr ? Effect->GetParticleSystemComponent() : nullptr};
@@ -1357,12 +1373,19 @@ namespace TowerDefense {
             return;
         }
 
-        // 예: 목표가 (10, 4, 0)이면 (10, 4, 8)에 띄우고, 빔은 아래로 8m 뻗어 목표에 닿습니다.
-        Effect->SetActorLocation(TargetLocation + FVector{0.0f, 0.0f, mSkillEffectHeight});
-        Particles->SetTemplatePath(mSkillEffect);
+        Effect->SetActorLocation(Location);
+        Particles->SetTemplatePath(Path);
         Effect->FinishSpawning();
 
-        mSkillEffects.push_back({CoreUObject::MakeObjectRef<Engine::AActor>(Effect), mSkillEffectDuration});
+        // 정해 둔 시간이 지나면 Tick의 UpdateSkillEffects가 지웁니다.
+        mSkillEffects.push_back({CoreUObject::MakeObjectRef<Engine::AActor>(Effect), Duration});
+    }
+
+    FVector TowerDefense::ATDUnit::GetFootLocation() const {
+        const auto* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? static_cast<float>(Capsule->GetScaledCapsuleHalfHeight().GetBase()) : 0.0f};
+
+        return GetActorLocation() - FVector{0.0f, 0.0f, HalfHeight};
     }
 
     void TowerDefense::ATDUnit::UpdateSkillEffects(float DeltaTime, bool Clear) {
@@ -1384,6 +1407,11 @@ namespace TowerDefense {
     void TowerDefense::ATDUnit::HandleDamaged(const TowerDefense::FDamageInfo& Info) {
         (void)Info;
 
+        // 맞을 때마다(공격 중이어도) 몸 가운데에서 섬광·불꽃을 튀깁니다. 죽은 뒤 맞는 것은 무시합니다.
+        if (mState != TowerDefense::EUnitState::Dead) {
+            SpawnEffectAt(mHitEffect, GetActorLocation(), 0.5f);
+        }
+
         // 공격 동작 중에는 끊지 않습니다. 맞을 때마다 공격이 끊기면 계속 맞는 쪽이 한 번도 못 때립니다.
         if (mState == TowerDefense::EUnitState::Dead || mOneShotPlaying) {
             return;
@@ -1400,6 +1428,7 @@ namespace TowerDefense {
         mTarget = {};
         SetState(TowerDefense::EUnitState::Dead);
         PlayUnitSound(mDeathSound);
+        SpawnEffectAt(mDeathEffect, GetFootLocation(), 1.5f);
 
         // M8: 죽는 순간 래그돌로 넘기고, 공격자 반대쪽으로 밉니다. 시뮬레이션하는 뼈는 물리 포즈가 애니 포즈를 덮으므로 죽음 애니는 보이지 않습니다.
         if (EnableRagdoll() && Killer != nullptr) {
