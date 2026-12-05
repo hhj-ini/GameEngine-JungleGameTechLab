@@ -70,6 +70,16 @@ namespace TowerDefense {
         constexpr float AcquireRadius{6.0f};
 
         /**
+         * @brief AttackMove 중 쫓던 목표가 이만큼(m) 멀어지면 포기하고 원래 목적지로 다시 걷습니다. 예: 발견 6m → 9m 넘게 도망가면 포기.
+         */
+        constexpr float ChaseGiveUpRadius{9.0f};
+
+        /**
+         * @brief AttackMove 중 막혀서 선 유닛이 원래 목적지로 다시 출발해 보는 간격(초)입니다.
+         */
+        constexpr float MarchRetryInterval{1.0f};
+
+        /**
          * @brief 상태 글자를 머리(캡슐 위끝)보다 이만큼(m) 위에 띄웁니다.
          */
         constexpr float StateTextGap{0.6f};
@@ -359,6 +369,12 @@ namespace TowerDefense {
                                     MaxMoveRetries);
                             }
 
+                            // 목적지에 닿았으면 AttackMove도 끝입니다. 막혀서 선 거면 켜 둔 채로 Idle에서 다시 출발해 봅니다.
+                            if (Status == Engine::EPathFollowingStatus::Arrived) {
+                                mAttackMoving = false;
+                            }
+
+                            mMarchRetryTimer = 0.0f;
                             SetState(TowerDefense::EUnitState::Idle);
                         }
                     }
@@ -375,7 +391,15 @@ namespace TowerDefense {
 
             case TowerDefense::EUnitState::Idle:
                 // 서 있는 유닛도 AcquireRadius(6m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다.
-                TryAcquireTarget();
+                if (TryAcquireTarget()) {
+                    break;
+                }
+
+                // AttackMove 중 멈춰 선 유닛(예: 진군하는 적이 막힘)은 1초마다 원래 목적지로 다시 출발해 봅니다.
+                if (mAttackMoving && (mMarchRetryTimer += DeltaTime) >= MarchRetryInterval) {
+                    mMarchRetryTimer = 0.0f;
+                    ResumeAttackMoveOrIdle();
+                }
                 break;
 
             case TowerDefense::EUnitState::Dead:
@@ -1470,6 +1494,14 @@ namespace TowerDefense {
             return;
         }
 
+        // AttackMove 중이면 너무 멀리 도망간 목표는 포기하고 원래 목적지로 다시 걷습니다. 직접 내린 Attack 명령은 끝까지 쫓습니다.
+        if (mAttackMoving && GetDistanceTo(*Target) > ChaseGiveUpRadius) {
+            UE_LOG(LogTemp, Log, "[Unit] {}: target {} is over {:.0f}m away, give up and resume march", GetName(), Target->GetName(), ChaseGiveUpRadius);
+            mMovementProvider->Stop(*this);
+            ResumeAttackMoveOrIdle();
+            return;
+        }
+
         // 사거리 안에 들어오면 이동을 멈추고 공격 상태로 바꿉니다. 이동 기능의 "도착"을 기다리지 않습니다.
         if (GetDistanceTo(*Target) <= GetAttackRange()) {
             mMovementProvider->Stop(*this);
@@ -1487,8 +1519,7 @@ namespace TowerDefense {
             mChaseGoal = GetFeetPoint(*Target, *this);
 
             if (!mMovementProvider->RequestMove(*this, mChaseGoal)) {
-                mTarget = {};
-                SetState(TowerDefense::EUnitState::Idle);
+                ResumeAttackMoveOrIdle();
             }
         }
     }
@@ -1514,8 +1545,7 @@ namespace TowerDefense {
             if (mMovementProvider != nullptr && mMovementProvider->RequestMove(*this, mChaseGoal)) {
                 SetState(TowerDefense::EUnitState::Chase);
             } else {
-                mTarget = {};
-                SetState(TowerDefense::EUnitState::Idle);
+                ResumeAttackMoveOrIdle();
             }
             return;
         }
@@ -1577,7 +1607,8 @@ namespace TowerDefense {
             return;
         }
 
-        mAttackMoving = false;
+        // 길을 못 잡아도 AttackMove는 켜 둡니다. Idle이 1초마다 다시 출발해 봅니다.
+        mMarchRetryTimer = 0.0f;
         SetState(TowerDefense::EUnitState::Idle);
     }
 

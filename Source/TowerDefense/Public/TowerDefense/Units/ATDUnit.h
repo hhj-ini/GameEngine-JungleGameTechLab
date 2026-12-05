@@ -581,6 +581,9 @@ namespace TowerDefense {
          */
         bool mAttackMoving{};
 
+        /** @brief AttackMove 중 Idle로 선 뒤 흐른 시간(초)입니다. MarchRetryInterval마다 다시 출발해 봅니다. */
+        float mMarchRetryTimer{};
+
         /**
          * @brief 메시를 캡슐 기준으로 돌려 붙일 각도(도)입니다. UAL1 모델은 얼굴이 캡슐 앞에서 왼쪽 90도를 보므로 오른쪽으로 90도 돌립니다.
          */
