@@ -8,6 +8,8 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
+#include "Engine/Navigation/NavigationPath.h"
+#include "Engine/Navigation/UNavigationSystem.h"
 #include "TowerDefense/Combat/ATDTower.h"
 #include "CoreUObject/Reflection/UClass.h"
 #include "Core/Log/Log.h"
@@ -29,6 +31,27 @@ namespace TowerDefense {
         const Engine::UWorld* World{WorldContext != nullptr ? WorldContext->GetWorld() : nullptr};
 
         return World != nullptr ? CoreUObject::Cast<TowerDefense::ATDGameMode>(World->GetAuthGameMode()) : nullptr;
+    }
+
+    void TowerDefense::ATDGameMode::BeginPlay() {
+        Engine::AGameMode::BeginPlay();
+
+        // 맵 파일에 NavMesh가 저장돼 있지 않으면(예: 다시 시작해서 디스크의 맵을 새로 읽음) 우클릭 이동이 전부 실패합니다.
+        // 그래서 게임 시작 때 한 번 굽습니다. 언리얼 RecastNavMesh의 Runtime Generation(Static이 아닌 모드)을 아주 단순하게 흉내 낸 것입니다.
+        auto* Navigation{GetWorld() != nullptr ? GetWorld()->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+
+        if (Navigation == nullptr || Navigation->IsNavigationBuilt()) {
+            return;
+        }
+
+        Core::FString Error{};
+        const bool Built{Navigation->BuildNavigation(Error)};
+
+        if (Built) {
+            UE_LOG(LogTemp, Log, "[Nav] NavMesh was not saved in the map, built it at game start.");
+        } else {
+            UE_LOG(LogTemp, Warning, "[Nav] NavMesh missing and build failed: {}", Error);
+        }
     }
 
     void TowerDefense::ATDGameMode::Tick(float DeltaTime) {

@@ -24,6 +24,9 @@ namespace Engine {
         Core::TArray<FBox> GetNavigationBounds() const;
 
         bool BuildNavigation(Core::FString& Error);
+
+        /** @brief 구운 NavMesh가 있으면 true입니다. 언리얼 UNavigationSystemV1::IsNavigationBuilt와 같은 역할입니다. */
+        bool IsNavigationBuilt() const;
         Engine::FNavigationPath FindPath(const FVector& Start, const FVector& Goal) const;
 
         void DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const;

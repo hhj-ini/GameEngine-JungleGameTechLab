@@ -37,6 +37,7 @@ namespace TowerDefense {
         ATDGameMode();
         ~ATDGameMode() override;
 
+        void BeginPlay() override;
         void Tick(float DeltaTime) override;
 
         /**
