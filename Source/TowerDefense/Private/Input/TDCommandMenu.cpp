@@ -129,6 +129,10 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::PlayCue(const wchar_t* file) const {
         if (mCommandSounds) mCommandSounds->Play(file, IsGameMenuOpen() ? mDraft.Effects : mPreferences.Effects, ETDSoundKind::UI);
     }
+    void ATDBattlefieldHUD::PlaySelectionVoice(const wchar_t* event) const {
+        if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, ETDSoundKind::SelectionVoice);
+    }
+
     void ATDBattlefieldHUD::PlayUnitSound(const wchar_t* event, const FVector& location, ETDSoundKind kind, float cooldown, float pitch) const {
         if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, kind, &location, cooldown, pitch);
     }

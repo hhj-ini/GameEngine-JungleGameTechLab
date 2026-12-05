@@ -123,6 +123,7 @@ namespace TowerDefense {
         std::unordered_map<std::wstring, FEvent> Events{};
         std::set<std::wstring> ReportedMissing{};
         FSlot* ActiveUI{};
+        FSlot* ActiveVoice{};
         std::optional<FMatrix> View{};
         FVector2 ViewSize{};
         std::mt19937 Random{std::random_device{}()};
@@ -153,9 +154,10 @@ namespace TowerDefense {
         int PickClip(FEvent& event) {
             const int count = static_cast<int>(event.Clips.size());
             if (count == 1) return 0;
+            if (event.LastClip < 0) return std::uniform_int_distribution<int>{0, count - 1}(Random);
             // 직전 변형은 빼고 고른다.
             int index = std::uniform_int_distribution<int>{0, count - 2}(Random);
-            if (event.LastClip >= 0 && index >= event.LastClip) ++index;
+            if (index >= event.LastClip) ++index;
             return index;
         }
     };
@@ -238,7 +240,10 @@ namespace TowerDefense {
         }
         const double gap = Kind == ETDSoundKind::Combat ? CombatRepeatGap : Kind == ETDSoundKind::Warning ? WarningRepeatGap : 0.0;
         if (now - event.LastPlayed < std::max(gap, static_cast<double>(Cooldown))) return;
-        if (Kind == ETDSoundKind::Voice && I.CountPlaying(ETDSoundKind::Voice, now) > 0) return;
+        if ((Kind == ETDSoundKind::Voice || Kind == ETDSoundKind::SelectionVoice) && I.ActiveVoice && I.ActiveVoice->Ends > now) {
+            if (Kind == ETDSoundKind::Voice && I.ActiveVoice->Kind == ETDSoundKind::Voice) return;
+            FImpl::Silence(*I.ActiveVoice);
+        }
         if (Kind == ETDSoundKind::Combat && I.CountPlaying(ETDSoundKind::Combat, now) >= MaxCombatSounds) return;
 
         const int index = I.PickClip(event);
@@ -263,5 +268,6 @@ namespace TowerDefense {
         event.LastPlayed = now;
         event.LastClip = index;
         if (Kind == ETDSoundKind::UI) I.ActiveUI = &slot;
+        if (Kind == ETDSoundKind::Voice || Kind == ETDSoundKind::SelectionVoice) I.ActiveVoice = &slot;
     }
 }

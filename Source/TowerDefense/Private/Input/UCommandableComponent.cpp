@@ -15,6 +15,7 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Input/ATDPlayerController.h"
+#include "TowerDefense/Input/ATDBattlefieldHUD.h"
 
 namespace TowerDefense {
 
@@ -64,6 +65,14 @@ namespace TowerDefense {
 
         const auto* Controller{CoreUObject::Cast<ATDPlayerController>(World->GetFirstPlayerController())};
         return Controller != nullptr && Controller->GetInputState() == EInputState::Default;
+    }
+
+    bool UCommandableComponent::TryPlaySelectionVoice(bool requested) {
+        if (!requested || !mSelectionVoice || !IsSelected() || !IsLivingAlly()) return false;
+        auto* hud = CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD());
+        if (!hud) return false;
+        hud->PlaySelectionVoice(mSelectionVoice);
+        return true;
     }
 
     bool UCommandableComponent::TryIssueMove(const FVector& Destination) {

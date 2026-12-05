@@ -79,6 +79,7 @@ local function selectArmySlot(target)
     else
         applySelection({command}, Input.IsDown(Key.Shift))
     end
+    if selected[target.UUID] then command:SetBoolProperty("SelectionVoiceRequested", true) end
 end
 
 local function visitBase(rememberFront)
@@ -338,6 +339,9 @@ local function handleInput(dt)
                     World.BattlefieldHUD.selectBuilding(target)
                 end
             end
+        end
+        if not dragging and pressedTarget and pressedTarget:IsValid() and selected[pressedTarget.Owner.UUID] then
+            pressedTarget:SetBoolProperty("SelectionVoiceRequested", true)
         end
         updateSelectionInfo()
         endGesture()

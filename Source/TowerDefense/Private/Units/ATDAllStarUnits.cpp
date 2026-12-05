@@ -35,11 +35,14 @@ namespace TowerDefense {
             const char* Mesh;
             const char* CardName;
             const char* Portrait;
+            FVector4 StripeColor;
+            const wchar_t* SelectionVoice;
+            const wchar_t* DeathVoice;
         };
-        constexpr FTraineeLab TraineeLabs[]{
-            {"Maps/AllStarShowcase/Rigged/SWAI/SWAI", "SW-AI랩 교육생", "UI/Portraits/SWAI.png"},
-            {"Maps/AllStarShowcase/Rigged/GameLab/GameLab", "게임랩 교육생", "UI/Portraits/GameLab.png"},
-            {"Maps/AllStarShowcase/Rigged/TechLab/TechLab", "테크랩 교육생", "UI/Portraits/TechLab.png"}
+        const FTraineeLab TraineeLabs[]{
+            {"Maps/AllStarShowcase/Rigged/SWAI/SWAI", "SW-AI랩 교육생", "UI/Portraits/SWAI.png", {.12f, .49f, .27f, 1}, L"SWAI_Select", L"SWAI_Death"},
+            {"Maps/AllStarShowcase/Rigged/GameLab/GameLab", "게임랩 교육생", "UI/Portraits/GameLab.png", {.19f, .65f, .80f, 1}, L"GameLab_Select", L"GameLab_Death"},
+            {"Maps/AllStarShowcase/Rigged/TechLab/TechLab", "게임테크랩 교육생", "UI/Portraits/TechLab.png", {.17f, .32f, .72f, 1}, L"GameTechLab_Select", L"GameTechLab_Death"}
         };
         constexpr const char* ClaudeHotStroke = "Materials/ChargeLight.masset";
         constexpr float ChargeStep{.4f};
@@ -445,7 +448,7 @@ namespace TowerDefense {
         FRandomStream random;
         random.GenerateNewSeed();
         const int roll = random.RandRange(1, 100);
-        const Core::FString prefix = TraineeLabs[roll <= 60 ? 0 : roll <= 90 ? 1 : 2].Mesh;
+        const Core::FString prefix = TraineeLabs[roll <= 45 ? 0 : roll <= 80 ? 1 : 2].Mesh;
         GetMesh()->SetMeshPath(prefix + ".masset");
         GetMesh()->SetSkeletonPath(prefix + "_Skeleton.masset");
     }
@@ -456,9 +459,12 @@ namespace TowerDefense {
         // 선배치 유닛과 생산 유닛 모두 확정된 메시에서 카드 정보를 가져온다.
         for (const auto& lab : TraineeLabs) {
             if (GetMesh()->GetMeshPath() != Core::FString(lab.Mesh) + ".masset") continue;
+            mDeathVoice = lab.DeathVoice;
             for (const auto& part : GetComponents()) {
                 if (auto* command = CoreUObject::Cast<UCommandableComponent>(part.get())) {
                     command->SetCardName(lab.CardName);
+                    command->SetSelectionVoice(lab.SelectionVoice);
+                    command->SetLabStripeColor(lab.StripeColor);
                     command->SetHudIconPath(lab.Portrait);
                     break;
                 }
@@ -471,7 +477,12 @@ namespace TowerDefense {
         }
     }
 
+    void ATDTrainee::HandleDeath(Engine::AActor* killer) {
+        if (mDeathVoice) PlayBattleCue(*this, mDeathVoice, ETDSoundKind::Voice);
+        ATDUnit::HandleDeath(killer);
+    }
 
+    // 교육생 말고는 대사가 없으니 사망음은 타격음처럼 화면 안에서만 낸다.
     void ATDCoach::HandleDeath(Engine::AActor* killer) {
         PlayBattleCue(*this, L"Coach_Death");
         ATDUnit::HandleDeath(killer);

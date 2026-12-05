@@ -6,6 +6,8 @@
 
 | 게임 파일 | 원본 | 출처 | 재생 위치 |
 |---|---|---|---|
+| `Trainee/Trainee_KeyHit_01.wav` | `click_002.ogg` | Kenney (CC0) | `ATDTrainee::OnKeyboardHit` |
+| `Trainee/Trainee_KeycapRattle_01.wav` | `CASSETTE_RATTLE_12.wav` | Shapeforms | `ATDTrainee::OnKeyboardHit` |
 | `Coach/Coach_QuestionLaunch_01.wav` | `question_002.ogg` | Kenney (CC0) | `ATDCoach::Tick` 물음표 발사 |
 | `Coach/Coach_QuestionHit_01.wav` | `Plonk.wav` | 출처 미상 | `ATDCoachQuestion::Tick` 명중 |
 | `Coach/Coach_AuraUp_01.wav` | `JDSherbert … Select 1 (Sine)` | JDSherbert | `ATDUnit::UpdateCoachAura` 진입, 0.4초 쿨다운 |
@@ -26,3 +28,28 @@
 | `Gemini/Gemini_Death_01.wav` | `Future Hologram Turn Off_02.wav` | Shapeforms | `ATDGemini::HandleDeath` |
 | `Claude/Claude_Death_01.wav` | `EXPLDsgn_Anime Explosion 1.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaude::HandleDeath` |
 | `ChromeDino/Dino_Death_01.wav` | `hit.ogg` | Chromium (BSD) | `ATDChromeDino::HandleDeath`. 원작도 게임 오버 때 충돌음을 낸다 |
+
+교육생은 전장 유닛이나 병력판 카드를 직접 클릭하면 자기 랩의 녹음 파일 중 하나를 재생한다. 번호 순으로 대응하는 대사는 다음과 같다.
+
+| 교육생 음성 이벤트 | 대사 |
+|---|---|
+| `GameLab_Select_01~03` | 게임? / 게임 하러 오세요 / 게임 최고 |
+| `SWAI_Select_01~04` | 밥? / 밥 먹으러 가자 / 밥 먹을 시간이다 / 밥 먹자 |
+| `GameTechLab_Select_01~06` | 잠깐만 / 티원 / 가면감 / GMG / 한판고 / 야르 |
+| `GameTechLab_Death_01` | 이럴 수가 |
+| `GameLab_Death_01` | 제제이야 |
+| `SWAI_Death_01` | 쥐쥐 |
+
+음성은 제공받은 원본을 사용했다. “이럴 수가”는 MP3에서 16비트 PCM WAV로 변환했다.
+
+## 출처와 라이선스
+
+| 팩 | 라이선스 | 비고 |
+|---|---|---|
+| Kenney (impact, interface, ui-audio) | CC0 | 표기 불필요 |
+| Helton Yan's Old-School Shonen SFX | CC BY 4.0 | 크레딧에 표기 |
+| Sonniss GDC 2026 Game Audio Bundle | 로열티 프리 | 게임 사용 가능, 원본 재배포 불가 |
+| Shapeforms Audio Free Sound Effects | 동봉 라이선스 PDF | 게임 사용 가능, 원본 재배포 불가 |
+| FreeSFX, JDSherbert Pixel UI SFX Pack | 라이선스 파일 없음 | 원 배포처 조건 확인 필요 |
+| `bell_deng_ge_deng_v2.wav`, `train_crossing_deng_ge_deng.wav`, `Plonk.wav` | 출처 미상 | 최종 사용 전 출처 확인 |
+| Chromium 공룡 소리 | BSD 3조항 | 라이선스 파일 동봉 |

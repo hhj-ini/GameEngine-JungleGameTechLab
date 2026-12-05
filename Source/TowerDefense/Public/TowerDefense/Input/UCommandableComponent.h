@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Core/Math/FVector4.h"
 #include "CoreUObject/TDelegate.h"
 #include "Engine/Component/UActorComponent.h"
 #include "TowerDefense/Core/TowerDefenseTypes.h"
@@ -45,6 +46,9 @@ namespace TowerDefense {
         const Core::FString& GetUnitName() const;
         const Core::FString& GetCardName() const { return mCardName.empty() ? mUnitName : mCardName; }
         void SetCardName(const Core::FString& Name) { mCardName = Name; }
+        void SetSelectionVoice(const wchar_t* Event) { mSelectionVoice = Event; }
+        const FVector4& GetLabStripeColor() const { return mLabStripeColor; }
+        void SetLabStripeColor(const FVector4& Color) { mLabStripeColor = Color; }
         const Core::FString& GetHudIconPath() const;
         void SetHudIconPath(const Core::FString& Path) { mHudIconPath = Path; }
 
@@ -67,6 +71,7 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, ReadOnly, Getter = GetCardName, Meta = (LuaReadable = "true"))
         Core::FString mCardName{};
+        FVector4 mLabStripeColor{0, 0, 0, 0};
 
         /** @brief 선택 카드에 사용할 병종 아이콘입니다. 비우면 이름만 표시합니다. */
         UPROPERTY(Edit, Serialize, Category = "Selection")
@@ -74,6 +79,10 @@ namespace TowerDefense {
 
         /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
         bool TrySetSelected(bool Selected);
+        bool TryPlaySelectionVoice(bool Requested);
+        const wchar_t* mSelectionVoice{};
+        UPROPERTY(Transient, Setter = TryPlaySelectionVoice, Meta = (LuaWritable = "true"))
+        bool mSelectionVoiceRequested{};
         bool IsLivingAlly() const;
         bool SetSelectionPreview(bool Preview);
         void UpdateSelectionRing();

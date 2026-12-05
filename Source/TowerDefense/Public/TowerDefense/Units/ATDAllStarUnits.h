@@ -89,8 +89,9 @@ namespace TowerDefense {
         void BeginPlay() override;
 
     private:
+        void HandleDeath(Engine::AActor* Killer) override;
+        const wchar_t* mDeathVoice{};
         void OnKeyboardHit(Engine::AActor* Target);
-
         CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mKeycaps{};
     };
 
