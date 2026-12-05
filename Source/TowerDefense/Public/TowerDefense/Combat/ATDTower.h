@@ -50,6 +50,23 @@ namespace TowerDefense {
             // 단계별로 아래 칸부터 쌓을 메시 경로입니다. nullptr 칸은 숨깁니다.
             using FTowerPieces = std::array<const char*, PieceCount>;
 
+            /** @brief 조각 한 칸의 모양입니다. MeshPath가 nullptr이면 안 쓰는 칸입니다. Height는 발밑에서 잰 높이(m)입니다. */
+            struct FPieceLayout {
+                const char* MeshPath{};
+                float Height{};
+                float Scale{};
+            };
+            using FLevelLayout = std::array<FPieceLayout, PieceCount>;
+
+            /** @brief Level 단계의 겉모습(칸마다 메시·높이·크기)입니다. 타워 자신과 설치 미리보기가 같은 값을 씁니다. */
+            bool GetLevelLayout(Int32 Level, FLevelLayout& Out) const;
+
+            /**
+             * @brief 맵에 없는 TowerClass의 Level 단계 겉모습을 구합니다. 설치 미리보기용입니다.
+             * @details 월드에 넣지 않은 임시 인스턴스로 종류별 조각표를 읽고 바로 버립니다. 타워 클래스가 아니면 false입니다.
+             */
+            static bool FindClassLayout(const CoreUObject::UClass* TowerClass, Int32 Level, FLevelLayout& Out);
+
         protected:
             // 타워 종류마다 바꾸는 부분입니다. 기본은 적을 쏘는 경비탑입니다.
             virtual const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const;

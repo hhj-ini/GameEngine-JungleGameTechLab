@@ -6,6 +6,7 @@
 
 #include "TowerDefense/Combat/ATDTower.h"
 #include "CoreUObject/Reflection/NewObject.h"
+#include "CoreUObject/Reflection/UClass.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
@@ -20,6 +21,7 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 #include <utility>
 
 namespace {
@@ -246,16 +248,45 @@ namespace TowerDefense {
         }
     }
 
-    void TowerDefense::ATDTower::ApplyLevelVisual() 
+    bool TowerDefense::ATDTower::GetLevelLayout(Int32 Level, FLevelLayout& Out) const
     {
-        const FTowerPieces* Pieces{ FindLevelPieces(mLevel) };
+        const FTowerPieces* Pieces{ FindLevelPieces(Level) };
 
         if (Pieces == nullptr) {
+            return false;
+        }
+
+        const float Scale{ GetPieceScale(Level) };
+
+        for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
+            Out[Index] = { (*Pieces)[Index], PieceFloorHeight * Scale * static_cast<float>(Index), Scale };
+        }
+
+        return true;
+    }
+
+    bool TowerDefense::ATDTower::FindClassLayout(const CoreUObject::UClass* TowerClass, Int32 Level, FLevelLayout& Out)
+    {
+        if (TowerClass == nullptr || !TowerClass->IsChildOf(TowerDefense::ATDTower::StaticClass()) || !TowerClass->CanCreate()) {
+            return false;
+        }
+
+        // 조각표는 종류별 가상 함수라 인스턴스가 있어야 읽힙니다. 월드에 넣지 않으니 컴포넌트도 만들지 않습니다.
+        const std::unique_ptr<CoreUObject::UObject> Instance{ TowerClass->CreateInstance() };
+        const auto* Tower{ CoreUObject::Cast<TowerDefense::ATDTower>(Instance.get()) };
+
+        return Tower != nullptr && Tower->GetLevelLayout(Level, Out);
+    }
+
+    void TowerDefense::ATDTower::ApplyLevelVisual() 
+    {
+        FLevelLayout Layout{};
+
+        if (!GetLevelLayout(mLevel, Layout)) {
             return;
         }
 
         const FVector Feet{ GetActorLocation() };
-        const float Scale{ GetPieceScale(mLevel) };
 
         for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
             Engine::UStaticMeshComponent* Piece{ FindMeshByName(*this, PieceComponentNames[Index]) };
@@ -265,16 +296,16 @@ namespace TowerDefense {
                 continue;
             }
 
-            const char* MeshPath{ (*Pieces)[Index] };
-            const bool Used{ MeshPath != nullptr };
+            const FPieceLayout& Slot{ Layout[Index] };
+            const bool Used{ Slot.MeshPath != nullptr };
 
             if (Used) {
-                Piece->SetMeshPath(MeshPath);
+                Piece->SetMeshPath(Slot.MeshPath);
 
                 // 맵에서 작게 숨겨 둔 빈 칸도 여기서 제 크기와 높이를 찾습니다.
                 FTransform Transform{ Piece->GetTransform() };
-                Transform.mLocation = Feet + FVector{ 0.0f, 0.0f, PieceFloorHeight * Scale * static_cast<float>(Index) };
-                Transform.mScale = FVector{ Scale, Scale, Scale };
+                Transform.mLocation = Feet + FVector{ 0.0f, 0.0f, Slot.Height };
+                Transform.mScale = FVector{ Slot.Scale, Slot.Scale, Slot.Scale };
                 Piece->SetTransform(Transform);
             } else {
                 // 안 쓰는 칸은 숨겨도 경계·피킹에는 남습니다. 메시가 없는 칸은 기본 정육면체라,
