@@ -7,6 +7,8 @@
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 
+#include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace {
@@ -14,6 +16,10 @@ namespace {
     constexpr const char* MeshPath{ "Meshes/Gizmo/SM_Gizmo.masset" };
     // 화살표 하나가 1m인 메시라 0.5배면 축마다 0.5m입니다.
     constexpr float MeshScale{ 0.5f };
+
+    // 초당 2.5바퀴, 비스듬한 축으로 돌아 세 화살표가 번갈아 앞으로 나오며 굴러가듯 보입니다.
+    constexpr float SpinSpeed{ 2.5f * 2.0f * std::numbers::pi_v<float> };
+    const FVector SpinAxis{ FVector{ 0.3f, 0.5f, 1.0f }.Normalized() };
 }
 
 namespace TowerDefense {
@@ -74,6 +80,20 @@ namespace TowerDefense {
         }
 
         SetActorLocation(Location + ToAim.Normalized() * Step);
+        ApplySpin(DeltaTime);
+    }
+
+    void TowerDefense::ATDProjectile::ApplySpin(float DeltaTime) {
+        Engine::UStaticMeshComponent* Mesh{ GetMeshComponent() };
+
+        if (Mesh == nullptr) {
+            return;
+        }
+
+        mSpinAngle = std::fmod(mSpinAngle + SpinSpeed * DeltaTime, 2.0f * std::numbers::pi_v<float>);
+
+        // 메시가 루트라 Transform이 곧 액터 위치입니다. 위치·크기는 그대로 두고 회전만 바꿉니다.
+        Mesh->SetTransform(FTransform{ GetActorLocation(), FQuat{ SpinAxis, mSpinAngle }, FVector{ MeshScale, MeshScale, MeshScale } });
     }
 
     void TowerDefense::ATDProjectile::Impact() {
