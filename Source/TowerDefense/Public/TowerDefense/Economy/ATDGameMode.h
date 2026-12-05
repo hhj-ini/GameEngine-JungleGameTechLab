@@ -59,6 +59,13 @@ namespace TowerDefense {
         bool TrySpendGold(Int32 Cost);
         void AddGold(Int32 Amount);
 
+        /** @brief 개발자 모드가 켜져 있고 게임이 끝나지 않았으면 골드를 더합니다. Lua의 DevGoldRequest로 호출됩니다. */
+        bool AddDevGold(float Amount);
+
+        /** @brief 개발자 모드를 켜거나 끕니다. Lua의 DevMode로 호출됩니다. */
+        bool SetDevMode(bool Enabled);
+        bool IsDevMode() const { return mDevMode; }
+
         void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
 
         // 타워가 놓아질 수 있는지 검사하는 함수
@@ -141,6 +148,13 @@ namespace TowerDefense {
 
         UPROPERTY(Edit, Serialize, Category = "Debug")
         bool mLogTargetQueryStats{ true };
+
+        /** @brief 개발자 모드입니다. 게임 중 Ctrl+Shift+D로 켜고 끄며, 켜져 있으면 Ctrl+G로 골드를 1000씩 추가합니다. */
+        UPROPERTY(Transient, Setter = SetDevMode, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        bool mDevMode{};
+
+        UPROPERTY(Transient, Setter = AddDevGold, Meta = (LuaWritable = "true"))
+        float mDevGoldRequest{};
         // 단순 성능 측정용
 
         float mStatsTimer{};

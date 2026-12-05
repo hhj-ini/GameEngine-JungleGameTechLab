@@ -75,6 +75,24 @@ namespace TowerDefense {
         mOnGoldChanged.Broadcast(mGold);
     }
 
+    bool TowerDefense::ATDGameMode::AddDevGold(float Amount) {
+        if (!mDevMode || mGameOver || Amount <= 0.0f) {
+            return false;
+        }
+
+        AddGold(static_cast<Int32>(Amount));
+        UE_LOG(LogTemp, Log, "[Dev] 골드 +{} -> {}", static_cast<Int32>(Amount), mGold);
+
+        return true;
+    }
+
+    bool TowerDefense::ATDGameMode::SetDevMode(bool Enabled) {
+        mDevMode = Enabled;
+        UE_LOG(LogTemp, Log, "[Dev] 개발자 모드 {}", Enabled ? "켜짐" : "꺼짐");
+
+        return true;
+    }
+
     void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead) 
     {
         if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy)

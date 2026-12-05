@@ -581,6 +581,19 @@ local function handleInput(selected, selectArmySlot, applySelection)
         deploymentMap = map
     end
 
+    -- 개발자 모드: Ctrl+Shift+D로 켜고 끄고, 켜져 있으면 Ctrl+G로 골드 1000 추가
+    if Input.IsDown(Key.Control) and Input.IsDown(Key.Shift) and Input.WasPressed(Key.D) then
+        local enabled = not mode:GetProperty("DevMode")
+        if mode:SetBoolProperty("DevMode", enabled) then
+            orderNotice = enabled and "[개발자 모드 켜짐]  Ctrl+G: 골드 +1000" or "[개발자 모드 꺼짐]"
+            orderTime = 2
+        end
+    elseif mode:GetProperty("DevMode") and Input.IsDown(Key.Control) and Input.WasPressed(Key.G)
+        and mode:SetFloatProperty("DevGoldRequest", 1000) then
+        orderNotice, orderTime = "[개발자] 골드 +1000", 1.25
+        show("GoldText", tostring(mode:GetProperty("Gold")))
+    end
+
     if Input.WasPressed(Key.K) then
         traceEnabled = not traceEnabled
         if traceEnabled then
