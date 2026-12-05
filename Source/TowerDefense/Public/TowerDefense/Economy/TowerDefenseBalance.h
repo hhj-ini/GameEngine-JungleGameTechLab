@@ -84,6 +84,29 @@ namespace TowerDefense::Balance
     inline constexpr float DroneLifetime{ 15.0f };      // 표적을 못 찾으면 이 시간 뒤 사라집니다.
     inline constexpr Int32 DroneMaxActive{ 3 };         // 타워 하나가 동시에 띄우는 최대 수
 
+    // 레이저탑 단계입니다. Damage는 초당 피해(DPS), Cooldown은 피해를 나눠 넣는 간격(초)으로 읽습니다.
+    inline constexpr std::array<FTowerLevelStats, 3> LaserTowerLevels{ {
+        { 0,   7.0f, 12.0f, 0.1f, 1.0f },
+        { 90,  8.0f, 20.0f, 0.1f, 1.4f },
+        { 170, 9.0f, 32.0f, 0.1f, 1.8f },
+    } };
+
+    static_assert(LaserTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindLaserTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &LaserTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 같은 대상을 계속 지지면 피해가 오릅니다. LaserRampSeconds 동안 붙어 있으면 LaserMaxRamp배가 되고, 대상을 바꾸면 처음부터입니다.
+    inline constexpr float LaserMaxRamp{ 2.0f };
+    inline constexpr float LaserRampSeconds{ 2.5f };
+
     struct FTowerKind
     {
         const char* DisplayName{};
@@ -95,10 +118,11 @@ namespace TowerDefense::Balance
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
-    inline constexpr std::array<FTowerKind, 3> BuildableTowers{ {
-        { "경비탑", "ATDTower",        TowerBuildCost, 6.0f },
-        { "치유탑", "ATDHealingTower", 120,            5.0f },
-        { "벌레탑", "ATDDroneTower",   150,            8.0f },
+    inline constexpr std::array<FTowerKind, 4> BuildableTowers{ {
+        { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
+        { "치유탑",   "ATDHealingTower", 120,            5.0f },
+        { "벌레탑",   "ATDDroneTower",   150,            8.0f },
+        { "레이저탑", "ATDLaserTower",   140,            7.0f },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };

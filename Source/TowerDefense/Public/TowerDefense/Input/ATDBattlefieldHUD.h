@@ -116,8 +116,8 @@ namespace TowerDefense {
         bool SetTowerSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑 건설, 4 치유탑 건설, 5 벌레탑 건설
-        std::array<CoreUObject::TObjectRef<Engine::UButton>, 6> mCommandButtons{};
+        // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑 건설, 4 치유탑 건설, 5 벌레탑 건설, 6 레이저탑 건설
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, 7> mCommandButtons{};
         CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};
         float mHoverSeconds{};
         bool SetBuildInfo(const Core::FString& Text);
@@ -129,6 +129,9 @@ namespace TowerDefense {
         bool SetDroneBuildInfo(const Core::FString& Text);
         bool SetDroneBuildPrice(const Core::FString& Text);
         bool SetDroneBuildEnabled(bool Enabled);
+        bool SetLaserBuildInfo(const Core::FString& Text);
+        bool SetLaserBuildPrice(const Core::FString& Text);
+        bool SetLaserBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
@@ -225,6 +228,14 @@ namespace TowerDefense {
         Core::FString mDroneBuildPrice{};
         UPROPERTY(Transient, Setter = SetDroneBuildEnabled, Meta = (LuaWritable = "true"))
         bool mDroneBuildEnabled{true};
+
+        /** @brief 경비탑 건설 바로 위 칸(6번)의 레이저탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetLaserBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mLaserBuildInfo{};
+        UPROPERTY(Transient, Setter = SetLaserBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mLaserBuildPrice{};
+        UPROPERTY(Transient, Setter = SetLaserBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mLaserBuildEnabled{true};
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};

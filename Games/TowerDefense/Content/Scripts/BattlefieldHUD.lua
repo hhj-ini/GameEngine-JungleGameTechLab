@@ -375,6 +375,17 @@ local function refreshSelectionPanel(selected)
         show("DroneBuildPrice", tostring(droneCost) .. (affordable and "" or " 부족"))
         show("DroneBuildEnabled", affordable)
     end
+    -- 레이저탑 건설은 경비탑 바로 위 칸(6번)입니다. 다른 버튼과 겹치지 않으므로 설치 중에만 숨깁니다.
+    local laserCost = controller:GetProperty("LaserTowerCost")
+    if locked or inspectedHealth or placing or laserCost < 0 then
+        show("LaserBuildInfo", "")
+        show("LaserBuildPrice", "")
+    else
+        local affordable = gold >= laserCost
+        show("LaserBuildInfo", controller:GetProperty("LaserTowerName") .. " 건설")
+        show("LaserBuildPrice", tostring(laserCost) .. (affordable and "" or " 부족"))
+        show("LaserBuildEnabled", affordable)
+    end
     if locked or inspectedHealth then
         show("BuildInfo", "")
         show("BuildPrice", "")
@@ -531,7 +542,7 @@ local function handleInput(selected, handleCardAction, applySelection)
     if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
         controller:SetBoolProperty("AttackTargeting", false)
         handleCardAction(pending)
-    elseif pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" then
+    elseif pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         rejectedX, rejectedY, rejectedReason = nil, nil, nil
@@ -539,7 +550,7 @@ local function handleInput(selected, handleCardAction, applySelection)
             -- 설치 중에는 경비탑 칸이 "건설 취소"이고 치유탑 칸은 숨어 있습니다.
             controller:SetBoolProperty("PlacementActive", false)
         else
-            local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower"})[pending] or "ATDTower"
+            local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower", BuildLaser = "ATDLaserTower"})[pending] or "ATDTower"
             controller:SetStringProperty("RequestedTower", towerClass)
             controller:SetBoolProperty("PlacementActive", true)
         end

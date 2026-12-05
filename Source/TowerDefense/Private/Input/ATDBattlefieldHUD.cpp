@@ -217,7 +217,7 @@ namespace TowerDefense {
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
-        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton", "DroneBuildButton"};
+        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton", "DroneBuildButton", "LaserBuildButton"};
         for (size_t Index{}; Index < Names.size(); ++Index) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Names[Index]))};
             mCommandButtons[Index] = CoreUObject::MakeObjectRef(Button);
@@ -248,6 +248,13 @@ namespace TowerDefense {
             Build->GetOnClicked().Add([this]() {
                 if (mDroneBuildEnabled) {
                     mPendingAction = "BuildDrone";
+                }
+            });
+        }
+        if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("LaserBuildButton"))}) {
+            Build->GetOnClicked().Add([this]() {
+                if (mLaserBuildEnabled) {
+                    mPendingAction = "BuildLaser";
                 }
             });
         }
@@ -482,6 +489,34 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetDroneBuildEnabled(bool Enabled) {
         mDroneBuildEnabled = Enabled;
         for (const auto* Name : {"DroneBuildButton", "DroneBuildCaption", "DroneTowerIcon", "DroneBuildCoin", "DroneBuildPrice"}) {
+            if (auto* Widget{FindWidget(Name)}) {
+                Widget->SetRenderOpacity(Enabled ? 1.0f : 0.76f);
+            }
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetLaserBuildInfo(const Core::FString& Text) {
+        mLaserBuildInfo = Text;
+        SetWidgetText("LaserBuildButton", Text);
+        SetWidgetText("LaserBuildCaption", Text);
+        ShowDecoration("LaserTowerIcon", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetLaserBuildPrice(const Core::FString& Text) {
+        mLaserBuildPrice = Text;
+        SetWidgetText("LaserBuildPrice", Text);
+        ShowDecoration("LaserBuildCoin", !Text.empty());
+        if (auto* Caption{CoreUObject::Cast<Engine::UTextBlock>(FindWidget("LaserBuildCaption"))}) {
+            Caption->SetVerticalAlignment(Text.empty() ? Engine::EWidgetVerticalAlignment::Center : Engine::EWidgetVerticalAlignment::Top);
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetLaserBuildEnabled(bool Enabled) {
+        mLaserBuildEnabled = Enabled;
+        for (const auto* Name : {"LaserBuildButton", "LaserBuildCaption", "LaserTowerIcon", "LaserBuildCoin", "LaserBuildPrice"}) {
             if (auto* Widget{FindWidget(Name)}) {
                 Widget->SetRenderOpacity(Enabled ? 1.0f : 0.76f);
             }
@@ -1021,6 +1056,9 @@ namespace TowerDefense {
         } else if (Button == mCommandButtons[5].Get()) {
             Title = mDroneBuildInfo;
             Detail = mDroneBuildEnabled ? "다가온 적에게 자폭 벌레를 보내 범위 피해를 줍니다." : "골드가 부족합니다.";
+        } else if (Button == mCommandButtons[6].Get()) {
+            Title = mLaserBuildInfo;
+            Detail = mLaserBuildEnabled ? "적을 레이저로 따라가며 지집니다. 오래 지질수록 세집니다." : "골드가 부족합니다.";
         } else {
             Title = mBuildInfo;
             Detail = mBuildEnabled ? "지면에 설치합니다. 우클릭하면 취소합니다." : "골드가 부족합니다.";
