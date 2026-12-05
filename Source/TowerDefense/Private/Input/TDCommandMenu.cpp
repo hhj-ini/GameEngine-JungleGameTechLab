@@ -181,6 +181,9 @@ namespace TowerDefense {
         InitializeUnitSounds();
         OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
         if (auto* mode = ATDGameMode::Get(this)) {
+            for (const auto& unit : Balance::ProducibleUnits) {
+                if (mode->GetGold() >= unit.Cost) mAllyBanner.Seen.insert(unit.TemplateName);
+            }
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
             mode->GetOnGoldChanged().AddDynamic(this, &ATDBattlefieldHUD::OnFighterGoldChanged);
             mode->GetOnEnemySummoned().AddDynamic(this, &ATDBattlefieldHUD::OnEnemySummoned);

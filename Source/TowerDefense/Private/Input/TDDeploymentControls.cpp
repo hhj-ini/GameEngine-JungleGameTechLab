@@ -114,18 +114,7 @@ namespace TowerDefense {
             if (!Button) continue;
             mCommandButtons[FirstTrainButton + I] = CoreUObject::MakeObjectRef(Button);
             Button->GetOnClicked().Add([this, I]() {
-                if (mTrainMenu) mPendingAction = "Train/" + std::to_string(mTrainPage * TrainSlots + I);
-            });
-        }
-        for (Int32 Direction : {-1, 1}) {
-            auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Direction < 0 ? "TrainPrevious" : "TrainNext"))};
-            if (!Button) continue;
-            Button->GetOnClicked().Add([this, Direction]() {
-                const Int32 Page{mTrainPage + Direction};
-                if (mTrainMenu && Page >= 0 && Page * TrainSlots < Balance::ProducibleUnitCount) {
-                    mTrainPage = Page;
-                    mRosterMask = -1;
-                }
+                if (mTrainMenu) mPendingAction = "Train/" + std::to_string(I);
             });
         }
         for (size_t I{}; I < mDisplayedOrders.size(); ++I) {
@@ -152,19 +141,15 @@ namespace TowerDefense {
         const auto* Queue{Production && !Mode->IsGameOver() ? &Production->GetQueue() : nullptr};
         const Int32 Count{Queue ? static_cast<Int32>(Queue->size()) : 0};
         const Int32 Training{Controller && Controller->IsPlacementActive() ? Controller->GetTrainingIndex() : -1};
-        if (Training >= 0) mTrainPage = Training / TrainSlots;
-        const Int32 OnPage{std::min(TrainSlots, Balance::ProducibleUnitCount - mTrainPage * TrainSlots)};
-        const Int32 Mask{!Mode || Mode->IsGameOver() ? 0 : (Training >= 0 ? 1 << (Training % TrainSlots) : (mTrainMenu ? (1 << OnPage) - 1 : 0))};
+        static_assert(Balance::ProducibleUnitCount <= TrainSlots);
+        const Int32 Mask{!Mode || Mode->IsGameOver() ? 0 : (Training >= 0 ? 1 << Training : (mTrainMenu ? (1 << Balance::ProducibleUnitCount) - 1 : 0))};
         const Int32 RosterState{Mask | ((Training + 1) << TrainSlots)};
         const Int32 Gold{Mode ? Mode->GetGold() : 0};
         if (RosterState != mRosterMask || Gold != mRosterGold || Count != mRosterQueueCount) {
             mRosterGold = Gold;
             mRosterMask = RosterState;
             mRosterQueueCount = Count;
-            SetWidgetText("TrainPrevious", mTrainMenu && mTrainPage > 0 ? "<" : "");
-            SetWidgetText("TrainNext", mTrainMenu && (mTrainPage + 1) * TrainSlots < Balance::ProducibleUnitCount ? ">" : "");
             for (Int32 I{}; I < TrainSlots; ++I) {
-                const Int32 Index{mTrainPage * TrainSlots + I};
                 const auto Number{std::to_string(I + 1)};
                 const auto Item{"TrainItem" + Number};
                 auto* Button{mCommandButtons[FirstTrainButton + I].Get()};
@@ -176,18 +161,18 @@ namespace TowerDefense {
                     SetCommandPriceRow(Item, "", Button);
                     continue;
                 }
-                const auto& Stats{Balance::ProducibleUnits[Index]};
+                const auto& Stats{Balance::ProducibleUnits[I]};
                 const bool Full{Production && Count >= Production->GetMaxQueueSize()};
                 Core::FString Text{std::to_string(Stats.Cost)};
                 const bool Unavailable{Training < 0 && (Full || Gold < Stats.Cost)};
                 if (Unavailable) {
                     Text = Full ? "FULL" : "NEED " + std::to_string(Stats.Cost - Gold);
                 }
-                SetWidgetText(Item + "Caption", Stats.DisplayName);
+                SetWidgetText(Item + "Caption", Stats.ShortName ? Stats.ShortName : Stats.DisplayName);
                 SetCommandPriceRow(Item, Text, Button);
                 SetCommandTexture("TrainIcon" + Number, Stats.Icon);
                 if (Button) {
-                    const bool Active{Training == Index};
+                    const bool Active{Training == I};
                     Button->SetNormalColor(Unavailable ? HUDPalette::Slot : (Active ? HUDPalette::Mint : HUDPalette::Key));
                     Button->SetHoveredColor(Unavailable ? HUDPalette::Slot : (Active ? HUDPalette::MintHover : HUDPalette::KeyHover));
                     Button->SetPressedColor(Unavailable ? HUDPalette::Slot : HUDPalette::Mint);
@@ -219,9 +204,9 @@ namespace TowerDefense {
     }
 
     bool ATDBattlefieldHUD::GetDeploymentTooltip(const Engine::UButton* Button, Core::FString& Title, Core::FString& Detail) const {
-        for (Int32 I{}; I < TrainSlots && mTrainPage * TrainSlots + I < Balance::ProducibleUnitCount; ++I) {
+        for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
             if (mCommandButtons[FirstTrainButton + I].Get() == Button) {
-                const auto& Stats{Balance::ProducibleUnits[mTrainPage * TrainSlots + I]};
+                const auto& Stats{Balance::ProducibleUnits[I]};
                 Title = Stats.DisplayName;
                 Detail = std::to_string(Stats.Cost) + "골드   훈련 " + std::to_string(static_cast<int>(Stats.BuildTime)) + "초   "
                     + std::to_string(Stats.Footprint) + "x" + std::to_string(Stats.Footprint) + "칸";
