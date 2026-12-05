@@ -8,11 +8,17 @@
 
 #include "Core/Math/FBox.h"
 #include "Engine/AActor.h"
+#include <array>
+#include <cstddef>
 #include "ATDTower.generated.h"
 
 
 namespace Engine {
     class UStaticMeshComponent;
+}
+
+namespace TowerDefense::Balance {
+    struct FTowerLevelStats;
 }
 
 namespace TowerDefense {
@@ -52,6 +58,20 @@ namespace TowerDefense {
              */
             void RebuildNavigationAround(const FBox& Area) const;
 
+            static constexpr std::size_t PieceCount{ 4 };
+            // 단계별로 아래 칸부터 쌓을 메시 경로입니다. nullptr 칸은 숨깁니다.
+            using FTowerPieces = std::array<const char*, PieceCount>;
+
+        protected:
+            // 타워 종류마다 바꾸는 부분입니다. 기본은 적을 쏘는 경비탑입니다.
+            virtual const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const;
+            virtual const FTowerPieces* FindLevelPieces(Int32 Level) const;
+            /** @brief 단계별 조각 크기 배율입니다. 조각 높이 간격도 이 배율을 따릅니다. 기본은 옛 키트 1m 조각을 1.6배로 키웁니다. */
+            virtual float GetPieceScale(Int32 Level) const;
+            /** @brief HUD 강화 비교에서 Damage 값을 부를 이름입니다. */
+            virtual const char* GetPowerLabel() const;
+            /** @brief 살아 있고 게임이 끝나지 않았을 때 매 Tick 부릅니다. 기본은 가장 가까운 적을 공격합니다. */
+            virtual void TickTower(float DeltaTime);
 
         private:
             void ApplyLevelStats();
@@ -61,6 +81,9 @@ namespace TowerDefense {
 
             // 죽으면 켜고, 다음 Tick에 제거합니다.
             bool mPendingRemoval{};
+
+            // 맵에 정한 1단계 최대 체력입니다. 단계 배율은 이 값에 곱합니다. 0이면 아직 읽지 않았습니다.
+            float mBaseMaxHP{};
 
             /**
              * @brief 현재 단계입니다. 맵에 2·3단계 타워를 바로 놓을 수 있게 저장합니다.

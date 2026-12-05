@@ -33,12 +33,14 @@ namespace {
     constexpr const char* BuildingComponentName{ "Building" };
     constexpr const char* FeetComponentName{ "Feet" };
 
-    constexpr std::size_t TowerPieceCount{ 4 };
+    constexpr std::size_t TowerPieceCount{ TowerDefense::ATDTower::PieceCount };
     constexpr std::array<const char*, TowerPieceCount> PieceComponentNames{ "Piece0", "Piece1", "Piece2", "Piece3" };
 
     // Kenney Castle Kit 몸통 조각은 원본 1m 높이입니다. 폭이 1.6m가 되도록 키웁니다.
     constexpr float TowerScale{ 1.6f };
     constexpr float PieceFloorHeight{ 1.0f };
+    // 안 쓰는 칸을 접어 두는 크기입니다. 0이면 변환이 무효가 될 수 있어 아주 작은 값을 씁니다.
+    constexpr float UnusedPieceScale{ 0.001f };
 
     namespace TowerMesh {
         constexpr const char* Base{ "Meshes/Castle/Ally/SM_TowerBase.masset" };
@@ -49,7 +51,7 @@ namespace {
         constexpr const char* RoofHigh{ "Meshes/Castle/Ally/SM_TowerRoofHigh.masset" };
     }
 
-    using FTowerPieces = std::array<const char*, TowerPieceCount>;
+    using FTowerPieces = TowerDefense::ATDTower::FTowerPieces;
 
     // 단계별로 아래 칸부터 쌓을 메시입니다. nullptr 칸은 숨깁니다.
     constexpr std::array<FTowerPieces, 3> TowerLevelPieces{ {
@@ -59,14 +61,6 @@ namespace {
     } };
 
     static_assert(TowerLevelPieces.size() == TowerDefense::Balance::TowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
-
-    const FTowerPieces* FindLevelPieces(Int32 Level) {
-        if (Level < 1 || Level > static_cast<Int32>(TowerLevelPieces.size())) {
-            return nullptr;
-        }
-
-        return &TowerLevelPieces[static_cast<std::size_t>(Level - 1)];
-    }
 
     // FindDefaultComponent는 이름이 없으면 첫 메시를 돌려주므로, 칸마다 이름이 정확히 맞는 것만 찾습니다.
     Engine::UStaticMeshComponent* FindMeshByName(const Engine::AActor& Actor, const char* Name) {
@@ -117,18 +111,24 @@ namespace TowerDefense {
         }
 
         // 칸은 최대 단계만큼 미리 만들어 둡니다. 실제 모양은 BeginPlay에서 단계에 맞춥니다.
-        const FTowerPieces& MaxPieces{ TowerLevelPieces.back() };
+        const FTowerPieces* MaxPieces{ FindLevelPieces(TowerDefense::Balance::TowerMaxLevel) };
+        const float MaxScale{ GetPieceScale(TowerDefense::Balance::TowerMaxLevel) };
 
-        for (std::size_t Index{}; Index < TowerPieceCount; ++Index) 
+        for (std::size_t Index{}; Index < TowerPieceCount; ++Index)
         {
             auto Piece{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
             Piece->SetName(PieceComponentNames[Index]);
-            Piece->SetMeshPath(MaxPieces[Index]);
+            const bool HasMesh{ MaxPieces != nullptr && (*MaxPieces)[Index] != nullptr };
+            if (HasMesh) {
+                Piece->SetMeshPath((*MaxPieces)[Index]);
+            }
             Piece->SetHiddenInGame(true);
+            // 최대 단계에도 안 쓰는 칸(메시 없음 = 기본 정육면체)은 처음부터 0에 가깝게 접어 둡니다.
+            const float PieceScale{ HasMesh ? MaxScale : UnusedPieceScale };
             Piece->SetTransform(FTransform{
-                FVector{ 0.0f, 0.0f, PieceFloorHeight * TowerScale * static_cast<float>(Index) },
+                FVector{ 0.0f, 0.0f, HasMesh ? PieceFloorHeight * MaxScale * static_cast<float>(Index) : 0.0f },
                 FQuat{},
-                FVector{ TowerScale, TowerScale, TowerScale } });
+                FVector{ PieceScale, PieceScale, PieceScale } });
 
             if (!AddComponent(std::move(Piece))) 
             {
@@ -162,7 +162,7 @@ namespace TowerDefense {
     void TowerDefense::ATDTower::BeginPlay() {
         Engine::AActor::BeginPlay();
 
-        if (TowerDefense::Balance::FindTowerLevel(mLevel) == nullptr) 
+        if (FindLevelStats(mLevel) == nullptr) 
         {
             mLevel = 1;
         }
@@ -176,6 +176,7 @@ namespace TowerDefense {
         if (TowerDefense::UTDBuildingComponent * Building{ GetBuildingComponent() }) {
             // Building은 이 타워가 소유하므로 this 캡처는 타워보다 오래 살지 않습니다.
             Building->SetActionHandler([this](Core::FString& Reason) { return TryUpgrade(Reason); });
+            Building->SetPowerLabel(GetPowerLabel());
             RefreshUpgradeState();
         }
 
@@ -193,7 +194,7 @@ namespace TowerDefense {
     bool TowerDefense::ATDTower::TryUpgrade(Core::FString& Reason) {
         Reason.clear();
 
-        const TowerDefense::Balance::FTowerLevelStats* Next{ TowerDefense::Balance::FindTowerLevel(mLevel + 1) };
+        const TowerDefense::Balance::FTowerLevelStats* Next{ FindLevelStats(mLevel + 1) };
         TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
         const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
 
@@ -226,7 +227,7 @@ namespace TowerDefense {
     void TowerDefense::ATDTower::ApplyLevelStats() {
         ApplyLevelVisual();
 
-        const TowerDefense::Balance::FTowerLevelStats* Stats{ TowerDefense::Balance::FindTowerLevel(mLevel) };
+        const TowerDefense::Balance::FTowerLevelStats* Stats{ FindLevelStats(mLevel) };
         TowerDefense::UAttackComponent* Attack{ GetAttackComponent() };
 
         if (Stats == nullptr || Attack == nullptr) {
@@ -236,6 +237,18 @@ namespace TowerDefense {
         Attack->SetRange(Stats->Range);
         Attack->SetDamage(Stats->Damage);
         Attack->SetCooldown(Stats->Cooldown);
+
+        if (TowerDefense::UHealthComponent * Health{ GetHealthComponent() }) {
+            if (mBaseMaxHP <= 0.0f) {
+                mBaseMaxHP = Health->GetMaxHP();
+            }
+
+            // 늘어난 만큼만 채워서, 맞은 타워는 깎인 양을 그대로 안고 강화됩니다.
+            const float OldMaxHP{ Health->GetMaxHP() };
+            const float NewMaxHP{ mBaseMaxHP * Stats->MaxHPScale };
+            Health->SetMaxHP(NewMaxHP);
+            Health->Heal(NewMaxHP - OldMaxHP);
+        }
     }
 
     void TowerDefense::ATDTower::ApplyLevelVisual() 
@@ -247,6 +260,7 @@ namespace TowerDefense {
         }
 
         const FVector Feet{ GetActorLocation() };
+        const float Scale{ GetPieceScale(mLevel) };
 
         for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
             Engine::UStaticMeshComponent* Piece{ FindMeshByName(*this, PieceComponentNames[Index]) };
@@ -264,13 +278,22 @@ namespace TowerDefense {
 
                 // 맵에서 작게 숨겨 둔 빈 칸도 여기서 제 크기와 높이를 찾습니다.
                 FTransform Transform{ Piece->GetTransform() };
-                Transform.mLocation = Feet + FVector{ 0.0f, 0.0f, PieceFloorHeight * TowerScale * static_cast<float>(Index) };
-                Transform.mScale = FVector{ TowerScale, TowerScale, TowerScale };
+                Transform.mLocation = Feet + FVector{ 0.0f, 0.0f, PieceFloorHeight * Scale * static_cast<float>(Index) };
+                Transform.mScale = FVector{ Scale, Scale, Scale };
+                Piece->SetTransform(Transform);
+            } else {
+                // 안 쓰는 칸은 숨겨도 경계·피킹에는 남습니다. 메시가 없는 칸은 기본 정육면체라,
+                // 크게 키운 채로 두면 적이 그 상자까지 타워 몸집으로 재서(ATDUnit의 GetTargetRadius) 멀리서 때립니다.
+                // 그래서 발밑에 거의 0 크기로 접어 둡니다.
+                FTransform Transform{ Piece->GetTransform() };
+                Transform.mLocation = Feet;
+                Transform.mScale = FVector{ UnusedPieceScale, UnusedPieceScale, UnusedPieceScale };
                 Piece->SetTransform(Transform);
             }
 
             Piece->SetHiddenInGame(!Used);
             Piece->SetCollisionEnabled(Used);
+            Piece->SetRaycastEnabled(Used);
         }
     }
 
@@ -281,7 +304,7 @@ namespace TowerDefense {
             return;
         }
 
-        const TowerDefense::Balance::FTowerLevelStats* Next{ TowerDefense::Balance::FindTowerLevel(mLevel + 1) };
+        const TowerDefense::Balance::FTowerLevelStats* Next{ FindLevelStats(mLevel + 1) };
 
         // 비용 -1이면 HUD에서 강화 버튼이 동작하지 않습니다(최대 단계).
         if (Next == nullptr) {
@@ -289,7 +312,12 @@ namespace TowerDefense {
             return;
         }
 
-        Building->SetUpgradeState(mLevel, Next->UpgradeCost, Next->Range, Next->Damage);
+        // 1단계 최대 체력(mBaseMaxHP)은 ApplyLevelStats에서 처음 정해집니다. 아직이면 지금 최대 체력으로 대신합니다.
+        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+        const float BaseMaxHP{ mBaseMaxHP > 0.0f ? mBaseMaxHP : (Health != nullptr ? Health->GetMaxHP() : 0.0f) };
+        const float NextMaxHP{ BaseMaxHP > 0.0f ? BaseMaxHP * Next->MaxHPScale : -1.0f };
+
+        Building->SetUpgradeState(mLevel, Next->UpgradeCost, Next->Range, Next->Damage, NextMaxHP);
     }
 
     void ATDTower::Tick(float DeltaTime)
@@ -312,10 +340,42 @@ namespace TowerDefense {
             return;
         }
 
+        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+
+        if (Health == nullptr || Health->IsDead()) {
+            return;
+        }
+
+        TickTower(DeltaTime);
+    }
+
+    const TowerDefense::Balance::FTowerLevelStats* ATDTower::FindLevelStats(Int32 Level) const {
+        return TowerDefense::Balance::FindTowerLevel(Level);
+    }
+
+    const ATDTower::FTowerPieces* ATDTower::FindLevelPieces(Int32 Level) const {
+        if (Level < 1 || Level > static_cast<Int32>(TowerLevelPieces.size())) {
+            return nullptr;
+        }
+
+        return &TowerLevelPieces[static_cast<std::size_t>(Level - 1)];
+    }
+
+    float ATDTower::GetPieceScale(Int32) const {
+        return TowerScale;
+    }
+
+    const char* ATDTower::GetPowerLabel() const {
+        return "공격력";
+    }
+
+    void ATDTower::TickTower(float DeltaTime) {
+        (void)DeltaTime;
+
         TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
         TowerDefense::UAttackComponent* Attack{ GetAttackComponent() };
 
-        if (Health == nullptr || Attack == nullptr || Health->IsDead() || !Attack->CanAttack()) {
+        if (Health == nullptr || Attack == nullptr || !Attack->CanAttack()) {
             return;
         }
 

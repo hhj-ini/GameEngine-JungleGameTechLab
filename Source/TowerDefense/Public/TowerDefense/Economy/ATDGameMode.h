@@ -46,6 +46,9 @@ namespace TowerDefense {
         static TowerDefense::ATDGameMode* Get(const Engine::AActor* WorldContext);
 
         Int32 GetGold() const;
+        Int32 GetKills() const { return mKills; }
+        Int32 GetCompletedWaves() const { return mCompletedWaves; }
+        bool IsVictory() const { return mVictory; }
         bool IsGameOver() const { return mGameOver; }
 
         /** @brief 미리보기와 설치 직전에 같은 위치의 설치 조건을 조회합니다. */
@@ -56,6 +59,16 @@ namespace TowerDefense {
          */
         bool TrySpendGold(Int32 Cost);
         void AddGold(Int32 Amount);
+
+        /** @brief 개발자 모드가 켜져 있고 게임이 끝나지 않았으면 골드를 더합니다. Lua의 DevGoldRequest로 호출됩니다. */
+        bool AddDevGold(float Amount);
+
+        /** @brief 개발자 모드를 켜거나 끕니다. Lua의 DevMode로 호출됩니다. */
+        bool SetDevMode(bool Enabled);
+        bool IsDevMode() const { return mDevMode; }
+
+        /** @brief 개발자 모드에서 월드 진행 배속을 바꿉니다. 개발자 모드가 꺼져 있으면 1배속만 허용합니다. */
+        bool SetDevSpeed(float Speed);
 
         void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
 
@@ -134,6 +147,7 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mGameOver{};
+        Int32 mKills{}, mCompletedWaves{};
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mVictory{};
@@ -144,6 +158,17 @@ namespace TowerDefense {
 
         UPROPERTY(Edit, Serialize, Category = "Debug")
         bool mLogTargetQueryStats{ true };
+
+        /** @brief 개발자 모드입니다. 게임 중 Ctrl+Shift+D로 켜고 끄며, 켜져 있으면 Ctrl+G로 골드를 1000씩 추가합니다. */
+        UPROPERTY(Transient, Setter = SetDevMode, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        bool mDevMode{};
+
+        UPROPERTY(Transient, Setter = AddDevGold, Meta = (LuaWritable = "true"))
+        float mDevGoldRequest{};
+
+        /** @brief 개발자 모드 배속입니다. 월드 설정의 TimeDilation에 그대로 적용됩니다. */
+        UPROPERTY(Transient, Setter = SetDevSpeed, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        float mDevSpeed{ 1.0f };
         // 단순 성능 측정용
 
         float mStatsTimer{};

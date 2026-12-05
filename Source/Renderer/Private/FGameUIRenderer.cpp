@@ -78,7 +78,7 @@ namespace Renderer {
 
 				FVector2 BoundsMin{};
 				FVector2 BoundsMax{};
-				const bool HasBounds{TextRenderer->GetBounds(Command.mText, BoundsMin, BoundsMax, Command.mFontName)};
+				const bool HasBounds{TextRenderer->GetBounds(Command.mText, BoundsMin, BoundsMax, Command.mFontName, Command.mHorizontalAlignment)};
 				const float TextWidth{HasBounds ? (BoundsMax.x - BoundsMin.x) * Command.mFontSize : 0.0f};
 				const float TextHeight{HasBounds ? (BoundsMax.y - BoundsMin.y) * Command.mFontSize : Command.mFontSize};
 				const float OffsetX{HasBounds ? -BoundsMin.x * Command.mFontSize : 0.0f};
@@ -108,7 +108,7 @@ namespace Renderer {
 				DrawText.mColor = Command.mColor;
 				DrawText.mScreenSpace = true;
 
-				if (TextRenderer->DrawScreenSpace(Context, DrawText, ViewportSize)) {
+				if (TextRenderer->DrawScreenSpace(Context, DrawText, ViewportSize, Command.mHorizontalAlignment)) {
 					++DrawCalls;
 				}
 

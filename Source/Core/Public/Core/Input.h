@@ -283,6 +283,7 @@ namespace Core {
          * @brief F1 키입니다.
          */
         F1 = 0x70,
+        F2 = 0x71,
 
 		// PIE와 SIE 사이의 카메라 분리 및 빙의 전환 키
 		F8 = 0x77,

@@ -936,8 +936,8 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         {"D", Core::EKey::D}, {"C", Core::EKey::C}, {"V", Core::EKey::V},
         {"F", Core::EKey::F}, {"Q", Core::EKey::Q}, {"R", Core::EKey::R},
         {"E", Core::EKey::E}, {"X", Core::EKey::X}, {"K", Core::EKey::K},
-        {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"Space", Core::EKey::Space},
-        {"Backspace", Core::EKey::Backspace}, {"Delete", Core::EKey::Delete}, {"Shift", Core::EKey::Shift},
+        {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"G", Core::EKey::G}, {"T", Core::EKey::T}, {"Space", Core::EKey::Space},
+        {"F2", Core::EKey::F2}, {"Backspace", Core::EKey::Backspace}, {"Delete", Core::EKey::Delete}, {"Shift", Core::EKey::Shift},
         {"LeftShift", Core::EKey::LeftShift}, {"RightShift", Core::EKey::RightShift}, {"MouseLeft", Core::EKey::MouseLeft},
         {"MouseRight", Core::EKey::MouseRight}, {"MouseMiddle", Core::EKey::MouseMiddle}, {"Left", Core::EKey::Left},
         {"Right", Core::EKey::Right}, {"Up", Core::EKey::Up}, {"Down", Core::EKey::Down},
@@ -1006,10 +1006,16 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         return std::tuple{Direction.x, Direction.y};
     };
     Input["GetViewportSize"] = [this]() -> std::tuple<sol::optional<float>, sol::optional<float>> {
-        if (!mPointerView) {
+        if (mViewportSize.x <= 0 || mViewportSize.y <= 0) {
             return {sol::nullopt, sol::nullopt};
         }
-        return {mPointerView->mSize.x, mPointerView->mSize.y};
+        return {mViewportSize.x, mViewportSize.y};
+    };
+    Input["IsWorldInputActive"] = [this] {
+        const auto* Controller{mWorld.GetFirstPlayerController()};
+        const bool CapturedPress{mFrameInput.IsDown(Core::EKey::MouseLeft) && !mFrameInput.IsDown(Core::EKey::MouseLeft, Core::EInputRoute::Game)};
+        return mFrameInput.IsGameInputEnabled() && !mFrameInput.LostFocusThisFrame() && !CapturedPress
+            && (!Controller || Controller->GetInputMode() != EPlayerInputMode::UIOnly);
     };
     Input["GetPointerRay"] = [this]() -> std::tuple<sol::optional<FVector>, sol::optional<FVector>> {
         if (!mPointerRay) {

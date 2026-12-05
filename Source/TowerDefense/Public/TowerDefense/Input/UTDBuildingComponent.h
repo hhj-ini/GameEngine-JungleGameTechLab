@@ -26,7 +26,10 @@ namespace TowerDefense {
         void SetProductionOption(const Core::FString& Name, Int32 Cost, float Seconds);
         bool RequestCycle(bool Requested);
         /** @brief 다음 단계에서 제공하는 수치만 표시합니다. 음수인 항목은 비교에서 빠집니다. */
-        void SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange = -1.0f, float NextDamage = -1.0f);
+        void SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange = -1.0f, float NextDamage = -1.0f, float NextMaxHP = -1.0f);
+        /** @brief 강화 비교에서 NextDamage를 부를 이름입니다. 치유탑은 "치유량"입니다. */
+        void SetPowerLabel(const Core::FString& Label);
+        void SetDisplayName(const Core::FString& Name);
         bool IsSelectable() const;
         bool TrySelect(bool Selected) { return Selected && IsSelectable(); }
         bool RequestAction(bool Requested);
@@ -58,6 +61,10 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
         float mNextDamage{-1.0f};
 
+        /** @brief 다음 단계 최대 체력입니다. 음수면 강화 비교에서 빠집니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mNextMaxHP{-1.0f};
+
         UPROPERTY(Edit, Serialize, Category = "Building", Meta = (LuaReadable = "true"))
         float mProductionSeconds{};
 
@@ -87,6 +94,9 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = RequestCycle, Meta = (LuaWritable = "true"))
         bool mCycleRequested{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mPowerLabel{"공격력"};
 
         FActionHandler mActionHandler{};
         std::function<void()> mCycleHandler{};

@@ -36,6 +36,11 @@ namespace Engine {
         bool mFXAA{true};
 
         /**
+         * @brief 화면 범위를 넘는 HDR 밝기를 주변으로 퍼뜨릴지 나타냅니다.
+         */
+        bool mBloom{true};
+
+        /**
          * @brief 효과의 활성 여부와 독립적으로 에디터의 안개 아이콘을 표시할지 나타냅니다.
          */
         bool mFogIcons{true};

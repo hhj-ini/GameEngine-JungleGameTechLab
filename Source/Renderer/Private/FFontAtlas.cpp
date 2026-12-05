@@ -251,7 +251,7 @@ namespace Renderer {
     /**
      * @brief UTF-8 문자열을 디코딩하여 글리프별 삼각형 정점을 생성합니다.
      */
-    Core::TArray<Renderer::FTextVertex> Renderer::FFontAtlas::BuildVertices(const Core::FString& Text) const {
+    Core::TArray<Renderer::FTextVertex> Renderer::FFontAtlas::BuildVertices(const Core::FString& Text, Engine::EWidgetHorizontalAlignment Alignment) const {
         const Core::TArray<Uint32> CodePoints{Decode(Text)};
         Core::TArray<Renderer::FTextVertex> Vertices{};
         Vertices.reserve(CodePoints.size() * 6);
@@ -274,7 +274,9 @@ namespace Renderer {
                 Width += Index + 1 < End ? GetKerning(CodePoints[Index], CodePoints[Index + 1]) : 0.0f;
             }
 
-            float Pen{-Width * 0.5f};
+            float Pen{};
+            if (Alignment == Engine::EWidgetHorizontalAlignment::Center) Pen = -Width * 0.5f;
+            if (Alignment == Engine::EWidgetHorizontalAlignment::Right) Pen = -Width;
 
             for (Index_t Index{Start}; Index < End; ++Index) {
                 const auto* Glyph{FindGlyph(CodePoints[Index] == '\t' ? ' ' : CodePoints[Index])};

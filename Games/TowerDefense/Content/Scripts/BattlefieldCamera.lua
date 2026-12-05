@@ -1,15 +1,13 @@
--- 전장 설정의 초점 영역을 따라 움직인다. 좌표 단위는 미터다.
--- 내려다보는 각(Pitch)과 방향(Yaw)은 맵에 놓은 카메라의 회전값을 따른다.
-local pitch, yaw = -50, 0
-local forwardX, forwardY = 1, 0
-local focusX, focusY, distance = 0, 0, 26
--- 초점 거리 26m에서 초당 28m. 줌을 바꿔도 화면을 가로지르는 시간은 비슷하게 유지한다.
-local panRate, zoomStep = 28 / 26, 2.5
-local minDistance, maxDistance = 12, 40
-local farZoomRate = 0.2
-local followRate = 6
-local focusZ, targetZ
+-- 초점 거리 26m에서 초당 28m. 맵에 배치한 카메라의 방향과 렌즈를 따른다.
+local panRate, zoomStep, minDistance = 28 / 26, 2.5, 12
+-- 렌더러의 단정도 역투영 오차(먼 평면 10km)를 경계 안쪽으로 흡수한다.
+local boundaryMargin = 0.1
+local focusX, focusY, focusZ, targetZ, distance = 0, 0, nil, nil, 26
+local aimX, aimY, requestedDistance = 0, 0, distance
+local lens, rotation, forward, right, up, headingX, headingY
+local preferredFocal, appliedFocal, projection
 local grabX, grabY
+local home, homeAnchorX, homeAnchorY
 
 local function clamp(value, low, high)
     return math.max(low, math.min(value, high))
@@ -28,138 +26,317 @@ local function edgeAxis(pixel, size, band)
     return 0
 end
 
-local function readPlacedView()
-    local rotation = Actor:GetActorTransform():GetRotator()
-    -- 수평이거나 위를 보는 값은 지면을 비출 수 없으므로 기본 각을 쓴다.
-    if rotation.Pitch < -1 then
-        pitch = math.max(rotation.Pitch, -89)
+-- 지면까지 높이 1m당 각 화면 모서리가 눈 위치에서 이동하는 XY 거리.
+local function cornerSlopes(aspect, tangent)
+    local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+    for sx = -1, 1, 2 do
+        for sy = -1, 1, 2 do
+            local ray = rotation:RotateVector(Vector.new(1, sx * aspect * tangent, sy * tangent))
+            if ray.z >= -0.0001 then return nil end
+            local x, y = -ray.x / ray.z, -ray.y / ray.z
+            minX, maxX = math.min(minX, x), math.max(maxX, x)
+            minY, maxY = math.min(minY, y), math.max(maxY, y)
+        end
     end
-    yaw = rotation.Yaw
-    forwardX, forwardY = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
+    return {minX = minX, maxX = maxX, minY = minY, maxY = maxY}
 end
 
-local function updateCamera()
-    local angle = math.rad(pitch)
-    local back = math.cos(angle) * distance
+-- 최저 지면과 최고 지면 사이의 모든 교점을 포함한다. 네 광선이 한 방향으로
+-- 기울면 높은 지형의 가까운 교점이 최저 평면의 사각형보다 카메라 쪽에 있다.
+local function maxEyeHeight(span, low, high, relief)
+    local spread = high - low
+    local near = math.max(0, low, -high)
+    if span <= (spread + near) * relief then
+        return span / (spread + near)
+    end
+    return (span - near * relief) / spread
+end
+
+local function fitProjection(map, aspect, tangent)
+    local slopes = cornerSlopes(aspect, tangent)
+    if not slopes then return nil end
+    local relief = map.ceilingZ - map.floorZ
+    local spanX = map.cameraMax.x - map.cameraMin.x - 2 * boundaryMargin
+    local spanY = map.cameraMax.y - map.cameraMin.y - 2 * boundaryMargin
+    slopes.maxHeight = math.min(maxEyeHeight(spanX, slopes.minX, slopes.maxX, relief),
+        maxEyeHeight(spanY, slopes.minY, slopes.maxY, relief))
+    return slopes
+end
+
+local function updateProjection(map, z)
+    local width, height = Input.GetViewportSize()
+    local aspect = width and width / height or (projection and projection.aspect) or 16 / 9
+    local actual = lens:GetFocalLength()
+    if not appliedFocal or math.abs(actual - appliedFocal) > actual * 0.00001 then
+        preferredFocal = actual
+    end
+    local sensor = lens:GetSensorHeight()
+    local minEyeHeight = z - map.floorZ - forward.z * minDistance
+    if projection and projection.map == map and projection.aspect == aspect and projection.sensor == sensor
+        and projection.preferred == preferredFocal and projection.maxHeight >= minEyeHeight
+        and (not projection.narrowed or projection.atHeight == z) then
+        return projection
+    end
+
+    -- 초광폭 화면은 16:9의 가로 화각을 유지한다. 같은 수직 화각으로 계속 넓히면
+    -- 모서리 광선 때문에 본진이 최소 거리에서도 화면 밖에 놓인다.
+    local viewFocal = preferredFocal * math.max(1, aspect / (16 / 9))
+    local focal = viewFocal
+    local fit = fitProjection(map, aspect, sensor / (2 * focal))
+    if not fit or fit.maxHeight < minEyeHeight then
+        -- 수평선이 보이거나 극단적인 창 비율에서 최소 줌도 안 들어가면 렌즈를 좁힌다.
+        local low, high = focal, focal
+        for _ = 1, 32 do
+            high = high * 2
+            fit = fitProjection(map, aspect, sensor / (2 * high))
+            if fit and fit.maxHeight >= minEyeHeight then break end
+        end
+        if not fit or fit.maxHeight < minEyeHeight then return nil end
+        for _ = 1, 16 do
+            local mid = (low + high) / 2
+            local candidate = fitProjection(map, aspect, sensor / (2 * mid))
+            if candidate and candidate.maxHeight >= minEyeHeight then
+                high, fit = mid, candidate
+            else
+                low = mid
+            end
+        end
+        focal = high
+    end
+    if actual ~= focal then lens:SetFocalLength(focal) end
+    appliedFocal = lens:GetFocalLength()
+    fit.map, fit.aspect, fit.sensor, fit.preferred = map, aspect, sensor, preferredFocal
+    fit.tanY = sensor / (2 * appliedFocal)
+    fit.narrowed, fit.atHeight = focal ~= viewFocal, z
+    projection = fit
+    return fit
+end
+
+local function constrainedFocus(map, fit, x, y, z, nextDistance)
+    local eyeZ = z - forward.z * nextDistance
+    local far, near = eyeZ - map.floorZ, math.max(0, eyeZ - map.ceilingZ)
+    local function limit(value, low, high, minSlope, maxSlope, direction)
+        local back = direction * nextDistance
+        return clamp(value, low + boundaryMargin + back - math.min(far * minSlope, near * minSlope),
+            high - boundaryMargin + back - math.max(far * maxSlope, near * maxSlope))
+    end
+    return limit(x, map.cameraMin.x, map.cameraMax.x, fit.minX, fit.maxX, forward.x),
+        limit(y, map.cameraMin.y, map.cameraMax.y, fit.minY, fit.maxY, forward.y)
+end
+
+-- 본진은 탑과 깃발을 포함한 실제 메시 경계 전체를 본다. 아래 30%는
+-- HUD 115%의 미니맵·명령판까지 비워 두고, 위쪽은 전투 정보 바를 피한다.
+local function homeFits(fit, cx, cy, z, d)
+    for _, corner in ipairs(home.corners) do
+        local dx, dy, dz = corner.x - cx, corner.y - cy, corner.z - z
+        local depth = d + forward.x * dx + forward.y * dy + forward.z * dz
+        if depth <= 0 then return false end
+        local sx = (right.x * dx + right.y * dy + right.z * dz) / (depth * fit.tanY * fit.aspect)
+        local sy = (up.x * dx + up.y * dy + up.z * dz) / (depth * fit.tanY)
+        if math.abs(sx) > 0.88 or sy > 0.84 or sy < -0.40 then return false end
+    end
+    return true
+end
+
+local function applyView(map, x, y, z, zoom, frameTarget)
+    local fit = updateProjection(map, z)
+    if not fit then return end
+    x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
+    if not targetZ or aimX ~= x or aimY ~= y then targetZ = map.heightAt(x, y) end
+    aimX, aimY = x, y
+    local maxZoom = (fit.maxHeight - (z - map.floorZ)) / -forward.z
+    -- 좁은 전장의 모서리는 일반 줌 하한에서도 본진이 화면 끝에 걸릴 수 있다.
+    local closest = homeAnchorX and 8 or math.min(minDistance, distance)
+    maxZoom = math.min(map.maxDistance or 40, maxZoom)
+    local nextDistance = clamp(zoom, closest, maxZoom)
+    requestedDistance = nextDistance
+    if frameTarget or homeAnchorX or map.hasTerrainMargin then
+        local function targetFits(d)
+            local cx, cy = constrainedFocus(map, fit, x, y, z, d)
+            if homeAnchorX and not homeFits(fit, cx, cy, z, d) then return false end
+            local dx, dy = x - cx, y - cy
+            local depth = d + forward.x * dx + forward.y * dy
+            if depth <= 0 then return false end
+            local sx = (right.x * dx + right.y * dy) / (depth * fit.tanY * fit.aspect)
+            local sy = (up.x * dx + up.y * dy) / (depth * fit.tanY)
+            if homeAnchorX then return not frameTarget or (math.abs(sx) <= 0.25 and math.abs(sy) <= 0.25) end
+            -- 조작 목표가 위 상태 바나 아래 명령창 뒤로 넘어가기 전에 줌을 당긴다.
+            return math.abs(sx) <= 0.62 and sy >= -0.16 and sy <= 0.36
+        end
+        if not targetFits(nextDistance) then
+            local accepted, blocked = closest, nextDistance
+            local previous = clamp(distance, closest, maxZoom)
+            -- 가까이 당길 때도 깃발이 위로 잘릴 수 있다. 직전 유효한 거리에서 요청 거리 쪽으로 찾는다.
+            if targetFits(previous) then
+                accepted = previous
+            elseif homeAnchorX and not targetFits(closest) then
+                -- 화면비를 바꾸면 직전 거리와 최단 거리 모두 유효하지 않을 수 있다.
+                for i = 1, 32 do
+                    local candidate = closest + (maxZoom - closest) * i / 32
+                    if targetFits(candidate) then
+                        accepted = candidate
+                        break
+                    end
+                end
+            end
+            for _ = 1, 16 do
+                local mid = (accepted + blocked) / 2
+                if targetFits(mid) then accepted = mid else blocked = mid end
+            end
+            nextDistance = accepted
+        end
+    end
+    x, y = constrainedFocus(map, fit, x, y, z, nextDistance)
+    local eyeZ = z - forward.z * nextDistance
+    if focusX == x and focusY == y and focusZ == z and distance == nextDistance then return end
+    focusX, focusY, focusZ, distance = x, y, z, nextDistance
     local pose = Actor:GetActorTransform()
-    pose:SetRotator(Rotator.new(pitch, yaw, 0))
-    pose.Location = Vector.new(focusX - forwardX * back, focusY - forwardY * back, focusZ - math.sin(angle) * distance)
+    pose.Rotation = rotation
+    pose.Location = Vector.new(x - forward.x * distance, y - forward.y * distance, eyeZ)
     Actor:SetActorTransform(pose)
 end
 
-local function setFocus(x, y)
-    local map = World.BattlefieldMap
-    focusX = clamp(x, map.min.x, map.max.x)
-    focusY = clamp(y, map.min.y, map.max.y)
-    targetZ = map.heightAt(focusX, focusY)
-end
-
--- 지형 높이가 바뀌는 곳(절벽, 경사로)에서 화면이 튀지 않게 천천히 따라간다.
-local function followHeight(dt)
-    if focusZ == targetZ then
-        return
+local function readHome(actor)
+    local pos = actor:GetActorLocation()
+    local minX, minY, minZ, maxX, maxY, maxZ = pos.x, pos.y, pos.z, pos.x, pos.y, pos.z
+    for _, mesh in ipairs(World.FindComponentsByClass("UStaticMeshComponent")) do
+        if mesh.Owner.UUID == actor.UUID then
+            local low, high = mesh:GetWorldBounds()
+            if low then
+                minX, minY, minZ = math.min(minX, low.x), math.min(minY, low.y), math.min(minZ, low.z)
+                maxX, maxY, maxZ = math.max(maxX, high.x), math.max(maxY, high.y), math.max(maxZ, high.z)
+            end
+        end
     end
-    focusZ = focusZ + (targetZ - focusZ) * math.min(1, dt * followRate)
-    if math.abs(targetZ - focusZ) < 0.01 then
-        focusZ = targetZ
+    local corners = {}
+    for _, x in ipairs({minX, maxX}) do
+        for _, y in ipairs({minY, maxY}) do
+            for _, z in ipairs({minZ, maxZ}) do table.insert(corners, Vector.new(x, y, z)) end
+        end
     end
-    updateCamera()
+    return {id = actor.UUID, x = pos.x, y = pos.y, corners = corners}
 end
 
 local function groundUnderPointer()
     local origin, direction = Input.GetPointerRay()
-    if not origin or direction.z >= 0 then
-        return
-    end
-
-    -- 유닛 위에서 시작해도 같은 바닥 높이에서 전장을 잡는다.
+    if not origin or direction.z >= 0 then return end
     local t = (focusZ - origin.z) / direction.z
     return origin.x + direction.x * t, origin.y + direction.y * t
 end
 
 function BeginPlay()
-    readPlacedView()
+    lens = Actor:GetComponentByClass("UCameraComponent")
+    if not lens then return end
+    local pose = Actor:GetActorTransform()
+    local angles = pose:GetRotator()
+    if angles.Pitch >= -1 then
+        pose:SetRotator(Rotator.new(-50, angles.Yaw, angles.Roll))
+    end
+    rotation = pose.Rotation:Normalized()
+    forward = rotation:RotateVector(Vector.new(1, 0, 0))
+    right = rotation:RotateVector(Vector.new(0, 1, 0))
+    up = rotation:RotateVector(Vector.new(0, 0, 1))
+    headingX, headingY = math.cos(math.rad(angles.Yaw)), math.sin(math.rad(angles.Yaw))
     World.GetBattlefieldView = function()
-        return {x = focusX, y = focusY, distance = distance}
+        return {x = aimX, y = aimY, distance = requestedDistance, atBase = homeAnchorX ~= nil}
+    end
+    local function center(x, y, zoom, frameTarget)
+        grabX, grabY = nil, nil
+        local map = World.BattlefieldMap
+        if not map then return end
+        x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
+        targetZ, aimX, aimY = map.heightAt(x, y), x, y
+        applyView(map, x, y, targetZ, zoom or requestedDistance, frameTarget)
     end
     World.CenterBattlefieldCamera = function(x, y, zoom)
-        grabX, grabY = nil, nil
-        if not World.BattlefieldMap then
-            return
+        homeAnchorX, homeAnchorY = nil, nil
+        -- 미니맵에서 본진 바로 주변을 짚으면 현재 배율에서 성이 잘리는 경우만 당긴다.
+        if not zoom and home and (x - home.x)^2 + (y - home.y)^2 <= minDistance^2 then
+            homeAnchorX, homeAnchorY = x, y
         end
-        setFocus(x, y)
-        focusZ = targetZ
-        distance = zoom or distance
-        updateCamera()
+        center(x, y, zoom)
+    end
+    World.FocusBattlefieldTarget = function(x, y)
+        homeAnchorX, homeAnchorY = nil, nil
+        if home and x == home.x and y == home.y then homeAnchorX, homeAnchorY = x, y end
+        center(x, y, distance, true)
+    end
+    World.FocusBattlefieldBase = function(actor)
+        if not home or home.id ~= actor.UUID then home = readHome(actor) end
+        homeAnchorX, homeAnchorY = home.x, home.y
+        center(home.x, home.y, 26, true)
     end
     local map = World.BattlefieldMap
-    if map then
-        World.CenterBattlefieldCamera((map.min.x + map.max.x) / 2, (map.min.y + map.max.y) / 2)
-    end
+    if map then World.CenterBattlefieldCamera((map.min.x + map.max.x) / 2, (map.min.y + map.max.y) / 2) end
 end
 
 function EndPlay()
+    if lens and lens:IsValid() and preferredFocal then lens:SetFocalLength(preferredFocal) end
     World.GetBattlefieldView = nil
     World.CenterBattlefieldCamera = nil
+    World.FocusBattlefieldTarget = nil
+    World.FocusBattlefieldBase = nil
 end
 
 function Tick(dt)
     local map = World.BattlefieldMap
-    if not map or (World.BattlefieldHUD and World.BattlefieldHUD.isLocked()) then
+    if not map or not focusZ then return end
+    if not Input.IsWorldInputActive() or (World.BattlefieldHUD and World.BattlefieldHUD.isLocked()) then
         grabX, grabY = nil, nil
+        applyView(map, aimX, aimY, focusZ, requestedDistance)
         return
     end
 
     if Input.IsDown(Key.MouseMiddle) then
-        local x, y
-        if focusZ then
-            x, y = groundUnderPointer()
-        end
+        local x, y = groundUnderPointer()
         if not x then
             grabX, grabY = nil, nil
         elseif Input.WasPressed(Key.MouseMiddle) and not Input.IsDown(Key.MouseLeft) then
             grabX, grabY = x, y
         elseif grabX then
-            -- 잡고 끄는 동안에는 높이를 고정해야 잡은 지점이 흔들리지 않는다.
-            setFocus(focusX + grabX - x, focusY + grabY - y)
-            updateCamera()
+            local previousX, previousY = focusX, focusY
+            if x ~= grabX or y ~= grabY then homeAnchorX, homeAnchorY = nil, nil end
+            applyView(map, aimX + grabX - x, aimY + grabY - y, focusZ, requestedDistance)
+            -- 실제 이동량으로 기준점을 갱신해야 경계에서 반대로 끄는 즉시 빠져나온다.
+            grabX, grabY = x + focusX - previousX, y + focusY - previousY
+            return
         end
+        applyView(map, aimX, aimY, focusZ, requestedDistance)
         return
     end
     grabX, grabY = nil, nil
-    if not focusZ then
-        return
-    end
-    followHeight(dt)
 
     local x, y = axis(Key.Up, Key.Down), axis(Key.Right, Key.Left)
-    local dragging = Input.IsDown(Key.MouseLeft) or Input.WasReleased(Key.MouseLeft)
-        or Input.WasReleased(Key.MouseMiddle)
-    if not dragging then
+    local dragging = Input.IsDown(Key.MouseLeft) or Input.WasReleased(Key.MouseLeft) or Input.WasReleased(Key.MouseMiddle)
+    local hud = World.GetHUD()
+    if not dragging and (not hud or hud:GetProperty("EdgeScroll") ~= false) then
         local px, py = Input.GetPointerPosition()
-        local edgeX, edgeY = 0, 0
+        local edgeX, edgeY
         if px then
             local width, height = Input.GetViewportSize()
             local band = math.max(1, math.min(width / 1280, height / 720) * 24)
             edgeX, edgeY = edgeAxis(px, width, band), edgeAxis(py, height, band)
-        elseif Input.GetOutsideViewportDirection then
+        else
             edgeX, edgeY = Input.GetOutsideViewportDirection()
         end
-        x = clamp(x - edgeY, -1, 1)
-        y = clamp(y + edgeX, -1, 1)
+        x, y = clamp(x - edgeY, -1, 1), clamp(y + edgeX, -1, 1)
     end
 
     local wheel = Input.GetMouseWheel()
-
-    if x == 0 and y == 0 and wheel == 0 then
-        return
+    if x ~= 0 or y ~= 0 then
+        homeAnchorX, homeAnchorY = nil, nil
+    elseif wheel < 0 and home and not homeAnchorX and projection
+        and (focusX - home.x)^2 + (focusY - home.y)^2 <= distance^2
+        and homeFits(projection, focusX, focusY, focusZ, distance) then
+        homeAnchorX, homeAnchorY = focusX, focusY
     end
-
-    -- x는 화면 위쪽, y는 화면 오른쪽 입력이다. 카메라 방향만큼 돌려 월드 이동으로 바꾼다.
-    local step = distance * panRate * dt / math.max(1, math.sqrt(x * x + y * y))
-    setFocus(focusX + (forwardX * x - forwardY * y) * step, focusY + (forwardY * x + forwardX * y) * step)
-    -- 멀리 뺀 상태에서는 휠 한 칸의 이동량을 키운다. 40m까지는 항상 zoomStep이다.
-    local notch = zoomStep + math.max(0, distance - 40) * farZoomRate
-    distance = clamp(distance - wheel * notch, minDistance, map.maxDistance or maxDistance)
-    updateCamera()
+    local speed = hud and hud:GetProperty("CameraSpeed") or 1
+    local sensitivity = hud and hud:GetProperty("ZoomSpeed") or 1
+    local step = distance * panRate * speed * dt / math.max(1, math.sqrt(x * x + y * y))
+    local notch = zoomStep + math.max(0, distance - 40) * 0.2
+    local z = focusZ + (targetZ - focusZ) * math.min(1, dt * 6)
+    if math.abs(targetZ - z) < 0.01 then z = targetZ end
+    local zoom = wheel ~= 0 and distance - wheel * notch * sensitivity or requestedDistance
+    applyView(map, (homeAnchorX or aimX) + (headingX * x - headingY * y) * step, (homeAnchorY or aimY) + (headingY * x + headingX * y) * step,
+        z, zoom)
 end

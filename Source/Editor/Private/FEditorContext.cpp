@@ -1428,11 +1428,10 @@ namespace Editor {
 
     /**
      * @brief 저장 후 변경되어 저장이 필요한 장면인지 검사합니다.
+     * @note 에디터 카메라 이동은 변경으로 취급하지 않습니다. 카메라 상태는 장면 저장 시 함께 기록됩니다.
      */
     bool Editor::FEditorContext::IsSceneDirty() const {
-        const Engine::FWorldContext* Context{mEngine != nullptr ? mEngine->GetWorldContext(mWorld) : nullptr};
-
-        return mSceneEditChanged || mSceneRevision != mSavedSceneRevision || (Context != nullptr && mCameraProvider && Context->GetEditorCamera() != mCameraProvider());
+        return HasUnsavedSceneEdits();
     }
 
 	bool Editor::FEditorContext::HasUnsavedSceneEdits() const {
