@@ -1175,6 +1175,11 @@ void FContentBrowserWidget::DrawContentContextMenu(const std::filesystem::path& 
         CreateMaterial();
     }
 
+    // 파티클 렌더러는 그래프가 아니라 Base Color·Base Color Texture·Blend Mode만 읽으므로, 파티클용은 그래프 없이 만듭니다.
+    if (ImGui::MenuItem("New Simple Material (Particle)", nullptr, false, CanEdit)) {
+        CreateMaterial(false);
+    }
+
     const auto SelectedType{mAssetTypes.find(mSelectedContentPath)};
     if (SelectedType != mAssetTypes.end() && SelectedType->second == Asset::EAssetType::Material && ImGui::MenuItem("Create Material Instance", nullptr, false, CanEditSelection)) {
         CreateMaterialInstance(mSelectedContentPath);
@@ -1967,13 +1972,13 @@ void FContentBrowserWidget::DrawContentEntries() {
     }
 }
 
-void FContentBrowserWidget::CreateMaterial() {
-    mAssetEditors.ConfirmClose([this, Directory = mContentDirectory]() {
-        CreateMaterialIn(Directory);
+void FContentBrowserWidget::CreateMaterial(bool UseGraph) {
+    mAssetEditors.ConfirmClose([this, Directory = mContentDirectory, UseGraph]() {
+        CreateMaterialIn(Directory, UseGraph);
     });
 }
 
-void FContentBrowserWidget::CreateMaterialIn(const std::filesystem::path& Directory) {
+void FContentBrowserWidget::CreateMaterialIn(const std::filesystem::path& Directory, bool UseGraph) {
     Asset::FAssetManager* Assets{mContext->GetProject()->GetAssets()};
     std::filesystem::path Path{Directory / "Material.masset"};
     std::error_code Code{};
@@ -1986,7 +1991,7 @@ void FContentBrowserWidget::CreateMaterialIn(const std::filesystem::path& Direct
     Material->SetName(Core::FilePath::ToUtf8(Path.stem()));
     Uint32 ErrorExpression{};
 
-    if (Code || !Material->SetMaterialGraph(Asset::FMaterialGraph{}, *Assets, mContentError, ErrorExpression) || !Assets->SaveMaterial(Path, *Material, mContentError)) {
+    if (Code || (UseGraph && !Material->SetMaterialGraph(Asset::FMaterialGraph{}, *Assets, mContentError, ErrorExpression)) || !Assets->SaveMaterial(Path, *Material, mContentError)) {
         mContext->AddLog(mContentError.empty() ? "Cannot create the material" : mContentError);
 
         return;
