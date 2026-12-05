@@ -146,6 +146,7 @@ namespace Engine {
         const auto Playing{std::count_if(State.Voices.begin(), State.Voices.end(), [&](const FVoice& Item) { return Item.Path == Path; })};
 
         if (Playing >= MaxInstancesPerSound) {
+            MACAW_LOG(LogSound, Log, "Skip '{}': already {} playing.", Path, Playing);
             return false;
         }
 
@@ -173,7 +174,8 @@ namespace Engine {
 
         IXAudio2SourceVoice* Voice{};
 
-        if (FAILED(State.Engine->CreateSourceVoice(&Voice, &Wave->Format))) {
+        if (const HRESULT Result{State.Engine->CreateSourceVoice(&Voice, &Wave->Format)}; FAILED(Result)) {
+            MACAW_LOG(LogSound, Warning, "Cannot create a voice for '{}' ({} Hz, {} ch): 0x{:08X}", Path, Wave->Format.nSamplesPerSec, Wave->Format.nChannels, static_cast<Uint32>(Result));
             return false;
         }
 
@@ -185,11 +187,13 @@ namespace Engine {
         Voice->SetVolume(std::clamp(Volume, 0.0f, 2.0f));
 
         if (FAILED(Voice->SubmitSourceBuffer(&Buffer)) || FAILED(Voice->Start(0))) {
+            MACAW_LOG(LogSound, Warning, "Cannot start '{}'.", Path);
             Voice->DestroyVoice();
             return false;
         }
 
         State.Voices.push_back({Voice, Path});
+        MACAW_LOG(LogSound, Log, "Play '{}' ({} voices now).", Path, State.Voices.size());
         return true;
     }
 
