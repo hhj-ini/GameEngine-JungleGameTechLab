@@ -160,16 +160,17 @@ namespace TowerDefense::Balance
         Int32 Cost{};
         // 설치 미리보기에 그릴 사거리입니다. 1단계 Range와 같게 둡니다.
         float PreviewRange{};
+        const char* Icon{};
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
     inline constexpr std::array<FTowerKind, 6> BuildableTowers{ {
-        { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
-        { "치유탑",   "ATDHealingTower", 100,            5.0f },
-        { "벌레탑",   "ATDDroneTower",   200,            8.0f },
-        { "레이저탑", "ATDLaserTower",   200,            7.0f },
-        { "장판탑",   "ATDPoolTower",    100,            3.5f },
-        { "몸빵탑",   "ATDTankTower",    110,            0.0f },
+        { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f, "UI/Icons/Tower.png" },
+        { "치유탑",   "ATDHealingTower", 100,            5.0f, "UI/Icons/HealTower.png" },
+        { "벌레탑",   "ATDDroneTower",   200,            8.0f, "UI/Icons/DroneTower.png" },
+        { "레이저탑", "ATDLaserTower",   200,            7.0f, "UI/Icons/LaserTower.png" },
+        { "장판탑",   "ATDPoolTower",    100,            3.5f, "UI/Icons/PoolTower.png" },
+        { "몸빵탑",   "ATDTankTower",    110,            0.0f, "UI/Icons/TankTower.png" },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };

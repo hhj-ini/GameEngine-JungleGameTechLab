@@ -2,6 +2,7 @@ local controller, mode, previewModel
 local outline = {name = "Building Outline", mesh = "BuildingOutline", material = "SelectionGreen"}
 local enemyOutline = {name = "Inspected Building", mesh = "BuildingOutline", material = "AttackRed"}
 local range = {name = "Tower Range", mesh = "TowerRange", material = "SelectionRingGreen"}
+local enemyRange = {name = "Enemy Tower Range", mesh = "TowerRange", material = "AttackRed"}
 local selectedBuilding, selectedAttack
 local inspectedHealth, inspectedName
 local healthCardID
@@ -88,8 +89,10 @@ end
 local function targetName(target)
     local building = target:GetComponentByClass("UTDBuildingComponent")
     local command = target:GetComponentByClass("UCommandableComponent")
-    return building and building:GetProperty("DisplayName")
-        or command and command:GetProperty("UnitName") or target:GetName()
+    if building then return building:GetProperty("DisplayName") end
+    if command then return command:GetProperty("UnitName") end
+    local fighter = target:GetProperty("FighterName")
+    return fighter and fighter ~= "" and fighter or target:GetName()
 end
 
 local function traceOrder(selected, pick, action, issued)
@@ -102,6 +105,7 @@ end
 local function inspectEnemy(target, health)
     inspectedHealth = health
     inspectedName = targetName(target)
+    if not inspectedName:match("^적 ") then inspectedName = "적 " .. inspectedName end
 end
 
 local function focusSelection(x, y)
@@ -241,11 +245,13 @@ local function showMark(mark, center, width, depth)
     end
 end
 
-local function showRange(center, radius)
+local function showRange(center, radius, hostile)
+    local ring = hostile and enemyRange or range
+    hideMark(hostile and range or enemyRange)
     if radius and radius > 0 then
-        showMark(range, center, 2 * radius, 2 * radius)
+        showMark(ring, center, 2 * radius, 2 * radius)
     else
-        hideMark(range)
+        hideMark(ring)
     end
 end
 
@@ -268,6 +274,7 @@ local function hideMarks()
     hideMark(outline)
     hideMark(enemyOutline)
     hideMark(range)
+    hideMark(enemyRange)
 end
 
 local function showBuildingSelection()
@@ -285,28 +292,27 @@ local function showBuildingSelection()
         or owner:GetComponentByClass("UPrimitiveComponent"))
     if not bounds then
         hideMark(mark)
-        hideMark(range)
+        showRange(nil, 0)
         return
     end
 
     local low, high = bounds:GetWorldBounds()
     if not low or low.x >= high.x or low.y >= high.y then
         hideMark(mark)
-        hideMark(range)
+        showRange(nil, 0)
         return
     end
     local map = World.BattlefieldMap
     local center = Vector.new((low.x + high.x) / 2, (low.y + high.y) / 2, math.max(low.z, map and map.height or low.z))
     -- 외곽선을 피킹 박스 바깥으로 12cm씩 빼서 건물 바닥에 가려지지 않게 한다.
     showMark(mark, center, high.x - low.x + 0.24, high.y - low.y + 0.24)
-    if selectedAttack and selectedAttack:IsValid() then
-        showRange(owner:GetActorLocation(), selectedAttack:GetProperty("Range"))
-    else
-        hideMark(range)
-    end
+    local attack = selectedAttack
+    if mark == enemyOutline then attack = owner:GetComponentByClass("UAttackComponent") end
+    showRange(owner:GetActorLocation(), attack and attack:IsValid() and attack:GetProperty("Range"), mark == enemyOutline)
 end
 
 local function showPreview(center, size, blocked, troop)
+    hideMark(enemyRange)
     local width = blocked and -size or size
     if not placementHint or placementHint.x ~= center.x or placementHint.y ~= center.y
         or placementHint.z ~= center.z or placementHint.width ~= width then
@@ -823,7 +829,7 @@ end
 
 function EndPlay()
     hideMarks()
-    for _, mark in ipairs({outline, enemyOutline, range}) do
+    for _, mark in ipairs({outline, enemyOutline, range, enemyRange}) do
         if mark.actor and mark.actor:IsValid() then
             World.DestroyActor(mark.actor)
         end

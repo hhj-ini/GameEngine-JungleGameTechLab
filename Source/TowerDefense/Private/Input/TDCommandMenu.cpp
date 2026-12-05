@@ -516,8 +516,10 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::OnEnemySummoned(const Core::FString& templateName, const Core::FString& displayName) {
-        if (mEnemyBanner.Seen.insert(templateName).second)
-            mEnemyBanner.Pending.push_back({displayName, {}});
+        if (!mEnemyBanner.Seen.insert(templateName).second) return;
+        const auto* actor = GetWorld()->FindActor(templateName);
+        const char* icon = actor ? FindCombatIcon(*actor) : nullptr;
+        mEnemyBanner.Pending.push_back({displayName, icon ? icon : "UI/Icons/HeavyInfantry.png"});
     }
 
     void ATDBattlefieldHUD::UpdateFighterBanner(FFighterBanner& banner, float deltaTime, float entryOffset) {

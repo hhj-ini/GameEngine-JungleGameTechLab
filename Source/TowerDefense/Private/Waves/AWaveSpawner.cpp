@@ -60,9 +60,10 @@ namespace TowerDefense {
 
         const auto* health = Combat::FindHealth(Unit);
         if (health && health->GetTeam() == ETeam::Enemy) {
+            Core::FString name = slot == 0 ? mFighterDisplayName : templateName;
+            if (name.empty()) name = templateName == "EnemyTemplate" ? "적 보병" : templateName;
+            Unit->SetFighterName(name);
             if (auto* mode = ATDGameMode::Get(this)) {
-                Core::FString name = slot == 0 ? mFighterDisplayName : templateName;
-                if (name.empty()) name = templateName == "EnemyTemplate" ? "적 보병" : templateName;
                 mode->GetOnEnemySummoned().Broadcast(templateName, name);
             }
         }

@@ -86,6 +86,7 @@ namespace TowerDefense {
         FFighterBanner mAllyBanner{}, mEnemyBanner{};
         void OnFighterGoldChanged(Int32 Gold);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
+        static const char* FindCombatIcon(const Engine::AActor& Actor);
         void UpdateFighterBanner(FFighterBanner& Banner, float DeltaTime, float EntryOffset);
         void LoadPreferences();
         bool SavePreferences() const;

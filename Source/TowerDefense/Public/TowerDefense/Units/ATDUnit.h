@@ -115,6 +115,7 @@ namespace TowerDefense {
          * @brief 웨이브가 본뜰 원본(템플릿)인지 반환합니다. 템플릿은 숨겨진 채 아무것도 하지 않습니다.
          */
         bool IsSpawnTemplate() const;
+        void SetFighterName(const Core::FString& Name) { mFighterName = Name; }
 
     protected:
         /**
@@ -582,6 +583,9 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         bool mIsSpawnTemplate{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mFighterName{};
 
         /**
          * @brief 머리 위 상태 글자("Move", "Attack" 등)를 처음부터 보일지 정합니다.

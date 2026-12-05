@@ -80,7 +80,7 @@ namespace {
     }
 
     sol::object ReadLuaProperty(const CoreUObject::UObject& Target, const Core::FString& Name, sol::this_state State) {
-        const auto* Property{Target.GetClass()->FindProperty(Name)};
+        const auto* Property{Target.GetClass()->FindClassProperty(Name)};
         if (Property != nullptr && Property->GetMetaData("LuaReadable") == "true") {
             const auto Value{Property->ReadValue(&Target)};
             if (const auto* Flag{std::get_if<bool>(&Value)}) {

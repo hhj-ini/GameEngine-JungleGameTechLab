@@ -271,6 +271,19 @@ namespace TowerDefense {
         DrawCoachQuestions(DrawList, Viewport, coachHeads, Occupied);
     }
 
+    const char* ATDBattlefieldHUD::FindCombatIcon(const Engine::AActor& Actor) {
+        const auto& type = Actor.GetClass()->GetName();
+        if (type == "ATDClaude") return "UI/Icons/Claude.png";
+        if (type == "ATDGemini") return "UI/Icons/Gemini.png";
+        if (type == "ATDGPT") return "UI/Icons/GPT.png";
+        if (type == "ATDChromeDino") return "UI/Icons/ChromeDino.png";
+        if (type == "ATDBase") return "UI/Icons/Headquarters.png";
+        for (const auto& kind : Balance::BuildableTowers) {
+            if (type == kind.ClassName) return kind.Icon;
+        }
+        return nullptr;
+    }
+
     bool ATDBattlefieldHUD::SetHealthCardTarget(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
         if (mHealthCardTarget.Get() != Target.Get()) mArmyLayoutCount = static_cast<size_t>(-1);
         mHealthCardTarget = Target;
@@ -278,7 +291,14 @@ namespace TowerDefense {
             Asset::UTexture2D* Texture{};
             const auto* Actor{Target.Get()};
             const auto* Health{Combat::FindHealth(Actor)};
+            const char* icon = Actor ? FindCombatIcon(*Actor) : nullptr;
+            if (icon && Health && Health->GetTeam() == ETeam::Ally)
+                SetCommandTexture("SelectedTowerIcon", icon);
             if (Actor && (!Health || Health->GetTeam() != ETeam::Ally)) {
+                if (icon && GetWorld()->GetAssets()) {
+                    Core::FString error;
+                    Texture = GetWorld()->GetAssets()->LoadTexture(Core::FilePath::FromUtf8(icon), error);
+                }
                 for (const auto& Part : Actor->GetComponents()) {
                     if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}) {
                         Core::FString Error;
@@ -639,7 +659,7 @@ namespace TowerDefense {
         SetWidgetText(Prefix + "Price", Price);
         const bool Full{Price == "FULL"};
         const bool Shortfall{Price.starts_with("NEED ")};
-        const bool HasCoin{!Price.empty() && !Full && !Shortfall};
+        const bool HasCoin{!Price.empty() && Price.front() >= '0' && Price.front() <= '9'};
         ShowDecoration(Prefix + "Coin", HasCoin);
         if (Price.empty() || !Button) return;
         const auto Rect{Button->ComputeRect({})};
