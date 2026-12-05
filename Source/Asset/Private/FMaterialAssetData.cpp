@@ -24,6 +24,7 @@ namespace Asset {
         constexpr Uint32 GraphParameterIdVersion{9};
         constexpr Uint32 TextureParameterGraphVersion{10};
         constexpr Uint32 NormalOutputGraphVersion{11};
+        constexpr Uint32 WindStrengthVersion{12};
 
         void SerializeInput(Serialization::FMemoryArchive& Archive, Asset::FMaterialExpressionInput& Input) {
             Archive.Serialize("Expression", Input.mExpression);
@@ -147,6 +148,7 @@ namespace Asset {
 		  mShininess{Material.GetShininess()},
 		  mNormalStrength{Material.GetNormalStrength()},
 		  mTwoSided{Material.IsTwoSided()},
+		  mWindStrength{Material.GetWindStrength()},
 		  mBlendMode{Material.GetBlendMode()},
 		  mLandscapeLayers{Material.GetLandscapeLayers()},
 		  mMaterialGraph{Material.GetMaterialGraph()} {
@@ -156,7 +158,8 @@ namespace Asset {
      * @brief 재질 설정을 바이너리 아카이브에 기록하거나 읽고 지원하지 않는 버전을 거부합니다.
      */
     void Asset::FMaterialAssetData::Serialize(Serialization::FMemoryArchive& Archive) {
-        Uint32 Version{mMaterialGraph ? GraphParameterIdVersion : !mLandscapeLayers.empty() ? TaggedMaterialVersion : ShaderSettingsVersion};
+        // 바람을 쓰지 않는 재질은 기존 버전으로 저장해 이전 빌드에서도 읽을 수 있게 둡니다.
+        Uint32 Version{mMaterialGraph ? GraphParameterIdVersion : mWindStrength > 0.0f ? WindStrengthVersion : !mLandscapeLayers.empty() ? TaggedMaterialVersion : ShaderSettingsVersion};
         if (!Archive.IsLoading() && mMaterialGraph) {
             if (mMaterialGraph->mNormal.mExpression != 0) {
                 Version = NormalOutputGraphVersion;
@@ -167,7 +170,7 @@ namespace Asset {
 
         Archive.Serialize("Version", Version);
 
-        if (Archive.HasError() || Version < 1 || Version > NormalOutputGraphVersion) {
+        if (Archive.HasError() || Version < 1 || Version > WindStrengthVersion) {
             Archive.SetError("Unsupported material asset version");
 
             return;
@@ -264,6 +267,10 @@ namespace Asset {
                 mBlendMode = static_cast<Asset::EBlendMode>(BlendMode);
             }
         }
+
+        if (Version >= WindStrengthVersion) {
+            Archive.Serialize("WindStrength", mWindStrength);
+        }
     }
 
     void Asset::FMaterialAssetData::SerializeLandscapeLayers(Serialization::FMemoryArchive& Archive) {
@@ -325,7 +332,7 @@ namespace Asset {
             return false;
         }
 
-        if (!Material.SetName(mName) || !Material.SetShader(Shader) || !Material.SetBaseColor(mBaseColor) || !Material.SetBlendMode(mBlendMode) || !Material.SetBaseColorTexturePath(mBaseColorTexturePath) || !Material.SetNormalMapTexturePath(mNormalMapTexturePath) || !Material.SetSpecularStrength(mSpecularStrength) || !Material.SetShininess(mShininess) || !Material.SetNormalStrength(mNormalStrength) || !Material.SetTwoSided(mTwoSided) || !Material.SetSpecularColor(mSpecularColor) || !Material.SetAmbientColor(mAmbientColor) || !Material.SetEmissiveColor(mEmissiveColor) || !Material.SetReflectionColor(mReflectionColor) || !Material.SetReflectionStrength(mReflectionStrength) || !Material.SetSpecularTexturePath(mSpecularTexturePath) || !Material.SetEmissiveTexturePath(mEmissiveTexturePath) || !Material.SetReflectionTexturePath(mReflectionTexturePath)) {
+        if (!Material.SetName(mName) || !Material.SetShader(Shader) || !Material.SetBaseColor(mBaseColor) || !Material.SetBlendMode(mBlendMode) || !Material.SetBaseColorTexturePath(mBaseColorTexturePath) || !Material.SetNormalMapTexturePath(mNormalMapTexturePath) || !Material.SetSpecularStrength(mSpecularStrength) || !Material.SetShininess(mShininess) || !Material.SetNormalStrength(mNormalStrength) || !Material.SetTwoSided(mTwoSided) || !Material.SetWindStrength(mWindStrength) ||!Material.SetSpecularColor(mSpecularColor) || !Material.SetAmbientColor(mAmbientColor) || !Material.SetEmissiveColor(mEmissiveColor) || !Material.SetReflectionColor(mReflectionColor) || !Material.SetReflectionStrength(mReflectionStrength) || !Material.SetSpecularTexturePath(mSpecularTexturePath) || !Material.SetEmissiveTexturePath(mEmissiveTexturePath) || !Material.SetReflectionTexturePath(mReflectionTexturePath)) {
             Error = "Invalid material asset settings";
 
             return false;

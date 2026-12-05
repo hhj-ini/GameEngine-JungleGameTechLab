@@ -26,6 +26,9 @@ cbuffer MaterialConstants : register(b2) {
     float4 AmbientColor;
     float4 EmissiveColor;
     float4 ReflectionColor;
+    /**
+     * @brief 정반사·발광·반사 텍스처 사용 여부 XYZ와 미터 단위 바람 흔들림 폭 W입니다.
+     */
     float4 TextureFlags;
 };
 

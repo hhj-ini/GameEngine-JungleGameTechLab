@@ -357,6 +357,21 @@ namespace Asset {
         return true;
     }
 
+    float Asset::UMaterial::GetWindStrength() const {
+        return mWindStrength;
+    }
+
+    bool Asset::UMaterial::SetWindStrength(float Strength) {
+        if (!std::isfinite(Strength) || Strength < 0.0f || Strength > 2.0f) {
+            return false;
+        }
+
+        mWindStrength = Strength;
+        mConstantsDirty = true;
+
+        return true;
+    }
+
     /**
      * @brief 기본색 텍스처의 비소유 주소를 반환합니다.
      */
@@ -499,7 +514,7 @@ namespace Asset {
             }
         }
 
-        const Core::TStaticArray<float, 28> Color{mBaseColor.x, mBaseColor.y, mBaseColor.z, mBaseColor.w, mSpecularStrength, mShininess, mNormalStrength, mReflectionStrength, mSpecularColor.x, mSpecularColor.y, mSpecularColor.z, mSpecularColor.w, mAmbientColor.x, mAmbientColor.y, mAmbientColor.z, mAmbientColor.w, mEmissiveColor.x, mEmissiveColor.y, mEmissiveColor.z, mEmissiveColor.w, mReflectionColor.x, mReflectionColor.y, mReflectionColor.z, mReflectionColor.w, mSpecularTexture != nullptr ? 1.0f : 0.0f, mEmissiveTexture != nullptr ? 1.0f : 0.0f, mReflectionTexture != nullptr ? 1.0f : 0.0f, 0.0f};
+        const Core::TStaticArray<float, 28> Color{mBaseColor.x, mBaseColor.y, mBaseColor.z, mBaseColor.w, mSpecularStrength, mShininess, mNormalStrength, mReflectionStrength, mSpecularColor.x, mSpecularColor.y, mSpecularColor.z, mSpecularColor.w, mAmbientColor.x, mAmbientColor.y, mAmbientColor.z, mAmbientColor.w, mEmissiveColor.x, mEmissiveColor.y, mEmissiveColor.z, mEmissiveColor.w, mReflectionColor.x, mReflectionColor.y, mReflectionColor.z, mReflectionColor.w, mSpecularTexture != nullptr ? 1.0f : 0.0f, mEmissiveTexture != nullptr ? 1.0f : 0.0f, mReflectionTexture != nullptr ? 1.0f : 0.0f, mWindStrength};
 
         const bool Created{mConstantBuffer.IsCreated()};
         Core::FString Error{};

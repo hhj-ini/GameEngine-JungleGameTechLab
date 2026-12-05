@@ -7,6 +7,7 @@
 #pragma once
 
 #include "RenderCore/FShadowAtlasView.h"
+#include "RenderCore/FDecalSettings.h"
 #include "RenderCore/FShadowSettings.h"
 
 #include "Core/ReflectionMacros.h"
@@ -195,6 +196,16 @@ namespace RenderCore {
          * @param[in] Settings 다음 뷰부터 적용할 그림자 렌더링 옵션입니다.
          */
         virtual void SetShadowSettings(const RenderCore::FShadowSettings& Settings);
+
+        /**
+         * @brief 콘솔에서 조절하는 데칼 렌더링 옵션을 반환합니다.
+         */
+        virtual RenderCore::FDecalSettings GetDecalSettings() const { return {}; }
+
+        /**
+         * @brief 콘솔에서 조절하는 데칼 렌더링 옵션을 변경합니다.
+         */
+        virtual void SetDecalSettings(const RenderCore::FDecalSettings&) {}
 
         /**
          * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.

@@ -56,7 +56,7 @@ local function bindSurface(map, ground)
     end
 
     -- 지형 맵은 넓어서 전체를 조망할 수 있게 카메라를 더 멀리 뺀다.
-    map.maxDistance = 180
+    map.maxDistance = 200
     map.isGround = function(actor) return terrainIds[actor.UUID] == true end
     map.raycast = function(origin, direction)
         local nearest
