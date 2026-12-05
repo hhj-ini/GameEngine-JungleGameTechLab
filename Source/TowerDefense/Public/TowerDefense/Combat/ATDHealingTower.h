@@ -29,6 +29,7 @@ namespace TowerDefense {
     protected:
         const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const override;
         const FTowerPieces* FindLevelPieces(Int32 Level) const override;
+        float GetPieceScale(Int32 Level) const override;
         const char* GetPowerLabel() const override;
         void TickTower(float DeltaTime) override;
 

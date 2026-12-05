@@ -17,20 +17,21 @@
 #include <array>
 
 namespace {
-    // 새 Kenney 조각 중 칠한 탑입니다. 경비탑(회색 돌)과 한눈에 구분됩니다.
-    namespace HealingMesh {
-        constexpr const char* Base{ "Meshes/Castle/Models/FBX format/tower-paint-base/tower-paint-base.masset" };
-        constexpr const char* Mid{ "Meshes/Castle/Models/FBX format/tower-paint/tower-paint.masset" };
-        constexpr const char* Top{ "Meshes/Castle/Models/FBX format/tower-top/tower-top.masset" };
-    }
+    // 아이스 아메리카노 컵 메시 하나를 씁니다. 단계가 올라도 모양은 같고 크기만 커집니다.
+    constexpr const char* CupMesh{ "Meshes/tower/iced_americano_cup_lowpoly/iced_americano_cup_lowpoly.masset" };
 
     constexpr std::array<TowerDefense::ATDTower::FTowerPieces, 3> HealingLevelPieces{ {
-        { HealingMesh::Base, HealingMesh::Top, nullptr, nullptr },
-        { HealingMesh::Base, HealingMesh::Mid, HealingMesh::Top, nullptr },
-        { HealingMesh::Base, HealingMesh::Mid, HealingMesh::Mid, HealingMesh::Top },
+        { CupMesh, nullptr, nullptr, nullptr },
+        { CupMesh, nullptr, nullptr, nullptr },
+        { CupMesh, nullptr, nullptr, nullptr },
     } };
 
+    // 컵 원본은 실제 크기(폭 0.1m, 높이 0.24m)입니다. 1단계 폭이 다른 탑(1.6m)과 비슷하도록 키우고, 단계마다 더 키웁니다.
+    // 폭/높이(m): 1단계 1.5/3.6, 2단계 1.75/4.2, 3단계 2.0/4.8
+    constexpr std::array<float, 3> CupScales{ 15.0f, 17.5f, 20.0f };
+
     static_assert(HealingLevelPieces.size() == TowerDefense::Balance::HealingTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
+    static_assert(CupScales.size() == TowerDefense::Balance::HealingTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");
 }
 
 namespace TowerDefense {
@@ -62,6 +63,11 @@ namespace TowerDefense {
         }
 
         return &HealingLevelPieces[static_cast<std::size_t>(Level - 1)];
+    }
+
+    float ATDHealingTower::GetPieceScale(Int32 Level) const {
+        const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(CupScales.size())) - 1 };
+        return CupScales[static_cast<std::size_t>(Index)];
     }
 
     const char* ATDHealingTower::GetPowerLabel() const {
