@@ -16,6 +16,13 @@ namespace TowerDefense {
         SetShowMouseCursor(true);
         SetUseMouseLook(false);
         ApplyTowerKind();
+
+        for (const Balance::FTowerKind& Kind : Balance::BuildableTowers) {
+            if (Core::FString{Kind.ClassName} == "ATDHealingTower") {
+                mHealTowerName = Kind.DisplayName;
+                mHealTowerCost = Kind.Cost;
+            }
+        }
     }
 
     void ATDPlayerController::ApplyTowerKind() {
@@ -29,11 +36,18 @@ namespace TowerDefense {
         mTowerPreviewRange = Kind->PreviewRange;
     }
 
-    bool ATDPlayerController::RequestTowerCycle(bool Requested) {
-        if (!Requested || Balance::BuildableTowerCount <= 1) {
+    bool ATDPlayerController::SelectTower(const Core::FString& ClassName) {
+        Int32 Found{-1};
+        for (Int32 Index{}; Index < Balance::BuildableTowerCount; ++Index) {
+            if (ClassName == Balance::BuildableTowers[static_cast<size_t>(Index)].ClassName) {
+                Found = Index;
+                break;
+            }
+        }
+        if (Found < 0) {
             return false;
         }
-        mTowerIndex = (mTowerIndex + 1) % Balance::BuildableTowerCount;
+        mTowerIndex = Found;
         ApplyTowerKind();
 
         // 설치 중이면 같은 미리보기에서 종류만 바꿉니다. 골드 부족은 다음 미리보기 검사가 알려 줍니다.
@@ -94,6 +108,11 @@ namespace TowerDefense {
         }
         const auto* Mode{ATDGameMode::Get(this)};
         if (Mode == nullptr || Mode->IsGameOver() || (mTowerCost >= 0 && Mode->GetGold() < mTowerCost)) {
+            // 설치에 못 들어갔으면 고른 종류도 기본으로 돌려, 경비탑 버튼 표시가 엇갈리지 않게 합니다.
+            if (!IsPlacementActive()) {
+                mTowerIndex = 0;
+                ApplyTowerKind();
+            }
             return false;
         }
         const auto* Class{CoreUObject::FReflectionRegistry::FindClass(mTowerClassName)};
@@ -129,6 +148,9 @@ namespace TowerDefense {
         mPlacingTowerClass = nullptr;
         mPlacingCost = -1;
         mPlacementReason.clear();
+        // 다음 건설은 버튼이 다시 종류를 고릅니다. 그 전까지 TowerName·TowerCost는 기본(경비탑)을 가리킵니다.
+        mTowerIndex = 0;
+        ApplyTowerKind();
     }
 
 }

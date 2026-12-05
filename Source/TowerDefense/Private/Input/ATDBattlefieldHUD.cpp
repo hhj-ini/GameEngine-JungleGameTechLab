@@ -217,7 +217,7 @@ namespace TowerDefense {
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
-        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton"};
+        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton"};
         for (size_t Index{}; Index < Names.size(); ++Index) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Names[Index]))};
             mCommandButtons[Index] = CoreUObject::MakeObjectRef(Button);
@@ -234,6 +234,13 @@ namespace TowerDefense {
             Build->GetOnClicked().Add([this]() {
                 if (mBuildEnabled) {
                     mPendingAction = "Build";
+                }
+            });
+        }
+        if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("HealBuildButton"))}) {
+            Build->GetOnClicked().Add([this]() {
+                if (mHealBuildEnabled) {
+                    mPendingAction = "BuildHeal";
                 }
             });
         }
@@ -412,6 +419,34 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetBuildEnabled(bool Enabled) {
         mBuildEnabled = Enabled;
         for (const auto* Name : {"BuildButton", "BuildCaption", "TowerIcon", "BuildCoin", "BuildPrice"}) {
+            if (auto* Widget{FindWidget(Name)}) {
+                Widget->SetRenderOpacity(Enabled ? 1.0f : 0.76f);
+            }
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetHealBuildInfo(const Core::FString& Text) {
+        mHealBuildInfo = Text;
+        SetWidgetText("HealBuildButton", Text);
+        SetWidgetText("HealBuildCaption", Text);
+        ShowDecoration("HealTowerIcon", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetHealBuildPrice(const Core::FString& Text) {
+        mHealBuildPrice = Text;
+        SetWidgetText("HealBuildPrice", Text);
+        ShowDecoration("HealBuildCoin", !Text.empty());
+        if (auto* Caption{CoreUObject::Cast<Engine::UTextBlock>(FindWidget("HealBuildCaption"))}) {
+            Caption->SetVerticalAlignment(Text.empty() ? Engine::EWidgetVerticalAlignment::Center : Engine::EWidgetVerticalAlignment::Top);
+        }
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetHealBuildEnabled(bool Enabled) {
+        mHealBuildEnabled = Enabled;
+        for (const auto* Name : {"HealBuildButton", "HealBuildCaption", "HealTowerIcon", "HealBuildCoin", "HealBuildPrice"}) {
             if (auto* Widget{FindWidget(Name)}) {
                 Widget->SetRenderOpacity(Enabled ? 1.0f : 0.76f);
             }
@@ -945,6 +980,9 @@ namespace TowerDefense {
             if (!mActionEnabled) {
                 Detail = "골드가 부족합니다.";
             }
+        } else if (Button == mCommandButtons[4].Get()) {
+            Title = mHealBuildInfo;
+            Detail = mHealBuildEnabled ? "주변 아군 유닛·타워를 치유합니다." : "골드가 부족합니다.";
         } else {
             Title = mBuildInfo;
             Detail = mBuildEnabled ? "지면에 설치합니다. 우클릭하면 취소합니다." : "골드가 부족합니다.";

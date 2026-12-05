@@ -351,6 +351,19 @@ local function refreshSelectionPanel(selected)
     show("TowerSelected", not locked and selectedBuilding ~= nil and not selectedBuilding:GetProperty("IsBase"))
     showBuildingAction(building, not placing and action, gold)
     show("UnitActionsVisible", unitActions)
+    -- 치유탑 건설은 경비탑 왼쪽 칸(8번)입니다. 건물 동작(생산·강화)이 그 칸을 쓰는 동안과 설치 중에는 숨깁니다.
+    local healCost = controller:GetProperty("HealTowerCost")
+    local actionCost = building and building:GetProperty("ActionCost")
+    local slotTaken = action and actionCost and actionCost >= 0
+    if locked or inspectedHealth or placing or slotTaken or healCost < 0 then
+        show("HealBuildInfo", "")
+        show("HealBuildPrice", "")
+    else
+        local affordable = gold >= healCost
+        show("HealBuildInfo", controller:GetProperty("HealTowerName") .. " 건설")
+        show("HealBuildPrice", tostring(healCost) .. (affordable and "" or " 부족"))
+        show("HealBuildEnabled", affordable)
+    end
     if locked or inspectedHealth then
         show("BuildInfo", "")
         show("BuildPrice", "")
@@ -507,11 +520,17 @@ local function handleInput(selected, handleCardAction, applySelection)
     if not placing and (pending == "CardPage" or pending:match("^SelectUnit/") or pending:match("^SelectType/")) then
         controller:SetBoolProperty("AttackTargeting", false)
         handleCardAction(pending)
-    elseif pending == "Build" then
+    elseif pending == "Build" or pending == "BuildHeal" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         rejectedX, rejectedY, rejectedReason = nil, nil, nil
-        controller:SetBoolProperty("PlacementActive", not placing)
+        if placing then
+            -- 설치 중에는 경비탑 칸이 "건설 취소"이고 치유탑 칸은 숨어 있습니다.
+            controller:SetBoolProperty("PlacementActive", false)
+        else
+            controller:SetStringProperty("RequestedTower", pending == "BuildHeal" and "ATDHealingTower" or "ATDTower")
+            controller:SetBoolProperty("PlacementActive", true)
+        end
         placing = controller:GetProperty("PlacementActive")
         notice = ""
     end
@@ -521,10 +540,6 @@ local function handleInput(selected, handleCardAction, applySelection)
     end
     if not placing and selectedBuilding and selectedBuilding:GetProperty("CanCycle") and Input.WasPressed(Key.X) then
         selectedBuilding:SetBoolProperty("CycleRequested", true)
-    elseif not selectedBuilding and Input.WasPressed(Key.X) then
-        -- 건물을 고르지 않았으면 X는 건설할 타워 종류를 바꿉니다. 설치 중이면 미리보기도 바뀝니다.
-        controller:SetBoolProperty("TowerCycleRequested", true)
-        rejectedX, rejectedY, rejectedReason = nil, nil, nil
     end
     local unitActions = not placing and not selectedBuilding and next(selected) ~= nil
     if pending == "Building" and not placing then
@@ -550,7 +565,7 @@ local function handleInput(selected, handleCardAction, applySelection)
             notice = updatePlacement(applySelection)
         end
         show("Notice", controller:GetProperty("PlacementActive") and notice == ""
-            and string.format("%s %d골드   좌클릭 설치 / 우클릭 취소 / [X] 타워 전환",
+            and string.format("%s %d골드   좌클릭 설치 / 우클릭 취소",
                 controller:GetProperty("TowerName"), controller:GetProperty("TowerCost"))
             or notice)
         return true, true

@@ -116,12 +116,16 @@ namespace TowerDefense {
         bool SetTowerSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        std::array<CoreUObject::TObjectRef<Engine::UButton>, 4> mCommandButtons{};
+        // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑 건설, 4 치유탑 건설
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, 5> mCommandButtons{};
         CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};
         float mHoverSeconds{};
         bool SetBuildInfo(const Core::FString& Text);
         bool SetActionInfo(const Core::FString& Text);
         bool SetBuildEnabled(bool Enabled);
+        bool SetHealBuildInfo(const Core::FString& Text);
+        bool SetHealBuildPrice(const Core::FString& Text);
+        bool SetHealBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
@@ -202,6 +206,14 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetActionEnabled, Meta = (LuaWritable = "true"))
         bool mActionEnabled{true};
+
+        /** @brief 경비탑 건설 왼쪽 칸(8번)의 치유탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetHealBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mHealBuildInfo{};
+        UPROPERTY(Transient, Setter = SetHealBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mHealBuildPrice{};
+        UPROPERTY(Transient, Setter = SetHealBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mHealBuildEnabled{true};
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};
