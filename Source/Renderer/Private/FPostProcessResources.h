@@ -18,6 +18,10 @@ namespace Asset {
     class UTexture2D;
 }
 
+namespace RenderCore {
+    struct FBloomSettings;
+}
+
 namespace Engine {
     struct FSceneViewFamily;
     struct FHeightFogSceneProxy;
@@ -66,16 +70,20 @@ namespace Renderer {
         /** @brief 세 DOF 픽셀 셰이더가 모두 준비되면 교체합니다. */
         bool CreateDepthOfFieldShaders(ID3D11Device* Device, std::span<const Uint8> SeparateCode, std::span<const Uint8> BlurCode, std::span<const Uint8> CompositeCode);
 
+        /** @brief 블룸 축소·확대와 하이라이트 합성 픽셀 셰이더가 모두 준비되면 교체합니다. */
+        bool CreateBloomShaders(ID3D11Device* Device, std::span<const Uint8> DownsampleCode, std::span<const Uint8> UpsampleCode, std::span<const Uint8> HighlightCode);
+
         /**
-         * @brief 높이 안개와 DOF를 순서대로 합성하고 최종 복사·버퍼 시각화·FXAA를 실행합니다.
+         * @brief 높이 안개와 DOF를 순서대로 합성하고, HDR 장면에 블룸을 더해 화면 범위로 옮긴 뒤 최종 복사·버퍼 시각화·FXAA를 실행합니다.
          * @param[in] Context GPU 명령을 기록하고 읽기·쓰기 상태를 설정할 Direct3D 11 컨텍스트입니다.
          * @param[in,out] Target 입력 컬러·깊이와 교대 컬러·최종 출력을 소유한 렌더 타깃입니다.
          * @param[in] Family 카메라·버퍼 모드·ShowFlag를 포함한 현재 뷰의 렌더 요청입니다.
          * @param[in] Fogs 순서대로 합성할 장면의 높이 안개 프록시 목록입니다.
+         * @param[in] Bloom 블룸 세기와 문턱값입니다.
          * @return 제출한 전체 화면 드로 수이며 역행렬을 구하지 못해 원본을 복사하면 0입니다.
          * @note 버퍼 시각화에는 안개와 FXAA를 적용하지 않습니다. 뷰포트 크기는 호출자가 미리 설정해야 합니다.
          */
-        Uint32 Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs);
+        Uint32 Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs, const RenderCore::FBloomSettings& Bloom);
 
         /**
          * @brief 원본 텍스처를 목적 텍스처의 출력 영역에 샘플링하여 그립니다.
@@ -91,6 +99,15 @@ namespace Renderer {
          * @param[in,out] Constants 레이어별 블러 패스마다 Settings.x를 바꿔 다시 올립니다.
          */
         bool RenderDepthOfField(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, Renderer::FPostProcessConstants& Constants, const Asset::UTexture2D& Source, Asset::UTexture2D& Destination);
+
+        /**
+         * @brief HDR 입력에 블룸을 더하고 1을 넘는 밝기를 흰색 쪽으로 옮겨 0~1 선형 컬러를 만듭니다.
+         * @details 블룸 문턱값이 1 이상이면 1 이하의 픽셀만 있는 장면은 값이 바뀌지 않습니다.
+         * @param[in] Constants 패스마다 크기와 설정을 바꿔 올리는 상수 사본입니다.
+         * @param[in] Bloom 블룸을 끄면 nullptr입니다.
+         * @return 제출한 전체 화면 드로 수입니다.
+         */
+        Uint32 RenderHighlights(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, Renderer::FPostProcessConstants Constants, const RenderCore::FBloomSettings* Bloom, const Asset::UTexture2D& Source, Asset::UTexture2D& Destination);
 
         /**
          * @brief 입력 컬러·깊이를 읽어 다른 컬러 타깃에 전체 화면 삼각형을 그리고 SRV·RTV 바인딩을 해제합니다.
@@ -118,6 +135,12 @@ namespace Renderer {
         Microsoft::WRL::ComPtr<ID3D11PixelShader> mSeparateDepthOfField{};
         Microsoft::WRL::ComPtr<ID3D11PixelShader> mBlurDepthOfField{};
         Microsoft::WRL::ComPtr<ID3D11PixelShader> mCompositeDepthOfField{};
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> mDownsampleBloom{};
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> mUpsampleBloom{};
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> mComposeHighlights{};
+
+        /** @brief 작은 블룸 단계를 큰 단계에 더하는 블렌드 상태입니다. */
+        Microsoft::WRL::ComPtr<ID3D11BlendState> mBloomBlend{};
 
         /**
          * @brief FPostProcessConstants를 픽셀 셰이더 b0에 전달하는 GPU 상수 버퍼입니다.

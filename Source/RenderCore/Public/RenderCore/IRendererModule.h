@@ -7,6 +7,7 @@
 #pragma once
 
 #include "RenderCore/FShadowAtlasView.h"
+#include "RenderCore/FBloomSettings.h"
 #include "RenderCore/FDecalSettings.h"
 #include "RenderCore/FShadowSettings.h"
 
@@ -206,6 +207,16 @@ namespace RenderCore {
          * @brief 콘솔에서 조절하는 데칼 렌더링 옵션을 변경합니다.
          */
         virtual void SetDecalSettings(const RenderCore::FDecalSettings&) {}
+
+        /**
+         * @brief 콘솔에서 조절하는 블룸 옵션을 반환합니다.
+         */
+        virtual RenderCore::FBloomSettings GetBloomSettings() const { return {}; }
+
+        /**
+         * @brief 콘솔에서 조절하는 블룸 옵션을 변경합니다.
+         */
+        virtual void SetBloomSettings(const RenderCore::FBloomSettings&) {}
 
         /**
          * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.

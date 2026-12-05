@@ -9,6 +9,7 @@
 #include "RenderTarget.h"
 #include "Engine/FSceneViewFamily.h"
 #include "Engine/FHeightFogSceneProxy.h"
+#include "RenderCore/FBloomSettings.h"
 #include "Core/Types.h"
 
 #include <algorithm>
@@ -46,9 +47,12 @@ namespace Renderer {
         Rasterizer.CullMode = D3D11_CULL_NONE;
         Rasterizer.DepthClipEnable = true;
 
+        D3D11_BLEND_DESC BloomBlend{};
+        BloomBlend.RenderTarget[0] = {true, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD, D3D11_BLEND_ONE, D3D11_BLEND_ZERO, D3D11_BLEND_OP_ADD, D3D11_COLOR_WRITE_ENABLE_ALL};
+
         Core::FString Error{};
 
-        return mConstants.Create(Device, Error) && SUCCEEDED(Device->CreateSamplerState(&Sampler, mSampler.GetAddressOf())) && SUCCEEDED(Device->CreateDepthStencilState(&Depth, mDepthDisabled.GetAddressOf())) && SUCCEEDED(Device->CreateRasterizerState(&Rasterizer, mRasterizer.GetAddressOf()));
+        return mConstants.Create(Device, Error) && SUCCEEDED(Device->CreateSamplerState(&Sampler, mSampler.GetAddressOf())) && SUCCEEDED(Device->CreateDepthStencilState(&Depth, mDepthDisabled.GetAddressOf())) && SUCCEEDED(Device->CreateRasterizerState(&Rasterizer, mRasterizer.GetAddressOf())) && SUCCEEDED(Device->CreateBlendState(&BloomBlend, mBloomBlend.GetAddressOf()));
     }
 
     /**
@@ -86,12 +90,31 @@ namespace Renderer {
         return true;
     }
 
-    Uint32 Renderer::FPostProcessResources::Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs) {
+    bool Renderer::FPostProcessResources::CreateBloomShaders(ID3D11Device* Device, std::span<const Uint8> DownsampleCode, std::span<const Uint8> UpsampleCode, std::span<const Uint8> HighlightCode) {
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> Downsample{};
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> Upsample{};
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> Highlight{};
+
+        if (FAILED(Device->CreatePixelShader(DownsampleCode.data(), DownsampleCode.size(), nullptr, Downsample.GetAddressOf())) ||
+            FAILED(Device->CreatePixelShader(UpsampleCode.data(), UpsampleCode.size(), nullptr, Upsample.GetAddressOf())) ||
+            FAILED(Device->CreatePixelShader(HighlightCode.data(), HighlightCode.size(), nullptr, Highlight.GetAddressOf()))) {
+            return false;
+        }
+
+        mDownsampleBloom = std::move(Downsample);
+        mUpsampleBloom = std::move(Upsample);
+        mComposeHighlights = std::move(Highlight);
+
+        return true;
+    }
+
+    Uint32 Renderer::FPostProcessResources::Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs, const RenderCore::FBloomSettings& Bloom) {
         Renderer::FPostProcessConstants Constants{};
 
         if (!Family.mView.mViewProjection.TryInverse(Constants.mInverseViewProjection)) {
-            Context->OMSetRenderTargets(0, nullptr, nullptr);
-            Context->CopyResource(Target.GetOutputColor()->GetTexture(), Target.GetSceneColor()->GetTexture());
+            // 장면 컬러와 출력은 형식이 달라 리소스 복사를 쓸 수 없으므로 그대로 그려 옮깁니다.
+            mConstants.Update(Context, Renderer::FPostProcessConstants{});
+            Draw(Context, Target.GetSceneColor(), Target.GetOutputColor(), nullptr);
 
             return 0;
         }
@@ -194,6 +217,14 @@ namespace Renderer {
         // (DOF 패스에서는 y가 조리개 모양 값이었고 그 패스 뒤에 0으로 되돌린 상태다.)
         const bool EncodeSRGB{!Visualization && Family.mViewMode != Engine::EViewMode::SceneDepth && Family.mViewMode != Engine::EViewMode::Wireframe};
 
+        // 장면 컬러는 1을 넘는 HDR 값을 가지므로, 색을 보여 주는 모드는 FXAA 전에 블룸을 더하고 화면 범위로 옮긴다.
+        if (mComposeHighlights != nullptr && EncodeSRGB && Family.mViewMode != Engine::EViewMode::WorldPartitionCells) {
+            Asset::UTexture2D* Destination{Source == Target.GetSceneColor() ? Target.GetPostProcessColor() : Target.GetSceneColor()};
+
+            DrawCalls += RenderHighlights(Context, Target, Constants, Family.mShowFlags.mBloom ? &Bloom : nullptr, *Source, *Destination);
+            Source = Destination;
+        }
+
         Constants.mSettings.y = EncodeSRGB ? 1.0f : 0.0f;
 
         mConstants.Update(Context, Constants);
@@ -244,6 +275,53 @@ namespace Renderer {
         Draw(Context, mCompositeDepthOfField.Get(), Composited, CompositeInputs);
 
         return true;
+    }
+
+    Uint32 Renderer::FPostProcessResources::RenderHighlights(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, Renderer::FPostProcessConstants Constants, const RenderCore::FBloomSettings* Bloom, const Asset::UTexture2D& Source, Asset::UTexture2D& Destination) {
+        const auto DrawPass{[this, Context, &Constants](ID3D11PixelShader* Shader, const Asset::UTexture2D& Input, Asset::UTexture2D& Output, ID3D11ShaderResourceView* Added, ID3D11BlendState* Blend) {
+            const D3D11_VIEWPORT Viewport{0.0f, 0.0f, static_cast<float>(Output.GetSizeX()), static_cast<float>(Output.GetSizeY()), 0.0f, 1.0f};
+            const Core::TStaticArray<ID3D11RenderTargetView*, 1> Outputs{Output.GetRenderTargetView()};
+            const Core::TStaticArray<ID3D11ShaderResourceView*, 2> Inputs{Input.GetShaderResourceView(), Added};
+
+            // ZW는 입력 텍셀의 UV 크기입니다.
+            Constants.mScreenSize = {static_cast<float>(Output.GetSizeX()), static_cast<float>(Output.GetSizeY()), 1.0f / static_cast<float>(Input.GetSizeX()), 1.0f / static_cast<float>(Input.GetSizeY())};
+            mConstants.Update(Context, Constants);
+            Context->RSSetViewports(1, &Viewport);
+            Draw(Context, Shader, Outputs, Inputs, Blend);
+        }};
+
+        std::span<const std::unique_ptr<Asset::UTexture2D>> Levels{};
+
+        if (Bloom != nullptr && Bloom->mIntensity > 0.0f && mDownsampleBloom != nullptr) {
+            Levels = Target.PrepareBloomLevels();
+        }
+
+        Uint32 DrawCalls{};
+
+        if (!Levels.empty()) {
+            const Asset::UTexture2D* Input{&Source};
+
+            // 첫 축소에서만 문턱값을 넘는 밝기를 골라냅니다.
+            for (Index_t Index{}; Index < Levels.size(); ++Index) {
+                Constants.mSettings = {Bloom->mThreshold, Index == 0 ? 1.0f : 0.0f, 0.0f, 0.0f};
+                DrawPass(mDownsampleBloom.Get(), *Input, *Levels[Index], nullptr, nullptr);
+                Input = Levels[Index].get();
+                ++DrawCalls;
+            }
+
+            for (Index_t Index{Levels.size() - 1}; Index > 0; --Index) {
+                DrawPass(mUpsampleBloom.Get(), *Levels[Index], *Levels[Index - 1], nullptr, mBloomBlend.Get());
+                ++DrawCalls;
+            }
+        }
+
+        // 단계를 모두 더했으므로 단계 수로 나눠 해상도에 따라 밝기가 달라지지 않게 합니다.
+        const Asset::UTexture2D* Result{Levels.empty() ? nullptr : Levels.front().get()};
+
+        Constants.mSettings = {0.0f, Result != nullptr ? Bloom->mIntensity / static_cast<float>(Levels.size()) : 0.0f, Result != nullptr ? 1.0f / static_cast<float>(Result->GetSizeX()) : 0.0f, Result != nullptr ? 1.0f / static_cast<float>(Result->GetSizeY()) : 0.0f};
+        DrawPass(mComposeHighlights.Get(), Source, Destination, Result != nullptr ? Result->GetShaderResourceView() : nullptr, nullptr);
+
+        return DrawCalls + 1;
     }
 
     /**

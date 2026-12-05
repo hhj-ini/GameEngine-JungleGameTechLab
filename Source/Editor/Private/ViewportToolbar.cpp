@@ -293,6 +293,7 @@ namespace Editor {
             Changed = ImGui::Checkbox("Fog", &Flags.mFog) || Changed;
             Changed = ImGui::Checkbox("Depth of Field", &Flags.mDepthOfField) || Changed;
             Changed = ImGui::Checkbox("FXAA", &Flags.mFXAA) || Changed;
+            Changed = ImGui::Checkbox("Bloom", &Flags.mBloom) || Changed;
             Changed = ImGui::Checkbox("Fog Icons", &Flags.mFogIcons) || Changed;
             Changed = ImGui::Checkbox("Light Visualizers", &Flags.mLightVisualizers) || Changed;
             Changed = ImGui::Checkbox("Bounding Boxes (AABB)", &Flags.mBounds) || Changed;

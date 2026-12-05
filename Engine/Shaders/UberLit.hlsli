@@ -147,7 +147,7 @@ float4 PixelMain(FPixelInput Input, bool IsFrontFace : SV_IsFrontFace) : SV_TARG
 #if defined(WORLD_NORMAL)
     return float4(Surface.mNormal * 0.5f + 0.5f, 1.0f);
 #elif defined(MACAW_UNLIT)
-    return Surface.mColor;
+    return float4(max(Surface.mColor.rgb, 0.0f), saturate(Surface.mColor.a));
 #else
 #if defined(LIGHTING_MODEL_GOURAUD)
     const FLighting Total = {Input.mDiffuse, Input.mSpecular, Input.mAmbient};
@@ -157,7 +157,7 @@ float4 PixelMain(FPixelInput Input, bool IsFrontFace : SV_IsFrontFace) : SV_TARG
 
     const float3 Color = {Surface.mColor.rgb * Total.mDiffuse + Total.mSpecular * Surface.mSpecularTint + Surface.mEmissive + Total.mAmbient * Surface.mReflectionTint};
 
-    return float4(Color, Surface.mColor.a);
+    return float4(max(Color, 0.0f), saturate(Surface.mColor.a));
 #endif
 }
 #endif
