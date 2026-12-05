@@ -1,5 +1,5 @@
 -- 초점 거리 26m에서 초당 28m. 맵에 배치한 카메라의 방향과 렌즈를 따른다.
-local panRate, zoomStep, minDistance = 28 / 26, 2.5, 12
+local panRate, minDistance = 28 / 26, 12
 -- 렌더러의 단정도 역투영 오차(먼 평면 10km)를 경계 안쪽으로 흡수한다.
 local boundaryMargin = 0.1
 local focusX, focusY, focusZ, targetZ, distance = 0, 0, nil, nil, 26
@@ -8,6 +8,10 @@ local lens, rotation, forward, right, up, headingX, headingY
 local preferredFocal, appliedFocal, projection
 local grabX, grabY
 local home, homeAnchorX, homeAnchorY
+-- 커서 중심 줌: 휠 한 칸마다 목표 거리를 비율로 줄이고 늘린다(가까울수록 잘게, 멀수록 크게).
+-- 실제 거리는 목표를 지수 감쇠로 따라가며, 매 프레임 커서가 가리키는 지면점을 화면에 고정한다.
+local zoomRate, zoomRatio = 12, 0.88
+local zoomGoal
 
 local function clamp(value, low, high)
     return math.max(low, math.min(value, high))
@@ -224,6 +228,20 @@ local function groundUnderPointer()
     return origin.x + direction.x * t, origin.y + direction.y * t
 end
 
+-- 초점 (x, y, focusZ)·거리 distance인 카메라에서 커서가 가리키는 지면점 P를 구하고,
+-- 눈을 P를 지나는 같은 광선 위로 옮겨 거리 nextDistance·초점 높이 z가 되도록 한 초점 XY를 돌려준다.
+-- 카메라는 회전하지 않으므로 커서 광선의 방향은 위치와 무관하게 그대로 쓸 수 있다.
+local function zoomToCursor(x, y, z, nextDistance)
+    local _, ray = Input.GetPointerRay()
+    if not ray or ray.z >= -0.0001 then return x, y end
+    local eyeX, eyeY = x - forward.x * distance, y - forward.y * distance
+    local height = -forward.z * distance
+    local t = -height / ray.z
+    local px, py = eyeX + ray.x * t, eyeY + ray.y * t
+    local k = (z - forward.z * nextDistance - focusZ) / height
+    return px + (eyeX - px) * k + forward.x * nextDistance, py + (eyeY - py) * k + forward.y * nextDistance
+end
+
 function BeginPlay()
     lens = Actor:GetComponentByClass("UCameraComponent")
     if not lens then return end
@@ -242,6 +260,7 @@ function BeginPlay()
     end
     local function center(x, y, zoom, frameTarget)
         grabX, grabY = nil, nil
+        zoomGoal = nil
         local map = World.BattlefieldMap
         if not map then return end
         x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
@@ -283,11 +302,13 @@ function Tick(dt)
     if not map or not focusZ then return end
     if not Input.IsWorldInputActive() or (World.BattlefieldHUD and World.BattlefieldHUD.isLocked()) then
         grabX, grabY = nil, nil
+        zoomGoal = nil
         applyView(map, aimX, aimY, focusZ, requestedDistance)
         return
     end
 
     if Input.IsDown(Key.MouseMiddle) then
+        zoomGoal = nil
         local x, y = groundUnderPointer()
         if not x then
             grabX, grabY = nil, nil
@@ -323,20 +344,48 @@ function Tick(dt)
     end
 
     local wheel = Input.GetMouseWheel()
+    local pointerOrigin = Input.GetPointerRay()
     if x ~= 0 or y ~= 0 then
         homeAnchorX, homeAnchorY = nil, nil
-    elseif wheel < 0 and home and not homeAnchorX and projection
+    elseif wheel < 0 and not pointerOrigin and home and not homeAnchorX and projection
         and (focusX - home.x)^2 + (focusY - home.y)^2 <= distance^2
         and homeFits(projection, focusX, focusY, focusZ, distance) then
+        -- 커서가 화면 밖이라 화면 중심으로 축소할 때만 본진을 붙잡는다.
         homeAnchorX, homeAnchorY = focusX, focusY
     end
     local speed = hud and hud:GetProperty("CameraSpeed") or 1
     local sensitivity = hud and hud:GetProperty("ZoomSpeed") or 1
     local step = distance * panRate * speed * dt / math.max(1, math.sqrt(x * x + y * y))
-    local notch = zoomStep + math.max(0, distance - 40) * 0.2
+    local panX, panY = (headingX * x - headingY * y) * step, (headingY * x + headingX * y) * step
     local z = focusZ + (targetZ - focusZ) * math.min(1, dt * 6)
     if math.abs(targetZ - z) < 0.01 then z = targetZ end
-    local zoom = wheel ~= 0 and distance - wheel * notch * sensitivity or requestedDistance
-    applyView(map, (homeAnchorX or aimX) + (headingX * x - headingY * y) * step, (homeAnchorY or aimY) + (headingY * x + headingX * y) * step,
-        z, zoom)
+
+    if wheel ~= 0 then
+        -- 커서 중심 줌은 화면 중심 고정(본진 고정)과 함께 쓸 수 없다.
+        if pointerOrigin then homeAnchorX, homeAnchorY = nil, nil end
+        -- 목표를 실제로 갈 수 있는 범위로 미리 묶어야 한계에서 커서 점이 미끄러지지 않는다.
+        local closest = homeAnchorX and 8 or math.min(minDistance, distance)
+        local farthest = map.maxDistance or 40
+        if projection then
+            farthest = math.min(farthest, (projection.maxHeight - (focusZ - map.floorZ)) / -forward.z)
+        end
+        zoomGoal = clamp((zoomGoal or distance) * zoomRatio ^ (wheel * sensitivity), closest, math.max(closest, farthest))
+    end
+
+    if not zoomGoal then
+        applyView(map, (homeAnchorX or aimX) + panX, (homeAnchorY or aimY) + panY, z, requestedDistance)
+        return
+    end
+
+    -- 프레임 시간과 무관하게 같은 곡선으로 목표 거리에 다가간다(약 0.25초에 95%).
+    local zoom = distance + (zoomGoal - distance) * (1 - math.exp(-zoomRate * dt))
+    if math.abs(zoomGoal - zoom) < 0.005 then zoom = zoomGoal end
+    if homeAnchorX then
+        applyView(map, homeAnchorX + panX, homeAnchorY + panY, z, zoom)
+    else
+        local fx, fy = zoomToCursor(focusX + panX, focusY + panY, z, zoom)
+        applyView(map, fx, fy, z, zoom)
+    end
+    -- 경계·화면 제약에 막혀 요청 거리와 달라지면 남은 줌을 버린다.
+    if distance ~= zoom or zoom == zoomGoal then zoomGoal = nil end
 end
