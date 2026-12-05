@@ -51,7 +51,7 @@ namespace Renderer {
         auto SceneColor{CoreUObject::NewObject<Asset::UTexture2D>()};
         auto PostProcessColor{CoreUObject::NewObject<Asset::UTexture2D>()};
 
-        if (!Color->Configure(Width, Height, Asset::ETextureFormat::RGBA8, Asset::ETextureUsage::ShaderResource | Asset::ETextureUsage::RenderTarget) || !Depth->Configure(Width, Height, Asset::ETextureFormat::D24S8, Asset::ETextureUsage::DepthStencil | Asset::ETextureUsage::ShaderResource) || !SceneColor->Configure(Width, Height, Asset::ETextureFormat::RGBA8, Asset::ETextureUsage::ShaderResource | Asset::ETextureUsage::RenderTarget) || !PostProcessColor->Configure(Width, Height, Asset::ETextureFormat::RGBA8, Asset::ETextureUsage::ShaderResource | Asset::ETextureUsage::RenderTarget) || !Color->CreateResources(Device) || !Depth->CreateResources(Device) || !SceneColor->CreateResources(Device) || !PostProcessColor->CreateResources(Device)) {
+        if (!Color->Configure(Width, Height, Asset::ETextureFormat::RGBA8, Asset::ETextureUsage::ShaderResource | Asset::ETextureUsage::RenderTarget) || !Depth->Configure(Width, Height, Asset::ETextureFormat::D24S8, Asset::ETextureUsage::DepthStencil | Asset::ETextureUsage::ShaderResource) || !SceneColor->Configure(Width, Height, Asset::ETextureFormat::RGBA16Float, Asset::ETextureUsage::ShaderResource | Asset::ETextureUsage::RenderTarget) || !PostProcessColor->Configure(Width, Height, Asset::ETextureFormat::RGBA16Float, Asset::ETextureUsage::ShaderResource | Asset::ETextureUsage::RenderTarget) || !Color->CreateResources(Device) || !Depth->CreateResources(Device) || !SceneColor->CreateResources(Device) || !PostProcessColor->CreateResources(Device)) {
             return false;
         }
 
@@ -91,6 +91,7 @@ namespace Renderer {
         mSceneColor = std::move(SceneColor);
         mPostProcessColor = std::move(PostProcessColor);
         mDepthOfFieldTargets.reset();
+        mBloomLevels.clear();
 
         mWidth = Width;
         mHeight = Height;
@@ -179,6 +180,10 @@ namespace Renderer {
             Bytes += mDepthOfFieldTargets->mCircleOfConfusion->GetResourceBytes();
         }
 
+        for (const auto& Level : mBloomLevels) {
+            Bytes += Level->GetResourceBytes();
+        }
+
         return Bytes;
     }
 
@@ -242,6 +247,40 @@ namespace Renderer {
         mDepthOfFieldTargets = std::move(Targets);
 
         return mDepthOfFieldTargets.get();
+    }
+
+    std::span<const std::unique_ptr<Asset::UTexture2D>> Renderer::FDXRenderTarget::PrepareBloomLevels() {
+        if (!mBloomLevels.empty() || mColor == nullptr) {
+            return mBloomLevels;
+        }
+
+        // 단계가 하나 늘 때마다 번지는 거리가 두 배가 됩니다. 아주 작은 단계는 화면 전체를 고르게 밝히기만 하므로 만들지 않습니다.
+        constexpr Index_t MaxLevels{6};
+        constexpr Uint32 SmallestSide{8};
+
+        Microsoft::WRL::ComPtr<ID3D11Device> Device{};
+        mColor->GetTexture()->GetDevice(Device.GetAddressOf());
+
+        Core::TArray<std::unique_ptr<Asset::UTexture2D>> Levels{};
+        Uint32 Width{mWidth};
+        Uint32 Height{mHeight};
+
+        do {
+            Width = (Width + 1) / 2;
+            Height = (Height + 1) / 2;
+
+            auto Level{CoreUObject::NewObject<Asset::UTexture2D>()};
+
+            if (!Level->Configure(Width, Height, Asset::ETextureFormat::RGBA16Float, Asset::ETextureUsage::ShaderResource | Asset::ETextureUsage::RenderTarget) || !Level->CreateResources(Device.Get())) {
+                return {};
+            }
+
+            Levels.push_back(std::move(Level));
+        } while (Levels.size() < MaxLevels && Width > SmallestSide && Height > SmallestSide);
+
+        mBloomLevels = std::move(Levels);
+
+        return mBloomLevels;
     }
 
 }

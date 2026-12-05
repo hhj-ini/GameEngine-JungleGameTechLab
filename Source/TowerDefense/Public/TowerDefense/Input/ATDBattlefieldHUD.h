@@ -181,7 +181,8 @@ namespace TowerDefense {
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         static constexpr Int32 TrainSlots{6};
-        static constexpr Int32 FirstTrainButton{6};
+        // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑, 4 치유탑, 5 벌레탑, 6 레이저탑, 7 장판탑, 8 몸빵탑 건설
+        static constexpr Int32 FirstTrainButton{9};
         static constexpr Int32 FirstQueueButton{FirstTrainButton + TrainSlots};
         std::array<CoreUObject::TObjectRef<Engine::UButton>, FirstQueueButton + 5> mCommandButtons{};
         Int32 mTrainPage{};
@@ -207,6 +208,15 @@ namespace TowerDefense {
         bool SetDroneBuildInfo(const Core::FString& Text);
         bool SetDroneBuildPrice(const Core::FString& Text);
         bool SetDroneBuildEnabled(bool Enabled);
+        bool SetLaserBuildInfo(const Core::FString& Text);
+        bool SetLaserBuildPrice(const Core::FString& Text);
+        bool SetLaserBuildEnabled(bool Enabled);
+        bool SetPoolBuildInfo(const Core::FString& Text);
+        bool SetPoolBuildPrice(const Core::FString& Text);
+        bool SetPoolBuildEnabled(bool Enabled);
+        bool SetTankBuildInfo(const Core::FString& Text);
+        bool SetTankBuildPrice(const Core::FString& Text);
+        bool SetTankBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
@@ -304,6 +314,30 @@ namespace TowerDefense {
         Core::FString mDroneBuildPrice{};
         UPROPERTY(Transient, Setter = SetDroneBuildEnabled, Meta = (LuaWritable = "true"))
         bool mDroneBuildEnabled{true};
+
+        /** @brief 치유탑 건설 바로 위 칸의 레이저탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetLaserBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mLaserBuildInfo{};
+        UPROPERTY(Transient, Setter = SetLaserBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mLaserBuildPrice{};
+        UPROPERTY(Transient, Setter = SetLaserBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mLaserBuildEnabled{true};
+
+        /** @brief 레이저탑 왼쪽 칸(벌레탑 바로 위)의 장판탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetPoolBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mPoolBuildInfo{};
+        UPROPERTY(Transient, Setter = SetPoolBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mPoolBuildPrice{};
+        UPROPERTY(Transient, Setter = SetPoolBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mPoolBuildEnabled{true};
+
+        /** @brief 오른쪽 위 칸(3번)의 몸빵탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetTankBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mTankBuildInfo{};
+        UPROPERTY(Transient, Setter = SetTankBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mTankBuildPrice{};
+        UPROPERTY(Transient, Setter = SetTankBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mTankBuildEnabled{true};
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};

@@ -675,6 +675,7 @@ namespace Editor {
             ImGui::Checkbox("Sky", &Flags.mSky);
             ImGui::Checkbox("Shadows", &Flags.mShadows);
             ImGui::Checkbox("FXAA", &Flags.mFXAA);
+            ImGui::Checkbox("Bloom", &Flags.mBloom);
 
             // 천이 있는 메시면 미리 보기 천에만 쓰는 바람과 중력을 고르게 합니다. 천 에셋 설정은 바꾸지 않습니다.
             if (mSkeletalMesh != nullptr && !mSkeletalMesh->GetMeshClothingAssets().empty()) {

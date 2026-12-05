@@ -84,6 +84,71 @@ namespace TowerDefense::Balance
     inline constexpr float DroneLifetime{ 15.0f };      // 표적을 못 찾으면 이 시간 뒤 사라집니다.
     inline constexpr Int32 DroneMaxActive{ 3 };         // 타워 하나가 동시에 띄우는 최대 수
 
+    // 레이저탑 단계입니다. Damage는 초당 피해(DPS), Cooldown은 피해를 나눠 넣는 간격(초)으로 읽습니다.
+    inline constexpr std::array<FTowerLevelStats, 3> LaserTowerLevels{ {
+        { 0,   7.0f, 12.0f, 0.1f, 1.0f },
+        { 90,  8.0f, 20.0f, 0.1f, 1.4f },
+        { 170, 9.0f, 32.0f, 0.1f, 1.8f },
+    } };
+
+    static_assert(LaserTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindLaserTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &LaserTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 같은 대상을 계속 지지면 피해가 오릅니다. LaserRampSeconds 동안 붙어 있으면 LaserMaxRamp배가 되고, 대상을 바꾸면 처음부터입니다.
+    inline constexpr float LaserMaxRamp{ 2.0f };
+    inline constexpr float LaserRampSeconds{ 2.5f };
+
+    // 장판탑 단계입니다. 탑을 중심으로 늘 깔린 장판입니다. Range = 장판 반경, Damage = 장판 위 초당 피해(DPS), Cooldown = 피해를 나눠 넣는 간격(초).
+    inline constexpr std::array<FTowerLevelStats, 3> PoolTowerLevels{ {
+        { 0,   3.5f, 8.0f,  0.25f, 1.0f },
+        { 85,  4.0f, 13.0f, 0.25f, 1.4f },
+        { 165, 4.5f, 20.0f, 0.25f, 1.8f },
+    } };
+
+    static_assert(PoolTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindPoolTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &PoolTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 장판 위 적은 잃은 체력 비율만큼 최대 PoolMissingHPBonus배까지 더 아프게 맞습니다(다 죽어 가는 적일수록 셉니다).
+    inline constexpr float PoolMissingHPBonus{ 1.5f };
+
+    // 몸빵탑 단계입니다. 공격하지 않고 체력만 아주 많습니다. Range·Damage·Cooldown은 쓰지 않으며, 강화하면 최대 체력만 오릅니다.
+    // MaxHPScale은 1단계 기본 체력(100)에 곱합니다. 경비탑 1단계의 6배에서 시작합니다(본진은 2000).
+    inline constexpr std::array<FTowerLevelStats, 3> TankTowerLevels{ {
+        { 0,   0.0f, 0.0f, 1.0f, 6.0f },
+        { 70,  0.0f, 0.0f, 1.0f, 9.0f },
+        { 140, 0.0f, 0.0f, 1.0f, 13.0f },
+    } };
+
+    static_assert(TankTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindTankTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &TankTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
     struct FTowerKind
     {
         const char* DisplayName{};
@@ -95,10 +160,13 @@ namespace TowerDefense::Balance
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
-    inline constexpr std::array<FTowerKind, 3> BuildableTowers{ {
-        { "경비탑", "ATDTower",        TowerBuildCost, 6.0f },
-        { "치유탑", "ATDHealingTower", 120,            5.0f },
-        { "벌레탑", "ATDDroneTower",   150,            8.0f },
+    inline constexpr std::array<FTowerKind, 6> BuildableTowers{ {
+        { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
+        { "치유탑",   "ATDHealingTower", 120,            5.0f },
+        { "벌레탑",   "ATDDroneTower",   150,            8.0f },
+        { "레이저탑", "ATDLaserTower",   140,            7.0f },
+        { "장판탑",   "ATDPoolTower",    130,            3.5f },
+        { "몸빵탑",   "ATDTankTower",    110,            0.0f },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };

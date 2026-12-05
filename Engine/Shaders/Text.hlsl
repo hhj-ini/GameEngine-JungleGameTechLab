@@ -90,5 +90,5 @@ float4 PixelMain(FPixelInput Input) : SV_TARGET {
     float PixelRange = max(0.5f * dot(UnitRange, ScreenSize), 1.0f);
     float Opacity = saturate(PixelRange * (Median - 0.5f) + 0.5f);
     clip(Opacity * Color.a - 0.001f);
-    return float4(Color.rgb, Color.a * Opacity);
+    return float4(Color.rgb, saturate(Color.a * Opacity));
 }

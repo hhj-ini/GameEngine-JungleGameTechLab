@@ -54,6 +54,8 @@ namespace TowerDefense {
             // 타워 종류마다 바꾸는 부분입니다. 기본은 적을 쏘는 경비탑입니다.
             virtual const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const;
             virtual const FTowerPieces* FindLevelPieces(Int32 Level) const;
+            /** @brief 단계별 조각 크기 배율입니다. 조각 높이 간격도 이 배율을 따릅니다. 기본은 옛 키트 1m 조각을 1.6배로 키웁니다. */
+            virtual float GetPieceScale(Int32 Level) const;
             /** @brief HUD 강화 비교에서 Damage 값을 부를 이름입니다. */
             virtual const char* GetPowerLabel() const;
             /** @brief 살아 있고 게임이 끝나지 않았을 때 매 Tick 부릅니다. 기본은 가장 가까운 적을 공격합니다. */
