@@ -12,6 +12,7 @@
 #include "CoreUObject/Reflection/UClass.h"
 #include "Core/Log/Log.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Units/ATDUnit.h"
 
 #include <algorithm>
 
@@ -76,12 +77,18 @@ namespace TowerDefense {
 
     void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead) 
     {
-        if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy || Dead->GetBounty() <= 0) 
+        if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy)
         {
             return;
         }
 
-        AddGold(Dead->GetBounty());
+        const auto* Unit{CoreUObject::Cast<ATDUnit>(Dead->GetOwner())};
+        if (Unit && !Unit->IsSpawnTemplate()) {
+            ++mKills;
+        }
+        if (Dead->GetBounty() > 0) {
+            AddGold(Dead->GetBounty());
+        }
     }
 
     bool ATDGameMode::CanPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location, Core::FString& Reason) const {
@@ -153,7 +160,8 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveEnded(Int32 WaveIndex) {
-        if (mCurrentWave == WaveIndex) {
+        if (!mGameOver && mWaveActive && mCurrentWave == WaveIndex) {
+            ++mCompletedWaves;
             mWaveActive = false;
         }
         mOnWaveEnded.Broadcast(WaveIndex);

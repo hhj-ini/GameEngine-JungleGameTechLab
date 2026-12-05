@@ -31,6 +31,10 @@ namespace TowerDefense {
         bool InitializeDefaultComponents() override;
         void BeginPlay() override;
         void Tick(float DeltaTime) override;
+        bool IsGameMenuOpen() const override;
+        bool WantsBorderlessWindow() const override;
+        void EndPlay() override;
+        bool HandleMenuKeys(const Core::FInput& Input) override;
         bool DrawsMouseCursor() const override;
         void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View = nullptr) const override;
         bool HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) override;
@@ -38,6 +42,40 @@ namespace TowerDefense {
         bool HandlePointerUp(const FVector2& Position, const FVector2& ViewportSize) override;
 
     private:
+        enum class EMenu { Battle, Title, Intro, Pause, Help, Settings, Display, Sound, Controls, Credits, Result, Retry, Leave, DisplayConfirm };
+        enum class EMenuAction { None, Start, Continue, Resume, Help, Settings, Display, Sound, Controls, Credits, Back, Retry, Leave, ConfirmRetry, ConfirmLeave, Apply, Defaults, HUDSize, Speed, Edge, Zoom, Music, Effects, Keys, Motion, WindowMode, ConfirmDisplay };
+        struct FPreferences {
+            int HUD{100}, Speed{100}, Zoom{100}, Music{70}, Effects{80};
+            bool Edge{true}, Keys{true}, Motion{true}, Borderless{};
+        };
+        FPreferences mPreferences{}, mDraft{};
+        EMenu mMenu{EMenu::Battle}, mReturnMenu{EMenu::Title};
+        std::array<EMenuAction, 6> mRowActions{};
+        int mFocusRow{};
+        bool mKeyboardFocus{};
+        CoreUObject::TObjectRef<Engine::UUserWidget> mBattleWidget{}, mMenuWidget{}, mGuideWidget{}, mResultWidget{};
+        CoreUObject::TObjectRef<Engine::UPanelWidget> mMenuPanel{};
+        void InitializeMenu(Engine::UUserWidget* Battle);
+        void OpenMenu(EMenu Page);
+        void RefreshMenu();
+        void ActivateMenuRow(int Index, int Direction = 1);
+        void BackFromMenu();
+        void RestartBattle(bool ToTitle);
+        void OnMatchEnded(bool Victory);
+        void LoadPreferences();
+        bool SavePreferences() const;
+        void ApplyPreferences();
+        bool SetBattleCue(const Core::FString& Cue);
+        UPROPERTY(Transient, Setter = SetBattleCue, Meta = (LuaWritable = "true"))
+        Core::FString mBattleCue{};
+        void PlayCue(const wchar_t* File) const;
+        struct FCommandSounds;
+        std::shared_ptr<FCommandSounds> mCommandSounds{};
+        Core::FString mMenuError{};
+        double mMenuOpenedAt{};
+        bool mDisplayKept{};
+        void RefreshMenuFocus();
+        void DrawSettingsPreview(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         float GetHUDScale(const FVector2& Size) const;
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mCameraSpeed{1.0f};

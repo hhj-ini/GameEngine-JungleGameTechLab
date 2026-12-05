@@ -45,6 +45,9 @@ namespace TowerDefense {
         static TowerDefense::ATDGameMode* Get(const Engine::AActor* WorldContext);
 
         Int32 GetGold() const;
+        Int32 GetKills() const { return mKills; }
+        Int32 GetCompletedWaves() const { return mCompletedWaves; }
+        bool IsVictory() const { return mVictory; }
         bool IsGameOver() const { return mGameOver; }
 
         /** @brief 미리보기와 설치 직전에 같은 위치의 설치 조건을 조회합니다. */
@@ -127,6 +130,7 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mGameOver{};
+        Int32 mKills{}, mCompletedWaves{};
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mVictory{};

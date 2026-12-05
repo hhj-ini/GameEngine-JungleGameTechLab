@@ -1,0 +1,720 @@
+#include "TowerDefense/Input/ATDBattlefieldHUD.h"
+#include "TowerDefense/Input/TDHUDPalette.h"
+
+#include "Asset/FAssetManager.h"
+#include "Core/FAtomicFileWriter.h"
+#include "Core/Input.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Engine/APlayerController.h"
+#include "Engine/UGameInstance.h"
+#include "Engine/UI/UButton.h"
+#include "Engine/UI/UImage.h"
+#include "Engine/UI/FWidgetDrawList.h"
+#include "Engine/UI/UPanelWidget.h"
+#include "Engine/UI/UTextBlock.h"
+#include "Engine/UI/UUserWidget.h"
+#include "Engine/UWorld.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <format>
+#include <windows.h>
+#include <mmsystem.h>
+#include <wrl/client.h>
+#include <xaudio2.h>
+
+#pragma comment(lib, "winmm.lib")
+#pragma comment(lib, "xaudio2.lib")
+
+namespace TowerDefense {
+    namespace {
+        double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+        std::filesystem::path PreferencesPath() {
+            wchar_t* folder{};
+            size_t size{};
+            if (_wdupenv_s(&folder, &size, L"LOCALAPPDATA") || !folder)
+                return {};
+            const std::filesystem::path path{folder};
+            std::free(folder);
+            return path / "Macaw" / "TowerDefense" / "settings.ini";
+        }
+        Engine::UWidget* Child(Engine::UPanelWidget* panel, const Core::FString& name) {
+            if (panel) {
+                for (const auto& item : panel->GetChildren()) {
+                    if (item->GetName() == name)
+                        return item.get();
+                }
+            }
+            return nullptr;
+        }
+        void AudioCommand(const std::wstring& command) { mciSendStringW(command.c_str(), nullptr, 0, nullptr); }
+        bool OpenSound(Engine::UWorld* world, const wchar_t* file, const wchar_t* alias) {
+            const auto* assets{world ? world->GetAssets() : nullptr};
+            if (!assets)
+                return false;
+            const auto path{assets->GetContentRoot() / "Audio" / file};
+            AudioCommand(std::wstring(L"close ") + alias);
+            return mciSendStringW((L"open \"" + path.wstring() + L"\" type mpegvideo alias " + alias).c_str(), nullptr, 0,
+                                  nullptr) == 0;
+        }
+        int Cycle(int value, int direction, int low, int high, int step) {
+            const int next{value + direction * step};
+            return next > high ? low : next < low ? high : next;
+        }
+    } // namespace
+
+    // 짧은 명령음은 한 판에 한 번 읽고, 클릭 프레임에는 이미 준비된 PCM 버퍼만 제출한다.
+    struct ATDBattlefieldHUD::FCommandSounds {
+        struct FClip {
+            const wchar_t* File;
+            std::vector<BYTE> Samples{};
+            IXAudio2SourceVoice* Voice{};
+        };
+        std::array<FClip, 4> Clips{{{L"Confirm.wav"}, {L"Denied.wav"}, {L"Deploy.wav"}, {L"Wave.wav"}}};
+        Microsoft::WRL::ComPtr<IXAudio2> Audio{};
+        IXAudio2MasteringVoice* Output{};
+        IXAudio2SourceVoice* Active{};
+
+        static bool ReadPCM(HMMIO input, WAVEFORMATEX& format, std::vector<BYTE>& samples) {
+            MMCKINFO riff{}, chunk{};
+            riff.fccType = mmioFOURCC('W','A','V','E');
+            chunk.ckid = mmioFOURCC('f','m','t',' ');
+            if (mmioDescend(input, &riff, nullptr, MMIO_FINDRIFF) || mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK)
+                || chunk.cksize < sizeof(PCMWAVEFORMAT) || mmioRead(input, reinterpret_cast<char*>(&format), sizeof(PCMWAVEFORMAT)) != sizeof(PCMWAVEFORMAT)
+                || format.wFormatTag != WAVE_FORMAT_PCM || mmioAscend(input, &chunk, 0)) return false;
+            chunk = {};
+            chunk.ckid = mmioFOURCC('d','a','t','a');
+            if (mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK) || !chunk.cksize || chunk.cksize > XAUDIO2_MAX_BUFFER_BYTES) return false;
+            samples.resize(chunk.cksize);
+            return mmioRead(input, reinterpret_cast<char*>(samples.data()), static_cast<LONG>(samples.size())) == static_cast<LONG>(samples.size());
+        }
+
+        explicit FCommandSounds(const std::filesystem::path& directory) {
+            if (FAILED(XAudio2Create(Audio.GetAddressOf())) || FAILED(Audio->CreateMasteringVoice(&Output))) return;
+            for (auto& clip : Clips) {
+                auto path = (directory / clip.File).wstring();
+                if (auto input = mmioOpenW(path.data(), nullptr, MMIO_READ | MMIO_ALLOCBUF)) {
+                    WAVEFORMATEX format{};
+                    if (ReadPCM(input, format, clip.Samples)) Audio->CreateSourceVoice(&clip.Voice, &format);
+                    mmioClose(input, 0);
+                }
+            }
+        }
+        ~FCommandSounds() {
+            for (auto& clip : Clips) if (clip.Voice) clip.Voice->DestroyVoice();
+            if (Output) Output->DestroyVoice();
+        }
+        void Play(const wchar_t* file, int volume) {
+            const auto clip = std::find_if(Clips.begin(), Clips.end(), [file](const auto& item) { return std::wstring_view(item.File) == file; });
+            if (clip == Clips.end() || !clip->Voice) return;
+            if (Active) {
+                Active->Stop();
+                Active->FlushSourceBuffers();
+                Active = nullptr;
+            }
+            if (!volume) return;
+            XAUDIO2_BUFFER buffer{};
+            buffer.Flags = XAUDIO2_END_OF_STREAM;
+            buffer.AudioBytes = static_cast<UINT32>(clip->Samples.size());
+            buffer.pAudioData = clip->Samples.data();
+            clip->Voice->SetVolume(volume / 100.f);
+            if (SUCCEEDED(clip->Voice->SubmitSourceBuffer(&buffer))) {
+                Active = clip->Voice;
+                Active->Start();
+            }
+        }
+    };
+
+    bool ATDBattlefieldHUD::IsGameMenuOpen() const { return mMenu != EMenu::Battle && mMenuWidget.IsValid(); }
+    bool ATDBattlefieldHUD::WantsBorderlessWindow() const {
+        const bool preview = mMenu == EMenu::DisplayConfirm && Seconds() - mMenuOpenedAt < 10.0;
+        return preview || mDisplayKept ? mDraft.Borderless : mPreferences.Borderless;
+    }
+    void ATDBattlefieldHUD::LoadPreferences() {
+        std::ifstream input{PreferencesPath()};
+        Core::FString key;
+        int v{};
+        while (input >> key >> v) {
+            if (key == "HUD")
+                mPreferences.HUD = v <= 92 ? 85 : v >= 108 ? 115 : 100;
+            else if (key == "Speed")
+                mPreferences.Speed = std::clamp(v, 50, 150);
+            else if (key == "Zoom")
+                mPreferences.Zoom = std::clamp(v, 50, 150);
+            else if (key == "Music")
+                mPreferences.Music = std::clamp(v, 0, 100);
+            else if (key == "Effects")
+                mPreferences.Effects = std::clamp(v, 0, 100);
+            else if (key == "Edge")
+                mPreferences.Edge = v != 0;
+            else if (key == "Keys")
+                mPreferences.Keys = v != 0;
+            else if (key == "Motion")
+                mPreferences.Motion = v != 0;
+            else if (key == "Borderless")
+                mPreferences.Borderless = v != 0;
+        }
+        mDraft = mPreferences;
+        ApplyPreferences();
+    }
+    bool ATDBattlefieldHUD::SavePreferences() const {
+        Core::FAtomicFileWriter writer;
+        Core::FString error;
+        const auto path{PreferencesPath()};
+        if (path.empty() || !writer.Open(path, error))
+            return false;
+        writer.GetStream() << "HUD " << mDraft.HUD << "\nSpeed " << mDraft.Speed << "\nZoom " << mDraft.Zoom << "\nMusic "
+                           << mDraft.Music << "\nEffects " << mDraft.Effects << "\nEdge " << mDraft.Edge << "\nKeys "
+                           << mDraft.Keys << "\nMotion " << mDraft.Motion << "\nBorderless " << mDraft.Borderless << '\n';
+        return writer.Commit(error);
+    }
+    void ATDBattlefieldHUD::ApplyPreferences() {
+        mCameraSpeed = mPreferences.Speed / 100.f;
+        mZoomSpeed = mPreferences.Zoom / 100.f;
+        mEdgeScroll = mPreferences.Edge;
+        SetUnitActionsVisible(mUnitActionsVisible);
+        AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mPreferences.Music * 10));
+    }
+    bool ATDBattlefieldHUD::SetBattleCue(const Core::FString& cue) {
+        if (cue == "Deploy")
+            PlayCue(L"Deploy.wav");
+        else if (cue == "Denied")
+            PlayCue(L"Denied.wav");
+        else if (cue == "Confirm")
+            PlayCue(L"Confirm.wav");
+        else
+            return false;
+        return true;
+    }
+    void ATDBattlefieldHUD::PlayCue(const wchar_t* file) const {
+        if (mCommandSounds) mCommandSounds->Play(file, IsGameMenuOpen() ? mDraft.Effects : mPreferences.Effects);
+    }
+    void ATDBattlefieldHUD::EndPlay() {
+        if (mMenuWidget.IsValid()) {
+            mCommandSounds.reset();
+            AudioCommand(L"close td_field_music");
+        }
+        Engine::AGameHUD::EndPlay();
+    }
+
+    void ATDBattlefieldHUD::InitializeMenu(Engine::UUserWidget* battle) {
+        auto* menu{AddWidgetFromAsset("UI/CommandMenu.masset", 80)};
+        auto* panel{menu ? CoreUObject::Cast<Engine::UPanelWidget>(menu->GetRootWidget()) : nullptr};
+        if (!panel)
+            return;
+        mBattleWidget = CoreUObject::MakeObjectRef(battle);
+        mMenuWidget = CoreUObject::MakeObjectRef(menu);
+        auto* guide = AddWidgetFromAsset("UI/FieldGuide.masset", 80);
+        auto* result = AddWidgetFromAsset("UI/MatchResult.masset", 80);
+        mGuideWidget = CoreUObject::MakeObjectRef(guide);
+        mResultWidget = CoreUObject::MakeObjectRef(result);
+        for (auto* widget : {menu, guide, result}) {
+            if (!widget) continue;
+            auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
+            for (int i = 0; i < static_cast<int>(mRowActions.size()); ++i) {
+                if (auto* button = CoreUObject::Cast<Engine::UButton>(Child(root, "MenuRow" + std::to_string(i + 1)))) {
+                    button->GetOnClicked().Add([this, i] {
+                        mKeyboardFocus = false;
+                        ActivateMenuRow(i);
+                    });
+                }
+            }
+        }
+        if (auto* button = CoreUObject::Cast<Engine::UButton>(FindWidget("MenuOpen"))) {
+            button->GetOnClicked().Add([this] { OpenMenu(EMenu::Pause); });
+        }
+        if (const auto* assets = GetWorld()->GetAssets())
+            mCommandSounds = std::make_shared<FCommandSounds>(assets->GetContentRoot() / "Audio");
+        OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
+        if (auto* mode = ATDGameMode::Get(this))
+            mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
+        LoadPreferences();
+        AudioCommand(L"play td_field_music from 0 repeat");
+        auto* session{GetWorld()->GetGameInstance()};
+        Core::FString entry;
+        if (session) {
+            session->TryGetSessionValue("TD.Entry", entry);
+            session->RemoveSessionValue("TD.Entry");
+        }
+        OpenMenu(entry == "Retry" ? EMenu::Battle : EMenu::Title);
+    }
+    void ATDBattlefieldHUD::OpenMenu(EMenu page) {
+        if (!mMenuWidget.IsValid())
+            return;
+        using Engine::ESlateVisibility;
+        mMenu = page;
+        mMenuOpenedAt = Seconds();
+        mMenuError.clear();
+        mFocusRow = 0;
+        mDraggingMinimap = false;
+        mHoveredCommand.Reset();
+        mSelectionRect = {};
+        auto* activeMenu = mMenuWidget.Get();
+        if ((page == EMenu::Help || page == EMenu::Intro) && mGuideWidget.IsValid())
+            activeMenu = mGuideWidget.Get();
+        if (page == EMenu::Result && mResultWidget.IsValid())
+            activeMenu = mResultWidget.Get();
+        mMenuPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UPanelWidget>(activeMenu->GetRootWidget()));
+        if (auto* accent = Child(mMenuPanel.Get(), "MenuAccent")) accent->SetRenderOpacity(1.f);
+        for (auto* widget : {mMenuWidget.Get(), mGuideWidget.Get(), mResultWidget.Get()}) {
+            if (widget) widget->SetVisibility(page != EMenu::Battle && widget == activeMenu ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+        }
+        mBattleWidget.Get()->SetVisibility(page == EMenu::Battle ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+        if (page != EMenu::Battle)
+            RefreshMenu();
+    }
+    void ATDBattlefieldHUD::DrawSettingsPreview(Engine::FWidgetDrawList& list, const FVector2& size) const {
+        if (mMenu != EMenu::Display)
+            return;
+        const auto* panel = Child(mMenuPanel.Get(), "MenuPanel");
+        if (!panel)
+            return;
+        const auto rect = panel->ComputeRect({0, 0, size.x, size.y});
+        const float scale = mDraft.HUD / 100.f;
+        const Engine::FWidgetRect preview{rect.mX + 36.f, rect.mY + 250.f, 452.f, 84.f};
+        const float x = preview.mX + (preview.mWidth - 344.f * scale) * .5f;
+        const float y = preview.mY + (preview.mHeight - 52.f * scale) * .5f;
+        int previewLayer = 1;
+        for (const auto& command : list.GetCommands())
+            previewLayer = std::max(previewLayer, command.mZOrder + 1);
+        using H = Engine::EWidgetHorizontalAlignment;
+        using V = Engine::EWidgetVerticalAlignment;
+        const auto box = [&](float left, float top, float width, float height) {
+            return Engine::FWidgetRect{x + left * scale, y + top * scale, width * scale, height * scale};
+        };
+        list.AddSolidRect(preview, HUDPalette::Slot, previewLayer);
+        const auto image = [&](const char* iconName, float left, float top, float side, const FVector4& tint) {
+            const auto* icon = CoreUObject::Cast<Engine::UImage>(FindWidget(iconName));
+            if (icon && icon->GetTexture())
+                list.AddTexturedRect(box(left, top, side, side), icon->GetTexture(), icon->GetUVRect(), tint, previewLayer + 2);
+        };
+        list.AddSolidRect(box(0, 7, 284, 38), HUDPalette::Frame, previewLayer + 1);
+        image("GoldIcon", 15, 17, 18, HUDPalette::Gold);
+        list.AddText(box(40, 7, 59, 38), "200", 21 * scale, HUDPalette::Gold, H::Left, V::Center, previewLayer + 2, "BebasNeue");
+        list.AddText(box(120, 7, 112, 38), "WAVE 1", 15 * scale, HUDPalette::Key, H::Center, V::Center, previewLayer + 2);
+        list.AddSolidRect(box(242, 11, 37, 30), HUDPalette::Key, previewLayer + 2);
+        for (int line = 0; line < 3; ++line)
+            list.AddSolidRect(box(line == 1 ? 255.f : 253.f, 20 + line * 5.f, line == 1 ? 11.f : 15.f, 2), HUDPalette::Ink, previewLayer + 3);
+        list.AddSolidRect(box(292, 0, 52, 52), HUDPalette::Key, previewLayer + 1);
+        image("StopIcon", 306, 14, 24, HUDPalette::Ink);
+        if (mDraft.Keys)
+            list.AddText(box(331, 2, 10, 12), "S", 11 * scale, HUDPalette::Ink, H::Center, V::Center, previewLayer + 2);
+    }
+
+    void ATDBattlefieldHUD::RefreshMenuFocus() {
+        for (int i = 0; i < static_cast<int>(mRowActions.size()); ++i) {
+            auto* button = CoreUObject::Cast<Engine::UButton>(Child(mMenuPanel.Get(), "MenuRow" + std::to_string(i + 1)));
+            if (!button)
+                continue;
+            const bool primary{
+                i == 0 && (mMenu == EMenu::Title || mMenu == EMenu::Result || mMenu == EMenu::Pause || mMenu == EMenu::Intro)};
+            const bool focused{mKeyboardFocus && i == mFocusRow};
+            const auto& normal{primary ? HUDPalette::Mint : HUDPalette::Key};
+            const auto& hover{primary ? HUDPalette::MintHover : HUDPalette::KeyHover};
+            button->SetNormalColor(focused ? hover : normal);
+            button->SetHoveredColor(hover);
+            button->SetPressedColor(HUDPalette::Mint);
+            if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(button->GetContent()))
+                label->SetColorAndOpacity(HUDPalette::Ink);
+        }
+    }
+    void ATDBattlefieldHUD::RefreshMenu() {
+        using A = EMenuAction;
+        using P = EMenu;
+        using Engine::ESlateVisibility;
+        Core::FString title, body;
+        std::array<Core::FString, 6> labels{};
+        mRowActions.fill(A::None);
+        size_t count{};
+        auto row = [&](A action, Core::FString text) {
+            mRowActions[count] = action;
+            labels[count++] = std::move(text);
+        };
+        const auto on = [](bool value) { return value ? "ON" : "OFF"; };
+        const bool help{mMenu == P::Help || mMenu == P::Intro};
+        auto setText = [&](const char* name, const Core::FString& value) {
+            if (auto* text = CoreUObject::Cast<Engine::UTextBlock>(Child(mMenuPanel.Get(), name)))
+                text->SetText(value);
+        };
+        switch (mMenu) {
+        case P::Title:
+            title = "TOWER DEFENSE";
+            body = "적 본진을 파괴하면 승리합니다.\n\n본진을 선택하세요. TRAIN으로 병사를 훈련하고\nBUILD로 타워를 세울 수 있습니다.";
+            row(A::Start, "START");
+            row(A::Help, "HOW TO PLAY");
+            row(A::Settings, "SETTINGS");
+            row(A::Credits, "CREDITS");
+            break;
+        case P::Intro:
+        case P::Help:
+            title = "FIELD GUIDE";
+            body = "아군을 클릭하거나 드래그해 선택하세요.\n땅을 우클릭하면 이동하고 적을 우클릭하면 공격합니다.\n"
+                   "훈련은 TRAIN에서 병종을 고른 뒤 빈칸을 클릭하세요.\n타워는 BUILD를 누른 뒤 빈칸을 클릭하세요.\n우클릭하면 배치를 취소합니다.";
+            row(mMenu == P::Intro ? A::Continue : A::Back, mMenu == P::Intro ? "START BATTLE" : "BACK");
+            break;
+        case P::Pause:
+            title = "PAUSED";
+            body = "전투와 훈련을 잠시 멈췄습니다.\nRESUME을 누르면 이어서 플레이합니다.";
+            row(A::Resume, "RESUME");
+            row(A::Help, "HOW TO PLAY");
+            row(A::Settings, "SETTINGS");
+            row(A::Retry, "RESTART");
+            row(A::Leave, "TITLE");
+            break;
+        case P::Settings:
+            title = "SETTINGS";
+            body = "변경한 설정은 APPLY를 눌러 저장하세요.\n이 화면에서 BACK을 누르면 변경 사항을 버립니다.";
+            row(A::Display, "DISPLAY");
+            row(A::Controls, "CONTROLS");
+            row(A::Sound, "AUDIO");
+            row(A::Defaults, "RESTORE DEFAULTS");
+            row(A::Apply, "APPLY");
+            row(A::Back, "BACK");
+            break;
+        case P::Display:
+            title = "DISPLAY";
+            body = "HUD SIZE로 게임 버튼과 정보창의 크기를 바꾸세요.\n아래 미리보기에서 크기를 확인하세요.";
+            row(A::HUDSize, std::format("HUD SIZE     {}%", mDraft.HUD));
+            if (GetWorld()->GetWorldType() == Engine::EWorldType::Game)
+                row(A::WindowMode, mDraft.Borderless ? "MODE     BORDERLESS" : "MODE     WINDOWED");
+            row(A::Keys, std::format("HOTKEY LABELS     {}", on(mDraft.Keys)));
+            row(A::Motion, std::format("REDUCED MOTION     {}", on(!mDraft.Motion)));
+            row(A::Back, "BACK");
+            break;
+        case P::Controls:
+            title = "CONTROLS";
+            body = "EDGE SCROLL을 켜면 마우스를 화면 끝에 댈 때\n카메라가 움직입니다. 방향키로도 이동할 수 있습니다.";
+            row(A::Speed, std::format("PAN SPEED     {}%", mDraft.Speed));
+            row(A::Zoom, std::format("ZOOM SPEED     {}%", mDraft.Zoom));
+            row(A::Edge, std::format("EDGE SCROLL     {}", on(mDraft.Edge)));
+            row(A::Back, "BACK");
+            break;
+        case P::Sound:
+            title = "AUDIO";
+            body = "MUSIC은 배경 음악, EFFECTS는 명령 효과음입니다.\n바꿀 항목을 클릭하거나 좌우 방향키로 음량을 맞추세요.";
+            row(A::Music, std::format("MUSIC     {}", mDraft.Music));
+            row(A::Effects, std::format("EFFECTS     {}", mDraft.Effects));
+            row(A::Back, "BACK");
+            break;
+        case P::Credits:
+            title = "CREDITS";
+            row(A::Back, "BACK");
+            break;
+        case P::Result: {
+            const auto* mode = ATDGameMode::Get(this);
+            const bool victory = mode->IsVictory();
+            const int kills = mode->GetKills(), waves = mode->GetCompletedWaves();
+            const int killScore = kills * 10, waveScore = waves * 100, bonus = victory ? 500 : 0;
+            title = victory ? "VICTORY" : "DEFEAT";
+            body = victory ? "적 본진을 파괴했습니다." : "아군 본진이 파괴되었습니다.";
+            setText("ResultScore", std::to_string(killScore + waveScore + bonus));
+            setText("ResultKillDetail", std::format("적 {}기 처치   (1기당 10점)", kills));
+            setText("ResultWaveDetail", std::format("웨이브 {}회 완료   (1회당 100점)", waves));
+            setText("ResultKills", std::format("+{}", killScore));
+            setText("ResultWaves", std::format("+{}", waveScore));
+            setText("ResultBonus", std::format("+{}", bonus));
+            if (auto* mark = Child(mMenuPanel.Get(), "ResultVictoryMark"))
+                mark->SetVisibility(victory ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+            if (auto* mark = Child(mMenuPanel.Get(), "ResultDefeatMark"))
+                mark->SetVisibility(victory ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+            row(A::ConfirmRetry, "RETRY");
+            row(A::ConfirmLeave, "TITLE");
+            row(A::Credits, "CREDITS");
+            break;
+        }
+        case P::Retry:
+        case P::Leave:
+            title = mMenu == P::Retry ? "RESTART?" : "LEAVE BATTLE?";
+            body = mMenu == P::Retry ? "지금 전투를 끝내고 처음부터 다시 시작할까요?" : "지금 전투를 끝내고 제목 화면으로 돌아갈까요?";
+            row(A::Back, "BACK");
+            row(mMenu == P::Retry ? A::ConfirmRetry : A::ConfirmLeave, mMenu == P::Retry ? "RESTART" : "TITLE");
+            break;
+        case P::DisplayConfirm:
+            title = "KEEP DISPLAY?";
+            body = "현재 화면 모드를 쓰려면 KEEP을 누르세요.\n10초 동안 선택하지 않으면 이전 모드로 돌아갑니다.";
+            row(A::ConfirmDisplay, "KEEP");
+            row(A::Back, "REVERT");
+            break;
+        case P::Battle:
+            return;
+        }
+        setText("MenuTitle", title);
+        setText("MenuBody", mMenuError.empty() ? body : mMenuError);
+        for (const char* name : {"CreditStudio", "CreditTeam", "CreditRule", "CreditMember1", "CreditMember2", "CreditMember3", "CreditMember4"}) {
+            if (auto* item = Child(mMenuPanel.Get(), name))
+                item->SetVisibility(mMenu == P::Credits ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        }
+        for (int i = 0; i < static_cast<int>(labels.size()); ++i) {
+            auto* button = CoreUObject::Cast<Engine::UButton>(Child(mMenuPanel.Get(), "MenuRow" + std::to_string(i + 1)));
+            if (!button)
+                continue;
+            button->SetVisibility(labels[i].empty() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+            if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(button->GetContent()))
+                label->SetText(labels[i]);
+        }
+        const bool settings = mMenu == P::Settings || mMenu == P::Sound || mMenu == P::Display || mMenu == P::Controls ||
+                              mMenu == P::DisplayConfirm;
+        if (auto* mark = Child(mMenuPanel.Get(), "MenuSettingsMark"))
+            mark->SetVisibility(settings ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        if (auto* crest = Child(mMenuPanel.Get(), "MenuCrest"))
+            crest->SetVisibility(!settings && !help ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        RefreshMenuFocus();
+    }
+    void ATDBattlefieldHUD::BackFromMenu() {
+        const auto previous = mMenu;
+        switch (mMenu) {
+        case EMenu::DisplayConfirm:
+            mDraft.Borderless = mPreferences.Borderless;
+            mDisplayKept = false;
+            OpenMenu(EMenu::Display);
+            break;
+        case EMenu::Display:
+        case EMenu::Sound:
+        case EMenu::Controls:
+            OpenMenu(EMenu::Settings);
+            break;
+        case EMenu::Settings:
+            mDraft = mPreferences;
+            mDisplayKept = false;
+            ApplyPreferences();
+            OpenMenu(mReturnMenu);
+            break;
+        case EMenu::Help:
+        case EMenu::Credits:
+            OpenMenu(mReturnMenu);
+            break;
+        case EMenu::Intro:
+            OpenMenu(EMenu::Title);
+            break;
+        case EMenu::Retry:
+        case EMenu::Leave:
+            OpenMenu(EMenu::Pause);
+            break;
+        case EMenu::Pause:
+            OpenMenu(EMenu::Battle);
+            break;
+        default:
+            break;
+        }
+        if (mKeyboardFocus && mMenu != previous) {
+            EMenuAction opener = EMenuAction::None;
+            switch (previous) {
+            case EMenu::Settings:
+                opener = EMenuAction::Settings;
+                break;
+            case EMenu::Controls:
+                opener = EMenuAction::Controls;
+                break;
+            case EMenu::Sound:
+                opener = EMenuAction::Sound;
+                break;
+            case EMenu::Display:
+                opener = EMenuAction::Display;
+                break;
+            case EMenu::DisplayConfirm:
+                opener = EMenuAction::WindowMode;
+                break;
+            case EMenu::Help:
+                opener = EMenuAction::Help;
+                break;
+            case EMenu::Credits:
+                opener = EMenuAction::Credits;
+                break;
+            case EMenu::Retry:
+                opener = EMenuAction::Retry;
+                break;
+            case EMenu::Leave:
+                opener = EMenuAction::Leave;
+                break;
+            default:
+                break;
+            }
+            if (opener != EMenuAction::None) {
+                const auto item = std::find(mRowActions.begin(), mRowActions.end(), opener);
+                if (item != mRowActions.end())
+                    mFocusRow = static_cast<int>(item - mRowActions.begin());
+                RefreshMenuFocus();
+            }
+        }
+    }
+    void ATDBattlefieldHUD::OnMatchEnded(bool victory) {
+        mResultTitle = victory ? "VICTORY" : "DEFEAT";
+        OpenMenu(EMenu::Result);
+    }
+
+    void ATDBattlefieldHUD::RestartBattle(bool toTitle) {
+        auto* world = GetWorld();
+        const auto& scene = world->GetScenePath();
+        if (!scene.empty() && world->OpenScene(scene)) {
+            if (auto* session = world->GetGameInstance())
+                session->SetSessionValue("TD.Entry", toTitle ? "Title" : "Retry");
+        } else {
+            mMenuError = "전장을 다시 열 수 없습니다.";
+            RefreshMenu();
+        }
+    }
+    void ATDBattlefieldHUD::ActivateMenuRow(int index, int direction) {
+        using A = EMenuAction;
+        if (index < 0 || index >= static_cast<int>(mRowActions.size()))
+            return;
+        const auto action = mRowActions[index];
+        if (action == A::None)
+            return;
+        switch (action) {
+        case A::Start: {
+            Core::FString seen;
+            auto* session = GetWorld()->GetGameInstance();
+            OpenMenu(session && session->TryGetSessionValue("TD.HelpSeen", seen) ? EMenu::Battle : EMenu::Intro);
+            break;
+        }
+        case A::Continue:
+            if (auto* session = GetWorld()->GetGameInstance())
+                session->SetSessionValue("TD.HelpSeen", "1");
+            OpenMenu(EMenu::Battle);
+            break;
+        case A::Resume:
+            OpenMenu(EMenu::Battle);
+            break;
+        case A::Help:
+            mReturnMenu = mMenu;
+            OpenMenu(EMenu::Help);
+            break;
+        case A::Credits:
+            mReturnMenu = mMenu;
+            OpenMenu(EMenu::Credits);
+            break;
+        case A::Settings:
+            mReturnMenu = mMenu;
+            mDraft = mPreferences;
+            mDisplayKept = false;
+            OpenMenu(EMenu::Settings);
+            break;
+        case A::Display:
+            OpenMenu(EMenu::Display);
+            break;
+        case A::Controls:
+            OpenMenu(EMenu::Controls);
+            break;
+        case A::Sound:
+            OpenMenu(EMenu::Sound);
+            break;
+        case A::Back:
+            BackFromMenu();
+            break;
+        case A::Retry:
+            OpenMenu(EMenu::Retry);
+            break;
+        case A::Leave:
+            OpenMenu(EMenu::Leave);
+            break;
+        case A::ConfirmRetry:
+            RestartBattle(false);
+            break;
+        case A::ConfirmLeave:
+            RestartBattle(true);
+            break;
+        case A::Apply:
+            if (mDraft.Borderless != mPreferences.Borderless && !mDisplayKept) {
+                OpenMenu(EMenu::DisplayConfirm);
+                break;
+            }
+            if (SavePreferences()) {
+                mPreferences = mDraft;
+                mDisplayKept = false;
+                ApplyPreferences();
+                OpenMenu(mReturnMenu);
+            } else {
+                mMenuError = "설정을 저장할 수 없습니다. 저장 위치를 확인하세요.";
+            }
+            break;
+        case A::Defaults:
+            mDraft = {};
+            mDisplayKept = false;
+            break;
+        case A::HUDSize:
+            mDraft.HUD = Cycle(mDraft.HUD, direction, 85, 115, 15);
+            break;
+        case A::Zoom:
+            mDraft.Zoom = Cycle(mDraft.Zoom, direction, 50, 150, 25);
+            break;
+        case A::Speed:
+            mDraft.Speed = Cycle(mDraft.Speed, direction, 50, 150, 25);
+            break;
+        case A::Edge:
+            mDraft.Edge = !mDraft.Edge;
+            break;
+        case A::Music:
+            mDraft.Music = Cycle(mDraft.Music, direction, 0, 100, 10);
+            break;
+        case A::Effects:
+            mDraft.Effects = Cycle(mDraft.Effects, direction, 0, 100, 10);
+            break;
+        case A::Keys:
+            mDraft.Keys = !mDraft.Keys;
+            break;
+        case A::Motion:
+            mDraft.Motion = !mDraft.Motion;
+            break;
+        case A::WindowMode:
+            mDraft.Borderless = !mDraft.Borderless;
+            mDisplayKept = false;
+            OpenMenu(EMenu::DisplayConfirm);
+            break;
+        case A::ConfirmDisplay:
+            mDisplayKept = true;
+            OpenMenu(EMenu::Settings);
+            break;
+        case A::None:
+            return;
+        }
+        if (action == A::Music || action == A::Defaults)
+            AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mDraft.Music * 10));
+        PlayCue(L"Confirm.wav");
+        if (IsGameMenuOpen())
+            RefreshMenu();
+    }
+    bool ATDBattlefieldHUD::HandleMenuKeys(const Core::FInput& input) {
+        using K = Core::EKey;
+        if (!mMenuWidget.IsValid())
+            return false;
+        if (mMenu == EMenu::DisplayConfirm && Seconds() - mMenuOpenedAt >= 10) {
+            BackFromMenu();
+            return true;
+        }
+        if (input.WasPressed(K::Escape) && GetWorld()->GetWorldType() == Engine::EWorldType::Game) {
+            if (IsGameMenuOpen())
+                BackFromMenu();
+            else if (!GetOwningPlayerController() || !GetOwningPlayerController()->CancelPendingInput())
+                OpenMenu(EMenu::Pause);
+            return true;
+        }
+        if (!IsGameMenuOpen())
+            return false;
+        if (input.WasPressed(K::Home)) {
+            mFocusRow = 0;
+            mKeyboardFocus = true;
+            RefreshMenuFocus();
+        } else if (input.WasPressed(K::Up) || input.WasPressed(K::Down) || input.WasPressed(K::Tab)) {
+            const auto count = static_cast<int>(
+                std::count_if(mRowActions.begin(), mRowActions.end(), [](auto a) { return a != EMenuAction::None; }));
+            if (count)
+                mFocusRow = (mFocusRow + count + (input.WasPressed(K::Up) ? -1 : 1)) % count;
+            mKeyboardFocus = true;
+            RefreshMenuFocus();
+        } else if (input.WasPressed(K::Enter) ||
+                   ((mMenu == EMenu::Display || mMenu == EMenu::Sound || mMenu == EMenu::Controls) &&
+                    mRowActions[mFocusRow] != EMenuAction::Back &&
+                    (input.WasPressed(K::Left) || input.WasPressed(K::Right)))) {
+            ActivateMenuRow(mFocusRow, input.WasPressed(K::Left) ? -1 : 1);
+        }
+        if (auto* accent = Child(mMenuPanel.Get(), "MenuAccent"); accent && (mMenu == EMenu::Title || mMenu == EMenu::Pause || mMenu == EMenu::Result)) {
+            const float progress = std::clamp(float((Seconds() - mMenuOpenedAt) * 8), 0.f, 1.f);
+            accent->SetRenderOpacity(mDraft.Motion ? .45f + .55f * progress : 1.f);
+        }
+        return true;
+    }
+} // namespace TowerDefense

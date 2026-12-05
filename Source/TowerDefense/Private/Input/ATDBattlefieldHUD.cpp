@@ -66,7 +66,7 @@ namespace TowerDefense {
         if (Size.x <= 0 || Size.y <= 0) {
             return 1.0f;
         }
-        return std::min(Size.x / 1280.0f, Size.y / 720.0f);
+        return std::min(Size.x / 1280.0f, Size.y / 720.0f) * (IsGameMenuOpen() ? 1.f : mPreferences.HUD / 100.f);
     }
 
     void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View) const {
@@ -75,9 +75,14 @@ namespace TowerDefense {
         }
         const float Scale{GetHUDScale(ViewportSize)};
         const FVector2 LayoutSize{ViewportSize / Scale};
-        LayoutArmyGrid(LayoutSize);
+        if (!IsGameMenuOpen()) LayoutArmyGrid(LayoutSize);
         const auto First{OutDrawList.GetCommands().size()};
         Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, LayoutSize, View);
+        if (IsGameMenuOpen()) {
+            DrawSettingsPreview(OutDrawList, LayoutSize);
+            OutDrawList.ScaleCommandsFrom(First, Scale);
+            return;
+        }
         if (View != nullptr) {
             auto LayoutView{*View};
             LayoutView.mSize = LayoutSize;
@@ -273,7 +278,7 @@ namespace TowerDefense {
     }
 
     bool ATDBattlefieldHUD::DrawsMouseCursor() const {
-        return IsHUDVisible() && mOrderCursor.z == 2.0f && mAttackCursorIcon.Get() != nullptr;
+        return IsHUDVisible() && !IsGameMenuOpen() && mOrderCursor.z == 2.0f && mAttackCursorIcon.Get() != nullptr;
     }
 
     void ATDBattlefieldHUD::DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
@@ -388,6 +393,7 @@ namespace TowerDefense {
         mArmyPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("ArmyPanel")));
         RefreshSelection();
         BindDeploymentControls();
+        InitializeMenu(Widget);
     }
 
     Engine::UWidget* ATDBattlefieldHUD::FindWidget(const Core::FString& Name) const {
@@ -433,6 +439,10 @@ namespace TowerDefense {
 
     bool ATDBattlefieldHUD::SetResultTitle(const Core::FString& Text) {
         mResultTitle = Text;
+        if (mMenuWidget.IsValid() && !Text.empty()) {
+            OpenMenu(EMenu::Result);
+            return true;
+        }
         SetWidgetText("ResultTitle", Text);
         if (auto* Button{FindWidget("RestartButton")}) {
             Button->SetVisibility(Text.empty() ? Engine::ESlateVisibility::Collapsed : Engine::ESlateVisibility::Visible);
@@ -450,6 +460,9 @@ namespace TowerDefense {
     }
 
     bool ATDBattlefieldHUD::SetStatusInfo(const Core::FString& Text) {
+        if (Text != mStatusInfo && Text.starts_with("WAVE ") && Text.size() > 5 && Text.back() >= '0' && Text.back() <= '9') {
+            PlayCue(L"Wave.wav");
+        }
         mStatusInfo = Text;
         SetWidgetText("BattleStatus", Text);
         return true;
@@ -594,14 +607,14 @@ namespace TowerDefense {
                 Button->SetVisibility(Visible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
             }
         }
-        ShowDecoration("AttackMoveKey", Visible);
-        ShowDecoration("AttackMoveKeyPlate", Visible);
-        ShowDecoration("HomeKeyPlate", true);
-        ShowDecoration("HomeBaseKey", true);
-        ShowDecoration("SelectArmyKeyPlate", true);
-        ShowDecoration("SelectArmyKey", true);
-        ShowDecoration("StopKey", Visible);
-        ShowDecoration("StopKeyPlate", Visible);
+        ShowDecoration("AttackMoveKey", Visible && mPreferences.Keys);
+        ShowDecoration("AttackMoveKeyPlate", Visible && mPreferences.Keys);
+        ShowDecoration("HomeKeyPlate", mPreferences.Keys);
+        ShowDecoration("HomeBaseKey", mPreferences.Keys);
+        ShowDecoration("SelectArmyKeyPlate", mPreferences.Keys);
+        ShowDecoration("SelectArmyKey", mPreferences.Keys);
+        ShowDecoration("StopKey", Visible && mPreferences.Keys);
+        ShowDecoration("StopKeyPlate", Visible && mPreferences.Keys);
         for (const auto* Name : {"AttackMove", "Stop"}) {
             const Core::FString IconName{Core::FString{Name} + "Icon"};
             ShowDecoration(IconName, Visible);
@@ -612,7 +625,7 @@ namespace TowerDefense {
                 const auto& Slot{Icon->GetAnchorData()};
                 const bool Attack{IconName == "AttackMoveIcon"};
                 // The arrow on the target shifts the weighted center of its artwork.
-                const float CenterX{Rect.mX + 21.f};
+                const float CenterX{Rect.mX + (mPreferences.Keys ? 21.f : Rect.mWidth * .5f)};
                 Icon->SetOffsets(CenterX - Slot.mOffsetRight * (Attack ? .589f : .5f),
                     Rect.mY + Rect.mHeight * .5f - Slot.mOffsetBottom * (Attack ? .577f : .5f),
                     Slot.mOffsetRight, Slot.mOffsetBottom);
@@ -698,7 +711,7 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::RefreshArmyGrid() {
         const auto* Mode{ATDGameMode::Get(this)};
-        if (!Mode || !mArmyPanel.IsValid()) return;
+        if (!Mode || !mArmyPanel.IsValid() || IsGameMenuOpen()) return;
         using Engine::ESlateVisibility;
         size_t Count{};
         for (auto* Health : Mode->GetCombatants()) {
@@ -1258,6 +1271,10 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::HandlePointerMove(const FVector2& Pixel, const FVector2& PixelSize) {
         const float Scale{GetHUDScale(PixelSize)};
         const FVector2 Position{Pixel / Scale}, ViewportSize{PixelSize / Scale};
+        if (IsGameMenuOpen()) {
+            Engine::AGameHUD::HandlePointerMove(Position, ViewportSize);
+            return true;
+        }
         LayoutArmyGrid(ViewportSize);
         if (mDraggingMinimap) {
             const auto Rect{GetMinimapRect(ViewportSize)};
@@ -1286,6 +1303,10 @@ namespace TowerDefense {
         const float Scale{GetHUDScale(PixelSize)};
         const FVector2 Position{Pixel / Scale}, ViewportSize{PixelSize / Scale};
         mPressedCardUnit.Reset();
+        if (IsGameMenuOpen()) {
+            Engine::AGameHUD::HandlePointerDown(Position, ViewportSize);
+            return true;
+        }
         LayoutArmyGrid(ViewportSize);
         if (Engine::AGameHUD::HandlePointerDown(Position, ViewportSize)) {
             // 누르는 동안 칸이 재배치돼도 다른 유닛에 클릭이 전달되지 않게 합니다.
@@ -1322,7 +1343,7 @@ namespace TowerDefense {
             return true;
         }
         const float Scale{GetHUDScale(ViewportSize)};
-        LayoutArmyGrid(ViewportSize / Scale);
+        if (!IsGameMenuOpen()) LayoutArmyGrid(ViewportSize / Scale);
         return Engine::AGameHUD::HandlePointerUp(Position / Scale, ViewportSize / Scale);
     }
 

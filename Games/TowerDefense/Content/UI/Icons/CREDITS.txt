@@ -29,9 +29,26 @@ https://game-icons.net/1x1/lorc/compass.html
 SelectArmy.png - Backup by Lorc
 https://game-icons.net/1x1/lorc/backup.html
 
+GuideSelect.png - Arrow cursor by Delapouite
+https://game-icons.net/1x1/delapouite/arrow-cursor.html
+
+GuideMove.png - Path distance by Delapouite
+https://game-icons.net/1x1/delapouite/path-distance.html
+
+GuideBuild.png - Chess rook by Skoll
+https://game-icons.net/1x1/skoll/chess-rook.html
+
+The three guide icons are scaled and centered on transparent canvases.
+
 Original TowerDefense artwork
 
-HeavyInfantry, Headquarters, Deploy, Back and Cancel were drawn for this game.
+HeavyInfantry, Headquarters, Deploy, Back, Cancel and Settings were drawn for this game.
+
+ResultTrophy.png - Trophy cup by Delapouite, CC BY 3.0
+https://game-icons.net/1x1/delapouite/trophy-cup.html
+ResultBrokenShield.png - Broken Shield by Lorc, CC BY 3.0
+https://game-icons.net/1x1/lorc/broken-shield.html
+Both result icons were cropped to visible bounds, centered and resized.
 
 UI/Portraits/Infantry.png - Visored helm by Lorc, CC BY 3.0
 https://game-icons.net/1x1/lorc/visored-helm.html

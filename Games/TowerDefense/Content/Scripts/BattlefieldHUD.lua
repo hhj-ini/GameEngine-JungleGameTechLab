@@ -120,6 +120,7 @@ local function focusSelection(x, y)
 end
 
 local function showOrderResult(action, count, target)
+    if count > 0 then Actor:SetStringProperty("BattleCue", "Confirm") end
     orderNotice = string.format("아군 %d기  %s", count, action)
     if target and target:IsValid() then
         orderNotice = orderNotice .. " -> " .. targetName(target)
@@ -428,6 +429,7 @@ local function updatePlacement(applySelection)
     local hit = hitGround(map, origin, direction)
     if not hit or not hit.IsHit then
         hideMarks()
+        if Input.WasPressed(Key.MouseLeft) then Actor:SetStringProperty("BattleCue", "Denied") end
         return placementMessages.OUTSIDE
     end
 
@@ -445,6 +447,7 @@ local function updatePlacement(applySelection)
     local center = hitGround(map, Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
     if not center or not center.IsHit then
         hideMarks()
+        if Input.WasPressed(Key.MouseLeft) then Actor:SetStringProperty("BattleCue", "Denied") end
         return placementMessages.OUTSIDE
     end
     local z = center.Position.z
@@ -452,11 +455,13 @@ local function updatePlacement(applySelection)
     local position = Vector.new(x, y, z)
     local troop = controller:GetProperty("TrainingIndex") >= 0
     if not valid then
+        if Input.WasPressed(Key.MouseLeft) then Actor:SetStringProperty("BattleCue", "Denied") end
         showPreview(position, size * span, true, troop)
         return placementMessages[controller:GetProperty("PlacementReason")] or "다른 칸을 고르세요."
     end
     if Input.WasPressed(Key.MouseLeft) then
         if controller:SetVector4Property("PlacementCell", ax, ay, z, 1) then
+            Actor:SetStringProperty("BattleCue", "Deploy")
             hideMarks()
             local tower = controller:GetActorProperty("PlacedTower")
             if tower then
@@ -465,6 +470,7 @@ local function updatePlacement(applySelection)
             end
             return ""
         end
+        Actor:SetStringProperty("BattleCue", "Denied")
         showPreview(position, size * span, true, troop)
         return placementMessages[controller:GetProperty("PlacementReason")] or "다른 칸을 고르세요."
     end
@@ -581,6 +587,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
         clearBuilding()
     end
     if pending == "Denied" then
+        Actor:SetStringProperty("BattleCue", "Denied")
         return true
     end
     if not placing and labels.BuildInfo == "CANCEL" then
@@ -626,6 +633,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
             notice = "훈련할 병종을 고르세요."
         elseif building then
             local ok = building:SetBoolProperty("ActionRequested", true)
+            Actor:SetStringProperty("BattleCue", ok and "Confirm" or "Denied")
             notice = building:GetProperty("ActionResult")
         end
         orderNotice = ""
@@ -635,6 +643,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
             trainMenu = false
             orderNotice, notice = "", ""
         else
+            Actor:SetStringProperty("BattleCue", "Denied")
             orderNotice, orderTime = placementMessages[controller:GetProperty("PlacementReason")] or "지금은 훈련할 수 없습니다.", 1.25
         end
         return true
