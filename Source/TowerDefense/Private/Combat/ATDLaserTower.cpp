@@ -41,10 +41,10 @@ namespace {
     // 유닛 발밑이 액터 위치이므로 몸 가운데쯤을 겨눕니다.
     constexpr float AimHeight{ 0.6f };
 
-    // 빔 굵기(m): 처음엔 가늘다가 오래 지질수록 굵어지고, 살짝 일렁입니다.
-    constexpr float BeamMinWidth{ 0.05f };
-    constexpr float BeamMaxWidth{ 0.14f };
-    constexpr float BeamFlicker{ 0.015f };
+    // 빔 파티클 굵기 배율: 처음엔 가늘다가 오래 지질수록 굵어지고, 살짝 일렁입니다.
+    constexpr float BeamMinWidth{ 0.8f };
+    constexpr float BeamMaxWidth{ 1.8f };
+    constexpr float BeamFlicker{ 0.12f };
     constexpr float FlickerRate{ 37.0f };
 
     TowerDefense::ETeam GetOpposingTeam(TowerDefense::ETeam Team) {

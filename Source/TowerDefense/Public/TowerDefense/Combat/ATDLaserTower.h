@@ -19,8 +19,8 @@ namespace TowerDefense {
     /**
      * @brief 레이저탑입니다. 단계 수치는 Balance::LaserTowerLevels를 씁니다.
      * @details Attack 컴포넌트는 수치 보관용입니다. Range = 사거리, Damage = 초당 피해, Cooldown = 피해를 나눠 넣는 간격.
-     *          발사체 없이 꼭대기에서 대상까지 빔(ATDLaserBeam 액터)을 매 프레임 이어 그립니다.
- *          빔을 타워 컴포넌트로 두지 않는 이유는 ATDLaserBeam.h에 적었습니다(적이 빔까지 타워로 봄).
+     *          발사체 없이 꼭대기에서 대상까지 빔 파티클(ATDLaserBeam 액터)을 매 프레임 이어 그립니다.
+     *          빔을 타워 컴포넌트로 두지 않는 이유는 ATDLaserBeam.h에 적었습니다(적이 빔까지 타워로 봄).
      *          같은 대상을 오래 지질수록 피해가 Balance::LaserMaxRamp배까지 오르고, 대상을 바꾸면 처음부터입니다.
      */
     UCLASS()
