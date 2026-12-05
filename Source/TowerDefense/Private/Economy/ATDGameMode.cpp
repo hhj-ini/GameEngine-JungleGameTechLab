@@ -14,6 +14,8 @@
 #include "Core/Log/Log.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Units/ATDUnit.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 
 #include <algorithm>
 
@@ -218,14 +220,27 @@ namespace TowerDefense {
         mOnGameOver.Broadcast(Victory);
     }
 
+    bool ATDGameMode::HasCoachAuraAt(const FVector& Position) const {
+        for (const auto* Health : mCoaches) {
+            const auto* Coach{Health->GetOwner()};
+            if (Health->IsDead() || Health->GetTeam() != ETeam::Ally || Coach->IsPendingDestroy()) continue;
+            const FVector Offset{Coach->GetActorLocation() - Position};
+            if (Offset.x * Offset.x + Offset.y * Offset.y <= Balance::CoachAuraRadius * Balance::CoachAuraRadius) return true;
+        }
+        return false;
+    }
+
     void TowerDefense::ATDGameMode::RegisterCombatant(TowerDefense::UHealthComponent* Health) {
         if (Health != nullptr && std::find(mCombatants.begin(), mCombatants.end(), Health) == mCombatants.end()) {
             mCombatants.push_back(Health);
+            const auto* Coach{CoreUObject::Cast<ATDCoach>(Health->GetOwner())};
+            if (Coach && !Coach->IsSpawnTemplate()) mCoaches.push_back(Health);
         }
     }
 
     void TowerDefense::ATDGameMode::UnregisterCombatant(TowerDefense::UHealthComponent* Health) {
         std::erase(mCombatants, Health);
+        std::erase(mCoaches, Health);
 
         if (Health == mAllyBase) {
             mAllyBase = nullptr;

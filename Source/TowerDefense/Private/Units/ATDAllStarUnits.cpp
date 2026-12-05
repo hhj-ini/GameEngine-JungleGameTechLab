@@ -13,6 +13,16 @@
 #include "Engine/UWorld.h"
 #include "Engine/Component/UBillboardComponent.h"
 
+#include "Engine/APlayerCameraManager.h"
+
+#include "Engine/Component/UCapsuleComponent.h"
+
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
+
+#include "TowerDefense/Combat/CombatLibrary.h"
+
+#include "TowerDefense/Combat/UHealthComponent.h"
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -51,6 +61,18 @@ namespace TowerDefense {
                 clip.GetRootTrackTransform(track, to).mRotation);
         }
 
+        Engine::UStaticMeshComponent* AddProp(ATDUnit& unit, const char* name, const char* path) {
+            auto part = CoreUObject::NewObject<Engine::UStaticMeshComponent>();
+            auto* mesh = part.get();
+            mesh->SetName(name);
+            mesh->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
+            mesh->SetRaycastEnabled(false);
+            if (!unit.AddComponent(std::move(part))) return nullptr;
+            mesh->SetAttachParent(unit.GetRootComponent());
+            mesh->SetMeshPath(path);
+            return mesh;
+        }
+
         Engine::UParticleSystemComponent* AddEffect(Engine::AActor& unit, const char* name, const char* path) {
             auto part = CoreUObject::NewObject<Engine::UParticleSystemComponent>();
             auto* effect = part.get();
@@ -68,6 +90,134 @@ namespace TowerDefense {
                 hud->PlayUnitSound(clip, unit.GetActorLocation(), kind, 0.f, pitch);
             }
         }
+    }
+
+    void ATDCoach::BeginPlay() {
+        ATDUnit::BeginPlay();
+        if (IsSpawnTemplate()) return;
+        GetMesh()->SetAlwaysUpdatePose(true);
+        for (const auto& Part : GetComponents()) {
+            if (auto* Command = CoreUObject::Cast<UCommandableComponent>(Part.get())) {
+                Command->GetOnSelectionChanged().AddDynamic(this, &ATDCoach::ShowAuraRange);
+                ShowAuraRange(Command->IsSelected());
+                break;
+            }
+        }
+    }
+
+    void ATDCoach::ShowAuraRange(bool Selected) {
+        if (Selected && !mAuraRange.Get() && GetState() != EUnitState::Dead) {
+            mAuraRange = AddProp(*this, "CoachAuraRange", "Meshes/TowerRange.masset");
+            if (auto* Ring = mAuraRange.Get()) {
+                Ring->SetCastShadow(false);
+                Ring->SetMaterialPath("Materials/SelectionRingGreen.masset");
+                FVector Feet = GetActorLocation();
+                Feet.z -= GetCapsuleComponent()->GetScaledCapsuleHalfHeight().GetBase();
+                const float Diameter = 2 * Balance::CoachAuraRadius;
+                Ring->SetTransform({Feet, FQuat{}, {Diameter, Diameter, 1}});
+            }
+        }
+        if (auto* Ring = mAuraRange.Get()) Ring->SetHiddenInGame(!Selected || GetState() == EUnitState::Dead);
+    }
+
+    bool ATDCoach::TryAsk(ATDUnit* target) {
+        if (!target || target->IsPendingDestroy() || target->GetWorld() != GetWorld() ||
+            IsSpawnTemplate() || GetState() == EUnitState::Dead || IsQuestionStunned() || mQuestionCooldown > 0) return false;
+        auto* health = Combat::FindHealth(target);
+        if (!health || !health->IsLivingEnemy() || target->IsSpawnTemplate() ||
+            (target->GetActorLocation() - GetActorLocation()).LengthSquared() > 7.0f * 7.0f) return false;
+        ATDUnit::HandleCommand({ECommandType::Stop, {}, {}});
+        FaceTarget(*target);
+        mQuestionTarget = target;
+        mQuestionCooldown = 4.0f;
+        PlayOneShot("Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Why.masset");
+        return true;
+    }
+
+    void ATDCoach::HandleCommand(const FUnitCommand& command) {
+        if (command.Type == ECommandType::Attack) {
+            TryAsk(CoreUObject::Cast<ATDUnit>(command.Target.Get()));
+            return;
+        }
+        mQuestionTarget = {};
+        ATDUnit::HandleCommand(command);
+    }
+
+    void ATDCoach::Tick(float dt) {
+        ATDUnit::Tick(dt);
+        if (GetState() == EUnitState::Dead && mAuraRange.Get()) ShowAuraRange(false);
+        mQuestionCooldown = std::max(0.0f, mQuestionCooldown - dt);
+        if (GetState() == EUnitState::Dead || IsQuestionStunned()) {
+            mQuestionTarget = {};
+        }
+    }
+
+    void ATDCoach::HandleAnimNotify(const Core::FString& name) {
+        if (name != "AskRelease") return;
+        auto* target = mQuestionTarget.Get();
+        mQuestionTarget = {};
+        if (!target || target->IsPendingDestroy() || target->GetState() == EUnitState::Dead ||
+            GetState() != EUnitState::Idle || IsQuestionStunned()) return;
+        FTransform hand;
+        auto* mesh = GetMesh();
+        if (!mesh->GetBoneWorldTransform(mesh->GetBoneIndex("Bip01 R Hand"), hand)) return;
+        auto* shot = CoreUObject::Cast<ATDCoachQuestion>(GetWorld()->SpawnActor(ATDCoachQuestion::StaticClass()));
+        if (shot) {
+            shot->Launch(hand.mLocation, *target);
+            PlayBattleCue(*this, L"Coach_QuestionLaunch");
+        }
+    }
+
+    bool ATDCoachQuestion::InitializeDefaultComponents() {
+        return AddComponent(CoreUObject::NewObject<Engine::USceneComponent>());
+    }
+
+    void ATDCoachQuestion::Launch(const FVector& origin, ATDUnit& target) {
+        mOrigin = origin;
+        mTarget = &target;
+        mDuration = std::clamp((target.GetActorLocation() - origin).Length() / 9.0f, .24f, .72f);
+        SetActorLocation(origin);
+        mWake = AddEffect(*this, "QuestionRibbon", "Particles/CoachQuestionWake.masset");
+        mGlyph = AddEffect(*this, "FlyingQuestion", "Particles/CoachQuestionFlight.masset");
+        for (auto* effect : {mWake.Get(), mGlyph.Get()}) {
+            if (!effect) continue;
+            effect->SetTransform({origin, FQuat{}, {1,1,1}});
+            effect->ActivateSystem(true);
+        }
+    }
+
+    void ATDCoachQuestion::Tick(float dt) {
+        Engine::AActor::Tick(dt);
+        if (mImpactRemaining > 0) {
+            mImpactRemaining -= dt;
+            if (mImpactRemaining <= 0) Destroy();
+            return;
+        }
+        auto* target = mTarget.Get();
+        if (!target || target->IsPendingDestroy() || target->GetState() == EUnitState::Dead) {
+            Destroy();
+            return;
+        }
+        mElapsed += dt;
+        const float t = std::min(1.0f, mElapsed / mDuration);
+        const FVector end = target->GetActorLocation() + FVector{0, 0, .32f};
+        const float height = std::min(.72f, mDuration * 1.2f);
+        SetActorLocation(mOrigin.Lerp(end, t) + FVector{0, 0, 4.0f * height * t * (1.0f - t)});
+        if (t < 1.0f) return;
+
+        target->ApplyQuestionStun();
+        PlayBattleCue(*target, L"Coach_QuestionHit");
+        if (auto* glyph = mGlyph.Get()) glyph->SetHiddenInGame(true);
+        if (auto* wake = mWake.Get()) wake->DeactivateSystem();
+        if (auto* impact = AddEffect(*this, "QuestionImpact", "Particles/CoachQuestionImpact.masset")) {
+            // 접촉 링을 몸 표면 앞에 그려 획이나 메시가 반쪽을 가리지 않게 한다.
+            const auto* camera = GetWorld()->GetPlayerCameraManager();
+            const FVector front = camera ? (camera->GetCameraLocation() - end).Normalized() * .65f : FVector{};
+            impact->SetTransform({end + front, FQuat{}, {1,1,1}});
+            impact->ActivateSystem(true);
+        }
+        mTarget = {};
+        mImpactRemaining = .35f;
     }
 
     void ATDTrainee::CopySpawnSettingsFrom(const ATDUnit& unitTemplate) {
@@ -113,6 +263,10 @@ namespace TowerDefense {
         }
     }
 
+    void ATDCoach::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"Coach_Death");
+        ATDUnit::HandleDeath(killer);
+    }
     void ATDGPT::HandleDeath(Engine::AActor* killer) {
         PlayBattleCue(*this, L"GPT_Death");
         ATDUnit::HandleDeath(killer);
@@ -178,6 +332,14 @@ namespace TowerDefense {
         if (auto* trail = mTrail.Get()) trail->ActivateSystem(true);
     }
 
+    void ATDClaude::OnQuestionStun() {
+        if (mWindup <= 0) return;
+        mWindup = 0;
+        mShotTarget = {};
+        if (auto* trail = mTrail.Get()) trail->DeactivateSystem();
+        GetMesh()->SetSlotMaterialPath(1, "");
+    }
+
     bool ATDClaude::EnableRagdoll() {
         mWindup = 0;
         if (auto* trail = mTrail.Get()) trail->DeactivateSystem();
@@ -197,7 +359,7 @@ namespace TowerDefense {
         float turn = 0;
         float draw = 0;
         if (mWindup > 0) {
-            if (GetState() != EUnitState::Attack || !mShotTarget.Get() || GetValidTarget() != mShotTarget.Get()) {
+            if (IsQuestionStunned() || GetState() != EUnitState::Attack || !mShotTarget.Get() || GetValidTarget() != mShotTarget.Get()) {
                 mWindup = 0;
             } else {
                 const float before = mReleaseAt - mWindup;
@@ -214,7 +376,7 @@ namespace TowerDefense {
             }
         }
 
-        if (mWindup == 0 && !release && mIdleRotor != InvalidIndex) {
+        if (!IsQuestionStunned() && mWindup == 0 && !release && mIdleRotor != InvalidIndex) {
             const auto& idle = *mIdleClip.Get();
             const float next = std::fmod(mIdleTime + dt, static_cast<float>(idle.GetPlayLength()));
             turn = RotorTravel(idle, mIdleRotor, mIdleTime, next);
@@ -269,11 +431,6 @@ namespace TowerDefense {
         }
     }
 
-    void ATDGemini::HandleDeath(Engine::AActor* killer) {
-        PlayBattleCue(*this, L"Gemini_Death");
-        ATDUnit::HandleDeath(killer);
-    }
-
     namespace {
         struct FGPTReplyLine {
             const char* Frames[5];
@@ -320,6 +477,8 @@ namespace TowerDefense {
         mReplyTarget.Reset();
     }
 
+    void ATDGPT::OnQuestionStun() { ClearReply(); }
+
     void ATDGPT::Tick(float dt) {
         ATDUnit::Tick(dt);
         if (mReplyTarget.IsValid() && (GetState() != EUnitState::Attack || GetValidTarget() != mReplyTarget.Get())) ClearReply();
@@ -330,7 +489,7 @@ namespace TowerDefense {
 
     void ATDGPT::HandleAnimNotify(const Core::FString& name) {
         auto* target = mReplyTarget.Get();
-        if (!target || GetState() != EUnitState::Attack || GetValidTarget() != target) return;
+        if (!target || GetState() != EUnitState::Attack || IsQuestionStunned() || GetValidTarget() != target) return;
         auto* attack = GetAttackComponent();
         if (!attack || attack->GetTarget() != target) return;
         auto* draft = mDraft.Get();
@@ -408,7 +567,7 @@ namespace TowerDefense {
 
     void ATDGemini::HandleAnimNotify(const Core::FString& name) {
         const bool first = name == "AttackHit";
-        if ((!first && name != "StarEcho") || GetState() != EUnitState::Attack) return;
+        if (IsQuestionStunned() || (!first && name != "StarEcho") || GetState() != EUnitState::Attack) return;
         auto* attack = GetAttackComponent();
         if (!attack || !attack->GetTarget() || attack->GetTarget() != GetValidTarget()) return;
         FTransform muzzle;

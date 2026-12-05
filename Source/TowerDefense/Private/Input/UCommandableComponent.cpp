@@ -8,6 +8,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/AActor.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
@@ -93,6 +94,15 @@ namespace TowerDefense {
         return true;
     }
 
+    float UCommandableComponent::GetQuestionCooldown() const {
+        const auto* Coach{CoreUObject::Cast<ATDCoach>(GetOwner())};
+        return Coach ? Coach->GetQuestionCooldown() : 0.f;
+    }
+
+    bool UCommandableComponent::IsCoach() const {
+        return CoreUObject::Cast<ATDCoach>(GetOwner()) != nullptr;
+    }
+
     bool UCommandableComponent::TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
         const auto* Actor{Target.Get()};
         if (Actor == nullptr || Actor->IsPendingDestroy() || Actor->GetWorld() != GetWorld() || !CanIssueOrder()) {
@@ -104,6 +114,9 @@ namespace TowerDefense {
             return false;
         }
 
+        if (auto* coach = CoreUObject::Cast<ATDCoach>(GetOwner())) {
+            return coach->TryAsk(CoreUObject::Cast<ATDUnit>(Target.Get()));
+        }
         IssueCommand({ECommandType::Attack, {}, Target});
         return true;
     }

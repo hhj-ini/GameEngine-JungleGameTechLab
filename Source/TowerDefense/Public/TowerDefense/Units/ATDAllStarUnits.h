@@ -15,6 +15,44 @@ namespace Asset {
 
 namespace TowerDefense {
     UCLASS()
+    class ATDCoach : public TowerDefense::ATDUnit {
+        GENERATED_BODY()
+    public:
+        void BeginPlay() override;
+        void Tick(float DeltaTime) override;
+        void HandleCommand(const TowerDefense::FUnitCommand& Command) override;
+        float GetQuestionCooldown() const { return mQuestionCooldown; }
+        bool IsAsking() const { return mQuestionTarget.IsValid() && GetState() == EUnitState::Idle && !IsQuestionStunned(); }
+        bool TryAsk(TowerDefense::ATDUnit* Target);
+    protected:
+        bool UsesBasicAttack() const override { return false; }
+    private:
+        void HandleDeath(Engine::AActor* Killer) override;
+        void HandleAnimNotify(const Core::FString& Name) override;
+        CoreUObject::TObjectRef<TowerDefense::ATDUnit> mQuestionTarget{};
+        float mQuestionCooldown{};
+        void ShowAuraRange(bool Selected);
+        CoreUObject::TObjectRef<Engine::UStaticMeshComponent> mAuraRange{};
+    };
+
+    UCLASS()
+    class ATDCoachQuestion : public Engine::AActor {
+        GENERATED_BODY()
+    public:
+        bool InitializeDefaultComponents() override;
+        void Launch(const FVector& Origin, TowerDefense::ATDUnit& Target);
+        void Tick(float DeltaTime) override;
+    private:
+        CoreUObject::TObjectRef<TowerDefense::ATDUnit> mTarget{};
+        CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mGlyph{};
+        CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mWake{};
+        FVector mOrigin{};
+        float mDuration{};
+        float mElapsed{};
+        float mImpactRemaining{};
+    };
+
+    UCLASS()
     class ATDTrainee : public TowerDefense::ATDUnit {
         GENERATED_BODY()
     public:
@@ -38,6 +76,7 @@ namespace TowerDefense {
 
     protected:
         void PlayAttackMotion(TowerDefense::UAttackComponent& Attack) override;
+        void OnQuestionStun() override;
         bool EnableRagdoll() override;
 
     private:
@@ -82,6 +121,7 @@ namespace TowerDefense {
         void HandleDeath(Engine::AActor* Killer) override;
         void PlayAttackMotion(TowerDefense::UAttackComponent& Attack) override;
         void HandleAnimNotify(const Core::FString& Name) override;
+        void OnQuestionStun() override;
         void ClearReply();
         CoreUObject::TObjectRef<Engine::AActor> mReplyTarget{};
         CoreUObject::TObjectRef<Engine::UBillboardComponent> mDraft{};

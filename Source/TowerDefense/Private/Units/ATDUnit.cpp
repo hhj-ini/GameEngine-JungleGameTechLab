@@ -12,7 +12,9 @@
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "Asset/Animation/UAnimSequence.h"
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
@@ -289,11 +291,61 @@ namespace TowerDefense {
 
     }
 
+    float ATDUnit::GetBasicAttackRate() const {
+        return mInCoachAura ? Balance::CoachAuraAttackRate : 1.0f;
+    }
+
+    void ATDUnit::UpdateAttackClipRate() {
+        auto* Mesh{GetMesh()};
+        if (auto* Player{CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance())}) {
+            Player->SetPlayRate(Mesh->GetPlayRate() * GetBasicAttackRate());
+        }
+    }
+
+    void ATDUnit::UpdateCoachAura(float DeltaTime) {
+        const auto* Health{mHealth.Get()};
+        if (!Health || !UsesBasicAttack() || !mAttack.Get()) return;
+        const auto* Mode{Health->GetTeam() == ETeam::Ally && !Health->IsDead() ? ATDGameMode::Get(this) : nullptr};
+        const bool Inside{Mode && Mode->HasCoachAuraAt(GetActorLocation())};
+        mCoachEntryTime = std::max(0.0f, mCoachEntryTime - DeltaTime);
+        if (Inside == mInCoachAura) return;
+        mInCoachAura = Inside;
+        mCoachEntryTime = Inside ? 0.65f : 0.0f;
+        // 여럿이 한꺼번에 들어와도 한 번만 들리게 쿨다운을 둔다.
+        if (Inside) {
+            if (auto* Hud = CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()))
+                Hud->PlayUnitSound(L"Coach_AuraUp", GetActorLocation(), ETDSoundKind::Combat, 0.4f);
+        }
+        if (mOneShotPlaying && mCurrentAnimation == mAttackAnimation) UpdateAttackClipRate();
+    }
+
+    void ATDUnit::ApplyQuestionStun() {
+        if (IsSpawnTemplate() || GetState() == EUnitState::Dead) return;
+        mQuestionStunRemaining = 1.0f;
+        if (mMovementProvider) mMovementProvider->Stop(*this);
+        ConsumeMovementInputVector();
+        if (auto* movement = GetCharacterMovement()) movement->StopMovementImmediately();
+        mOneShotPlaying = false;
+        PlayAnimationAsset(mIdleAnimation, true);
+
+        OnQuestionStun();
+    }
+
     void TowerDefense::ATDUnit::Tick(float DeltaTime) {
         Engine::ACharacter::Tick(DeltaTime);
 
         if (mIsSpawnTemplate) {
             return;
+        }
+
+        UpdateCoachAura(DeltaTime);
+        if (IsQuestionStunned()) {
+            mQuestionStunRemaining -= DeltaTime;
+            if (IsQuestionStunned()) return;
+            if (mMovementProvider && (mState == EUnitState::Move || mState == EUnitState::Chase)) {
+                mMovementProvider->RequestMove(*this, mState == EUnitState::Move ? mMoveGoal : mChaseGoal);
+            }
+            PlayStateAnimation();
         }
 
         // 한 번 재생 애니(공격·피격)가 끝났으면 지금 상태의 반복 애니로 돌아갑니다.
@@ -805,6 +857,8 @@ namespace TowerDefense {
             return;
         }
 
+        if (IsQuestionStunned()) return;
+
         // 새 명령은 이전 AttackMove를 끝냅니다. AttackMove 자신만 아래에서 다시 켭니다.
         mAttackMoving = false;
 
@@ -1130,7 +1184,7 @@ namespace TowerDefense {
 
     void TowerDefense::ATDUnit::HandleAnimNotify(const Core::FString& Name) {
         // 칼이 닿는 프레임에서만 피해를 넣습니다. 그 사이에 상태가 바뀌었으면(목표가 도망감) 헛스윙입니다.
-        if (Name != AttackHitNotify || mState != TowerDefense::EUnitState::Attack) {
+        if (IsQuestionStunned() || Name != AttackHitNotify || mState != TowerDefense::EUnitState::Attack) {
             return;
         }
 
@@ -1144,7 +1198,7 @@ namespace TowerDefense {
         (void)Info;
 
         // 공격 동작 중에는 끊지 않습니다. 맞을 때마다 공격이 끊기면 계속 맞는 쪽이 한 번도 못 때립니다.
-        if (mState == TowerDefense::EUnitState::Dead || mOneShotPlaying) {
+        if (mState == TowerDefense::EUnitState::Dead || mOneShotPlaying || IsQuestionStunned()) {
             return;
         }
 
@@ -1152,6 +1206,7 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleDeath(Engine::AActor* Killer) {
+        mQuestionStunRemaining = 0;
         if (mMovementProvider != nullptr) {
             mMovementProvider->Stop(*this);
         }
@@ -1397,6 +1452,7 @@ namespace TowerDefense {
 
     void ATDUnit::PlayAttackMotion(UAttackComponent&) {
         PlayOneShot(mAttackAnimation);
+        if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
     }
 
     UAttackComponent* ATDUnit::GetAttackComponent() const {
@@ -1404,6 +1460,7 @@ namespace TowerDefense {
     }
 
     bool TowerDefense::ATDUnit::TryAcquireTarget() {
+        if (!UsesBasicAttack()) return false;
         const TowerDefense::UHealthComponent* Health{mHealth.Get()};
 
         if (Health == nullptr || mAttack.Get() == nullptr || mMovementProvider == nullptr) {

@@ -12,6 +12,7 @@
 #include "CoreUObject/Reflection/UClass.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/ATDProjectile.h"
+#include "TowerDefense/Units/ATDUnit.h"
 
 #include <algorithm>
 
@@ -24,7 +25,11 @@ namespace TowerDefense {
     void TowerDefense::UAttackComponent::Tick(float DeltaTime) 
     {
         Engine::UActorComponent::Tick(DeltaTime);
-        mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime, 0.0f);
+        if (mCooldownRemaining > 0) {
+            const auto* Unit{CoreUObject::Cast<ATDUnit>(GetOwner())};
+            const float Rate{Unit ? Unit->GetBasicAttackRate() : 1.0f};
+            mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime * Rate, 0.0f);
+        }
 
         // 대상 속도 추정: 같은 대상을 연속으로 보고 있으면 (위치 변화 / 시간)입니다.
         Engine::AActor* Target{ mTarget.Get() };

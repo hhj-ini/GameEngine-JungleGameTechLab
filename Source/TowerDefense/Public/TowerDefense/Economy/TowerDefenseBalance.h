@@ -18,6 +18,9 @@ namespace TowerDefense::Balance
         float MaxHPScale{ 1.0f };
     };
 
+    inline constexpr float CoachAuraRadius{5.0f};
+    inline constexpr float CoachAuraAttackRate{1.25f};
+
     inline constexpr Int32 TowerBuildCost{ 100 };
 
 

@@ -81,9 +81,13 @@ namespace TowerDefense {
         /**
          * @brief UCommandableComponent::OnCommand에서 불립니다. 명령에 맞게 상태를 바꿉니다.
          */
-        void HandleCommand(const TowerDefense::FUnitCommand& Command);
+        virtual void HandleCommand(const TowerDefense::FUnitCommand& Command);
 
         TowerDefense::EUnitState GetState() const;
+        void ApplyQuestionStun();
+        float GetBasicAttackRate() const;
+        float GetCoachEntryTimeRemaining() const { return mCoachEntryTime; }
+        bool IsQuestionStunned() const { return mQuestionStunRemaining > 0.0f; }
 
         /**
          * @brief 이동 방식을 정합니다. 기본은 NavMesh, 적 웨이브는 플로우 필드로 바꿀 수 있습니다.
@@ -117,6 +121,14 @@ namespace TowerDefense {
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
          */
         void SetState(TowerDefense::EUnitState State);
+        /**
+         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
+         */
+        void PlayOneShot(const Core::FString& Path);
+        /**
+         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
+         */
+        void FaceTarget(const Engine::AActor& Target);
         virtual void PlayAttackMotion(TowerDefense::UAttackComponent& Attack);
         /** 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다. */
         virtual void HandleDeath(Engine::AActor* Killer);
@@ -124,6 +136,8 @@ namespace TowerDefense {
         void SetCorpseLifeSpan(float Seconds) { mCorpseLifeSpan = Seconds; }
         TowerDefense::UAttackComponent* GetAttackComponent() const;
         Engine::AActor* GetValidTarget() const;
+        virtual void OnQuestionStun() {}
+        virtual bool UsesBasicAttack() const { return true; }
 
     private:
         /**
@@ -244,10 +258,6 @@ namespace TowerDefense {
          */
         bool PlayAnimationAsset(const Core::FString& Path, bool Looping);
 
-        /**
-         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
-         */
-        void PlayOneShot(const Core::FString& Path);
 
         /**
          * @brief 경로의 애니 시퀀스를 에셋 관리자에서 불러옵니다. 실패하면 nullptr입니다.
@@ -270,8 +280,6 @@ namespace TowerDefense {
          */
         void HandleDamaged(const TowerDefense::FDamageInfo& Info);
 
-
-
         /**
          * @brief 래그돌을 공격자 반대쪽으로 한 번 밉니다.
          * @details 언리얼은 광선이 맞은 뼈(HitInfo.BoneName)를 밉니다. 우리 공격은 광선이 없어 "공격자 쪽 가슴께"를 맞은 점으로 정하고,
@@ -279,10 +287,6 @@ namespace TowerDefense {
          */
         void PushRagdoll(const Engine::AActor& Killer);
 
-        /**
-         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
-         */
-        void FaceTarget(const Engine::AActor& Target);
 
         /**
          * @brief 메시를 캡슐 기준으로 mMeshYawOffset만큼 돌려 붙입니다. 모델의 앞이 엔진의 앞(+X)과 다를 때 맞춥니다.
@@ -349,6 +353,11 @@ namespace TowerDefense {
          * @brief 공격·피격처럼 한 번만 도는 애니가 재생 중이면 true입니다. 끝나면 상태 애니로 돌아갑니다.
          */
         bool mOneShotPlaying{};
+        float mQuestionStunRemaining{};
+        bool mInCoachAura{};
+        float mCoachEntryTime{};
+        void UpdateCoachAura(float DeltaTime);
+        void UpdateAttackClipRate();
 
         /**
          * @brief 지금 메시에 걸어 둔 애니 경로입니다. 같은 반복 애니를 매번 처음부터 다시 틀지 않으려고 기억합니다.
