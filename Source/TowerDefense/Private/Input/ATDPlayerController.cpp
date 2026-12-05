@@ -21,6 +21,9 @@ namespace TowerDefense {
             if (Core::FString{Kind.ClassName} == "ATDHealingTower") {
                 mHealTowerName = Kind.DisplayName;
                 mHealTowerCost = Kind.Cost;
+            } else if (Core::FString{Kind.ClassName} == "ATDDroneTower") {
+                mDroneTowerName = Kind.DisplayName;
+                mDroneTowerCost = Kind.Cost;
             }
         }
     }

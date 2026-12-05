@@ -116,8 +116,8 @@ namespace TowerDefense {
         bool SetTowerSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑 건설, 4 치유탑 건설
-        std::array<CoreUObject::TObjectRef<Engine::UButton>, 5> mCommandButtons{};
+        // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑 건설, 4 치유탑 건설, 5 벌레탑 건설
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, 6> mCommandButtons{};
         CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};
         float mHoverSeconds{};
         bool SetBuildInfo(const Core::FString& Text);
@@ -126,6 +126,9 @@ namespace TowerDefense {
         bool SetHealBuildInfo(const Core::FString& Text);
         bool SetHealBuildPrice(const Core::FString& Text);
         bool SetHealBuildEnabled(bool Enabled);
+        bool SetDroneBuildInfo(const Core::FString& Text);
+        bool SetDroneBuildPrice(const Core::FString& Text);
+        bool SetDroneBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
@@ -214,6 +217,14 @@ namespace TowerDefense {
         Core::FString mHealBuildPrice{};
         UPROPERTY(Transient, Setter = SetHealBuildEnabled, Meta = (LuaWritable = "true"))
         bool mHealBuildEnabled{true};
+
+        /** @brief 치유탑 건설 왼쪽 칸(7번)의 벌레탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        UPROPERTY(Transient, Setter = SetDroneBuildInfo, Meta = (LuaWritable = "true"))
+        Core::FString mDroneBuildInfo{};
+        UPROPERTY(Transient, Setter = SetDroneBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mDroneBuildPrice{};
+        UPROPERTY(Transient, Setter = SetDroneBuildEnabled, Meta = (LuaWritable = "true"))
+        bool mDroneBuildEnabled{true};
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};

@@ -97,6 +97,13 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Int32 mHealTowerCost{-1};
 
+        /** @brief 벌레탑 건설 버튼이 쓰는 이름과 비용입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mDroneTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mDroneTowerCost{-1};
+
         UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mAttackTargeting{};
 

@@ -59,6 +59,31 @@ namespace TowerDefense::Balance
         return &HealingTowerLevels[static_cast<std::size_t>(Level - 1)];
     }
 
+    // 자폭 벌레탑 단계입니다. Range는 적을 찾아 벌레를 내보내는 반경, Damage는 벌레 한 마리의 폭발 피해, Cooldown은 벌레 생산 간격(초)으로 읽습니다.
+    inline constexpr std::array<FTowerLevelStats, 3> DroneTowerLevels{ {
+        { 0,   8.0f,  30.0f, 4.0f, 1.0f },
+        { 80,  9.0f,  45.0f, 3.5f, 1.4f },
+        { 160, 10.0f, 65.0f, 3.0f, 1.8f },
+    } };
+
+    static_assert(DroneTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindDroneTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &DroneTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 자폭 벌레 공통 수치입니다(코드 이름은 Drone).
+    inline constexpr float DroneSpeed{ 4.0f };          // m/s. 내달릴 땐 1.4배, 멈칫하는 시간을 합치면 평균 약 4m/s입니다.
+    inline constexpr float DroneSplashRadius{ 1.5f };   // 폭발 반경(m)
+    inline constexpr float DroneLifetime{ 15.0f };      // 표적을 못 찾으면 이 시간 뒤 사라집니다.
+    inline constexpr Int32 DroneMaxActive{ 3 };         // 타워 하나가 동시에 띄우는 최대 수
+
     struct FTowerKind
     {
         const char* DisplayName{};
@@ -70,9 +95,10 @@ namespace TowerDefense::Balance
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
-    inline constexpr std::array<FTowerKind, 2> BuildableTowers{ {
+    inline constexpr std::array<FTowerKind, 3> BuildableTowers{ {
         { "경비탑", "ATDTower",        TowerBuildCost, 6.0f },
         { "치유탑", "ATDHealingTower", 120,            5.0f },
+        { "벌레탑", "ATDDroneTower",   150,            8.0f },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };
