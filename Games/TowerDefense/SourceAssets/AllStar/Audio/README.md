@@ -1,0 +1,12 @@
+# 올스타 유닛 사운드 원본
+
+## 게임에 넣은 소리
+
+`Content/Audio/Units/` 아래 전투 효과음은 `Candidates/_Converted`의 변환본을 이름만 바꿔 복사한 것이다.
+
+| 게임 파일 | 원본 | 출처 | 재생 위치 |
+|---|---|---|---|
+| `Claude/Claude_Charge_01.wav` | `MAGSpel_Anime Ability Charge 5.wav` 테이크 4 | Helton Yan (CC BY 4.0) | `ATDClaude::PlayAttackMotion` 가속 시작 |
+| `Claude/Claude_Stroke_01.wav` | `SWSH_Anime Fly 2.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaude::Tick` 획 발사 |
+| `Claude/Claude_Hit_01.wav` | `FGHTImpt_Anime Melee 2.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaudeStroke::FinishImpact` 명중 |
+| `Claude/Claude_Death_01.wav` | `EXPLDsgn_Anime Explosion 1.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaude::HandleDeath` |

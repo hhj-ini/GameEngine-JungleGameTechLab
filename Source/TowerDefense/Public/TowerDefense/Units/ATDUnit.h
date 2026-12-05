@@ -117,7 +117,13 @@ namespace TowerDefense {
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
          */
         void SetState(TowerDefense::EUnitState State);
+        virtual void PlayAttackMotion(TowerDefense::UAttackComponent& Attack);
+        /** 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다. */
+        virtual void HandleDeath(Engine::AActor* Killer);
+        virtual bool EnableRagdoll();
+        void SetCorpseLifeSpan(float Seconds) { mCorpseLifeSpan = Seconds; }
         TowerDefense::UAttackComponent* GetAttackComponent() const;
+        Engine::AActor* GetValidTarget() const;
 
     private:
         /**
@@ -215,10 +221,6 @@ namespace TowerDefense {
          */
         void UpdateAttack(float DeltaTime);
 
-        /**
-         * @brief 목표가 아직 살아 있는(월드에 남아 있는) 액터인지 확인합니다.
-         */
-        Engine::AActor* GetValidTarget() const;
 
         /**
          * @brief 목표 가장자리까지 수평 거리(m)입니다. 중심 거리에서 목표 반지름(캡슐 또는 상자 반폭)을 뺍니다. 높이 차이는 무시합니다.
@@ -268,16 +270,7 @@ namespace TowerDefense {
          */
         void HandleDamaged(const TowerDefense::FDamageInfo& Info);
 
-        /**
-         * @brief 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다.
-         */
-        void HandleDeath(Engine::AActor* Killer);
 
-        /**
-         * @brief 죽은 몸을 래그돌로 바꿉니다. 캡슐 충돌과 이동을 끄고, 물리 에셋의 뼈별 바디를 모두 시뮬레이션합니다.
-         * @return 시뮬레이션할 바디가 있어 래그돌이 켜졌으면 true. 물리 에셋이 없으면 false라 죽음 애니로 쓰러집니다.
-         */
-        bool EnableRagdoll();
 
         /**
          * @brief 래그돌을 공격자 반대쪽으로 한 번 밉니다.

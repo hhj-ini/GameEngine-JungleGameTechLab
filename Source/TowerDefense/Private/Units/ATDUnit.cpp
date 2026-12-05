@@ -1391,8 +1391,12 @@ namespace TowerDefense {
 
         if (Attack != nullptr && !mOneShotPlaying && Attack->CanAttack()) {
             Attack->BeginAttack(Target);
-            PlayOneShot(mAttackAnimation);
+            PlayAttackMotion(*Attack);
         }
+    }
+
+    void ATDUnit::PlayAttackMotion(UAttackComponent&) {
+        PlayOneShot(mAttackAnimation);
     }
 
     UAttackComponent* ATDUnit::GetAttackComponent() const {

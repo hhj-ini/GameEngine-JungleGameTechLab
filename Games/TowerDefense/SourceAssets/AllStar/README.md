@@ -36,6 +36,8 @@
 
 사망 시 Claude의 12획은 중심 바디에 각각 연결되어 따로 접힌다. Gemini는 네 꼭짓점이 중심 바디를 따라 휘어진다.
 
+Claude의 발사 클립을 열면 한 획이 정면으로 빠져나가는 모습을 볼 수 있다. 전투에서는 같은 클립의 회전과 조준 비율을 읽어 표적 방향으로 획을 돌린다. `StrokeRelease`(0.28초)에 탄이 분리되고 `StrokeReturn`(0.44초)에 본체의 획이 돌아온다. [충전 잔광](../../Content/Particles/ClaudeTrail.masset) · [발사 섬광](../../Content/Particles/ClaudeFlash.masset) · [투사체 리본](../../Content/Particles/ClaudeWake.masset)
+
 교육생 3종은 오른손 아래의 `Keyboard` 본에 키보드를 붙였다. 엄지는 키 면을 누르고 네 손가락은 가까운 가장자리를 감싼다. 전시맵과 애니메이션 에디터에서 같은 그립을 볼 수 있다. 교육생은 바디 15개와 관절 14개를 쓴다. 코치는 허리와 양쪽 쇄골을 추가해 바디 18개와 관절 17개를 쓴다. [교육생 클립과 물리 에셋](../../Content/Characters/Trainee)
 
 - **애니멀 히토리**는 14주차 `PhysicsProj/Content/Maps/PelicanValley.masset`의 Animal Hitori 컴포넌트에서 가져왔다. 공유용 ZIP에는 원본 Macaw 에셋, 머티리얼과 셰이더, 애니메이션 6종을 포함한 FBX, 사용 안내가 들어 있다. [공유용 ZIP](AnimalHitori/AnimalHitori_Week14.zip) · [모습](AnimalHitori/Preview.jpg)

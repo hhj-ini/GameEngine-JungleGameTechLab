@@ -1,4 +1,7 @@
 #include "TowerDefense/Units/ATDAllStarUnits.h"
+#include "Asset/Animation/UAnimSequence.h"
+#include "Asset/FAssetManager.h"
+#include "Engine/Component/UStaticMeshComponent.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
@@ -8,6 +11,10 @@
 #include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/UWorld.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
 
 namespace TowerDefense {
     namespace {
@@ -21,6 +28,28 @@ namespace TowerDefense {
             {"Maps/AllStarShowcase/Rigged/GameLab/GameLab", "게임랩 교육생", "UI/Portraits/GameLab.png"},
             {"Maps/AllStarShowcase/Rigged/TechLab/TechLab", "테크랩 교육생", "UI/Portraits/TechLab.png"}
         };
+        constexpr const char* ClaudeHotStroke = "Materials/ChargeLight.masset";
+        const FVector ClaudePivot{0, 0, 0.90f};
+        // 로고에서 떼어 낸 획의 원점과 끝점(로고 로컬 좌표).
+        const FVector ClaudeRayCenter{-0.28497f, -0.18452f, 1.46809f};
+        const FVector ClaudeRayTip{-0.43641f, -0.18752f, 1.78928f};
+        // 원본 로고 평면의 법선. FBX 자체에 18도 기울기가 들어 있다.
+        const FVector ClaudeFront{0, -0.95106f, -0.30902f};
+
+        Index_t FindTrack(const Asset::UAnimSequence* clip, const char* name) {
+            if (!clip) return InvalidIndex;
+            const auto& tracks = clip->GetDataModel().GetBoneAnimationTracks();
+            for (Index_t i = 0; i < static_cast<Index_t>(tracks.size()); ++i) {
+                if (tracks[i].mName == name) return i;
+            }
+            return InvalidIndex;
+        }
+
+        float RotorTravel(const Asset::UAnimSequence& clip, Index_t track, float from, float to) {
+            return clip.GetRootTrackTransform(track, from).mRotation.AngularDistance(
+                clip.GetRootTrackTransform(track, to).mRotation);
+        }
+
         Engine::UParticleSystemComponent* AddEffect(Engine::AActor& unit, const char* name, const char* path) {
             auto part = CoreUObject::NewObject<Engine::UParticleSystemComponent>();
             auto* effect = part.get();
@@ -33,7 +62,7 @@ namespace TowerDefense {
         }
 
         // 화면 밖 유닛의 타격음은 생략된다. 종류별 규칙은 ETDSoundKind에 있다.
-        void PlayBattleCue(ATDUnit& unit, const wchar_t* clip, ETDSoundKind kind = ETDSoundKind::Combat) {
+        void PlayBattleCue(Engine::AActor& unit, const wchar_t* clip, ETDSoundKind kind = ETDSoundKind::Combat) {
             if (auto* hud = CoreUObject::Cast<ATDBattlefieldHUD>(unit.GetWorld()->GetHUD())) {
                 hud->PlayUnitSound(clip, unit.GetActorLocation(), kind);
             }
@@ -80,6 +109,184 @@ namespace TowerDefense {
             hit.mLocation = target->GetActorLocation() + towardTrainee * 0.48f + FVector{0, 0, 0.15f};
             effect->SetTransform(hit);
             effect->ActivateSystem(true);
+        }
+    }
+
+    void ATDClaude::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"Claude_Death");
+        ATDUnit::HandleDeath(killer);
+    }
+
+    ATDClaude::ATDClaude() {
+        SetCorpseLifeSpan(10.0f);
+    }
+
+    bool ATDClaude::InitializeDefaultComponents() {
+        if (!ATDUnit::InitializeDefaultComponents()) return false;
+        auto* mesh = GetMesh();
+        mesh->SetMeshPath("Characters/Claude/Claude.masset");
+        mesh->SetSkeletonPath("Characters/Claude/Claude_Skeleton.masset");
+        return true;
+    }
+
+    void ATDClaude::BeginPlay() {
+        ATDUnit::BeginPlay();
+        if (IsSpawnTemplate()) return;
+        auto* mesh = GetMesh();
+        mStrokeBone = mesh->GetBoneIndex("Stroke");
+        FTransform bind;
+        if (mesh->GetBoneWorldTransform(mStrokeBone, bind)) {
+            mStrokeBindRotation = bind.GetRelativeTransform(mesh->GetTransform()).mRotation;
+        }
+        mTrail = AddEffect(*this, "SpinTrail", "Particles/ClaudeTrail.masset");
+        mFlash = AddEffect(*this, "ReleaseFlash", "Particles/ClaudeFlash.masset");
+        if (auto* assets = GetWorld()->GetAssets()) {
+            Core::FString error;
+            mIdleClip = assets->LoadAnimSequence("Characters/Claude/Animations/Claude_Anim_ClaudeRig_Idle.masset", error);
+            mCastClip = assets->LoadAnimSequence("Characters/Claude/Animations/Claude_Anim_ClaudeRig_StrokeCast.masset", error);
+            mIdleRotor = FindTrack(mIdleClip.Get(), "Rotor");
+            mCastRotor = FindTrack(mCastClip.Get(), "Rotor");
+            mAimBlend = FindTrack(mCastClip.Get(), "AimBlend");
+            if (auto* clip = mCastClip.Get()) {
+                for (const auto& event : clip->GetNotifies()) {
+                    if (event.mName == "StrokeRelease") mReleaseAt = static_cast<float>(event.mTime);
+                    if (event.mName == "StrokeReturn") mReturnAt = static_cast<float>(event.mTime);
+                }
+            }
+        }
+        if (auto* attack = GetAttackComponent()) {
+            attack->SetProjectileClass(ATDClaudeStroke::StaticClass());
+        }
+    }
+
+    void ATDClaude::PlayAttackMotion(UAttackComponent& attack) {
+        if (!mCastClip.Get() || mCastRotor == InvalidIndex || mAimBlend == InvalidIndex || mReleaseAt <= 0) {
+            attack.Fire();
+            return;
+        }
+        mShotTarget = attack.GetTarget();
+        mWindup = mReleaseAt;
+        mRayReturnDelay = 0;
+        PlayBattleCue(*this, L"Claude_Charge");
+        GetMesh()->SetSlotMaterialPath(1, ClaudeHotStroke);
+        if (auto* trail = mTrail.Get()) trail->ActivateSystem(true);
+    }
+
+    bool ATDClaude::EnableRagdoll() {
+        mWindup = 0;
+        if (auto* trail = mTrail.Get()) trail->DeactivateSystem();
+        GetMesh()->SetSlotMaterialPath(1, "");
+        GetMesh()->ResetPose();
+        return ATDUnit::EnableRagdoll();
+    }
+
+    void ATDClaude::Tick(float dt) {
+        ATDUnit::Tick(dt);
+        if (IsSpawnTemplate() || GetState() == EUnitState::Dead || mStrokeBone == InvalidIndex) return;
+        auto* logo = GetMesh();
+
+        constexpr float pi = std::numbers::pi_v<float>;
+        bool release = false;
+        mRayReturnDelay = std::max(0.0f, mRayReturnDelay - dt);
+        float turn = 0;
+        float draw = 0;
+        if (mWindup > 0) {
+            if (GetState() != EUnitState::Attack || !mShotTarget.Get() || GetValidTarget() != mShotTarget.Get()) {
+                mWindup = 0;
+            } else {
+                const float before = mReleaseAt - mWindup;
+                mWindup = std::max(0.0f, mWindup - dt);
+                const float elapsed = mReleaseAt - mWindup;
+                const auto& clip = *mCastClip.Get();
+                turn = RotorTravel(clip, mCastRotor, before, elapsed);
+                draw = std::clamp(clip.GetRootTrackTransform(mAimBlend, elapsed).mScale.x - 1.0f, 0.0f, 1.0f);
+                release = mWindup <= 0;
+            }
+            if (mWindup <= 0) {
+                if (auto* trail = mTrail.Get()) trail->DeactivateSystem();
+                logo->SetSlotMaterialPath(1, "");
+            }
+        }
+
+        if (mWindup == 0 && !release && mIdleRotor != InvalidIndex) {
+            const auto& idle = *mIdleClip.Get();
+            const float next = std::fmod(mIdleTime + dt, static_cast<float>(idle.GetPlayLength()));
+            turn = RotorTravel(idle, mIdleRotor, mIdleTime, next);
+            mIdleTime = next;
+        }
+        mAngle = std::fmod(mAngle + turn, 2 * pi);
+        // 전방으로 향하면서 RTS 카메라에서도 획이 읽히도록 정면을 위로 30도 든다.
+        const FQuat faceForward{FRotator{0, 90, 0}};
+        const FQuat tilt{FVector{1, 0, 0}, -48.0f * pi / 180.0f};
+        const FQuat spin{ClaudeFront, mAngle};
+        FTransform pose;
+        pose.mScale = {0.78f, 0.78f, 0.78f};
+        pose.mRotation = GetActorTransform().mRotation * faceForward * tilt * spin;
+        const FVector center = GetActorLocation() + FVector{0, 0, 0.22f};
+        pose.mLocation = center - pose.TransformVector(ClaudePivot);
+        logo->SetTransform(pose);
+        FTransform rayPose = pose;
+        rayPose.mLocation = pose.TransformPosition(ClaudeRayCenter);
+        if (draw > 0) {
+            // 회전이 멈춘 뒤 한 획만 로고 앞에 빼서, 날아갈 방향으로 먼저 겨눈다.
+            const FVector toTarget = mShotTarget.Get()->GetActorLocation() - center;
+            const FVector heading = toTarget.Normalized();
+            const FVector ready = center + heading * std::min(0.86f, toTarget.Length() * 0.40f);
+            rayPose.mLocation = rayPose.mLocation.Lerp(ready, draw);
+            const FQuat localAxis = (ClaudeRayTip - ClaudeRayCenter).Rotation().Quaternion();
+            rayPose.mRotation = pose.mRotation.Slerp(heading.Rotation().Quaternion() * localAxis.Inverse(), draw);
+        }
+        if (release) {
+            GetAttackComponent()->FireFrom(rayPose.mLocation);
+            PlayBattleCue(*this, L"Claude_Stroke");
+            if (auto* flash = mFlash.Get()) {
+                flash->SetTransform(rayPose);
+                flash->ActivateSystem(true);
+            }
+            mRayReturnDelay = std::max(0.0f, mReturnAt - mReleaseAt);
+        }
+        const bool poseStroke = draw > 0 || mRayReturnDelay > 0;
+        FTransform root;
+        if ((poseStroke || mStrokePosed) && logo->GetBoneWorldTransform(0, root)) {
+            FTransform stroke = rayPose;
+            stroke.mRotation = rayPose.mRotation * mStrokeBindRotation;
+            if (mRayReturnDelay > 0) stroke.mScale *= .001f;
+            auto locals = logo->GetPose().GetLocalTransforms();
+            locals[mStrokeBone] = stroke.GetRelativeTransform(root).ToMatrix();
+            logo->SetAnimatedLocalPose(std::move(locals));
+            mStrokePosed = poseStroke;
+        }
+        if (auto* trail = mTrail.Get()) {
+            FTransform tip;
+            tip.mLocation = rayPose.TransformPosition(ClaudeRayTip - ClaudeRayCenter);
+            trail->SetTransform(tip);
+        }
+    }
+
+    void ATDClaudeStroke::FinishImpact(bool hit) {
+        if (hit) PlayBattleCue(*this, L"Claude_Hit");
+        ATDProjectile::FinishImpact(hit);
+    }
+
+    bool ATDClaudeStroke::InitializeDefaultComponents() {
+        if (!ATDProjectile::InitializeDefaultComponents()) return false;
+        auto* mesh = GetMeshComponent();
+        mesh->SetMeshPath("Meshes/ClaudeStroke.masset");
+        mesh->SetMaterialPath(""); // 기본 투사체의 재질을 해제해 획 메시의 발광 재질을 사용한다.
+        mesh->SetTransform(FTransform{});
+        return true;
+    }
+
+    void ATDClaudeStroke::Launch(Engine::AActor* target, const FVector& aimPoint, const FDamageInfo& info, float splash, ETeam team) {
+        ATDProjectile::Launch(target, aimPoint, info, splash, team);
+        FTransform pose = GetActorTransform();
+        pose.mRotation = (aimPoint - pose.mLocation).Rotation().Quaternion();
+        SetActorTransform(pose);
+        if (auto* wake = AddEffect(*this, "StrokeWake", "Particles/ClaudeWake.masset")) {
+            pose.mLocation += pose.mRotation.RotateVector({-0.30f, 0, 0});
+            wake->SetTransform(pose);
+            wake->SetAttachParent(GetRootComponent());
+            wake->ActivateSystem(true);
         }
     }
 }

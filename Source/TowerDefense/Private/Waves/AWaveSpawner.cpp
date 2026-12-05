@@ -34,7 +34,7 @@ namespace TowerDefense {
         }
 
         // 1) 빈 유닛을 만듭니다. 언리얼 SpawnActorDeferred처럼 BeginPlay는 FinishSpawning까지 미룹니다.
-        auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(TowerDefense::ATDUnit::StaticClass()))};
+        auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(Template->GetClass()))};
 
         if (Unit == nullptr) {
             return nullptr;
