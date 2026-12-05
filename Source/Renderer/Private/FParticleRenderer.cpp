@@ -14,6 +14,79 @@ namespace Renderer {
 
         constexpr Uint32 DefaultTextureSize{64};
 
+        constexpr Uint32 NoiseTextureSize{256};
+
+        /**
+         * @brief ParticleCommon.hlsli의 노이즈 텍스처·샘플러 슬롯이며, 다른 패스가 쓰지 않는 번호입니다.
+         */
+        constexpr UINT NoiseTextureSlot{21};
+
+        constexpr UINT WrapSamplerSlot{10};
+
+        /**
+         * @brief 격자 한 점의 0~1 난수입니다. 실행할 때마다 같은 값입니다.
+         */
+        float LatticeValue(Uint32 X, Uint32 Y, Uint32 Period) {
+            Uint32 Hash{X * 374761393u + Y * 668265263u + Period * 2246822519u};
+
+            Hash = (Hash ^ (Hash >> 13)) * 1274126177u;
+            Hash ^= Hash >> 16;
+
+            return static_cast<float>(Hash & 0xFFFFu) / 65535.0f;
+        }
+
+        /**
+         * @brief 격자를 반복하는 값 노이즈를 여러 크기로 겹친 뒤, 값이 0~255에 고르게 퍼지도록 순위로 바꿉니다.
+         * @details 고르게 퍼져 있어야 잘라 내는 비율이 지워지는 넓이와 비례합니다.
+         */
+        Core::TArray<Uint8> MakeNoisePixels() {
+            constexpr Uint32 Count{NoiseTextureSize * NoiseTextureSize};
+            Core::TArray<std::pair<float, Uint32>> Values(Count);
+
+            for (Uint32 Y{}; Y < NoiseTextureSize; ++Y) {
+                for (Uint32 X{}; X < NoiseTextureSize; ++X) {
+                    float Value{};
+                    float Amplitude{1.0f};
+
+                    for (Uint32 Period{4}; Period <= 32; Period *= 2) {
+                        const float PositionX{static_cast<float>(X * Period) / static_cast<float>(NoiseTextureSize)};
+                        const float PositionY{static_cast<float>(Y * Period) / static_cast<float>(NoiseTextureSize)};
+                        const Uint32 Left{static_cast<Uint32>(PositionX)};
+                        const Uint32 Top{static_cast<Uint32>(PositionY)};
+                        const auto Ease{[](float T) {
+                            return T * T * T * (T * (T * 6.0f - 15.0f) + 10.0f);
+                        }};
+                        const float BlendX{Ease(PositionX - static_cast<float>(Left))};
+                        const float BlendY{Ease(PositionY - static_cast<float>(Top))};
+                        const Uint32 Right{(Left + 1) % Period};
+                        const Uint32 Bottom{(Top + 1) % Period};
+                        const float Upper{std::lerp(LatticeValue(Left, Top, Period), LatticeValue(Right, Top, Period), BlendX)};
+                        const float Lower{std::lerp(LatticeValue(Left, Bottom, Period), LatticeValue(Right, Bottom, Period), BlendX)};
+
+                        Value += std::lerp(Upper, Lower, BlendY) * Amplitude;
+                        Amplitude *= 0.55f;
+                    }
+
+                    Values[Y * NoiseTextureSize + X] = {Value, Y * NoiseTextureSize + X};
+                }
+            }
+
+            std::ranges::sort(Values);
+
+            Core::TArray<Uint8> Pixels(static_cast<Index_t>(Count) * 4, Uint8{255});
+
+            for (Uint32 Rank{}; Rank < Count; ++Rank) {
+                const Index_t Offset{static_cast<Index_t>(Values[Rank].second) * 4};
+                const Uint8 Level{static_cast<Uint8>(Rank / (Count / 256))};
+
+                Pixels[Offset] = Level;
+                Pixels[Offset + 1] = Level;
+                Pixels[Offset + 2] = Level;
+            }
+
+            return Pixels;
+        }
+
         /**
          * @brief 파티클이 이보다 적은 묶음은 256칸을 두 번 세는 것보다 비교 정렬이 쌉니다.
          */
@@ -67,7 +140,10 @@ namespace Renderer {
         D3D11_SAMPLER_DESC TrailSampler{Sampler};
         TrailSampler.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
 
-        if (!mConstants.Create(Device, Error) || FAILED(Device->CreateSamplerState(&Sampler, mSampler.GetAddressOf())) || FAILED(Device->CreateSamplerState(&TrailSampler, mTrailSampler.GetAddressOf()))) {
+        D3D11_SAMPLER_DESC WrapSampler{TrailSampler};
+        WrapSampler.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+
+        if (!mConstants.Create(Device, Error) || FAILED(Device->CreateSamplerState(&Sampler, mSampler.GetAddressOf())) || FAILED(Device->CreateSamplerState(&TrailSampler, mTrailSampler.GetAddressOf())) || FAILED(Device->CreateSamplerState(&WrapSampler, mWrapSampler.GetAddressOf()))) {
             return false;
         }
 
@@ -100,6 +176,12 @@ namespace Renderer {
 
         mDefaultTexture = MakeTexture(false);
         mDefaultTrailTexture = MakeTexture(true);
+        mNoiseTexture = CoreUObject::NewObject<Asset::UTexture2D>();
+
+        // 노이즈 값은 색이 아니라 수치라 sRGB 변환 없이 읽습니다.
+        if (!mNoiseTexture->SetPixels(NoiseTextureSize, NoiseTextureSize, Asset::ETextureFormat::RGBA8, MakeNoisePixels()) || !mNoiseTexture->SetSRGB(false) || !mNoiseTexture->CreateResources(Device)) {
+            return false;
+        }
 
         return mDefaultTexture != nullptr && mDefaultTrailTexture != nullptr;
     }
@@ -177,7 +259,7 @@ namespace Renderer {
             }
         }
 
-        if (mTrailScratch.empty() || !BindCommon(Context, Batch.mMaterial.Get(), View, {1.0f, 1.0f, 1.0f, 1.0f}, true)) {
+        if (mTrailScratch.empty() || !BindCommon(Context, Batch.mMaterial.Get(), View, {1.0f, 1.0f, 1.0f, 1.0f}, Batch.mEffect, true)) {
             return false;
         }
 
@@ -193,9 +275,7 @@ namespace Renderer {
         Context->Draw(static_cast<UINT>(mTrailScratch.size()), 0);
         Renderer::RendererStats::Triangles.Add(static_cast<double>(mTrailScratch.size() / 3));
 
-        ID3D11ShaderResourceView* Empty{};
-
-        Context->PSSetShaderResources(0, 1, &Empty);
+        UnbindTextures(Context);
         RenderCore::TStructuredBuffer<FTrailVertex, RenderCore::EBufferUpdate::Dynamic>::Unbind(Context, RenderCore::EShaderStage::Vertex, 1);
 
         return true;
@@ -209,7 +289,7 @@ namespace Renderer {
         const float Horizontal{static_cast<float>(std::max<Uint32>(Batch.mSubImagesHorizontal, 1))};
         const float Vertical{static_cast<float>(std::max<Uint32>(Batch.mSubImagesVertical, 1))};
 
-        if (!BindCommon(Context, Batch.mMaterial.Get(), View, {Horizontal, Vertical, 1.0f / Horizontal, 1.0f / Vertical}, false)) {
+        if (!BindCommon(Context, Batch.mMaterial.Get(), View, {Horizontal, Vertical, 1.0f / Horizontal, 1.0f / Vertical}, Batch.mEffect, false)) {
             return false;
         }
 
@@ -233,19 +313,17 @@ namespace Renderer {
         Context->DrawInstanced(6, static_cast<UINT>(Instances.size()), 0, 0);
         Renderer::RendererStats::Triangles.Add(2.0 * static_cast<double>(Instances.size()));
 
-        ID3D11ShaderResourceView* Empty{};
-
-        Context->PSSetShaderResources(0, 1, &Empty);
+        UnbindTextures(Context);
         RenderCore::TStructuredBuffer<Engine::FParticleSpriteInstance, RenderCore::EBufferUpdate::Dynamic>::Unbind(Context, RenderCore::EShaderStage::Vertex, 1);
 
         return true;
     }
 
     std::size_t Renderer::FParticleRenderer::GetResourceBytes() const {
-        return sizeof(FConstants) + mInstances.GetResourceBytes() + mTrailVertices.GetResourceBytes() + (mDefaultTexture != nullptr ? mDefaultTexture->GetResourceBytes() : 0) + (mDefaultTrailTexture != nullptr ? mDefaultTrailTexture->GetResourceBytes() : 0);
+        return sizeof(FConstants) + mInstances.GetResourceBytes() + mTrailVertices.GetResourceBytes() + (mDefaultTexture != nullptr ? mDefaultTexture->GetResourceBytes() : 0) + (mDefaultTrailTexture != nullptr ? mDefaultTrailTexture->GetResourceBytes() : 0) + (mNoiseTexture != nullptr ? mNoiseTexture->GetResourceBytes() : 0);
     }
 
-    bool Renderer::FParticleRenderer::BindCommon(ID3D11DeviceContext* Context, Asset::UMaterial* Material, const Engine::FSceneView& View, const FVector4& SubImageSize, bool Trail) {
+    bool Renderer::FParticleRenderer::BindCommon(ID3D11DeviceContext* Context, Asset::UMaterial* Material, const Engine::FSceneView& View, const FVector4& SubImageSize, const Engine::FParticleUVEffect& Effect, bool Trail) {
         Microsoft::WRL::ComPtr<ID3D11Device> Device{};
 
         Context->GetDevice(Device.GetAddressOf());
@@ -269,6 +347,26 @@ namespace Renderer {
         Constants.mCameraRight = {View.mView(0, 0), View.mView(1, 0), View.mView(2, 0), 0.0f};
         Constants.mCameraUp = {View.mView(0, 1), View.mView(1, 1), View.mView(2, 1), 0.0f};
         Constants.mSubImageSize = SubImageSize;
+
+        Asset::UTexture2D* Noise{};
+
+        if (Effect.mEnabled) {
+            Noise = mNoiseTexture.get();
+
+            if (Asset::UMaterial* Custom{Effect.mNoiseMaterial.Get()}; Custom != nullptr && Custom->CreateResources(Device.Get(), Context)) {
+                Asset::UTexture2D* CustomTexture{Custom->GetBaseColorTexture()};
+
+                if (CustomTexture != nullptr && (CustomTexture->HasResources() || CustomTexture->CreateResources(Device.Get()))) {
+                    Noise = CustomTexture;
+                }
+            }
+
+            Constants.mTextureTransform = {Effect.mTiling.x, Effect.mTiling.y, Effect.mOffset.x, Effect.mOffset.y};
+            Constants.mNoiseTransform = {Effect.mNoiseTiling.x, Effect.mNoiseTiling.y, Effect.mNoiseOffset.x, Effect.mNoiseOffset.y};
+            Constants.mNoiseEffect = {Effect.mDistortion, Effect.mBrightness, Effect.mErosion, Effect.mSoftness};
+            Constants.mNoiseFlags = {1.0f, Effect.mWrapTexture ? 1.0f : 0.0f, Effect.mDissolveWithAlpha ? 1.0f : 0.0f, Effect.mRandomOffset ? 1.0f : 0.0f};
+        }
+
         mConstants.Update(Context, Constants);
 
         ID3D11ShaderResourceView* Resource{Texture->GetShaderResourceView()};
@@ -280,7 +378,22 @@ namespace Renderer {
         Context->PSSetShaderResources(0, 1, &Resource);
         Context->PSSetSamplers(0, 1, &Sampler);
 
+        if (Noise != nullptr) {
+            ID3D11ShaderResourceView* NoiseResource{Noise->GetShaderResourceView()};
+            ID3D11SamplerState* Wrap{mWrapSampler.Get()};
+
+            Context->PSSetShaderResources(NoiseTextureSlot, 1, &NoiseResource);
+            Context->PSSetSamplers(WrapSamplerSlot, 1, &Wrap);
+        }
+
         return true;
+    }
+
+    void Renderer::FParticleRenderer::UnbindTextures(ID3D11DeviceContext* Context) {
+        ID3D11ShaderResourceView* Empty{};
+
+        Context->PSSetShaderResources(0, 1, &Empty);
+        Context->PSSetShaderResources(NoiseTextureSlot, 1, &Empty);
     }
 
     void Renderer::FParticleRenderer::AppendStrip(std::span<const Engine::FParticleTrailPoint> Points, Uint32 Sheets, const Engine::FSceneView& View) {

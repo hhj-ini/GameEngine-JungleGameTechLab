@@ -345,6 +345,17 @@ namespace Editor {
          */
         bool DrawAssetPicker(const char* Label, Core::FString& Path, Asset::EAssetType Type, const char* EmptyLabel, const Core::FString& InheritedPath = {}, bool IncludeMaterialInstances = false);
 
+        /**
+         * @brief 선택한 본 부착 컴포넌트가 따라갈 수 있는 본 이름 목록입니다. 대상이 없으면 비어 있습니다.
+         */
+        Core::TArray<Core::FString> GatherSelectedBoneNames() const;
+
+        /**
+         * @brief 본 이름 선택 목록을 표시합니다.
+         * @return 선택이 바뀌면 true입니다.
+         */
+        bool DrawBonePicker(const char* Label, Core::FString& BoneName, const Core::TArray<Core::FString>& Bones);
+
     private:
 
         /**

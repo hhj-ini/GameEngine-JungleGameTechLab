@@ -104,6 +104,7 @@ namespace Engine {
         Batch.mMaterial = mComponent->ResolveMaterial(Required.GetMaterialPath());
         Batch.mSortMode = Required.GetSortMode();
         Batch.mSheets = mBeamTypeData->GetSheets();
+        FillUVEffect(Batch.mEffect);
 
         for (Int32 Index{}; Index < mActiveParticles; ++Index) {
             const Uint8* Base{mParticleData + static_cast<Index_t>(mParticleIndices[Index]) * static_cast<Index_t>(mParticleStride)};
