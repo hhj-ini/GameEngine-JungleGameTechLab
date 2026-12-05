@@ -78,11 +78,12 @@ namespace TowerDefense {
         mLaunched = false;
         mInfo.HitLocation = mAimPoint;
 
+        bool Hit{true};
         if (mSplashRadius > 0.0f) {
             TowerDefense::Combat::ApplyRadialDamage(this, mAimPoint, mSplashRadius, mHitTeam, mInfo);
         }
         else {
-            bool Hit{ false };
+            Hit = false;
             Engine::AActor* Target{ mTarget.Get() };
             const TowerDefense::UHealthComponent* Health{ TowerDefense::Combat::FindHealth(Target) };
 
@@ -100,6 +101,10 @@ namespace TowerDefense {
             UE_LOG(LogTemp, Log, "[Projectile] {} {}", Instigator != nullptr ? Instigator->GetName() : Core::FString{ "?" }, Hit ? "hit" : "miss");
         }
 
+        FinishImpact(Hit);
+    }
+
+    void ATDProjectile::FinishImpact(bool) {
         Destroy();
     }
 
