@@ -289,6 +289,10 @@ local function toggleStateText()
     end
 end
 
+-- 우클릭 이동 명령 소리입니다. 유닛마다가 아니라 명령 한 번에 한 번만 냅니다(RTS의 "명령 확인" 소리). (B)
+local moveOrderSound = "Audio/Move.wav"
+local moveOrderVolume = 0.8
+
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued = 0
@@ -327,6 +331,9 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             markerRemaining = 0
             reportOrder("집중 공격", issued, target)
         else
+            if not attackMove then
+                Audio.PlaySound(moveOrderSound, moveOrderVolume)
+            end
             showMoveMarker(target)
             reportOrder(attackMove and "공격 이동 명령" or "이동 명령", issued)
         end
