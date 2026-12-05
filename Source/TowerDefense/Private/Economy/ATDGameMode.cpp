@@ -301,10 +301,30 @@ namespace TowerDefense {
         if (Base->GetTeam() == TowerDefense::ETeam::Ally) {
             mAllyBase = Base;
             Base->GetOnDeath().AddDynamic(this, &TowerDefense::ATDGameMode::HandleAllyBaseDeath);
+            Base->GetOnDamaged().AddDynamic(this, &TowerDefense::ATDGameMode::HandleAllyBaseDamaged);
         } else if (Base->GetTeam() == TowerDefense::ETeam::Enemy) {
             mEnemyBase = Base;
             Base->GetOnDeath().AddDynamic(this, &TowerDefense::ATDGameMode::HandleEnemyBaseDeath);
         }
+    }
+
+    void TowerDefense::ATDGameMode::HandleAllyBaseDamaged(const TowerDefense::FDamageInfo& Info) {
+        (void)Info;
+        const Engine::UWorld* World{GetWorld()};
+
+        if (World == nullptr || IsGameOver() || mBaseAlertSound.empty()) {
+            return;
+        }
+
+        // RTS의 "기지가 공격받고 있습니다": 계속 맞아도 쿨다운마다 한 번만 울려야 경고가 소음이 되지 않습니다.
+        const float Now{World->GetTimeSeconds()};
+
+        if (Now - mLastBaseAlertTime < mBaseAlertCooldown) {
+            return;
+        }
+
+        mLastBaseAlertTime = Now;
+        Engine::FSoundPlayer::PlaySound2D(World, mBaseAlertSound, 1.0f, Engine::ESoundKind::Alert);
     }
 
     TowerDefense::UHealthComponent* TowerDefense::ATDGameMode::GetBase(TowerDefense::ETeam Team) const {

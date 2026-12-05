@@ -135,11 +135,25 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Sound")
         Core::FString mVictorySound{"Audio/Win.wav"};
 
+        /**
+         * @brief 아군 본진이 맞을 때 내는 알림 소리(Alert 종류)입니다. 비어 있으면 내지 않습니다.
+         * @details 계속 맞아도 mBaseAlertCooldown초에 한 번만 냅니다. 예: 0초 첫 피격 → 울림, 5초 → 조용, 20초 → 다시 울림.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mBaseAlertSound{"Audio/BaseAlert.wav"};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        float mBaseAlertCooldown{20.0f};
+
+        /** @brief 마지막으로 본진 알림을 낸 월드 시간(초)입니다. 처음에는 바로 울리도록 아주 옛날로 둡니다. */
+        float mLastBaseAlertTime{-1000.0f};
+
         // 타워끼리 떨어져야 하는 최소 거리
         UPROPERTY(Edit, Serialize, Category = "Economy")
         float mTowerSpacing{ 1.0f };    
 
         void HandleAllyBaseDeath(Engine::AActor* Killer);
+        void HandleAllyBaseDamaged(const TowerDefense::FDamageInfo& Info);
         void HandleEnemyBaseDeath(Engine::AActor* Killer);
 
         // 전투 대상 배열
