@@ -71,8 +71,21 @@ namespace TowerDefense {
         /** @brief 미리보기와 확정 시 같은 셀 중심을 사용합니다. W가 1이면 설치를 요청합니다. */
         bool UpdatePlacement(const FVector4& Cell);
 
+        /** @brief 건설할 타워를 Balance::BuildableTowers의 다음 종류로 바꿉니다. 설치 중이면 미리보기도 바뀝니다. */
+        bool RequestTowerCycle(bool Requested);
+
     private:
         bool SetAttackTargeting(bool Active);
+        void ApplyTowerKind();
+
+        // Balance::BuildableTowers에서 지금 고른 타워 번호입니다.
+        Int32 mTowerIndex{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mTowerName{};
+
+        UPROPERTY(Transient, Setter = RequestTowerCycle, Meta = (LuaWritable = "true"))
+        bool mTowerCycleRequested{};
 
         UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mAttackTargeting{};

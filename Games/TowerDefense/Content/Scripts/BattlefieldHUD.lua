@@ -129,7 +129,7 @@ local function upgradeStats(building, attack)
     end
     if attack and attack:IsValid() then
         compare("사거리", attack:GetProperty("Range"), building:GetProperty("NextRange"))
-        compare("공격력", attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
+        compare(building:GetProperty("PowerLabel"), attack:GetProperty("Damage"), building:GetProperty("NextDamage"))
     end
     return table.concat(parts, "   ")
 end
@@ -361,7 +361,7 @@ local function refreshSelectionPanel(selected)
     else
         local cost = controller:GetProperty("TowerCost")
         local affordable = cost < 0 or gold >= cost
-        show("BuildInfo", "타워 건설")
+        show("BuildInfo", controller:GetProperty("TowerName") .. " 건설")
         show("BuildPrice", cost < 0 and "" or tostring(cost) .. (affordable and "" or " 부족"))
         show("BuildEnabled", affordable)
     end
@@ -521,6 +521,10 @@ local function handleInput(selected, handleCardAction, applySelection)
     end
     if not placing and selectedBuilding and selectedBuilding:GetProperty("CanCycle") and Input.WasPressed(Key.X) then
         selectedBuilding:SetBoolProperty("CycleRequested", true)
+    elseif not selectedBuilding and Input.WasPressed(Key.X) then
+        -- 건물을 고르지 않았으면 X는 건설할 타워 종류를 바꿉니다. 설치 중이면 미리보기도 바뀝니다.
+        controller:SetBoolProperty("TowerCycleRequested", true)
+        rejectedX, rejectedY, rejectedReason = nil, nil, nil
     end
     local unitActions = not placing and not selectedBuilding and next(selected) ~= nil
     if pending == "Building" and not placing then
@@ -545,7 +549,10 @@ local function handleInput(selected, handleCardAction, applySelection)
         else
             notice = updatePlacement(applySelection)
         end
-        show("Notice", controller:GetProperty("PlacementActive") and notice == "" and "좌클릭 설치 / 우클릭 취소" or notice)
+        show("Notice", controller:GetProperty("PlacementActive") and notice == ""
+            and string.format("%s %d골드   좌클릭 설치 / 우클릭 취소 / [X] 타워 전환",
+                controller:GetProperty("TowerName"), controller:GetProperty("TowerCost"))
+            or notice)
         return true, true
     end
 

@@ -15,6 +15,35 @@ namespace TowerDefense {
         SetInputMode(Engine::EPlayerInputMode::GameAndUI);
         SetShowMouseCursor(true);
         SetUseMouseLook(false);
+        ApplyTowerKind();
+    }
+
+    void ATDPlayerController::ApplyTowerKind() {
+        const Balance::FTowerKind* Kind{Balance::FindBuildableTower(mTowerIndex)};
+        if (Kind == nullptr) {
+            return;
+        }
+        mTowerName = Kind->DisplayName;
+        mTowerClassName = Kind->ClassName;
+        mTowerCost = Kind->Cost;
+        mTowerPreviewRange = Kind->PreviewRange;
+    }
+
+    bool ATDPlayerController::RequestTowerCycle(bool Requested) {
+        if (!Requested || Balance::BuildableTowerCount <= 1) {
+            return false;
+        }
+        mTowerIndex = (mTowerIndex + 1) % Balance::BuildableTowerCount;
+        ApplyTowerKind();
+
+        // 설치 중이면 같은 미리보기에서 종류만 바꿉니다. 골드 부족은 다음 미리보기 검사가 알려 줍니다.
+        if (IsPlacementActive()) {
+            const auto* Class{CoreUObject::FReflectionRegistry::FindClass(mTowerClassName)};
+            mPlacingTowerClass = Class != nullptr && Class->IsChildOf(Engine::AActor::StaticClass()) ? Class : nullptr;
+            mPlacingCost = mTowerCost;
+            mPlacementReason.clear();
+        }
+        return true;
     }
 
     TowerDefense::ATDPlayerController::~ATDPlayerController() = default;
