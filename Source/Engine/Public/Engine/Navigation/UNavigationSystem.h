@@ -27,6 +27,11 @@ namespace Engine {
 
         /** @brief 구운 NavMesh가 있으면 true입니다. 언리얼 UNavigationSystemV1::IsNavigationBuilt와 같은 역할입니다. */
         bool IsNavigationBuilt() const;
+
+        /**
+         * @brief Area(월드 좌표) 근처 타일만 다시 굽습니다. 예: 타워를 놓거나 부순 자리. 구운 NavMesh가 없으면 전체를 굽습니다.
+         */
+        bool RebuildNavigationInArea(const FBox& Area, Core::FString& Error);
         Engine::FNavigationPath FindPath(const FVector& Start, const FVector& Goal) const;
 
         void DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const;
