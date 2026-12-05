@@ -13,6 +13,7 @@
 #include "Core/FilePath.h"
 #include "Core/Log/Log.h"
 #include "Core/Stats.h"
+#include "Engine/AHUD.h"
 #include "Engine/FWorldContext.h"
 #include "Engine/SceneSerializer.h"
 #include "Engine/UWorld.h"
@@ -58,7 +59,30 @@ namespace Game {
 
         mTimer.Tick();
 
+        WINDOWPLACEMENT windowed{sizeof(WINDOWPLACEMENT)};
+        LONG_PTR windowStyle{};
+        bool borderless{};
         while (mPlatform.PumpMessages()) {
+            const auto* world{mEngine.GetWorld()};
+            const bool requested{world && world->GetHUD() && world->GetHUD()->WantsBorderlessWindow()};
+            if (requested != borderless) {
+                const auto window{mPlatform.GetWindowHandle()};
+                if (requested) {
+                    MONITORINFO monitor{sizeof(MONITORINFO)};
+                    if (GetWindowPlacement(window, &windowed) && GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+                        windowStyle = GetWindowLongPtrW(window, GWL_STYLE);
+                        SetWindowLongPtrW(window, GWL_STYLE, windowStyle & ~WS_OVERLAPPEDWINDOW);
+                        const auto& r{monitor.rcMonitor};
+                        SetWindowPos(window, nullptr, r.left, r.top, r.right-r.left, r.bottom-r.top, SWP_NOZORDER | SWP_FRAMECHANGED);
+                        borderless = true;
+                    }
+                } else {
+                    SetWindowLongPtrW(window, GWL_STYLE, windowStyle);
+                    SetWindowPlacement(window, &windowed);
+                    SetWindowPos(window, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+                    borderless = false;
+                }
+            }
             if (mPlatform.IsMinimized()) {
                 mPlatform.GetInput().SetGameInputEnabled(false);
                 mTimer.Tick();

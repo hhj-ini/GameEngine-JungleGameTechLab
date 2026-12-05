@@ -47,6 +47,9 @@ namespace TowerDefense {
          * @brief 본뜰 템플릿 유닛 이름입니다. 비어 있으면 컴포넌트의 UnitTemplateName을 씁니다.
          */
         Core::FString TemplateName{};
+        FVector Anchor{};
+        Int32 UnitIndex{-1};
+        Uint32 Id{};
     };
 
     /**
@@ -72,7 +75,8 @@ namespace TowerDefense {
          * @brief 골드를 내고 대기열 끝에 유닛을 넣습니다.
          * @return 대기열이 가득 찼거나 골드가 모자라면 false입니다.
          */
-        bool TryQueueUnit(const CoreUObject::UClass* UnitClass, Int32 Cost, float BuildTime, const Core::FString& TemplateName = {});
+        bool TryQueueUnit(Int32 UnitIndex, const FVector& Anchor);
+        bool RetargetReady(Uint32 Id, const FVector& Anchor);
 
         /**
          * @brief 대기열 Index번째 항목을 빼고 비용을 돌려줍니다.
@@ -107,11 +111,13 @@ namespace TowerDefense {
         Core::FString mUnitTemplateName{"AllyTemplate"};
 
         Core::TArray<TowerDefense::FProductionOrder> mQueue{};
+        Uint32 mLastOrderId{};
+        float mRetryRemaining{};
         FQueueChangedDelegate mOnQueueChanged{};
         FUnitProducedDelegate mOnUnitProduced{};
 
         // 유닛 스폰함수
-        Engine::AActor* SpawnUnit(const TowerDefense::FProductionOrder& Order);
+        Engine::AActor* SpawnUnit(const TowerDefense::FProductionOrder& Order, const FVector& Ground);
 
         /**
          * @brief 맵에서 Name 이름의 템플릿 유닛을 찾습니다. 없으면 nullptr입니다.

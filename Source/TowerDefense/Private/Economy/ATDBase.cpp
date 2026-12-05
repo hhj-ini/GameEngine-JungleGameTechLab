@@ -5,6 +5,8 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
+#include "TowerDefense/Input/ATDPlayerController.h"
+#include "Engine/UWorld.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "Core/Math/FTransform.h"
@@ -173,7 +175,14 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDBase::SelectNextUnit() {
-        mUnitIndex = (mUnitIndex + 1) % TowerDefense::Balance::ProducibleUnitCount;
+        SelectUnit((mUnitIndex + 1) % Balance::ProducibleUnitCount);
+    }
+
+    void ATDBase::SelectUnit(Int32 Index) {
+        if (!Balance::FindProducibleUnit(Index)) {
+            return;
+        }
+        mUnitIndex = Index;
         ApplyProductionOption();
     }
 
@@ -203,9 +212,8 @@ namespace TowerDefense {
             return false;
         }
 
-        const TowerDefense::Balance::FUnitStats* Stats{ TowerDefense::Balance::FindProducibleUnit(mUnitIndex) };
-
-        if (Stats == nullptr || !Production->TryQueueUnit(TowerDefense::ATDUnit::StaticClass(), Stats->Cost, Stats->BuildTime, Stats->TemplateName)) {
+        auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetWorld()->GetFirstPlayerController())};
+        if (!Controller || !Controller->BeginTraining(static_cast<float>(mUnitIndex))) {
             Reason = "생산 불가";
             return false;
         }

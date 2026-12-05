@@ -37,7 +37,7 @@ namespace TowerDefense {
 
     bool UCommandableComponent::IsLivingAlly() const {
         const auto* Health{TowerDefense::Combat::FindHealth(GetOwner())};
-        return Health != nullptr && Health->GetTeam() == TowerDefense::ETeam::Ally && !Health->IsDead();
+        return Health != nullptr && GetOwner()->IsVisible() && Health->GetTeam() == TowerDefense::ETeam::Ally && !Health->IsDead();
     }
 
     bool TowerDefense::UCommandableComponent::TrySetSelected(bool Selected) {

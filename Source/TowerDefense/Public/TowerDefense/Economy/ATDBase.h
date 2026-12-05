@@ -39,6 +39,8 @@ namespace TowerDefense {
             TowerDefense::UHealthComponent* GetHealthComponent() const;
             TowerDefense::UProductionComponent* GetProductionComponent() const;
             TowerDefense::UTDBuildingComponent* GetBuildingComponent() const;
+            Int32 GetUnitIndex() const { return mUnitIndex; }
+            void SelectUnit(Int32 Index);
 
         private:
             //이 본진의 진영입니다. BeginPlay에서 Health의 Team을 이 값으로 덮어씁니다.
