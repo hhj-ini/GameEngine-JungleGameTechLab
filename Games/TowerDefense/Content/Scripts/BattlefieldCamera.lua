@@ -154,7 +154,9 @@ local function applyView(map, x, y, z, zoom, frameTarget)
     maxZoom = math.min(map.maxDistance or 40, maxZoom)
     local nextDistance = clamp(zoom, closest, maxZoom)
     requestedDistance = nextDistance
-    if frameTarget or homeAnchorX or map.hasTerrainMargin then
+    -- 일반 이동·줌은 맵 끝에서 멈추기만 하고 거리를 건드리지 않는다.
+    -- 대상·본진을 화면에 담아야 할 때만 거리를 당긴다.
+    if frameTarget or homeAnchorX then
         local function targetFits(d)
             local cx, cy = constrainedFocus(map, fit, x, y, z, d)
             if homeAnchorX and not homeFits(fit, cx, cy, z, d) then return false end
@@ -191,6 +193,12 @@ local function applyView(map, x, y, z, zoom, frameTarget)
         end
     end
     x, y = constrainedFocus(map, fit, x, y, z, nextDistance)
+    if not frameTarget and not homeAnchorX and (aimX ~= x or aimY ~= y) then
+        -- 목표점이 경계 밖으로 쌓이지 않게 실제 화면 중심으로 되돌린다.
+        -- 그래야 끝에서 계속 밀어도 더 나가지 않고, 반대로 누르면 즉시 돌아온다.
+        aimX, aimY = x, y
+        targetZ = map.heightAt(x, y)
+    end
     local eyeZ = z - forward.z * nextDistance
     if focusX == x and focusY == y and focusZ == z and distance == nextDistance then return end
     focusX, focusY, focusZ, distance = x, y, z, nextDistance
