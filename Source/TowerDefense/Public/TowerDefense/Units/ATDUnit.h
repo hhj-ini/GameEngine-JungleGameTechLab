@@ -504,6 +504,12 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Sound")
         Core::FString mSpawnSound{};
 
+        /**
+         * @brief 우클릭 이동 명령을 받았을 때 내는 대답 소리입니다. 여러 마리를 골랐으면 Lua가 한 마리 것만 냅니다. 비어 있으면 공용 Move.wav입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
+        Core::FString mMoveSound{};
+
         UPROPERTY(Edit, Serialize, Category = "Sound")
         float mSoundVolume{0.8f};
 
