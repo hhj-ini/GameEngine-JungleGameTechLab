@@ -6,6 +6,8 @@
 
 #include "TowerDefense/Combat/ATDHealingTower.h"
 #include "CoreUObject/Reflection/Cast.h"
+#include "Engine/UWorld.h"
+#include "TowerDefense/Combat/ATDHealField.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDBase.h"
@@ -74,7 +76,54 @@ namespace TowerDefense {
         return "치유량";
     }
 
+    void ATDHealingTower::Tick(float DeltaTime) {
+        ATDTower::Tick(DeltaTime);
+
+        // 부서졌거나 게임이 끝나면 TickTower가 불리지 않으므로 여기서 장판을 걷습니다.
+        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+        const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
+
+        if (Health == nullptr || Health->IsDead() || (GameMode != nullptr && GameMode->IsGameOver())) {
+            if (auto* Field{ CoreUObject::Cast<TowerDefense::ATDHealField>(mField.Get()) }) {
+                Field->HideField();
+            }
+        }
+    }
+
+    void ATDHealingTower::EndPlay() {
+        // 타워가 사라지면 장판 액터도 함께 지웁니다.
+        if (Engine::AActor * Field{ mField.Get() }) {
+            Field->Destroy();
+        }
+        mField = {};
+
+        ATDTower::EndPlay();
+    }
+
+    void ATDHealingTower::ShowField(float Radius) {
+        auto* Field{ CoreUObject::Cast<TowerDefense::ATDHealField>(mField.Get()) };
+
+        // 처음 깔 때 장판 액터를 만듭니다.
+        if (Field == nullptr) {
+            Engine::UWorld* World{ GetWorld() };
+            Field = World != nullptr ? CoreUObject::Cast<TowerDefense::ATDHealField>(World->SpawnActor(TowerDefense::ATDHealField::StaticClass())) : nullptr;
+
+            if (Field == nullptr) {
+                return;
+            }
+
+            mField = Field;
+        }
+
+        Field->ShowField(GetActorLocation(), Radius);
+    }
+
     void ATDHealingTower::TickTower(float DeltaTime) {
+        // 치유 장판은 탑 발밑을 중심으로 늘 깔려 있습니다. 강화로 반경(Range)이 바뀌면 크기도 따라갑니다.
+        if (const TowerDefense::UAttackComponent * RangeStats{ GetAttackComponent() }) {
+            ShowField(RangeStats->GetRange());
+        }
+
         mHealCooldown = std::max(mHealCooldown - DeltaTime, 0.0f);
 
         if (mHealCooldown > 0.0f) {

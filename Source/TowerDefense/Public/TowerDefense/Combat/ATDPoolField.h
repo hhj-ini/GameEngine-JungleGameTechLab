@@ -31,6 +31,15 @@ namespace TowerDefense {
         void ShowField(const FVector& Center, float Radius);
         void HideField();
 
+    protected:
+        // 겉모습을 바꾸는 파생 장판(ATDHealField 등)이 덮어씁니다.
+        virtual const char* GetDiscMaterialPath() const;
+        virtual const char* GetMistParticlePath() const;
+        /** @brief 파티클 에셋을 만든 기준 반경(m)입니다. 실제 반경과의 비율로 파티클 컴포넌트를 늘입니다. */
+        virtual float GetMistAuthoredRadius() const;
+        /** @brief true면 파티클을 높이까지 같은 비율로 키웁니다. 메시 파티클이 납작하게 찌그러지지 않게 합니다. */
+        virtual bool ScaleMistUniformly() const;
+
     private:
         // 마지막으로 맞춘 중심과 반경입니다. 같으면 매 프레임 Transform을 다시 쓰지 않습니다.
         FVector mCenter{};

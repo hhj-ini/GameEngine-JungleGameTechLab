@@ -53,7 +53,7 @@ namespace TowerDefense {
         auto Disc{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
         Disc->SetName(DiscComponentName);
         Disc->SetPrimitiveType(Engine::EPrimitiveType::Sphere);
-        Disc->SetMaterialPath(DiscMaterialPath);
+        Disc->SetMaterialPath(GetDiscMaterialPath());
         Disc->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
         Disc->SetRaycastEnabled(false);
         Disc->SetHiddenInGame(true);
@@ -64,7 +64,7 @@ namespace TowerDefense {
         auto Mist{ CoreUObject::NewObject<Engine::UParticleSystemComponent>() };
         Mist->SetName(MistComponentName);
         Mist->SetAutoActivate(false);
-        Mist->SetTemplatePath(MistParticlePath);
+        Mist->SetTemplatePath(GetMistParticlePath());
         Mist->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
         Mist->SetRaycastEnabled(false);
         Mist->SetHiddenInGame(true);
@@ -92,8 +92,9 @@ namespace TowerDefense {
             const float Diameter{ Radius * 2.0f };
             Disc->SetTransform(FTransform{ Center + FVector{ 0.0f, 0.0f, DiscLift }, FQuat{}, FVector{ Diameter, Diameter, DiscThickness } });
 
-            const float MistScale{ Radius / MistAuthoredRadius };
-            Mist->SetTransform(FTransform{ Center, FQuat{}, FVector{ MistScale, MistScale, 1.0f } });
+            const float MistScale{ Radius / GetMistAuthoredRadius() };
+            const float MistHeight{ ScaleMistUniformly() ? MistScale : 1.0f };
+            Mist->SetTransform(FTransform{ Center, FQuat{}, FVector{ MistScale, MistScale, MistHeight } });
         }
 
         if (!mVisible) {
@@ -102,6 +103,22 @@ namespace TowerDefense {
             Mist->SetHiddenInGame(false);
             mVisible = true;
         }
+    }
+
+    const char* ATDPoolField::GetDiscMaterialPath() const {
+        return DiscMaterialPath;
+    }
+
+    const char* ATDPoolField::GetMistParticlePath() const {
+        return MistParticlePath;
+    }
+
+    float ATDPoolField::GetMistAuthoredRadius() const {
+        return MistAuthoredRadius;
+    }
+
+    bool ATDPoolField::ScaleMistUniformly() const {
+        return false;
     }
 
     void ATDPoolField::HideField() {
