@@ -528,7 +528,7 @@ namespace TowerDefense {
         /**
          * @brief 본진에서 생산되어 나올 때 내는 소리입니다. 맵에 처음부터 놓인 유닛은 내지 않습니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Sound")
+        UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
         Core::FString mSpawnSound{};
 
         /**
