@@ -1,7 +1,6 @@
 #include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Asset/Animation/UAnimSequence.h"
 #include "Asset/FAssetManager.h"
-#include "Engine/Component/UStaticMeshComponent.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
@@ -10,17 +9,20 @@
 #include "Core/Math/FRandomStream.h"
 #include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
+#include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/UWorld.h"
-#include "Engine/Component/UBillboardComponent.h"
-
 #include "Engine/APlayerCameraManager.h"
-
+#include "Engine/AParticleSystemActor.h"
+#include "Engine/AStaticMeshActor.h"
+#include "Engine/Landscape/ULandscapeHeightfieldCollisionComponent.h"
+#include "PhysicsRuntime/FPhysicsScene.h"
 #include "Engine/Component/UCapsuleComponent.h"
-
+#include "Engine/Component/UBillboardComponent.h"
+#include "Engine/Component/UCharacterMovementComponent.h"
+#include "Engine/Navigation/UNavigationSystem.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
-
 #include "TowerDefense/Combat/CombatLibrary.h"
-
 #include "TowerDefense/Combat/UHealthComponent.h"
 
 #include <algorithm>
@@ -40,6 +42,18 @@ namespace TowerDefense {
             {"Maps/AllStarShowcase/Rigged/TechLab/TechLab", "테크랩 교육생", "UI/Portraits/TechLab.png"}
         };
         constexpr const char* ClaudeHotStroke = "Materials/ChargeLight.masset";
+        constexpr float ChargeStep{.4f};
+
+        bool ProjectChargeStep(const Engine::UWorld& World, FVector& Feet) {
+            const auto* Nav{World.GetSubsystem<Engine::UNavigationSystem>()};
+            if (!Nav || !Nav->GetDefaultNavData()) return true; // Flat showcase stage.
+            const auto Path{Nav->FindPath(Feet, Feet)};
+            if (Path.mStatus != Engine::ENavigationPathStatus::Complete || Path.mPoints.empty()) return false;
+            const auto& Point{Path.mPoints.front()};
+            if (std::hypot(Point.x - Feet.x, Point.y - Feet.y) > .1f) return false;
+            Feet.z = Point.z;
+            return true;
+        }
         const FVector ClaudePivot{0, 0, 0.90f};
         // 로고에서 떼어 낸 획의 원점과 끝점(로고 로컬 좌표).
         const FVector ClaudeRayCenter{-0.28497f, -0.18452f, 1.46809f};
@@ -90,6 +104,212 @@ namespace TowerDefense {
                 hud->PlayUnitSound(clip, unit.GetActorLocation(), kind, 0.f, pitch);
             }
         }
+    }
+
+    void ATDChromeDino::PlayAttackMotion(UAttackComponent& Attack) {
+        const auto* Target{Attack.GetTarget()};
+        if (!Target || !mChargePath.empty()) return;
+        FVector Feet{GetActorLocation()};
+        Feet.z -= GetCapsuleComponent()->GetScaledCapsuleHalfHeight().GetBase();
+        mDirection = Target->GetActorLocation() - Feet;
+        mDirection.z = 0.f;
+        if (mDirection.LengthSquared() < .0001f) return;
+        mDirection = mDirection.Normalized();
+        mChargePath.push_back(Feet);
+        // Freeze the walkable straight line once. Neither the warning nor the dash homes in.
+        for (int I{}; I < 14; ++I) {
+            FVector Next{mChargePath.back() + mDirection * ChargeStep};
+            if (!ProjectChargeStep(*GetWorld(), Next)) break;
+            mChargePath.push_back(Next);
+            if (!CoreUObject::Cast<ATDUnit>(Target)) {
+                FBox Box;
+                if (Target->ComputeActorWorldBounds(Box) &&
+                    Next.x >= Box.mMinimum.x - ChargeRadius && Next.x <= Box.mMaximum.x + ChargeRadius &&
+                    Next.y >= Box.mMinimum.y - ChargeRadius && Next.y <= Box.mMaximum.y + ChargeRadius) break;
+            }
+        }
+        if (mChargePath.size() == 1) { mChargePath.clear(); return; }
+        ConsumeMovementInputVector();
+        GetCharacterMovement()->StopMovementImmediately();
+        mWindup = 1.f;
+        ShowChargeMarkers();
+        mCrouch = .19f;
+        GetMesh()->MoveComponent({0, 0, -mCrouch}, false);
+        PlayBattleCue(*this, L"Dino_Warning.wav", ETDSoundKind::Warning);
+    }
+
+    void ATDChromeDino::ShowChargeMarkers() {
+        const size_t Last{mChargePath.size() - 1};
+        const size_t Count{(Last + 3) / 4};
+        const auto* Scene{GetWorld()->GetPhysicsScene()};
+        const auto FloorPoint = [Scene](FVector Point) {
+            PhysicsRuntime::FBodySweepHit Hit;
+            if (Scene && Scene->SweepSphere(Point + FVector{0, 0, 1}, {0, 0, -2},
+                    Core::FLength::FromBase(.01f), Hit, [](const PhysicsRuntime::FBodyInstance& Body) {
+                        return !CoreUObject::Cast<Engine::ULandscapeHeightfieldCollisionComponent>(Body.GetOwnerComponent());
+                    }) && Hit.mImpactNormal.z > .3f) {
+                Point.z = Hit.mImpactPoint.z;
+            }
+            return Point;
+        };
+        const FVector Side{-mDirection.y, mDirection.x, 0};
+        const float LengthScale{std::min(1.f, Last * ChargeStep / .65f)};
+        for (size_t I{1}; I <= Count; ++I) {
+            const FVector Tip{FloorPoint(mChargePath[I * Last / Count])};
+            // The tip and both wings can sit on different terrain triangles.
+            const FVector Back{Tip - mDirection * (.65f * LengthScale)};
+            const FVector LeftFoot{FloorPoint(Back + Side * ChargeRadius)};
+            const FVector RightFoot{FloorPoint(Back - Side * ChargeRadius)};
+            const FVector Forward{(Tip - (LeftFoot + RightFoot) * .5f).Normalized()};
+            const FVector Normal{Forward.Cross(LeftFoot - RightFoot).Normalized()};
+            const FVector Right{Normal.Cross(Forward)};
+            FMatrix Basis{FMatrix::Identity()};
+            Basis(0,0) = Forward.x; Basis(0,1) = Forward.y; Basis(0,2) = Forward.z;
+            Basis(1,0) = Right.x;   Basis(1,1) = Right.y;   Basis(1,2) = Right.z;
+            Basis(2,0) = Normal.x;  Basis(2,1) = Normal.y;  Basis(2,2) = Normal.z;
+
+            auto* Marker{CoreUObject::Cast<Engine::AStaticMeshActor>(GetWorld()->SpawnActor(Engine::AStaticMeshActor::StaticClass()))};
+            if (!Marker) continue;
+            Marker->SetActorTransform({Tip + FVector{0, 0, .025f}, Basis.GetQuaternion(), {LengthScale, 1, 1}});
+            auto* Mesh{Marker->GetStaticMeshComponent()};
+            Mesh->SetCollisionEnabled(false);
+            Mesh->SetRaycastEnabled(false);
+            Mesh->SetCastShadow(false);
+            Mesh->SetMeshPath("Meshes/DinoChargeChevron.masset");
+            Mesh->SetMaterialPath("Materials/AttackRed.masset");
+            mChargeMarkers.push_back(Marker);
+        }
+    }
+
+    void ATDChromeDino::ClearChargeMarkers() {
+        for (const auto& Ref : mChargeMarkers) {
+            if (auto* Marker{Ref.Get()}; Marker && !Marker->IsPendingDestroy()) {
+                Marker->SetVisible(false);
+                Marker->Destroy();
+            }
+        }
+        mChargeMarkers.clear();
+    }
+
+    void ATDChromeDino::EndPlay() {
+        ClearChargeMarkers();
+        for (const auto& slot : mImpactDust) {
+            if (auto* dust = slot.Get()) dust->GetOwner()->Destroy();
+        }
+        mImpactDust.clear();
+        ATDUnit::EndPlay();
+    }
+
+    void ATDChromeDino::EndCharge() {
+        ClearChargeMarkers();
+        if (mCrouch > 0.f) GetMesh()->MoveComponent({0, 0, mCrouch}, false);
+        mCrouch = mWindup = mTravel = 0.f;
+        mChargePath.clear();
+        mChargeHits.clear();
+    }
+
+    void ATDChromeDino::OnQuestionStun() {
+        // 예고 중이거나 달리던 돌진이 물음표에 끊기면 꺼지는 소리를 낸다. 화면 밖이어도 작게 들린다.
+        if (mWindup > 0.f || mTravel > 0.f) PlayBattleCue(*this, L"Coach_CancelFizzle", ETDSoundKind::Warning);
+        EndCharge();
+    }
+
+    bool ATDChromeDino::EnableRagdoll() {
+        EndCharge();
+        return ATDUnit::EnableRagdoll();
+    }
+
+    void ATDChromeDino::PlayImpactDust(const FVector& GroundPoint) {
+        Engine::UParticleSystemComponent* dust{};
+        for (const auto& slot : mImpactDust) {
+            if (auto* effect = slot.Get(); effect && effect->HasCompleted()) {
+                dust = effect;
+                break;
+            }
+        }
+        if (!dust) {
+            auto* actor = CoreUObject::Cast<Engine::AParticleSystemActor>(
+                GetWorld()->SpawnActor(Engine::AParticleSystemActor::StaticClass()));
+            if (!actor) return;
+            dust = actor->GetParticleSystemComponent();
+            dust->SetRaycastEnabled(false);
+            dust->SetTemplatePath("Particles/DinoImpactDust.masset");
+            mImpactDust.push_back(dust);
+        }
+        FTransform transform;
+        transform.mLocation = GroundPoint;
+        transform.mRotation = mDirection.Rotation().Quaternion();
+        dust->SetTransform(transform);
+        dust->ActivateSystem(true);
+    }
+
+    void ATDChromeDino::HitAlongStep(const FVector& From, const FVector& To) {
+        const auto* Mode{ATDGameMode::Get(this)};
+        if (!Mode) return;
+        const float Length{std::hypot(To.x - From.x, To.y - From.y)};
+        for (auto* Health : Mode->GetCombatants()) {
+            if (!Health || Health->IsDead() || Health->GetTeam() != ETeam::Ally) continue;
+            auto* Victim{Health->GetOwner()};
+            if (!Victim || Victim->IsPendingDestroy()) continue;
+            const auto Ref{CoreUObject::MakeObjectRef(Victim)};
+            if (std::find(mChargeHits.begin(), mChargeHits.end(), Ref) != mChargeHits.end()) continue;
+            const FVector Center{Victim->GetActorLocation()};
+            FVector Nearest{From + mDirection * std::clamp((Center - From).Dot(mDirection), 0.f, Length)};
+            auto* Unit{CoreUObject::Cast<ATDUnit>(Victim)};
+            float Radius{ChargeRadius};
+            FVector Contact{Center};
+            if (Unit) {
+                Radius += Unit->GetCapsuleComponent()->GetScaledCapsuleRadius().GetBase();
+                const float Half{Unit->GetCapsuleComponent()->GetScaledCapsuleHalfHeight().GetBase()};
+                if (Center.z - Half > std::max(From.z, To.z) + 1.f || Center.z + Half < std::min(From.z, To.z)) continue;
+            } else {
+                FBox Box;
+                if (!Victim->ComputeActorWorldBounds(Box)) continue;
+                Contact.x = std::clamp(Nearest.x, Box.mMinimum.x, Box.mMaximum.x);
+                Contact.y = std::clamp(Nearest.y, Box.mMinimum.y, Box.mMaximum.y);
+            }
+            if (std::hypot(Contact.x - Nearest.x, Contact.y - Nearest.y) > Radius) continue;
+            mChargeHits.push_back(Ref);
+            const float Along = Length > 0.f ? std::clamp((Contact - From).Dot(mDirection) / Length, 0.f, 1.f) : 0.f;
+            PlayImpactDust({Contact.x, Contact.y, From.z + (To.z - From.z) * Along});
+            Health->ReceiveDamage({GetAttackComponent()->GetDamage(), this, Contact});
+            if (Unit && !Health->IsDead()) {
+                FVector Side{-mDirection.y, mDirection.x, 0};
+                if ((Center - Nearest).Dot(Side) < 0) Side = -Side;
+                Unit->AddActorWorldOffset(Side * .85f, true);
+            }
+            PlayBattleCue(*this, L"Dino_Hit.wav");
+        }
+    }
+
+    void ATDChromeDino::Tick(float dt) {
+        if (mChargePath.empty() || GetState() == EUnitState::Dead || IsQuestionStunned()) {
+            ATDUnit::Tick(dt);
+            return;
+        }
+        Engine::ACharacter::Tick(dt);
+        if (mWindup > 0.f) {
+            const float Remaining{mWindup};
+            mWindup = std::max(0.f, mWindup - dt);
+            if (mWindup > 0.f) return;
+            dt -= Remaining;
+            ClearChargeMarkers();
+            GetMesh()->MoveComponent({0, 0, mCrouch}, false);
+            mCrouch = 0.f;
+            PlayOneShot("Maps/AllStarShowcase/Rigged/ChromeDino/Animations/ChromeDino_Anim_ChromeDinoRig_CactusJump.masset");
+            PlayBattleCue(*this, L"Dino_Jump.wav");
+        }
+        const float Last{static_cast<float>(mChargePath.size() - 1)};
+        const float Next{std::min(Last, mTravel + dt * 10.f / ChargeStep)};
+        const auto Point = [&](float Step) {
+            const auto I{static_cast<size_t>(Step)};
+            return mChargePath[I] + (mChargePath[std::min(I + 1, mChargePath.size() - 1)] - mChargePath[I]) * (Step - I);
+        };
+        const FVector From{Point(mTravel)}, To{Point(Next)};
+        SetActorLocation(To + FVector{0,0,GetCapsuleComponent()->GetScaledCapsuleHalfHeight().GetBase()});
+        HitAlongStep(From, To);
+        mTravel = Next;
+        if (Next >= Last) EndCharge();
     }
 
     void ATDCoach::BeginPlay() {
@@ -251,6 +471,28 @@ namespace TowerDefense {
         }
     }
 
+
+    void ATDCoach::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"Coach_Death");
+        ATDUnit::HandleDeath(killer);
+    }
+    void ATDGPT::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"GPT_Death");
+        ATDUnit::HandleDeath(killer);
+    }
+    void ATDGemini::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"Gemini_Death");
+        ATDUnit::HandleDeath(killer);
+    }
+    void ATDClaude::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"Claude_Death");
+        ATDUnit::HandleDeath(killer);
+    }
+    void ATDChromeDino::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"Dino_Death");
+        ATDUnit::HandleDeath(killer);
+    }
+
     void ATDTrainee::OnKeyboardHit(Engine::AActor* target) {
         PlayBattleCue(*this, L"Trainee_KeyHit");
         PlayBattleCue(*this, L"Trainee_KeycapRattle");
@@ -261,20 +503,6 @@ namespace TowerDefense {
             effect->SetTransform(hit);
             effect->ActivateSystem(true);
         }
-    }
-
-    void ATDCoach::HandleDeath(Engine::AActor* killer) {
-        PlayBattleCue(*this, L"Coach_Death");
-        ATDUnit::HandleDeath(killer);
-    }
-    void ATDGPT::HandleDeath(Engine::AActor* killer) {
-        PlayBattleCue(*this, L"GPT_Death");
-        ATDUnit::HandleDeath(killer);
-    }
-
-    void ATDClaude::HandleDeath(Engine::AActor* killer) {
-        PlayBattleCue(*this, L"Claude_Death");
-        ATDUnit::HandleDeath(killer);
     }
 
     ATDClaude::ATDClaude() {

@@ -8,12 +8,41 @@ namespace Engine {
     class UBillboardComponent;
     class UParticleSystemComponent;
 }
-
 namespace Asset {
     class UAnimSequence;
 }
 
 namespace TowerDefense {
+    UCLASS()
+    class ATDChromeDino : public TowerDefense::ATDUnit {
+        GENERATED_BODY()
+    public:
+        void Tick(float DeltaTime) override;
+        void EndPlay() override;
+        bool IsWindingUp() const { return mWindup > 0.f && GetState() != EUnitState::Dead && !IsQuestionStunned(); }
+        const Core::TArray<FVector>& GetChargePath() const { return mChargePath; }
+        static constexpr float ChargeRadius{.48f};
+    protected:
+        void PlayAttackMotion(TowerDefense::UAttackComponent& Attack) override;
+        void OnQuestionStun() override;
+        bool EnableRagdoll() override;
+    private:
+        void HandleDeath(Engine::AActor* Killer) override;
+        void EndCharge();
+        void ShowChargeMarkers();
+        void ClearChargeMarkers();
+        void HitAlongStep(const FVector& From, const FVector& To);
+        void PlayImpactDust(const FVector& GroundPoint);
+        Core::TArray<FVector> mChargePath{};
+        Core::TArray<CoreUObject::TObjectRef<Engine::UParticleSystemComponent>> mImpactDust{};
+        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mChargeMarkers{};
+        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mChargeHits{};
+        FVector mDirection{};
+        float mWindup{};
+        float mTravel{};
+        float mCrouch{};
+    };
+
     UCLASS()
     class ATDCoach : public TowerDefense::ATDUnit {
         GENERATED_BODY()
