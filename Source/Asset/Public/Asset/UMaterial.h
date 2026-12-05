@@ -202,6 +202,20 @@ namespace Asset {
         bool SetTwoSided(bool TwoSided);
 
         /**
+         * @brief 정점이 바람에 흔들리는 폭을 반환합니다.
+         * @return 미터 단위의 흔들림 폭이며 0이면 흔들리지 않습니다.
+         */
+        float GetWindStrength() const;
+
+        /**
+         * @brief 정점이 바람에 흔들리는 폭을 검증하고 변경합니다.
+         * @param[in] Strength 0 이상 2 이하인 유한한 미터 단위 폭입니다.
+         * @return 입력값을 수락하고 상태를 갱신하면 true이며 잘못된 값이면 false입니다.
+         * @note 화면에 그리는 패스에만 적용하며 그림자 깊이에는 적용하지 않습니다.
+         */
+        bool SetWindStrength(float Strength);
+
+        /**
          * @brief 기본색 텍스처의 비소유 주소를 반환합니다.
          * @return 대상의 비소유 주소이며, 없거나 유효하지 않으면 nullptr입니다.
          */
@@ -431,6 +445,12 @@ namespace Asset {
          */
         UPROPERTY(Edit, Serialize, Category = "Settings", Getter = IsTwoSided, Setter = SetTwoSided)
         bool mTwoSided{};
+
+        /**
+         * @brief 정점이 바람에 흔들리는 미터 단위 폭이며 0이면 흔들리지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Settings", Getter = GetWindStrength, Setter = SetWindStrength)
+        float mWindStrength{};
 
         /**
          * @brief 기본색 텍스처의 비소유 주소입니다.

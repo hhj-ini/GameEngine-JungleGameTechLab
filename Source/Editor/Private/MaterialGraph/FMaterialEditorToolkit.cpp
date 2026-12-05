@@ -672,6 +672,12 @@ void FMaterialEditorToolkit::DrawDetails() {
         mMaterialDirty = true;
     }
 
+    float WindStrength{mEditingMaterial->GetWindStrength()};
+
+    if (ImGui::SliderFloat("Wind Sway (m)", &WindStrength, 0.0f, 0.5f) && mEditingMaterial->SetWindStrength(WindStrength)) {
+        mMaterialDirty = true;
+    }
+
     DrawLandscapeLayerDetails();
     ImGui::EndDisabled();
 

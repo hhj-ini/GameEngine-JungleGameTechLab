@@ -19,7 +19,7 @@ MESH_ASSET = 2
 PREFIX = "DECO_"
 NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "macaw/tower-defense/decoration")
 # 기본 도형 대역: (EPrimitiveType, 가로 배율 = 지름, 세로 배율). 큐브와 구는 한 변(지름)이 1m입니다.
-PLACEHOLDER = {"backdrop": 2, "vegetation": 2, "rock": 1, "ground": 1, "obstacle": 1, "landmark": 2, "prop": 1}
+PLACEHOLDER = {"backdrop": 2, "vegetation": 2, "rock": 1, "wall": 1, "ground": 1, "obstacle": 1, "landmark": 2, "prop": 1}
 
 
 def read_asset(path):
@@ -78,6 +78,9 @@ def place(item, spec, meshes, placeholder):
         return actor(item, spec, location, (width, width, height), "", kind, item["yaw"])
     entry = meshes[item["variant"] % len(meshes)]
     entry = {"path": entry} if isinstance(entry, str) else entry
+    if "scale" in item:                              # 절벽 조각은 배치기가 정한 위치와 배율을 그대로 씁니다.
+        mesh_bounds(entry["path"])
+        return actor(item, spec, (item["x"], item["y"], item["z"]), tuple(item["scale"]), entry["path"], 1, item["yaw"])
     low, high = mesh_bounds(entry["path"])
     tall = max(high[2] - low[2], 0.01)
     wide = max((high[0] - low[0] + high[1] - low[1]) / 4, 0.01)      # 가로 두 변의 평균 반지름

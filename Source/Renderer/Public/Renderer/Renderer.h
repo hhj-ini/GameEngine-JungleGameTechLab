@@ -28,6 +28,7 @@
 #include "Core/Types.h"
 
 #include <d3d11.h>
+#include <chrono>
 #include <span>
 #include <wrl/client.h>
 
@@ -266,6 +267,10 @@ namespace Renderer {
          */
         void SetShadowSettings(const RenderCore::FShadowSettings& Settings) override;
 
+        RenderCore::FDecalSettings GetDecalSettings() const override { return mDecalSettings; }
+
+        void SetDecalSettings(const RenderCore::FDecalSettings& Settings) override { mDecalSettings = Settings; }
+
         /**
          * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.
          * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
@@ -449,6 +454,11 @@ namespace Renderer {
         Uint32 SubmitMeshCommands(ID3D11RasterizerState* Rasterizer, Renderer::EMeshPass Pass, std::span<const Renderer::FMeshDrawCommand> Commands, bool MarkDecalReceivers, const Engine::FLandscapeBrushPreview* Brush = nullptr);
         ID3D11BlendState* GetTranslucencyBlendState(const Asset::UMaterial* Material) const;
 
+        /**
+         * @brief 실행 시간에 맞춰 바람 위상 상수를 갱신합니다. 뷰를 그리기 전에 한 번 부릅니다.
+         */
+        void UpdateWind();
+
     private:
 
         /**
@@ -480,6 +490,8 @@ namespace Renderer {
          * @brief 콘솔에서 조절하는 그림자 렌더링 옵션입니다.
          */
         RenderCore::FShadowSettings mShadowSettings{};
+
+        RenderCore::FDecalSettings mDecalSettings{};
 
         /**
          * @brief 그림자 아틀라스 타일마다 그림자 생성 메시의 깊이를 기록하는 메시 패스입니다.
@@ -621,6 +633,16 @@ namespace Renderer {
          * @brief 뷰·투영 상수 버퍼입니다.
          */
         RenderCore::TConstantBuffer<FMatrix> mViewBuffer{};
+
+        /**
+         * @brief 바람 위상 상수 버퍼이며 정점 셰이더의 b11에 연결합니다.
+         */
+        RenderCore::TConstantBuffer<Core::TStaticArray<float, 4>> mWindBuffer{};
+
+        /**
+         * @brief 바람 위상을 재는 기준 시각입니다.
+         */
+        std::chrono::steady_clock::time_point mWindStartTime{std::chrono::steady_clock::now()};
 
         struct alignas(16) FLandscapeLodConstants {
             Uint32 mBaseQuads{};

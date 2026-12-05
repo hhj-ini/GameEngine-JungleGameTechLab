@@ -106,9 +106,15 @@ namespace Renderer {
 
     private:
         /**
-         * @brief 정렬 방식에 따라 그릴 순서로 인스턴스를 mScratch에 담습니다.
+         * @brief 정렬 방식에 따라 그릴 순서로 인스턴스를 mScratch에 담습니다. 정렬하지 않는 묶음은 부르지 않습니다.
          */
         void SortInstances(const Engine::FParticleSpriteBatch& Batch, const Engine::FSceneView& View);
+
+        /**
+         * @brief mSortKeys의 거리 키를 16비트로 나눠 먼 것부터의 순서를 mRadixItems에 담습니다.
+         * @details 비교 정렬 대신 8비트씩 두 번 세어 정렬합니다. 같은 칸의 파티클은 원래 순서를 유지합니다.
+         */
+        void RadixSortFarFirst();
 
         /**
          * @brief 머티리얼 텍스처와 색조, 뷰 상수를 정해 공통 상태를 바인딩합니다.
@@ -150,6 +156,13 @@ namespace Renderer {
         Core::TArray<Engine::FParticleSpriteInstance> mScratch{};
 
         Core::TArray<std::pair<float, Uint32>> mSortKeys{};
+
+        /**
+         * @brief 기수 정렬이 쓰는 (16비트 키, 인스턴스 번호) 목록과 그 임시 공간입니다.
+         */
+        Core::TArray<std::pair<Uint32, Uint32>> mRadixItems{};
+
+        Core::TArray<std::pair<Uint32, Uint32>> mRadixScratch{};
 
         RenderCore::TStructuredBuffer<FTrailVertex, RenderCore::EBufferUpdate::Dynamic> mTrailVertices{};
 
