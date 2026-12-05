@@ -236,6 +236,12 @@ namespace TowerDefense {
     void TowerDefense::ATDUnit::BeginPlay() {
         Engine::ACharacter::BeginPlay();
 
+        // 언리얼의 셰이프 컴포넌트는 게임 중 숨김이 기본(bHiddenInGame = true)입니다. 우리 엔진은 기본이 보임이라 캡슐 선이 그려지므로 숨깁니다.
+        // 맵에 저장된 값보다 우선하도록 생성 시점이 아니라 BeginPlay에서 정합니다. 에디터 화면에는 그대로 보입니다.
+        if (Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}) {
+            Capsule->SetHiddenInGame(true);
+        }
+
         // 템플릿은 스포너가 값만 본뜨는 원본입니다. 숨기고, 전투 대상 목록에서 빼고, 아무 행동도 하지 않습니다.
         if (mIsSpawnTemplate) {
             SetVisible(false);
@@ -976,6 +982,7 @@ namespace TowerDefense {
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
         mDeathImpulse = Template.mDeathImpulse;
+        mUseRagdoll = Template.mUseRagdoll;
         mCorpseLifeSpan = Template.mCorpseLifeSpan;
         mDebugShowState = Template.mDebugShowState;
 
@@ -1230,6 +1237,12 @@ namespace TowerDefense {
         if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
             Movement->StopMovementImmediately();
             Movement->SetMovementMode(Engine::EMovementMode::None);
+        }
+
+        // 래그돌을 끈 유닛은 캡슐·이동만 끄고 여기서 멈춥니다. Dead 상태가 죽음 애니메이션을 재생합니다.
+        if (!mUseRagdoll) {
+            UE_LOG(LogTemp, Log, "[Ragdoll] {}: off, death animation only", GetName());
+            return false;
         }
 
         // 3) 서 있을 때 메시는 NoCollision입니다(부딪힘은 캡슐 몫). 뼈 바디는 만들 때 이 설정을 복사하므로 그대로면 바닥을 뚫고 떨어집니다.

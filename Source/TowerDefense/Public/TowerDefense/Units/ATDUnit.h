@@ -411,6 +411,13 @@ namespace TowerDefense {
         float mDeathImpulse{8.0f};
 
         /**
+         * @brief 죽을 때 래그돌을 켤지입니다. 끄면 죽음 애니메이션만 재생합니다.
+         * @details 저장된 물리 에셋이 없는 메시(예: 피카츄)는 엔진이 귀·꼬리까지 바디를 자동으로 만들어, 가벼운 귀 바디가 밀리면 날아갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        bool mUseRagdoll{true};
+
+        /**
          * @brief 죽은 뒤 시체가 남아 있는 시간(초)입니다. 0 이하면 지우지 않습니다.
          * @details 언리얼 AActor::SetLifeSpan처럼 시간이 다 되면 Destroy합니다. 래그돌 바디는 매 프레임 물리 계산을 쓰고 길도 막으므로 오래 두지 않습니다.
          */
