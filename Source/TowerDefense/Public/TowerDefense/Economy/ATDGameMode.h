@@ -66,6 +66,9 @@ namespace TowerDefense {
         bool SetDevMode(bool Enabled);
         bool IsDevMode() const { return mDevMode; }
 
+        /** @brief 개발자 모드에서 월드 진행 배속을 바꿉니다. 개발자 모드가 꺼져 있으면 1배속만 허용합니다. */
+        bool SetDevSpeed(float Speed);
+
         void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
 
         // 타워가 놓아질 수 있는지 검사하는 함수
@@ -155,6 +158,10 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = AddDevGold, Meta = (LuaWritable = "true"))
         float mDevGoldRequest{};
+
+        /** @brief 개발자 모드 배속입니다. 월드 설정의 TimeDilation에 그대로 적용됩니다. */
+        UPROPERTY(Transient, Setter = SetDevSpeed, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        float mDevSpeed{ 1.0f };
         // 단순 성능 측정용
 
         float mStatsTimer{};

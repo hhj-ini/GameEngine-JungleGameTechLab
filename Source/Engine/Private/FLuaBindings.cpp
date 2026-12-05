@@ -935,7 +935,7 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         {"D", Core::EKey::D}, {"C", Core::EKey::C}, {"V", Core::EKey::V},
         {"F", Core::EKey::F}, {"Q", Core::EKey::Q}, {"R", Core::EKey::R},
         {"E", Core::EKey::E}, {"X", Core::EKey::X}, {"K", Core::EKey::K},
-        {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"G", Core::EKey::G}, {"Space", Core::EKey::Space},
+        {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"G", Core::EKey::G}, {"T", Core::EKey::T}, {"Space", Core::EKey::Space},
         {"F2", Core::EKey::F2}, {"Backspace", Core::EKey::Backspace}, {"Delete", Core::EKey::Delete}, {"Shift", Core::EKey::Shift},
         {"LeftShift", Core::EKey::LeftShift}, {"RightShift", Core::EKey::RightShift}, {"MouseLeft", Core::EKey::MouseLeft},
         {"MouseRight", Core::EKey::MouseRight}, {"MouseMiddle", Core::EKey::MouseMiddle}, {"Left", Core::EKey::Left},

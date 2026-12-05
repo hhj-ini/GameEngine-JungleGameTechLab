@@ -8,6 +8,7 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
+#include "Engine/UWorldSettings.h"
 #include "TowerDefense/Combat/ATDTower.h"
 #include "CoreUObject/Reflection/UClass.h"
 #include "Core/Log/Log.h"
@@ -89,6 +90,28 @@ namespace TowerDefense {
     bool TowerDefense::ATDGameMode::SetDevMode(bool Enabled) {
         mDevMode = Enabled;
         UE_LOG(LogTemp, Log, "[Dev] 개발자 모드 {}", Enabled ? "켜짐" : "꺼짐");
+
+        // 개발자 모드를 끄면 배속도 원래대로 돌립니다.
+        if (!Enabled) {
+            SetDevSpeed(1.0f);
+        }
+
+        return true;
+    }
+
+    bool TowerDefense::ATDGameMode::SetDevSpeed(float Speed) {
+        if (!mDevMode && Speed != 1.0f) {
+            return false;
+        }
+
+        Engine::UWorld* World{GetWorld()};
+        Engine::UWorldSettings* Settings{World != nullptr ? World->GetWorldSettings() : nullptr};
+        if (Settings == nullptr || !Settings->SetTimeDilation(Speed)) {
+            return false;
+        }
+
+        mDevSpeed = Settings->GetTimeDilation();
+        UE_LOG(LogTemp, Log, "[Dev] 배속 {}x", mDevSpeed);
 
         return true;
     }
