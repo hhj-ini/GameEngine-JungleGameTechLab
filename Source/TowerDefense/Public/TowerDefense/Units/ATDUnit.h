@@ -266,6 +266,12 @@ namespace TowerDefense {
         /** @brief 유닛 효과음을 냅니다. 경로가 비었으면 아무것도 하지 않습니다. */
         void PlayUnitSound(const Core::FString& Path) const;
 
+        /** @brief 목표 머리 위 mSkillEffectHeight(m)에 스킬 파티클을 띄웁니다. 경로가 비었으면 아무것도 하지 않습니다. */
+        void SpawnSkillEffect(const FVector& TargetLocation);
+
+        /** @brief 띄운 스킬 파티클의 남은 시간을 줄이고, 다 된 것은 지웁니다. Clear면 남은 시간과 상관없이 모두 지웁니다. */
+        void UpdateSkillEffects(float DeltaTime, bool Clear = false);
+
         /**
          * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
          */
@@ -372,6 +378,13 @@ namespace TowerDefense {
         /** @brief 템플릿에서 생산된 유닛인지입니다. 생산 소리는 이 유닛만 냅니다. */
         bool mSpawnedFromTemplate{};
 
+        /** @brief 지금 떠 있는 스킬 파티클과 지울 때까지 남은 시간(초)입니다. */
+        struct FSkillEffect {
+            CoreUObject::TObjectRef<Engine::AActor> Actor{};
+            float Remaining{};
+        };
+        Core::TArray<FSkillEffect> mSkillEffects{};
+
         /**
          * @brief 지금 메시에 걸어 둔 애니 경로입니다. 같은 반복 애니를 매번 처음부터 다시 틀지 않으려고 기억합니다.
          */
@@ -455,6 +468,20 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Skill")
         float mSkillHitRatio{0.5f};
+
+        /**
+         * @brief 스킬이 맞는 순간 띄울 파티클(Content 기준 경로)입니다. 비어 있으면 띄우지 않습니다.
+         * @details 예: Particles/Thunderbolt.masset은 빔 목표점이 (0,0,-8)이라, 높이 8m에 띄우면 번개 끝이 목표에 닿습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        Core::FString mSkillEffect{};
+
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillEffectHeight{8.0f};
+
+        /** @brief 파티클을 띄워 둘 시간(초)입니다. 지나면 파티클 액터를 지웁니다. */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillEffectDuration{0.5f};
 
         /**
          * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.

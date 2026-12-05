@@ -33,6 +33,8 @@
 #include <limits>
 #include "Engine/ULevel.h"
 #include "Engine/Audio/FSoundPlayer.h"
+#include "Engine/AParticleSystemActor.h"
+#include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/Navigation/NavigationPath.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Core/Log/Log.h"
@@ -314,6 +316,7 @@ namespace TowerDefense {
         }
 
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
+        UpdateSkillEffects(DeltaTime);
 
         // 한 번 재생 애니(공격·피격)가 끝났으면 지금 상태의 반복 애니로 돌아갑니다.
         if (mOneShotPlaying) {
@@ -811,6 +814,7 @@ namespace TowerDefense {
         }
 
         GetOnAnimNotify().RemoveAll(this);
+        UpdateSkillEffects(0.0f, true);
 
         if (TowerDefense::UHealthComponent* Health{mHealth.Get()}) {
             Health->GetOnDamaged().RemoveAll(this);
@@ -1006,6 +1010,9 @@ namespace TowerDefense {
         mAttackSound = Template.mAttackSound;
         mSkillCastSound = Template.mSkillCastSound;
         mSkillImpactSound = Template.mSkillImpactSound;
+        mSkillEffect = Template.mSkillEffect;
+        mSkillEffectHeight = Template.mSkillEffectHeight;
+        mSkillEffectDuration = Template.mSkillEffectDuration;
         mDeathSound = Template.mDeathSound;
         mSpawnSound = Template.mSpawnSound;
         mSoundVolume = Template.mSoundVolume;
@@ -1224,11 +1231,51 @@ namespace TowerDefense {
         }
 
         PlayUnitSound(mSkillImpactSound);
+        SpawnSkillEffect(Info.HitLocation);
         UE_LOG(LogTemp, Log, "[Unit] {}: SkillHit -> {:.0f} damage in {:.1f}m around {}", GetName(), mSkillDamage, mSkillRadius, Target->GetName());
     }
 
     void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path) const {
         Engine::FSoundPlayer::PlaySound2D(GetWorld(), Path, mSoundVolume);
+    }
+
+    void TowerDefense::ATDUnit::SpawnSkillEffect(const FVector& TargetLocation) {
+        Engine::UWorld* World{GetWorld()};
+
+        if (mSkillEffect.empty() || World == nullptr) {
+            return;
+        }
+
+        // 언리얼 UGameplayStatics::SpawnEmitterAtLocation과 같은 일입니다. 템플릿을 정한 뒤 BeginPlay가 돌게 지연 스폰합니다.
+        auto* Effect{CoreUObject::Cast<Engine::AParticleSystemActor>(World->SpawnActorDeferred(Engine::AParticleSystemActor::StaticClass()))};
+        Engine::UParticleSystemComponent* Particles{Effect != nullptr ? Effect->GetParticleSystemComponent() : nullptr};
+
+        if (Particles == nullptr) {
+            return;
+        }
+
+        // 예: 목표가 (10, 4, 0)이면 (10, 4, 8)에 띄우고, 빔은 아래로 8m 뻗어 목표에 닿습니다.
+        Effect->SetActorLocation(TargetLocation + FVector{0.0f, 0.0f, mSkillEffectHeight});
+        Particles->SetTemplatePath(mSkillEffect);
+        Effect->FinishSpawning();
+
+        mSkillEffects.push_back({CoreUObject::MakeObjectRef<Engine::AActor>(Effect), mSkillEffectDuration});
+    }
+
+    void TowerDefense::ATDUnit::UpdateSkillEffects(float DeltaTime, bool Clear) {
+        // 언리얼은 bAutoDestroy면 시스템이 끝날 때 스스로 지웁니다. 우리는 단순하게 정해 둔 시간이 지나면 지웁니다.
+        std::erase_if(mSkillEffects, [&](FSkillEffect& Item) {
+            Item.Remaining -= DeltaTime;
+
+            if (!Clear && Item.Remaining > 0.0f) {
+                return false;
+            }
+
+            if (Engine::AActor* Actor{Item.Actor.Get()}; Actor != nullptr && !Actor->IsPendingDestroy()) {
+                Actor->Destroy();
+            }
+            return true;
+        });
     }
 
     void TowerDefense::ATDUnit::HandleDamaged(const TowerDefense::FDamageInfo& Info) {
