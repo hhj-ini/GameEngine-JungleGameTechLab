@@ -247,6 +247,13 @@ namespace TowerDefense {
         void PlayOneShot(const Core::FString& Path);
 
         /**
+         * @brief 테스트 맵(CharacterTest)에서 Lua가 애니·소리를 하나씩 틀어 보는 입구입니다. 게임 규칙(피해·상태)은 건드리지 않습니다.
+         * @details Attack/Hit/Death = 그 애니 한 번(+소리), Walk = 걷기 애니 반복(+이동 소리), Spawn = 등장 소리, Idle = 서기로 돌아감,
+         *          Kill = 진짜로 죽임(래그돌 확인용). 모르는 이름이면 false입니다.
+         */
+        bool PlayPreviewAction(const Core::FString& Action);
+
+        /**
          * @brief 경로의 애니 시퀀스를 에셋 관리자에서 불러옵니다. 실패하면 nullptr입니다.
          */
         Asset::UAnimSequence* LoadAnimation(const Core::FString& Path) const;
@@ -509,6 +516,10 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
         Core::FString mMoveSound{};
+
+        /** @brief Lua가 쓰면 PlayPreviewAction이 불립니다. 예: unit:SetStringProperty("PreviewAction", "Attack"). 테스트 맵 전용입니다. */
+        UPROPERTY(Transient, Setter = PlayPreviewAction, Meta = (LuaWritable = "true"))
+        Core::FString mPreviewAction{};
 
         UPROPERTY(Edit, Serialize, Category = "Sound")
         float mSoundVolume{0.8f};

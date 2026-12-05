@@ -1168,6 +1168,49 @@ namespace TowerDefense {
         mOneShotPlaying = PlayAnimationAsset(Path, false);
     }
 
+    bool TowerDefense::ATDUnit::PlayPreviewAction(const Core::FString& Action) {
+        if (mState == TowerDefense::EUnitState::Dead) {
+            return false;
+        }
+
+        // 한 번 애니는 PlayOneShot으로 틀어 끝나면 Tick이 서기로 돌려놓습니다. 피해는 Attack 상태에서만 들어가서(HandleAnimNotify) 헛스윙입니다.
+        if (Action == "Attack") {
+            PlayOneShot(mAttackAnimation);
+            PlayUnitSound(mAttackSound);
+        } else if (Action == "Hit") {
+            PlayOneShot(mHitAnimation);
+        } else if (Action == "Death") {
+            // 래그돌을 켠 유닛도 죽음 애니 자체를 볼 수 있게 애니만 틉니다. 진짜 죽음은 Kill입니다.
+            PlayOneShot(mDeathAnimation);
+            PlayUnitSound(mDeathSound);
+        } else if (Action == "Walk") {
+            // 반복 애니는 끝나지 않으니 mOneShotPlaying을 켜 두어 Tick이 서기로 덮지 않게 합니다. Idle로 풉니다.
+            mOneShotPlaying = PlayAnimationAsset(mMoveAnimation, true);
+            PlayUnitSound(mMoveSound);
+        } else if (Action == "Spawn") {
+            PlayUnitSound(mSpawnSound);
+        } else if (Action == "Idle") {
+            mOneShotPlaying = false;
+            mCurrentAnimation = {};
+            PlayStateAnimation();
+        } else if (Action == "Kill") {
+            TowerDefense::UHealthComponent* Health{mHealth.Get()};
+
+            if (Health == nullptr) {
+                return false;
+            }
+
+            TowerDefense::FDamageInfo Info{};
+            Info.Amount = 1000000.0f;
+            Health->ReceiveDamage(Info);
+        } else {
+            return false;
+        }
+
+        UE_LOG(LogTemp, Log, "[UnitTest] {}: preview {}", GetName(), Action);
+        return true;
+    }
+
     Asset::UAnimSequence* TowerDefense::ATDUnit::LoadAnimation(const Core::FString& Path) const {
         Asset::FAssetManager* Assets{GetWorld() != nullptr ? GetWorld()->GetAssets() : nullptr};
 
