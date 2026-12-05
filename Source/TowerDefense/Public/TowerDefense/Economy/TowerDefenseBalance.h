@@ -48,14 +48,15 @@ namespace TowerDefense::Balance
     };
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
-    // 등급: 약(피카츄) / 중(페페·포도·고양이) / 강(히토리). 약·중·강 칸 UI가 생기기 전까지는 순서대로 돌려 고릅니다.
-    inline constexpr std::array<FUnitStats, 6> ProducibleUnits{ {
+    // 등급: 약(피카츄·치이카와) / 중(페페·포도·고양이) / 강(히토리). 약·중·강 칸 UI가 생기기 전까지는 순서대로 돌려 고릅니다.
+    inline constexpr std::array<FUnitStats, 7> ProducibleUnits{ {
         { "보병",   "AllyTemplate",      50,  5.0f  },
         { "중장병", "AllyHeavyTemplate", 150, 10.0f },
         { "페페",   "AllyPepeTemplate",   120, 8.0f  },
         { "포도",   "AllyGrapeTemplate",  120, 8.0f  },
         { "고양이", "AllyCatTemplate",    120, 8.0f  },
         { "히토리", "AllyHitoriTemplate", 250, 14.0f },
+        { "치이카와", "AllyChiikawaTemplate", 50, 5.0f },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };
