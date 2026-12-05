@@ -3550,6 +3550,7 @@ namespace Asset {
         Target.SetShininess(Source.GetShininess());
         Target.SetNormalStrength(Source.GetNormalStrength());
         Target.SetTwoSided(Source.IsTwoSided());
+        Target.SetWindStrength(Source.GetWindStrength());
         Target.SetSpecularColor(Source.GetSpecularColor());
         Target.SetAmbientColor(Source.GetAmbientColor());
         Target.SetEmissiveColor(Source.GetEmissiveColor());

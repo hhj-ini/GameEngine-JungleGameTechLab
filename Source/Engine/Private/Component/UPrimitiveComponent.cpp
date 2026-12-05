@@ -4,7 +4,6 @@
  * @ingroup Engine
  */
 
-#include "Core/Stats.h"
 #include "Engine/Component/UPrimitiveComponent.h"
 #include "Asset/UStaticMesh.h"
 #include "Engine/AActor.h"
@@ -185,7 +184,7 @@ namespace Engine {
 
         if (mRenderStateDirty || !mRenderStateCreated) {
             // 씬에 소유권을 넘겨 등록 이후에도 Landscape 같은 프록시의 파생 타입을 유지합니다.
-            if (GetPrimitiveType() == Engine::EPrimitiveType::Plane) { static Core::FStat Proxy{"pbench", "proxy", Core::EStatUnit::Milliseconds}; const Core::FScopedStatTimer ProxyTimer{Proxy}; Scene->AddPrimitive(CreateSceneProxy()); } else { Scene->AddPrimitive(CreateSceneProxy()); }
+            Scene->AddPrimitive(CreateSceneProxy());
 
             mRenderStateCreated = true;
         } else if (mRenderPoseDirty) {

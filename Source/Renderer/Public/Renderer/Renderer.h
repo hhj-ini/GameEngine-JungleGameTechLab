@@ -28,6 +28,7 @@
 #include "Core/Types.h"
 
 #include <d3d11.h>
+#include <chrono>
 #include <span>
 #include <wrl/client.h>
 
@@ -453,6 +454,11 @@ namespace Renderer {
         Uint32 SubmitMeshCommands(ID3D11RasterizerState* Rasterizer, Renderer::EMeshPass Pass, std::span<const Renderer::FMeshDrawCommand> Commands, bool MarkDecalReceivers, const Engine::FLandscapeBrushPreview* Brush = nullptr);
         ID3D11BlendState* GetTranslucencyBlendState(const Asset::UMaterial* Material) const;
 
+        /**
+         * @brief 실행 시간에 맞춰 바람 위상 상수를 갱신합니다. 뷰를 그리기 전에 한 번 부릅니다.
+         */
+        void UpdateWind();
+
     private:
 
         /**
@@ -627,6 +633,16 @@ namespace Renderer {
          * @brief 뷰·투영 상수 버퍼입니다.
          */
         RenderCore::TConstantBuffer<FMatrix> mViewBuffer{};
+
+        /**
+         * @brief 바람 위상 상수 버퍼이며 정점 셰이더의 b11에 연결합니다.
+         */
+        RenderCore::TConstantBuffer<Core::TStaticArray<float, 4>> mWindBuffer{};
+
+        /**
+         * @brief 바람 위상을 재는 기준 시각입니다.
+         */
+        std::chrono::steady_clock::time_point mWindStartTime{std::chrono::steady_clock::now()};
 
         struct alignas(16) FLandscapeLodConstants {
             Uint32 mBaseQuads{};
