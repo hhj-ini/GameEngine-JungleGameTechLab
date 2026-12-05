@@ -50,6 +50,9 @@ namespace TowerDefense {
             // 죽으면 켜고, 다음 Tick에 제거합니다.
             bool mPendingRemoval{};
 
+            // 맵에 정한 1단계 최대 체력입니다. 단계 배율은 이 값에 곱합니다. 0이면 아직 읽지 않았습니다.
+            float mBaseMaxHP{};
+
             /**
              * @brief 현재 단계입니다. 맵에 2·3단계 타워를 바로 놓을 수 있게 저장합니다.
              */

@@ -231,6 +231,18 @@ namespace TowerDefense {
         Attack->SetRange(Stats->Range);
         Attack->SetDamage(Stats->Damage);
         Attack->SetCooldown(Stats->Cooldown);
+
+        if (TowerDefense::UHealthComponent * Health{ GetHealthComponent() }) {
+            if (mBaseMaxHP <= 0.0f) {
+                mBaseMaxHP = Health->GetMaxHP();
+            }
+
+            // 늘어난 만큼만 채워서, 맞은 타워는 깎인 양을 그대로 안고 강화됩니다.
+            const float OldMaxHP{ Health->GetMaxHP() };
+            const float NewMaxHP{ mBaseMaxHP * Stats->MaxHPScale };
+            Health->SetMaxHP(NewMaxHP);
+            Health->Heal(NewMaxHP - OldMaxHP);
+        }
     }
 
     void TowerDefense::ATDTower::ApplyLevelVisual() 

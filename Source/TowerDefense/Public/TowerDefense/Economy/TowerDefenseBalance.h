@@ -14,15 +14,17 @@ namespace TowerDefense::Balance
         float Range{};
         float Damage{};
         float Cooldown{};
+        // 맵에 정한 1단계 최대 체력에 곱하는 배율입니다.
+        float MaxHPScale{ 1.0f };
     };
 
     inline constexpr Int32 TowerBuildCost{ 100 };
 
-    
+
     inline constexpr std::array<FTowerLevelStats, 3> TowerLevels{ {
-        { 0,   6.0f, 10.0f, 1.0f  },
-        { 60,  8.0f, 16.0f, 0.9f  },
-        { 120, 9.0f, 25.0f, 0.75f },
+        { 0,   6.0f, 10.0f, 1.0f,  1.0f },
+        { 60,  8.0f, 16.0f, 0.9f,  1.4f },
+        { 120, 9.0f, 25.0f, 0.75f, 1.8f },
     } };
 
     inline constexpr Int32 TowerMaxLevel{ static_cast<Int32>(TowerLevels.size()) };
