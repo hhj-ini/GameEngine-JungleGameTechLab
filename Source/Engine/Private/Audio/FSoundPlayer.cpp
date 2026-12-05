@@ -38,6 +38,7 @@ namespace Engine {
         struct FVoice {
             IXAudio2SourceVoice* Voice{};
             Core::FString Path{};
+            Uint32 Id{};   ///< 반복 재생을 멈출 때 찾는 번호입니다. 한 번 재생은 0입니다.
         };
 
         struct FAudioState {
@@ -47,6 +48,7 @@ namespace Engine {
             std::unordered_map<Core::FString, std::unique_ptr<FWave>> Waves{};
             Core::TArray<FVoice> Voices{};
             std::mutex Mutex{};
+            Uint32 NextId{};
         };
 
         FAudioState& GetState() {
@@ -128,74 +130,109 @@ namespace Engine {
 
     }
 
+    namespace {
+
+        // 한 번 재생과 반복 재생이 같이 쓰는 본문입니다. 시작하면 목소리 번호(반복이 아니면 0이 아닌 임의 값)를 돌려주고, 실패하면 0입니다.
+        Uint32 StartVoice(const Engine::UWorld* World, const Core::FString& Path, float Volume, bool Loop) {
+            if (Path.empty() || World == nullptr || World->GetAssets() == nullptr) {
+                return 0;
+            }
+
+            FAudioState& State{GetState()};
+            const std::scoped_lock Lock{State.Mutex};
+
+            if (!EnsureDevice(State)) {
+                return 0;
+            }
+
+            ReleaseFinishedVoices(State);
+
+            // 같은 소리가 이미 MaxInstancesPerSound개 나고 있으면 이번 것은 버립니다(언리얼 Concurrency의 "새 소리 막기"와 같음).
+            const auto Playing{std::count_if(State.Voices.begin(), State.Voices.end(), [&](const FVoice& Item) { return Item.Path == Path; })};
+
+            if (Playing >= FSoundPlayer::MaxInstancesPerSound) {
+                MACAW_LOG(LogSound, Log, "Skip '{}': already {} playing.", Path, Playing);
+                return 0;
+            }
+
+            auto Found{State.Waves.find(Path)};
+
+            if (Found == State.Waves.end()) {
+                Core::FString Error{};
+                const std::filesystem::path File{World->GetAssets()->ResolvePath(Core::FilePath::FromUtf8(Path), Error)};
+                auto Wave{std::make_unique<FWave>()};
+
+                if (File.empty() || !ReadWave(File, *Wave)) {
+                    MACAW_LOG(LogSound, Warning, "Cannot read sound '{}' (16-bit PCM wav only). {}", Path, Error);
+                    Wave.reset();
+                }
+
+                // 실패한 경로도 nullptr로 기억해 두어 매번 디스크를 읽지 않습니다.
+                Found = State.Waves.emplace(Path, std::move(Wave)).first;
+            }
+
+            const FWave* Wave{Found->second.get()};
+
+            if (Wave == nullptr) {
+                return 0;
+            }
+
+            IXAudio2SourceVoice* Voice{};
+
+            if (const HRESULT Result{State.Engine->CreateSourceVoice(&Voice, &Wave->Format)}; FAILED(Result)) {
+                MACAW_LOG(LogSound, Warning, "Cannot create a voice for '{}' ({} Hz, {} ch): 0x{:08X}", Path, Wave->Format.nSamplesPerSec, Wave->Format.nChannels, static_cast<Uint32>(Result));
+                return 0;
+            }
+
+            XAUDIO2_BUFFER Buffer{};
+            Buffer.AudioBytes = static_cast<UINT32>(Wave->Samples.size());
+            Buffer.pAudioData = Wave->Samples.data();
+            Buffer.Flags = XAUDIO2_END_OF_STREAM;
+            Buffer.LoopCount = Loop ? XAUDIO2_LOOP_INFINITE : 0;
+
+            Voice->SetVolume(std::clamp(Volume, 0.0f, 2.0f));
+
+            if (FAILED(Voice->SubmitSourceBuffer(&Buffer)) || FAILED(Voice->Start(0))) {
+                MACAW_LOG(LogSound, Warning, "Cannot start '{}'.", Path);
+                Voice->DestroyVoice();
+                return 0;
+            }
+
+            const Uint32 Id{++State.NextId == 0 ? ++State.NextId : State.NextId};
+            State.Voices.push_back({Voice, Path, Id});
+            MACAW_LOG(LogSound, Log, "Play '{}'{} ({} voices now).", Path, Loop ? " looping" : "", State.Voices.size());
+            return Id;
+        }
+
+    }
+
     bool FSoundPlayer::PlaySound2D(const Engine::UWorld* World, const Core::FString& Path, float Volume) {
-        if (Path.empty() || World == nullptr || World->GetAssets() == nullptr) {
-            return false;
+        return StartVoice(World, Path, Volume, false) != 0;
+    }
+
+    Uint32 FSoundPlayer::PlayLoopingSound2D(const Engine::UWorld* World, const Core::FString& Path, float Volume) {
+        return StartVoice(World, Path, Volume, true);
+    }
+
+    void FSoundPlayer::StopSound(Uint32 SoundId) {
+        if (SoundId == 0) {
+            return;
         }
 
         FAudioState& State{GetState()};
         const std::scoped_lock Lock{State.Mutex};
 
-        if (!EnsureDevice(State)) {
-            return false;
-        }
-
-        ReleaseFinishedVoices(State);
-
-        // 같은 소리가 이미 MaxInstancesPerSound개 나고 있으면 이번 것은 버립니다(언리얼 Concurrency의 "새 소리 막기"와 같음).
-        const auto Playing{std::count_if(State.Voices.begin(), State.Voices.end(), [&](const FVoice& Item) { return Item.Path == Path; })};
-
-        if (Playing >= MaxInstancesPerSound) {
-            MACAW_LOG(LogSound, Log, "Skip '{}': already {} playing.", Path, Playing);
-            return false;
-        }
-
-        auto Found{State.Waves.find(Path)};
-
-        if (Found == State.Waves.end()) {
-            Core::FString Error{};
-            const std::filesystem::path File{World->GetAssets()->ResolvePath(Core::FilePath::FromUtf8(Path), Error)};
-            auto Wave{std::make_unique<FWave>()};
-
-            if (File.empty() || !ReadWave(File, *Wave)) {
-                MACAW_LOG(LogSound, Warning, "Cannot read sound '{}' (16-bit PCM wav only). {}", Path, Error);
-                Wave.reset();
+        std::erase_if(State.Voices, [SoundId](const FVoice& Item) {
+            if (Item.Id != SoundId) {
+                return false;
             }
 
-            // 실패한 경로도 nullptr로 기억해 두어 매번 디스크를 읽지 않습니다.
-            Found = State.Waves.emplace(Path, std::move(Wave)).first;
-        }
-
-        const FWave* Wave{Found->second.get()};
-
-        if (Wave == nullptr) {
-            return false;
-        }
-
-        IXAudio2SourceVoice* Voice{};
-
-        if (const HRESULT Result{State.Engine->CreateSourceVoice(&Voice, &Wave->Format)}; FAILED(Result)) {
-            MACAW_LOG(LogSound, Warning, "Cannot create a voice for '{}' ({} Hz, {} ch): 0x{:08X}", Path, Wave->Format.nSamplesPerSec, Wave->Format.nChannels, static_cast<Uint32>(Result));
-            return false;
-        }
-
-        XAUDIO2_BUFFER Buffer{};
-        Buffer.AudioBytes = static_cast<UINT32>(Wave->Samples.size());
-        Buffer.pAudioData = Wave->Samples.data();
-        Buffer.Flags = XAUDIO2_END_OF_STREAM;
-
-        Voice->SetVolume(std::clamp(Volume, 0.0f, 2.0f));
-
-        if (FAILED(Voice->SubmitSourceBuffer(&Buffer)) || FAILED(Voice->Start(0))) {
-            MACAW_LOG(LogSound, Warning, "Cannot start '{}'.", Path);
-            Voice->DestroyVoice();
-            return false;
-        }
-
-        State.Voices.push_back({Voice, Path});
-        MACAW_LOG(LogSound, Log, "Play '{}' ({} voices now).", Path, State.Voices.size());
-        return true;
+            Item.Voice->Stop(0);
+            Item.Voice->DestroyVoice();
+            return true;
+        });
     }
+
 
     void FSoundPlayer::Shutdown() {
         FAudioState& State{GetState()};

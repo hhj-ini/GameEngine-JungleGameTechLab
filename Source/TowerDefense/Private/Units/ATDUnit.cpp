@@ -831,6 +831,8 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
+        UpdateMoveLoopSound(false);
+
         for (const auto& Component : GetComponents()) {
             if (auto* Commandable{CoreUObject::Cast<TowerDefense::UCommandableComponent>(Component.get())}) {
                 Commandable->GetOnCommand().RemoveAll(this);
@@ -1058,6 +1060,7 @@ namespace TowerDefense {
         mDeathSound = Template.mDeathSound;
         mSpawnSound = Template.mSpawnSound;
         mMoveSound = Template.mMoveSound;
+        mMoveLoopSound = Template.mMoveLoopSound;
         mSoundVolume = Template.mSoundVolume;
         mSpawnedFromTemplate = true;
         mCorpseLifeSpan = Template.mCorpseLifeSpan;
@@ -1117,6 +1120,7 @@ namespace TowerDefense {
 
         mState = State;
         UpdateStateText();
+        UpdateMoveLoopSound(State == TowerDefense::EUnitState::Move || State == TowerDefense::EUnitState::Chase);
 
         // 다시 걷기 시작하거나 죽으면 휘두르던 공격·피격 애니를 끊고 바로 바꿉니다.
         if (State == TowerDefense::EUnitState::Move || State == TowerDefense::EUnitState::Chase || State == TowerDefense::EUnitState::Dead) {
@@ -1187,9 +1191,11 @@ namespace TowerDefense {
             // 반복 애니는 끝나지 않으니 mOneShotPlaying을 켜 두어 Tick이 서기로 덮지 않게 합니다. Idle로 풉니다.
             mOneShotPlaying = PlayAnimationAsset(mMoveAnimation, true);
             PlayUnitSound(mMoveSound);
+            UpdateMoveLoopSound(true);
         } else if (Action == "Spawn") {
             PlayUnitSound(mSpawnSound);
         } else if (Action == "Idle") {
+            UpdateMoveLoopSound(false);
             mOneShotPlaying = false;
             mCurrentAnimation = {};
             PlayStateAnimation();
@@ -1323,6 +1329,17 @@ namespace TowerDefense {
 
     void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path) const {
         Engine::FSoundPlayer::PlaySound2D(GetWorld(), Path, mSoundVolume);
+    }
+
+    void TowerDefense::ATDUnit::UpdateMoveLoopSound(bool Walking) {
+        // 걷기 시작: 반복 재생을 켜고 번호를 기억합니다. 걷기 끝(공격·멈춤·죽음): 그 번호로 끊습니다.
+        // 같은 소리는 동시에 3개까지라서, 고양이 5마리가 걸어도 3마리 소리만 납니다.
+        if (Walking && mMoveLoopSoundId == 0 && !mMoveLoopSound.empty()) {
+            mMoveLoopSoundId = Engine::FSoundPlayer::PlayLoopingSound2D(GetWorld(), mMoveLoopSound, mSoundVolume);
+        } else if (!Walking && mMoveLoopSoundId != 0) {
+            Engine::FSoundPlayer::StopSound(mMoveLoopSoundId);
+            mMoveLoopSoundId = 0;
+        }
     }
 
     void TowerDefense::ATDUnit::SpawnSkillEffect(const FVector& TargetLocation) {

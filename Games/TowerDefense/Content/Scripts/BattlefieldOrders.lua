@@ -294,15 +294,23 @@ end
 local moveOrderSound = "Audio/Move.wav"
 local moveOrderVolume = 0.8
 
+-- 걷는 동안 스스로 소리를 내는 유닛(MoveLoopSound, 예: 고양이)만 골랐으면 명령 소리는 내지 않습니다(nil).
 local function pickMoveSound(selected)
+    local hasLoopOnly = true
     for _, unit in pairs(selected) do
         local owner = unit.command:IsValid() and unit.command.Owner
-        local sound = owner and owner:IsValid() and owner:GetProperty("MoveSound")
-        if sound and sound ~= "" then
-            return sound
+        if owner and owner:IsValid() then
+            local sound = owner:GetProperty("MoveSound")
+            if sound and sound ~= "" then
+                return sound
+            end
+            local loop = owner:GetProperty("MoveLoopSound")
+            if not loop or loop == "" then
+                hasLoopOnly = false
+            end
         end
     end
-    return moveOrderSound
+    return (not hasLoopOnly) and moveOrderSound or nil
 end
 
 local function issuePointerOrder(selected, attackMove, kind, target, health)
@@ -344,7 +352,10 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             reportOrder("집중 공격", issued, target)
         else
             if not attackMove then
-                Audio.PlaySound(pickMoveSound(selected), moveOrderVolume)
+                local sound = pickMoveSound(selected)
+                if sound then
+                    Audio.PlaySound(sound, moveOrderVolume)
+                end
             end
             showMoveMarker(target)
             reportOrder(attackMove and "공격 이동 명령" or "이동 명령", issued)

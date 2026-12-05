@@ -517,6 +517,19 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
         Core::FString mMoveSound{};
 
+        /**
+         * @brief 걷는 동안(Move·Chase) 반복해서 내고, 멈추면 끊는 소리입니다. 예: 고양이가 3초 걸으면 3초만 납니다. 비어 있으면 안 냅니다.
+         * @details 이 소리가 있는 유닛은 이동 명령 대답 소리(MoveSound/Move.wav) 대신 이 소리로 걷는 것을 알립니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
+        Core::FString mMoveLoopSound{};
+
+        /** @brief 지금 반복 중인 걷기 소리의 번호입니다(FSoundPlayer::StopSound에 넘김). 0이면 안 나는 중입니다. */
+        Uint32 mMoveLoopSoundId{};
+
+        /** @brief 걷는 상태면 걷기 소리를 켜고, 아니면 끕니다. */
+        void UpdateMoveLoopSound(bool Walking);
+
         /** @brief Lua가 쓰면 PlayPreviewAction이 불립니다. 예: unit:SetStringProperty("PreviewAction", "Attack"). 테스트 맵 전용입니다. */
         UPROPERTY(Transient, Setter = PlayPreviewAction, Meta = (LuaWritable = "true"))
         Core::FString mPreviewAction{};
