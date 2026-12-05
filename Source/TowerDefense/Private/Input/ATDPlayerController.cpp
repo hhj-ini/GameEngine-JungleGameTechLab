@@ -9,6 +9,7 @@
 #include "CoreUObject/Reflection/UClass.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/ATDBase.h"
+#include "TowerDefense/Economy/TowerDefenseTech.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -303,6 +304,25 @@ namespace TowerDefense {
 
     TowerDefense::ATDPlayerController::~ATDPlayerController() = default;
 
+    void ATDPlayerController::Tick(float DeltaTime) {
+        Engine::APlayerController::Tick(DeltaTime);
+        RefreshTechLocks();
+    }
+
+    void ATDPlayerController::RefreshTechLocks() {
+        const auto* Mode{ATDGameMode::Get(this)};
+        const auto Lock = [Mode](std::string_view ClassName) {
+            return Mode != nullptr ? Tech::GetMissingRequirement(*Mode, ClassName, ETeam::Ally) : Core::FString{};
+        };
+
+        mTowerLock = Lock(mTowerClassName);
+        mHealTowerLock = Lock("ATDHealingTower");
+        mDroneTowerLock = Lock("ATDDroneTower");
+        mLaserTowerLock = Lock("ATDLaserTower");
+        mPoolTowerLock = Lock("ATDPoolTower");
+        mTankTowerLock = Lock("ATDTankTower");
+    }
+
     bool ATDPlayerController::SetAttackTargeting(bool Active) {
         if (Active) {
             const auto* Mode{ATDGameMode::Get(this)};
@@ -349,7 +369,12 @@ namespace TowerDefense {
             return true;
         }
         const auto* Mode{ATDGameMode::Get(this)};
-        if (Mode == nullptr || Mode->IsGameOver() || (mTowerCost >= 0 && Mode->GetGold() < mTowerCost)) {
+        // 선행 타워가 없으면 설치 모드에 들어가지 않습니다. 이유는 mTowerLock에 남습니다.
+        RefreshTechLocks();
+        if (!mTowerLock.empty()) {
+            mPlacementReason = "LOCKED";
+        }
+        if (Mode == nullptr || Mode->IsGameOver() || !mTowerLock.empty() || (mTowerCost >= 0 && Mode->GetGold() < mTowerCost)) {
             // 설치에 못 들어갔으면 고른 종류도 기본으로 돌려, 경비탑 버튼 표시가 엇갈리지 않게 합니다.
             if (!IsPlacementActive()) {
                 mTowerIndex = 0;

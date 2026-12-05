@@ -55,6 +55,7 @@ namespace TowerDefense {
         ~ATDPlayerController() override;
 
         bool CancelPendingInput() override;
+        void Tick(float DeltaTime) override;
         TowerDefense::EInputState GetInputState() const;
 
         /**
@@ -153,6 +154,28 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Int32 mTankTowerCost{-1};
+
+        // 테크 트리(TowerDefenseTech.h) 잠금 이유입니다. 비어 있으면 지을 수 있고, 아니면 "몸빵탑 필요" 같은 문구입니다.
+        // 선행 타워가 부서지면 다시 잠기므로 매 프레임 갱신합니다. mTowerLock은 지금 고른 종류(mTowerName)의 것입니다.
+        void RefreshTechLocks();
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mHealTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mDroneTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mLaserTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mPoolTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mTankTowerLock{};
 
         UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mAttackTargeting{};
