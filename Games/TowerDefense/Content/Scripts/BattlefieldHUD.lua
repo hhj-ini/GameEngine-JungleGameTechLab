@@ -102,7 +102,7 @@ local function focusSelection(x, y)
     end
 
     if x then
-        World.CenterBattlefieldCamera(x, y)
+        World.FocusBattlefieldTarget(x, y)
         orderNotice = "선택 중심 보기"
     else
         orderNotice = "먼저 유닛이나 건물을 선택하세요"

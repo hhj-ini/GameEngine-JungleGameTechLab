@@ -94,11 +94,13 @@ local function handleCardAction(action)
 end
 
 local function visitBase(rememberFront)
+    if not World.BattlefieldHUD or not World.BattlefieldMap or not World.FocusBattlefieldBase then return false end
     for _, building in ipairs(World.FindComponentsByClass("UTDBuildingComponent")) do
         if building:GetProperty("IsBase") and building:SetBoolProperty("SelectionRequested", true) then
-            -- 본진을 다시 호출해도 최초의 전선 시점과 부대를 보관한다.
-            if rememberFront and not frontView then
-                frontView = World.GetBattlefieldView()
+            -- 본진 연속 호출은 그대로 두고, 새 전선에서 호출하면 그 시점과 부대로 교체한다.
+            local view = World.GetBattlefieldView()
+            if rememberFront and not view.atBase then
+                frontView = view
                 frontView.members = {}
                 for _, unit in pairs(selected) do
                     table.insert(frontView.members, unit.command)
@@ -106,11 +108,11 @@ local function visitBase(rememberFront)
             end
             applySelection({})
             World.BattlefieldHUD.selectBuilding(building.Owner)
-            local pos = building.Owner:GetActorLocation()
-            World.CenterBattlefieldCamera(pos.x, pos.y)
-            return
+            World.FocusBattlefieldBase(building.Owner)
+            return true
         end
     end
+    return false
 end
 
 local function selectionCenter()
@@ -187,7 +189,7 @@ local function handleGroupKeys(dt)
                 controlGroups[slot] = living
 
                 if slot == lastGroup and groupRemaining > 0 and #living > 0 then
-                    World.CenterBattlefieldCamera(selectionCenter())
+                    World.FocusBattlefieldTarget(selectionCenter())
                     groupRemaining = 0
                     return
                 end
@@ -339,9 +341,8 @@ end
 
 local function handleInput(dt)
     -- HUD와 전장 경계가 등록된 첫 프레임에 본진을 연다.
-    if openingView and World.BattlefieldHUD and World.BattlefieldMap and World.CenterBattlefieldCamera then
-        openingView = false
-        visitBase(false)
+    if openingView then
+        openingView = not visitBase(false)
     end
 
     local handled, hideCards
@@ -448,6 +449,10 @@ local function handleInput(dt)
     end
 end
 
+function BeginPlay()
+    World.VisitBattlefieldBase = function() return visitBase(true) end
+end
+
 function Tick(dt)
     local kind, x, y, target = handleInput(dt)
     if World.BattlefieldHUD then
@@ -458,6 +463,7 @@ function Tick(dt)
 end
 
 function EndPlay()
+    World.VisitBattlefieldBase = nil
     endGesture()
     applySelection({})
     updateSelectionInfo()
