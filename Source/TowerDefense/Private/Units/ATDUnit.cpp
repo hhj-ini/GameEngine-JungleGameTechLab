@@ -1333,14 +1333,18 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path, Engine::ESoundKind Kind) const {
-        Engine::FSoundPlayer::PlaySound2D(GetWorld(), Path, mSoundVolume, Kind);
+        // 전투·죽음은 화면에서 먼 곳일수록 작게(40m 넘으면 안 냄), 대답은 그대로 냅니다.
+        Engine::FSoundPlayer::PlaySoundAtLocation(GetWorld(), Path, GetActorLocation(), mSoundVolume, Kind);
     }
 
     void TowerDefense::ATDUnit::UpdateMoveLoopSound(bool Walking) {
         // 걷기 시작: 반복 재생을 켜고 번호를 기억합니다. 걷기 끝(공격·멈춤·죽음): 그 번호로 끊습니다.
         // 같은 소리는 동시에 3개까지라서, 고양이 5마리가 걸어도 3마리 소리만 납니다.
         if (Walking && mMoveLoopSoundId == 0 && !mMoveLoopSound.empty()) {
-            mMoveLoopSoundId = Engine::FSoundPlayer::PlayLoopingSound2D(GetWorld(), mMoveLoopSound, mSoundVolume);
+            // 반복 소리는 시작할 때 거리로 한 번만 볼륨을 정합니다(걷는 동안은 바꾸지 않는 단순화).
+            // 화면에서 너무 멀면(배율 0) 시작하지 않습니다. 걷기 반복은 동시에 하나뿐이라, 안 들리는 고양이가 자리를 차지하면 안 됩니다.
+            const float Gain{Engine::FSoundPlayer::GetDistanceGain(GetWorld(), GetActorLocation())};
+            mMoveLoopSoundId = Gain > 0.0f ? Engine::FSoundPlayer::PlayLoopingSound2D(GetWorld(), mMoveLoopSound, mSoundVolume * Gain) : 0;
         } else if (!Walking && mMoveLoopSoundId != 0) {
             Engine::FSoundPlayer::StopSound(mMoveLoopSoundId);
             mMoveLoopSoundId = 0;

@@ -8,6 +8,7 @@
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
 #include "Core/Log/Log.h"
+#include "Engine/APlayerCameraManager.h"
 #include "Engine/UWorld.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -16,6 +17,7 @@
 #include <xaudio2.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <mutex>
@@ -279,6 +281,45 @@ namespace Engine {
 
     bool FSoundPlayer::PlaySound2D(const Engine::UWorld* World, const Core::FString& Path, float Volume, ESoundKind Kind) {
         return StartVoice(World, Path, Volume, false, Kind) != 0;
+    }
+
+    float FSoundPlayer::GetDistanceGain(const Engine::UWorld* World, const FVector& Location) {
+        const auto* Camera{World != nullptr ? World->GetPlayerCameraManager() : nullptr};
+
+        if (Camera == nullptr) {
+            return 1.0f;
+        }
+
+        // 카메라 정면 광선이 소리 높이(z)의 평면과 만나는 점이 화면 중앙입니다.
+        // 예: 카메라 (0, -20, 24)가 아래로 비스듬히 봄 → 땅 z 0과 (0, 0, 0)에서 만남. 소리가 (0, 30, 0)이면 d = 30m → 배율 0.4.
+        const FVector From{Camera->GetCameraLocation()};
+        const FVector Forward{Camera->GetCameraRotation().ForwardVector()};
+
+        if (Forward.z > -0.05f) {
+            return 1.0f;   // 거의 수평으로 보면 땅과 만나는 점이 너무 멀어 감쇠하지 않습니다.
+        }
+
+        const FVector Focus{From + Forward * ((Location.z - From.z) / Forward.z)};
+        const float Dx{Location.x - Focus.x};
+        const float Dy{Location.y - Focus.y};
+        const float Distance{std::sqrt(Dx * Dx + Dy * Dy)};
+
+        return std::clamp(1.0f - (Distance - FullVolumeDistance) / (SilentDistance - FullVolumeDistance), 0.0f, 1.0f);
+    }
+
+    bool FSoundPlayer::PlaySoundAtLocation(const Engine::UWorld* World, const Core::FString& Path, const FVector& Location, float Volume, ESoundKind Kind) {
+        // 내 명령 대답·알림·화면 소리는 어디서 났든 들려야 합니다.
+        if (Kind == ESoundKind::Voice || Kind == ESoundKind::Alert || Kind == ESoundKind::UI) {
+            return PlaySound2D(World, Path, Volume, Kind);
+        }
+
+        const float Gain{GetDistanceGain(World, Location)};
+
+        if (Gain <= 0.0f) {
+            return false;   // 화면에서 40m 넘게 떨어진 전투는 재생하지 않아 자리를 아낍니다.
+        }
+
+        return PlaySound2D(World, Path, Volume * Gain, Kind);
     }
 
     Uint32 FSoundPlayer::PlayLoopingSound2D(const Engine::UWorld* World, const Core::FString& Path, float Volume) {

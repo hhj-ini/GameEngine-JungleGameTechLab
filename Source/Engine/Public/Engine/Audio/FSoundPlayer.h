@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Core/Math/FVector.h"
 
 namespace Engine {
 
@@ -45,6 +46,17 @@ namespace Engine {
         static bool PlaySound2D(const Engine::UWorld* World, const Core::FString& Path, float Volume = 1.0f, ESoundKind Kind = ESoundKind::UI);
 
         /**
+         * @brief Location에서 난 소리를 화면 중앙과의 거리만큼 줄여 재생합니다. 좌우 패닝 없는 단순 감쇠입니다.
+         * @details 화면 중앙 = 카메라 정면 광선이 Location 높이의 땅과 만나는 점. 그 점과의 수평 거리 d로 볼륨을 곱합니다.
+         *          d ≤ FullVolumeDistance(15m) → 100%, d ≥ SilentDistance(40m) → 재생 안 함, 사이는 직선으로 줄어듦. 예: 27.5m → 50%.
+         *          Voice·Alert·UI는 내 명령·알림이라 거리와 상관없이 그대로 냅니다. 언리얼 Sound Attenuation(Linear)의 단순화입니다.
+         */
+        static bool PlaySoundAtLocation(const Engine::UWorld* World, const Core::FString& Path, const FVector& Location, float Volume = 1.0f, ESoundKind Kind = ESoundKind::Combat);
+
+        /** @brief PlaySoundAtLocation이 쓰는 거리 배율(0~1)입니다. 카메라가 없거나 수평으로 보고 있으면 1입니다. */
+        static float GetDistanceGain(const Engine::UWorld* World, const FVector& Location);
+
+        /**
          * @brief wav를 멈출 때까지 반복 재생하고, 멈출 때 쓸 번호를 돌려줍니다. 실패하면 0입니다. 종류는 Loop입니다.
          * @details 언리얼 SpawnSound2D가 돌려준 UAudioComponent를 나중에 Stop()하는 것과 같은 쓰임입니다.
          *          예: 고양이가 걷기 시작하면 PlayLoopingSound2D → 멈추면 StopSound(번호).
@@ -63,6 +75,8 @@ namespace Engine {
 
         static constexpr Int32 MaxInstancesPerSound{3};
         static constexpr Int32 MaxTotalVoices{16};
+        static constexpr float FullVolumeDistance{15.0f};
+        static constexpr float SilentDistance{40.0f};
     };
 
 }
