@@ -184,6 +184,8 @@ namespace TowerDefense::Balance
         return &BuildableTowers[static_cast<std::size_t>(Index)];
     }
 
+    enum class EArmyTier { Light, Medium, Heavy };
+
     struct FUnitStats
     {
         const char* DisplayName{};
@@ -194,12 +196,13 @@ namespace TowerDefense::Balance
         Int32 Footprint{};
         const char* Icon{};
         const char* Portrait{};
+        EArmyTier Tier{EArmyTier::Light};
     };
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
     inline constexpr std::array<FUnitStats, 2> ProducibleUnits{ {
         { "교육생", "AllyTemplate",   50,  5.0f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png" },
-        { "코치",   "CoachTemplate", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png" },
+        { "코치",   "CoachTemplate", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };

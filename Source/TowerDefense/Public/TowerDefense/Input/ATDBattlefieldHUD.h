@@ -27,7 +27,7 @@ namespace Engine {
 namespace TowerDefense {
 
     UCLASS()
-    class ATDBattlefieldHUD final : public Engine::AGameHUD {
+    class ATDBattlefieldHUD : public Engine::AGameHUD {
         GENERATED_BODY()
 
     public:
@@ -47,6 +47,10 @@ namespace TowerDefense {
         void PlaySelectionVoice(const wchar_t* Event) const;
         /** 전장 유닛 소리. 이벤트 이름은 Content/Audio의 파일 이름에서 확장자와 `_01` 번호를 뗀 것이다. */
         void PlayUnitSound(const wchar_t* Event, const FVector& Location, ETDSoundKind Kind = ETDSoundKind::Combat, float Cooldown = 0.f, float Pitch = 1.f) const;
+
+    protected:
+        void InitializeUnitSounds();
+        void DrawCombatantHUD(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
 
     private:
         enum class EMenu { Battle, Title, Intro, Pause, Help, Settings, Display, Sound, Controls, Credits, Result, Retry, Leave, DisplayConfirm };
@@ -150,7 +154,7 @@ namespace TowerDefense {
         FVector4 mPlacementHint{};
 
         void DrawPointerHint(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
-        void DrawHealthBars(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
+        float mSecondsToLunchBell{18.f};
         bool SetHealthCardTarget(const CoreUObject::TObjectRef<Engine::AActor>& Target);
         UPROPERTY(Transient, Setter = SetHealthCardTarget, Meta = (LuaWritable = "true"))
         CoreUObject::TObjectRef<Engine::AActor> mHealthCardTarget{};
@@ -166,7 +170,7 @@ namespace TowerDefense {
         void AddArmySlot();
         void LayoutArmyGrid(const FVector2& Size) const;
         void RefreshArmyGrid();
-        void DrawArmySelection(Engine::FWidgetDrawList& List, const FVector2& Size) const;
+        void DrawArmySlotAccents(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         void RefreshSelection();
         bool SetBuildingInfo(const Core::FString& Text);
         bool SetUpgradeInfo(const Core::FString& Text);
@@ -177,6 +181,7 @@ namespace TowerDefense {
         bool SetGoldText(const Core::FString& Text);
         bool SetBuildPrice(const Core::FString& Text);
         void LayoutCommandCost(const Core::FString& Prefix, const Core::FString& Price);
+        void SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button);
         bool SetActionPrice(const Core::FString& Text);
         bool SetActionIcon(const Core::FString& Name);
         bool SetTowerSelected(bool Selected);
@@ -187,7 +192,8 @@ namespace TowerDefense {
         // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑, 4 치유탑, 5 벌레탑, 6 레이저탑, 7 장판탑, 8 몸빵탑 건설
         static constexpr Int32 FirstTrainButton{9};
         static constexpr Int32 FirstQueueButton{FirstTrainButton + TrainSlots};
-        std::array<CoreUObject::TObjectRef<Engine::UButton>, FirstQueueButton + 5> mCommandButtons{};
+        static constexpr Int32 QuestionButtonIndex{FirstQueueButton + 5};
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, QuestionButtonIndex + 1> mCommandButtons{};
         Int32 mTrainPage{};
         void BindDeploymentControls();
         void RefreshDeploymentControls();
@@ -222,6 +228,8 @@ namespace TowerDefense {
         bool SetTankBuildEnabled(bool Enabled);
         bool SetActionEnabled(bool Enabled);
         bool SetUnitActionsVisible(bool Visible);
+        bool SetQuestionCooldown(float Seconds);
+        bool SetQuestionTargeting(bool Targeting);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
         void SetWidgetText(const Core::FString& Name, const Core::FString& Text);
         void ShowDecoration(const Core::FString& Name, bool Visible);
@@ -236,14 +244,18 @@ namespace TowerDefense {
             CoreUObject::TObjectRef<Engine::UProgressBar> HealthBar{};
             CoreUObject::TObjectRef<Engine::AActor> Unit{};
             Core::FString IconPath{};
+            FVector4 LabStripeColor{0, 0, 0, 0};
+            size_t Tier{};
             bool Selected{};
         };
         Core::TArray<FArmySlot> mArmySlots{};
         size_t mArmyCount{};
+        size_t mSelectedArmyCount{};
         mutable FVector2 mArmyLayoutSize{};
         mutable size_t mArmyLayoutCount{static_cast<size_t>(-1)};
-        mutable bool mArmyLayoutDetail{};
+        mutable bool mArmyLayoutPortrait{};
         CoreUObject::TObjectRef<Engine::UImage> mArmyPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mArmyReserve{};
         CoreUObject::TObjectRef<Engine::AActor> mPressedCardUnit{};
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         CoreUObject::TObjectRef<Engine::AActor> mArmyClickTarget{};
@@ -344,6 +356,11 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};
+        // -1 hides the contextual command when the selection has no available coach unit.
+        UPROPERTY(Transient, Setter = SetQuestionCooldown, Meta = (LuaWritable = "true"))
+        float mQuestionCooldown{-1.f};
+        UPROPERTY(Transient, Setter = SetQuestionTargeting, Meta = (LuaWritable = "true"))
+        bool mQuestionTargeting{};
 
         /** @brief 버튼에서 완성된 클릭 한 건을 Lua 입력 단계로 넘깁니다. */
         UPROPERTY(Transient, Meta = (LuaReadable = "true", LuaWritable = "true"))

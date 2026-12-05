@@ -154,8 +154,8 @@ local function updateBuilding(building, placing)
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
         title = "본진"
-        show("UpgradeInfo", string.format("%s  %dG  %gs  [X]", action, cost, building:GetProperty("ProductionSeconds")))
-        action = "TRAIN"
+        show("UpgradeInfo", not placing and "[X] 생산 목록" or "")
+        action = nil
     else
         local level = building:GetProperty("Level")
         title = string.format("%s   LV.%d", title, level)
@@ -357,6 +357,10 @@ local function refreshSelectionPanel(selected)
     end
     local friendlyUnits = not inspectedHealth and not selectedBuilding and next(selected) ~= nil
     local unitActions = not locked and not placing and not trainMenu and friendlyUnits
+    local remaining = unitActions and World.BattlefieldOrders and World.BattlefieldOrders.questionCooldown(selected)
+    show("QuestionCooldown", remaining and math.ceil(remaining) or -1)
+    local aiming = remaining and controller:GetProperty("AttackTargeting") and World.BattlefieldOrders.questionPrompt()
+    show("QuestionTargeting", not not aiming)
     local friendly = not locked and (selectedBuilding ~= nil or friendlyUnits)
     local building, action
     if not locked and selectedBuilding then
@@ -368,13 +372,13 @@ local function refreshSelectionPanel(selected)
             title = string.format("%s   HP %.0f / %.0f", inspectedName,
                 math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP")))
         end
+        if remaining then
+            title = "코치   주변 아군 공격 속도 +25%"
+        end
         show("BuildingInfo", title)
         show("UpgradeInfo", "")
         if friendlyUnits and not locked then
             building = getProductionBuilding()
-            if building then
-                action = "TRAIN"
-            end
         end
     end
 
@@ -383,7 +387,7 @@ local function refreshSelectionPanel(selected)
     show("BaseSelected", not locked and selectedBuilding ~= nil and selectedBuilding:GetProperty("IsBase"))
     show("TrainMenu", friendly and trainMenu and not placing)
     if friendly and building and building:GetProperty("IsBase") and not placing and not trainMenu then
-        show("ActionInfo", "TRAIN")
+        show("ActionInfo", "생산 목록")
         show("ActionPrice", "")
         show("ActionIcon", "Train")
         show("ActionEnabled", true)
@@ -398,13 +402,13 @@ local function refreshSelectionPanel(selected)
     show("UnitActionsVisible", unitActions)
     for _, kind in ipairs({"Heal", "Drone", "Laser", "Pool", "Tank"}) do
         local cost = controller:GetProperty(kind .. "TowerCost")
-        local visible = friendly and not trainMenu and not placing and cost >= 0
+        local visible = not locked and not inspectedHealth and not trainMenu and not placing and cost >= 0
         local prefix = kind .. "Build"
         show(prefix .. "Info", visible and controller:GetProperty(kind .. "TowerName") or "")
         show(prefix .. "Price", visible and (gold >= cost and tostring(cost) or "NEED " .. tostring(cost - gold)) or "")
         show(prefix .. "Enabled", visible and gold >= cost)
     end
-    if not friendly then
+    if locked or inspectedHealth then
         show("BuildInfo", "")
         show("BuildPrice", "")
     elseif placing then
@@ -633,7 +637,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
         orderNotice, orderTime = "훈련을 취소하고 골드를 돌려받았습니다.", 1.25
         return true
     end
-    if friendly and (pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank") then
+    if pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         if trainMenu then
@@ -654,10 +658,8 @@ local function handleInput(selected, selectArmySlot, applySelection)
         return true
     end
     if not placing and friendly and base and (unitActions or selectedBuilding:GetProperty("IsBase")) and Input.WasPressed(Key.X) then
-        base:SetBoolProperty("CycleRequested", true)
-        orderNotice = string.format("%s  %dG  %gs", base:GetProperty("ActionName"), base:GetProperty("ActionCost"), base:GetProperty("ProductionSeconds"))
-        orderTime = 1.5
         trainMenu = true
+        orderNotice, notice = "", "훈련할 병종을 고르세요."
         controller:SetBoolProperty("AttackTargeting", false)
     end
     if pending == "Building" and friendly and not placing then
@@ -688,7 +690,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
         show("Notice", orderNotice ~= "" and orderNotice or notice)
         return true
     end
-    if not placing and unitActions and (pending == "AttackMove" or pending == "Stop") then
+    if not placing and unitActions and (pending == "AttackMove" or pending == "Stop" or pending == "CoachQuestion") then
         World.BattlefieldOrders.handleTargeting(selected, pending)
     end
     if placing then
@@ -712,7 +714,8 @@ local function handleInput(selected, selectArmySlot, applySelection)
 
     if controller:GetProperty("AttackTargeting") then
         orderNotice = ""
-        show("Notice", "목적지나 적 클릭   우클릭으로 취소")
+        local prompt = World.BattlefieldOrders and World.BattlefieldOrders.questionPrompt()
+        show("Notice", prompt or "목적지나 적 클릭   우클릭으로 취소")
     else
         show("Notice", orderNotice ~= "" and orderNotice or notice)
     end
@@ -730,6 +733,11 @@ function BeginPlay()
         focusSelection = focusSelection,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
+        showQuestionFailure = function(message)
+            orderNotice, orderTime = message, 1.6
+            Actor:SetStringProperty("BattleCue", "Denied")
+            show("Notice", orderNotice)
+        end,
         selectionTrace = selectionTrace,
         traceOrder = traceOrder,
         isLocked = isLocked

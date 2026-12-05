@@ -113,9 +113,6 @@ namespace TowerDefense {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget("TrainItem" + std::to_string(I + 1)))};
             if (!Button) continue;
             mCommandButtons[FirstTrainButton + I] = CoreUObject::MakeObjectRef(Button);
-            if (auto* Label{CoreUObject::Cast<Engine::UTextBlock>(Button->GetContent())}) {
-                Label->SetVerticalAlignment(Engine::EWidgetVerticalAlignment::Bottom);
-            }
             Button->GetOnClicked().Add([this, I]() {
                 if (mTrainMenu) mPendingAction = "Train/" + std::to_string(mTrainPage * TrainSlots + I);
             });
@@ -155,12 +152,10 @@ namespace TowerDefense {
         const auto* Queue{Production && !Mode->IsGameOver() ? &Production->GetQueue() : nullptr};
         const Int32 Count{Queue ? static_cast<Int32>(Queue->size()) : 0};
         const Int32 Training{Controller && Controller->IsPlacementActive() ? Controller->GetTrainingIndex() : -1};
-        if (!mTrainMenu) mTrainPage = Training >= 0 ? Training / TrainSlots : 0;
+        if (Training >= 0) mTrainPage = Training / TrainSlots;
         const Int32 OnPage{std::min(TrainSlots, Balance::ProducibleUnitCount - mTrainPage * TrainSlots)};
         const Int32 Mask{!Mode || Mode->IsGameOver() ? 0 : (Training >= 0 ? 1 << (Training % TrainSlots) : (mTrainMenu ? (1 << OnPage) - 1 : 0))};
-        const auto* Base{Production ? CoreUObject::Cast<ATDBase>(Production->GetOwner()) : nullptr};
-        const Int32 Selected{Training < 0 && mTrainMenu && Base ? Base->GetUnitIndex() : Training};
-        const Int32 RosterState{Mask | ((Selected + 1) << TrainSlots)};
+        const Int32 RosterState{Mask | ((Training + 1) << TrainSlots)};
         const Int32 Gold{Mode ? Mode->GetGold() : 0};
         if (RosterState != mRosterMask || Gold != mRosterGold || Count != mRosterQueueCount) {
             mRosterGold = Gold;
@@ -171,28 +166,33 @@ namespace TowerDefense {
             for (Int32 I{}; I < TrainSlots; ++I) {
                 const Int32 Index{mTrainPage * TrainSlots + I};
                 const auto Number{std::to_string(I + 1)};
+                const auto Item{"TrainItem" + Number};
+                auto* Button{mCommandButtons[FirstTrainButton + I].Get()};
                 const bool Visible{(Mask & (1 << I)) != 0};
                 ShowDecoration("TrainIcon" + Number, Visible);
+                if (Button) Button->SetVisibility(Visible ? Engine::ESlateVisibility::Visible : Engine::ESlateVisibility::Collapsed);
                 if (!Visible) {
-                    SetWidgetText("TrainItem" + Number, "");
+                    SetWidgetText(Item + "Caption", "");
+                    SetCommandPriceRow(Item, "", Button);
                     continue;
                 }
                 const auto& Stats{Balance::ProducibleUnits[Index]};
                 const bool Full{Production && Count >= Production->GetMaxQueueSize()};
-                Core::FString Text{std::to_string(Stats.Cost) + "G"};
+                Core::FString Text{std::to_string(Stats.Cost)};
                 const bool Unavailable{Training < 0 && (Full || Gold < Stats.Cost)};
                 if (Unavailable) {
                     Text = Full ? "FULL" : "NEED " + std::to_string(Stats.Cost - Gold);
                 }
-                SetWidgetText("TrainItem" + Number, Text);
+                SetWidgetText(Item + "Caption", Stats.DisplayName);
+                SetCommandPriceRow(Item, Text, Button);
                 SetCommandTexture("TrainIcon" + Number, Stats.Icon);
-                if (auto* Button{mCommandButtons[FirstTrainButton + I].Get()}) {
-                    const bool Active{Selected == Index};
+                if (Button) {
+                    const bool Active{Training == Index};
                     Button->SetNormalColor(Unavailable ? HUDPalette::Slot : (Active ? HUDPalette::Mint : HUDPalette::Key));
                     Button->SetHoveredColor(Unavailable ? HUDPalette::Slot : (Active ? HUDPalette::MintHover : HUDPalette::KeyHover));
                     Button->SetPressedColor(Unavailable ? HUDPalette::Slot : HUDPalette::Mint);
-                    if (auto* Label{CoreUObject::Cast<Engine::UTextBlock>(Button->GetContent())})
-                        Label->SetColorAndOpacity(Unavailable ? (Full ? HUDPalette::Sub : HUDPalette::Alert) : HUDPalette::Ink);
+                    if (auto* Label{CoreUObject::Cast<Engine::UTextBlock>(FindWidget(Item + "Caption"))})
+                        Label->SetColorAndOpacity(Unavailable ? HUDPalette::Sub : HUDPalette::Ink);
                     if (auto* Icon{CoreUObject::Cast<Engine::UImage>(FindWidget("TrainIcon" + Number))})
                         Icon->SetColorAndOpacity(Unavailable ? HUDPalette::Sub : HUDPalette::Ink);
                 }

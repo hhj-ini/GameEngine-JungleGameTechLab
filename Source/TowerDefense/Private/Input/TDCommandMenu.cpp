@@ -113,6 +113,7 @@ namespace TowerDefense {
         mZoomSpeed = mPreferences.Zoom / 100.f;
         mEdgeScroll = mPreferences.Edge;
         SetUnitActionsVisible(mUnitActionsVisible);
+        SetQuestionCooldown(mQuestionCooldown);
         AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mPreferences.Music * 10));
     }
     bool ATDBattlefieldHUD::SetBattleCue(const Core::FString& cue) {
@@ -129,6 +130,11 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::PlayCue(const wchar_t* file) const {
         if (mCommandSounds) mCommandSounds->Play(file, IsGameMenuOpen() ? mDraft.Effects : mPreferences.Effects, ETDSoundKind::UI);
     }
+    void ATDBattlefieldHUD::InitializeUnitSounds() {
+        if (const auto* assets = GetWorld()->GetAssets())
+            mCommandSounds = std::make_shared<FTDSoundBank>(assets->GetContentRoot() / "Audio");
+    }
+
     void ATDBattlefieldHUD::PlaySelectionVoice(const wchar_t* event) const {
         if (mCommandSounds && !IsGameMenuOpen()) mCommandSounds->Play(event, mPreferences.Effects, ETDSoundKind::SelectionVoice);
     }
@@ -172,8 +178,7 @@ namespace TowerDefense {
         if (auto* button = CoreUObject::Cast<Engine::UButton>(FindWidget("MenuOpen"))) {
             button->GetOnClicked().Add([this] { OpenMenu(EMenu::Pause); });
         }
-        if (const auto* assets = GetWorld()->GetAssets())
-            mCommandSounds = std::make_shared<FTDSoundBank>(assets->GetContentRoot() / "Audio");
+        InitializeUnitSounds();
         OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
         if (auto* mode = ATDGameMode::Get(this)) {
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
@@ -517,7 +522,10 @@ namespace TowerDefense {
         if (!widget || mMenu != EMenu::Battle) return;
         auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
         if (!root) return;
-        constexpr float duration = 1.5f;
+        constexpr float enterSeconds = .26f;
+        constexpr float holdSeconds = 1.65f;
+        constexpr float exitSeconds = .22f;
+        constexpr float duration = enterSeconds + holdSeconds + exitSeconds;
         banner.Remaining = std::max(0.f, banner.Remaining - deltaTime);
         if (banner.Remaining == 0.f) {
             if (banner.Pending.empty()) {
@@ -536,9 +544,22 @@ namespace TowerDefense {
             banner.Pending.pop_front();
             banner.Remaining = duration;
         }
-        const float slide = mPreferences.Motion ? std::clamp(1.f - (duration - banner.Remaining) / .22f, 0.f, 1.f) : 0.f;
-        const float offset = entryOffset * slide * slide;
+        float offset = 0.f;
+        float opacity = 1.f;
+        if (mPreferences.Motion) {
+            const float elapsed = duration - banner.Remaining;
+            if (elapsed < enterSeconds) {
+                const float left = 1.f - elapsed / enterSeconds;
+                offset = entryOffset * left * left * left;
+            } else if (banner.Remaining < exitSeconds) {
+                const float progress = 1.f - banner.Remaining / exitSeconds;
+                const float ease = progress * progress;
+                offset = entryOffset * ease;
+                opacity = 1.f - ease;
+            }
+        }
         root->SetOffsets(offset, 0, -offset, 0);
+        widget->SetRenderOpacity(opacity);
         widget->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
     }
 

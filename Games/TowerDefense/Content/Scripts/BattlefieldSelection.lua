@@ -277,9 +277,12 @@ local function handleInput(dt)
         return
     end
 
-    if not startX and not Input.IsDown(Key.MouseMiddle) and World.BattlefieldOrders.handleTargeting(selected) then
-        clickRemaining = 0
-        return
+    if not startX and not Input.IsDown(Key.MouseMiddle) then
+        local targeting, kind, x, y, target = World.BattlefieldOrders.handleTargeting(selected)
+        if targeting then
+            clickRemaining = 0
+            return kind, x, y, target
+        end
     end
 
     local x, y = Input.GetPointerPosition()
