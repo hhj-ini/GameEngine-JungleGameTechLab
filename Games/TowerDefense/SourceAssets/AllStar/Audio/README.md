@@ -6,10 +6,14 @@
 
 | 게임 파일 | 원본 | 출처 | 재생 위치 |
 |---|---|---|---|
+| `GPT/GPT_Letter_01.wav` | `JDSherbert … Cursor 3 (Sine)` | JDSherbert | 네 구절 입력, 순서대로 음높이 상승 |
+| `GPT/GPT_Pop_01.wav` | `Retro Blop 18.wav` | FreeSFX | 문장부호가 붙고 말풍선이 발사될 때 |
+| `GPT/GPT_Hit_01.wav` | `impactGlass_light_002.ogg` | Kenney (CC0) | 말풍선이 표적에 명중할 때 |
 | `Gemini/Gemini_Bell_01.wav` | `Retro Instrument - crystal - C00.wav` | FreeSFX | `ATDGemini::HandleAnimNotify` 첫 별 "딩", 두 번째 별은 ×1.498(5도 위) "링" |
 | `Gemini/Gemini_Hit_01.wav` | `ELECSprk_Anime Spark 1.wav` 테이크 2 | Helton Yan (CC BY 4.0) | `ATDGeminiStar::FinishImpact` 명중 |
 | `Claude/Claude_Charge_01.wav` | `MAGSpel_Anime Ability Charge 5.wav` 테이크 4 | Helton Yan (CC BY 4.0) | `ATDClaude::PlayAttackMotion` 가속 시작 |
 | `Claude/Claude_Stroke_01.wav` | `SWSH_Anime Fly 2.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaude::Tick` 획 발사 |
 | `Claude/Claude_Hit_01.wav` | `FGHTImpt_Anime Melee 2.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaudeStroke::FinishImpact` 명중 |
+| `GPT/GPT_Death_01.wav` | `error_004.ogg` | Kenney (CC0) | `ATDGPT::HandleDeath` |
 | `Gemini/Gemini_Death_01.wav` | `Future Hologram Turn Off_02.wav` | Shapeforms | `ATDGemini::HandleDeath` |
 | `Claude/Claude_Death_01.wav` | `EXPLDsgn_Anime Explosion 1.wav` 테이크 3 | Helton Yan (CC BY 4.0) | `ATDClaude::HandleDeath` |

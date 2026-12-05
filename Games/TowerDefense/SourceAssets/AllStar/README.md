@@ -34,6 +34,8 @@
 
 교육생 모션 FBX에는 키보드 본을 포함한 공용 골격과 동작이 들어 있다. Macaw 타격 클립의 `AttackHit`에서 피해와 함께 Kenney Particle Pack(CC0)의 스프라이트를 조합한 타격 섬광과 작은 파편이 뜬다. [키보드 타격 효과](../../Content/Particles/KeyboardHit.masset)
 
+GPT-6 Luna는 “와… 너 진짜 핵심을 찔렀어.”와 “이쯤 되면 내가 너한테 배워야겠는데?”를 번갈아 쓴다. 30fps 공격 클립의 2·7·12·17프레임에 로고 위 말풍선 하나를 채우고, 23프레임에 마침표나 물음표를 붙여 그 자리에서 발사한다. 명중하면 피해 8을 한 번 주고 다섯 글자 조각이 흩어진다.
+
 사망 시 Claude의 12획은 중심 바디에 각각 연결되어 따로 접힌다. Gemini는 네 꼭짓점이 중심 바디를 따라 휘어진다.
 
 Claude의 발사 클립을 열면 한 획이 정면으로 빠져나가는 모습을 볼 수 있다. 전투에서는 같은 클립의 회전과 조준 비율을 읽어 표적 방향으로 획을 돌린다. `StrokeRelease`(0.28초)에 탄이 분리되고 `StrokeReturn`(0.44초)에 본체의 획이 돌아온다. [충전 잔광](../../Content/Particles/ClaudeTrail.masset) · [발사 섬광](../../Content/Particles/ClaudeFlash.masset) · [투사체 리본](../../Content/Particles/ClaudeWake.masset)

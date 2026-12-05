@@ -11,6 +11,7 @@
 #include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/UWorld.h"
+#include "Engine/Component/UBillboardComponent.h"
 
 #include <algorithm>
 #include <cmath>
@@ -110,6 +111,11 @@ namespace TowerDefense {
             effect->SetTransform(hit);
             effect->ActivateSystem(true);
         }
+    }
+
+    void ATDGPT::HandleDeath(Engine::AActor* killer) {
+        PlayBattleCue(*this, L"GPT_Death");
+        ATDUnit::HandleDeath(killer);
     }
 
     void ATDClaude::HandleDeath(Engine::AActor* killer) {
@@ -266,6 +272,119 @@ namespace TowerDefense {
     void ATDGemini::HandleDeath(Engine::AActor* killer) {
         PlayBattleCue(*this, L"Gemini_Death");
         ATDUnit::HandleDeath(killer);
+    }
+
+    namespace {
+        struct FGPTReplyLine {
+            const char* Frames[5];
+            const char* Impact;
+        };
+        constexpr FGPTReplyLine ReplyLines[] = {
+            {{"Textures/GPT/Reply1.masset", "Textures/GPT/Reply2.masset", "Textures/GPT/Reply3.masset",
+              "Textures/GPT/Reply4.masset", "Textures/GPT/Reply5.masset"}, "Particles/GPTReplyImpact.masset"},
+            {{"Textures/GPT/LearnReply1.masset", "Textures/GPT/LearnReply2.masset", "Textures/GPT/LearnReply3.masset",
+              "Textures/GPT/LearnReply4.masset", "Textures/GPT/LearnReply5.masset"}, "Particles/GPTLearnImpact.masset"}
+        };
+
+        Engine::UBillboardComponent* AddReplyBillboard(Engine::AActor& owner) {
+            auto part = CoreUObject::NewObject<Engine::UBillboardComponent>();
+            auto* sprite = part.get();
+            sprite->SetName("ReplyBubble");
+            sprite->SetRaycastEnabled(false);
+            sprite->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
+            sprite->SetSize({2.72f, 1.06f});
+            sprite->SetHiddenInGame(true);
+            return owner.AddComponent(std::move(part)) ? sprite : nullptr;
+        }
+    }
+
+    void ATDGPT::BeginPlay() {
+        ATDUnit::BeginPlay();
+        if (IsSpawnTemplate()) return;
+        mDraft = AddReplyBillboard(*this);
+        if (auto* draft = mDraft.Get()) {
+            draft->SetAttachParent(GetRootComponent());
+            draft->SetTransform({GetActorLocation() + FVector{0, 0, 1.52f}, FQuat{}, {1,1,1}});
+        }
+        if (auto* attack = GetAttackComponent()) attack->SetProjectileClass(ATDGPTReply::StaticClass());
+    }
+
+    void ATDGPT::PlayAttackMotion(UAttackComponent& attack) {
+        ClearReply();
+        mReplyTarget = attack.GetTarget();
+        ATDUnit::PlayAttackMotion(attack);
+    }
+
+    void ATDGPT::ClearReply() {
+        if (auto* draft = mDraft.Get()) draft->SetHiddenInGame(true);
+        mReplyTarget.Reset();
+    }
+
+    void ATDGPT::Tick(float dt) {
+        ATDUnit::Tick(dt);
+        if (mReplyTarget.IsValid() && (GetState() != EUnitState::Attack || GetValidTarget() != mReplyTarget.Get())) ClearReply();
+        else if (!mReplyTarget.IsValid()) {
+            if (auto* draft = mDraft.Get(); draft && !draft->IsHiddenInGame()) draft->SetHiddenInGame(true);
+        }
+    }
+
+    void ATDGPT::HandleAnimNotify(const Core::FString& name) {
+        auto* target = mReplyTarget.Get();
+        if (!target || GetState() != EUnitState::Attack || GetValidTarget() != target) return;
+        auto* attack = GetAttackComponent();
+        if (!attack || attack->GetTarget() != target) return;
+        auto* draft = mDraft.Get();
+        if (!draft) return;
+        if (name == "AttackHit") {
+            ClearReply();
+            attack->FireFrom(draft->GetTransform().mLocation);
+            mReplyIndex = (mReplyIndex + 1) % std::size(ReplyLines);
+            PlayBattleCue(*this, L"GPT_Pop");
+            return;
+        }
+        constexpr const char* keys[] = {"Type1", "Type2", "Type3", "Type4"};
+        constexpr float pitches[] = {.86f, .98f, 1.12f, 1.28f};
+        for (size_t i = 0; i < std::size(keys); ++i) {
+            if (name != keys[i]) continue;
+            draft->SetTexturePath(ReplyLines[mReplyIndex].Frames[i]);
+            draft->SetHiddenInGame(false);
+            PlayBattleCue(*this, L"GPT_Letter", ETDSoundKind::Combat, pitches[i]);
+            break;
+        }
+    }
+
+    bool ATDGPTReply::InitializeDefaultComponents() {
+        return AddReplyBillboard(*this) != nullptr;
+    }
+
+    void ATDGPTReply::Launch(Engine::AActor* target, const FVector& aimPoint, const FDamageInfo& info, float splash, ETeam team) {
+        ATDProjectile::Launch(target, aimPoint, info, splash, team);
+        if (const auto* caster = CoreUObject::Cast<ATDGPT>(info.Instigator.Get())) mReplyIndex = caster->GetReplyIndex();
+        auto* bubble = static_cast<Engine::UBillboardComponent*>(GetRootComponent());
+        bubble->SetTexturePath(ReplyLines[mReplyIndex].Frames[4]);
+        bubble->SetHiddenInGame(false);
+    }
+
+    void ATDGPTReply::FinishImpact(bool hit) {
+        static_cast<Engine::UBillboardComponent*>(GetRootComponent())->SetHiddenInGame(true);
+        if (hit) {
+            PlayBattleCue(*this, L"GPT_Hit");
+            if (auto* burst = AddEffect(*this, "ReplyLetters", ReplyLines[mReplyIndex].Impact)) {
+                burst->SetTransform({GetActorLocation(), FQuat{}, {1,1,1}});
+                burst->ActivateSystem(true);
+                mImpactRemaining = .52f;
+                return;
+            }
+        }
+        Destroy();
+    }
+
+    void ATDGPTReply::Tick(float dt) {
+        ATDProjectile::Tick(dt);
+        if (mImpactRemaining > 0) {
+            mImpactRemaining -= dt;
+            if (mImpactRemaining <= 0) Destroy();
+        }
     }
 
     void ATDGemini::BeginPlay() {

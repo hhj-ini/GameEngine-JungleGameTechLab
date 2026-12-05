@@ -5,6 +5,7 @@
 #include "ATDAllStarUnits.generated.h"
 
 namespace Engine {
+    class UBillboardComponent;
     class UParticleSystemComponent;
 }
 
@@ -68,6 +69,36 @@ namespace TowerDefense {
         void Launch(Engine::AActor* Target, const FVector& AimPoint, const FDamageInfo& Info, float SplashRadius, ETeam HitTeam) override;
     protected:
         void FinishImpact(bool Hit) override;
+    };
+
+    UCLASS()
+    class ATDGPT : public TowerDefense::ATDUnit {
+        GENERATED_BODY()
+    public:
+        void BeginPlay() override;
+        void Tick(float DeltaTime) override;
+        size_t GetReplyIndex() const { return mReplyIndex; }
+    private:
+        void HandleDeath(Engine::AActor* Killer) override;
+        void PlayAttackMotion(TowerDefense::UAttackComponent& Attack) override;
+        void HandleAnimNotify(const Core::FString& Name) override;
+        void ClearReply();
+        CoreUObject::TObjectRef<Engine::AActor> mReplyTarget{};
+        CoreUObject::TObjectRef<Engine::UBillboardComponent> mDraft{};
+        size_t mReplyIndex{};
+    };
+
+    UCLASS()
+    class ATDGPTReply : public TowerDefense::ATDProjectile {
+        GENERATED_BODY()
+    public:
+        bool InitializeDefaultComponents() override;
+        void Launch(Engine::AActor* Target, const FVector& AimPoint, const FDamageInfo& Info, float SplashRadius, ETeam HitTeam) override;
+        void Tick(float DeltaTime) override;
+    private:
+        void FinishImpact(bool Hit) override;
+        size_t mReplyIndex{};
+        float mImpactRemaining{};
     };
 
     UCLASS()
