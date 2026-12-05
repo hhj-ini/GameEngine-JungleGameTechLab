@@ -17,8 +17,13 @@
 #include "Core/Math/FTransform.h"
 #include "Engine/Component/USceneComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
+#include "Core/Log/Log.h"
+#include "Engine/Component/UPrimitiveComponent.h"
+#include "Engine/Navigation/UNavigationSystem.h"
+#include "Engine/UWorld.h"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <utility>
 
@@ -294,7 +299,10 @@ namespace TowerDefense {
         // 부서진 타워는 장애물·설치 간격·타겟 목록에 남지 않게 제거합니다.
         if (mPendingRemoval) {
             mPendingRemoval = false;
+            // 지우기 전에 자리를 기억해 둡니다. Destroy 뒤에는 NavMesh 굽기가 이 타워를 건너뛰므로 그 자리가 다시 걸을 수 있는 땅이 됩니다.
+            const FBox Area{GetObstacleBounds()};
             Destroy();
+            RebuildNavigationAround(Area);
             return;
         }
 
@@ -346,6 +354,57 @@ namespace TowerDefense {
 
     UTDBuildingComponent* TowerDefense::ATDTower::GetBuildingComponent() const {
         return static_cast<TowerDefense::UTDBuildingComponent*>(FindDefaultComponent(TowerDefense::UTDBuildingComponent::StaticClass(), Core::FName{ BuildingComponentName }));
+    }
+
+    FBox TowerDefense::ATDTower::GetObstacleBounds() const {
+        bool Found{};
+        FBox Bounds{};
+
+        for (const auto& Component : GetComponents()) {
+            const auto* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
+
+            if (Primitive == nullptr || !Primitive->IsRegistered()) {
+                continue;
+            }
+
+            const FBox Box{Primitive->GetWorldBounds()};
+
+            if (!Box.mMinimum.IsFinite() || !Box.mMaximum.IsFinite()) {
+                continue;
+            }
+
+            Bounds = Found ? FBox{Bounds.mMinimum.Min(Box.mMinimum), Bounds.mMaximum.Max(Box.mMaximum)} : Box;
+            Found = true;
+        }
+
+        // 메시가 하나도 없으면 발밑 2m 상자로 대신합니다.
+        if (!Found) {
+            const FVector Location{GetActorLocation()};
+            Bounds = FBox{Location - FVector{1.0f, 1.0f, 1.0f}, Location + FVector{1.0f, 1.0f, 1.0f}};
+        }
+
+        return Bounds;
+    }
+
+    void TowerDefense::ATDTower::RebuildNavigationAround(const FBox& Area) const {
+        auto* Navigation{GetWorld() != nullptr ? GetWorld()->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+
+        // 아직 NavMesh가 없으면 게임 시작 때 전체로 구우므로 여기서는 할 일이 없습니다.
+        if (Navigation == nullptr || !Navigation->IsNavigationBuilt()) {
+            return;
+        }
+
+        const auto Start{std::chrono::steady_clock::now()};
+        Core::FString Error{};
+        const bool Rebuilt{Navigation->RebuildNavigationInArea(Area, Error)};
+        const double Milliseconds{std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count()};
+        const FVector Size{Area.mMaximum - Area.mMinimum};
+
+        if (Rebuilt) {
+            UE_LOG(LogTemp, Log, "[Nav] {}: rebuilt NavMesh tiles around {:.1f}x{:.1f}m in {:.1f}ms", GetName(), Size.x, Size.y, Milliseconds);
+        } else {
+            UE_LOG(LogTemp, Warning, "[Nav] {}: tile rebuild failed: {}", GetName(), Error);
+        }
     }
 
 }

@@ -168,6 +168,11 @@ namespace TowerDefense {
 
         Tower->SetActorLocation(Location);
 
+        // 4) 타워가 선 자리 근처 NavMesh 타일만 다시 구워, 유닛이 타워를 돌아가는 길을 찾게 합니다.
+        if (const auto* Placed{CoreUObject::Cast<TowerDefense::ATDTower>(Tower)}) {
+            Placed->RebuildNavigationAround(Placed->GetObstacleBounds());
+        }
+
         return Tower;
     }
 
