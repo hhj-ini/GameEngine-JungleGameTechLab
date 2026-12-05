@@ -19,6 +19,8 @@ local placementMessages = {
     BLOCKED = "이 칸은 막혔습니다. 다른 칸을 고르세요.",
     FULL = "훈련 대기열이 가득 찼습니다.",
     ["NO GOLD"] = "골드가 부족합니다.",
+    -- 설치 도중 선행 타워가 부서지면 나옵니다.
+    LOCKED = "선행 타워가 없어 지을 수 없습니다.",
 }
 
 local function show(property, value)
@@ -318,13 +320,11 @@ local function showPreview(center, size, blocked, troop)
         hidePreviewModel()
         return
     end
+    -- 타워 모양 미리보기는 컨트롤러가 그립니다(ATDTowerPreview). 맵의 옛 상자 모델은 쓰지 않습니다.
+    hidePreviewModel()
     if troop then
-        hidePreviewModel()
         hideMark(range)
         return
-    elseif previewModel and previewModel:IsValid() then
-        previewModel:SetActorLocation(center)
-        previewModel:SetVisible(true)
     end
     showRange(center, controller:GetProperty("TowerPreviewRange"))
 end
@@ -404,9 +404,13 @@ local function refreshSelectionPanel(selected)
         local cost = controller:GetProperty(kind .. "TowerCost")
         local visible = not locked and not inspectedHealth and not trainMenu and not placing and cost >= 0
         local prefix = kind .. "Build"
+        -- 테크 트리: 선행 타워가 없으면(부서져도) 잠깁니다. 잠금 이유는 툴팁에 나옵니다.
+        local lock = controller:GetProperty(kind .. "TowerLock") or ""
+        local locked = lock ~= ""
         show(prefix .. "Info", visible and controller:GetProperty(kind .. "TowerName") or "")
-        show(prefix .. "Price", visible and (gold >= cost and tostring(cost) or "NEED " .. tostring(cost - gold)) or "")
-        show(prefix .. "Enabled", visible and gold >= cost)
+        show(prefix .. "Price", visible and (locked and "LOCK" or (gold >= cost and tostring(cost) or "NEED " .. tostring(cost - gold))) or "")
+        show(prefix .. "Lock", visible and lock or "")
+        show(prefix .. "Enabled", visible and not locked and gold >= cost)
     end
     if locked or inspectedHealth then
         show("BuildInfo", "")
@@ -422,9 +426,14 @@ local function refreshSelectionPanel(selected)
     else
         local cost = controller:GetProperty("TowerCost")
         local affordable = cost < 0 or gold >= cost
+        local lock = controller:GetProperty("TowerLock") or ""
         show("BuildInfo", controller:GetProperty("TowerName"))
-        show("BuildPrice", cost < 0 and "" or (affordable and tostring(cost) or "NEED " .. tostring(cost - gold)))
-        show("BuildEnabled", affordable)
+        show("BuildPrice", lock ~= "" and "LOCK" or (cost < 0 and "" or (affordable and tostring(cost) or "NEED " .. tostring(cost - gold))))
+        show("BuildLock", lock)
+        show("BuildEnabled", affordable and lock == "")
+    end
+    if placing or trainMenu or not friendly then
+        show("BuildLock", "")
     end
 end
 

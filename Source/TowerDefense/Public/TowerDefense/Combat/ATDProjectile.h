@@ -38,6 +38,11 @@ namespace TowerDefense {
 
         private:
             void Impact();
+            // 날아가는 동안 메시를 빙글빙글 돌립니다. 겉모습만 바뀌고 궤적과 판정은 그대로입니다.
+            void ApplySpin(float DeltaTime);
+
+            // 누적 회전 각(라디안)입니다.
+            float mSpinAngle{};
 
          
             UPROPERTY(Edit, Serialize, Category = "Projectile")

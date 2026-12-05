@@ -98,6 +98,11 @@ namespace Asset {
          * @brief 새 관절의 회전 3축에 적용할 움직임입니다.
          */
         PhysicsRuntime::EAngularConstraintMotion mAngularConstraintMode{PhysicsRuntime::EAngularConstraintMotion::Limited};
+
+        /**
+         * @brief 같은 에셋의 바디끼리 충돌을 모두 끌지 여부입니다. 언리얼 bDisableCollisionsByDefault와 같고 기본은 켬입니다.
+         */
+        bool mDisableCollisionsByDefault{true};
     };
 
     /**

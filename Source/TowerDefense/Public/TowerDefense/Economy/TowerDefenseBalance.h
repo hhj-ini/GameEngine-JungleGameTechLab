@@ -165,10 +165,10 @@ namespace TowerDefense::Balance
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
     inline constexpr std::array<FTowerKind, 6> BuildableTowers{ {
         { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
-        { "치유탑",   "ATDHealingTower", 120,            5.0f },
-        { "벌레탑",   "ATDDroneTower",   150,            8.0f },
-        { "레이저탑", "ATDLaserTower",   140,            7.0f },
-        { "장판탑",   "ATDPoolTower",    130,            3.5f },
+        { "치유탑",   "ATDHealingTower", 100,            5.0f },
+        { "벌레탑",   "ATDDroneTower",   200,            8.0f },
+        { "레이저탑", "ATDLaserTower",   200,            7.0f },
+        { "장판탑",   "ATDPoolTower",    100,            3.5f },
         { "몸빵탑",   "ATDTankTower",    110,            0.0f },
     } };
 
@@ -200,9 +200,16 @@ namespace TowerDefense::Balance
     };
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
-    inline constexpr std::array<FUnitStats, 2> ProducibleUnits{ {
+    inline constexpr std::array<FUnitStats, 9> ProducibleUnits{ {
         { "교육생", "AllyTemplate",   50,  5.0f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png" },
         { "코치",   "CoachTemplate", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
+        { "기본 병사", "AllyPikachuTemplate",       50,  5.0f, 1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
+        { "중갑병",    "AllyHeavyTemplate", 150, 10.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png", EArmyTier::Heavy },
+        { "페페",     "AllyPepeTemplate",     120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png", EArmyTier::Medium },
+        { "포도",     "AllyGrapeTemplate",    120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png", EArmyTier::Medium },
+        { "고양이",   "AllyCatTemplate",      120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png", EArmyTier::Medium },
+        { "히토리",   "AllyHitoriTemplate",   250, 14.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png", EArmyTier::Heavy },
+        { "치이카와", "AllyChiikawaTemplate", 50,  5.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };

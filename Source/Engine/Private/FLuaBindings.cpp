@@ -30,6 +30,7 @@
 #include "Core/Math/FRay.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorld.h"
+#include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/ULevel.h"
 #include "PhysicsRuntime/FPhysicsRuntime.h"
 #include "PhysicsRuntime/FVehicleManager.h"
@@ -973,6 +974,10 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     };
     Audio["StopMusic"] = [] {
         StopLuaMusic();
+    };
+    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Move.wav", 0.8)
+    Audio["PlaySound"] = [this](const Core::FString& Path, sol::optional<float> Volume) {
+        return Engine::FSoundPlayer::PlaySound2D(&mWorld, Path, Volume.value_or(1.0f));
     };
 
     auto Input{Lua.create_named_table("Input")};

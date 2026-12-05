@@ -8,11 +8,15 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
+#include "Engine/Audio/FSoundPlayer.h"
+#include "Engine/Navigation/NavigationPath.h"
+#include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorldSettings.h"
 #include "TowerDefense/Combat/ATDTower.h"
 #include "CoreUObject/Reflection/UClass.h"
 #include "Core/Log/Log.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Economy/TowerDefenseTech.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
@@ -33,6 +37,27 @@ namespace TowerDefense {
         const Engine::UWorld* World{WorldContext != nullptr ? WorldContext->GetWorld() : nullptr};
 
         return World != nullptr ? CoreUObject::Cast<TowerDefense::ATDGameMode>(World->GetAuthGameMode()) : nullptr;
+    }
+
+    void TowerDefense::ATDGameMode::BeginPlay() {
+        Engine::AGameMode::BeginPlay();
+
+        // 맵 파일에 NavMesh가 저장돼 있지 않으면(예: 다시 시작해서 디스크의 맵을 새로 읽음) 우클릭 이동이 전부 실패합니다.
+        // 그래서 게임 시작 때 한 번 굽습니다. 언리얼 RecastNavMesh의 Runtime Generation(Static이 아닌 모드)을 아주 단순하게 흉내 낸 것입니다.
+        auto* Navigation{GetWorld() != nullptr ? GetWorld()->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+
+        if (Navigation == nullptr || Navigation->IsNavigationBuilt()) {
+            return;
+        }
+
+        Core::FString Error{};
+        const bool Built{Navigation->BuildNavigation(Error)};
+
+        if (Built) {
+            UE_LOG(LogTemp, Log, "[Nav] NavMesh was not saved in the map, built it at game start.");
+        } else {
+            UE_LOG(LogTemp, Warning, "[Nav] NavMesh missing and build failed: {}", Error);
+        }
     }
 
     void TowerDefense::ATDGameMode::Tick(float DeltaTime) {
@@ -142,6 +167,9 @@ namespace TowerDefense {
         } else if (TowerClass == nullptr || Cost < 0 || !TowerClass->IsChildOf(TowerDefense::ATDTower::StaticClass())) {
             // 클래스가 타워클래스가 아니면 설치안하게
             Reason = "BLOCKED";
+        } else if (!TowerDefense::Tech::GetMissingRequirement(*this, TowerClass->GetName(), TowerDefense::ETeam::Ally).empty()) {
+            // 선행 건물이 없거나 부서졌으면 상위 타워를 지을 수 없습니다.
+            Reason = "LOCKED";
         } else if (Cost > mGold) {
             Reason = "NO GOLD";
         } else if (!CanPlaceTowerAt(Location)) {
@@ -192,8 +220,32 @@ namespace TowerDefense {
         }
 
         Tower->SetActorLocation(Location);
+        ++mTowersBuilt;
+
+        // 4) 타워가 선 자리 근처 NavMesh 타일만 다시 구워, 유닛이 타워를 돌아가는 길을 찾게 합니다.
+        if (const auto* Placed{CoreUObject::Cast<TowerDefense::ATDTower>(Tower)}) {
+            Placed->RebuildNavigationAround(Placed->GetObstacleBounds());
+        }
 
         return Tower;
+    }
+
+    Int32 ATDGameMode::CountTowers(const CoreUObject::UClass* TowerClass, TowerDefense::ETeam Team) const {
+        if (TowerClass == nullptr) {
+            return 0;
+        }
+
+        Int32 Count{};
+
+        for (const TowerDefense::UHealthComponent* Health : mCombatants) {
+            const Engine::AActor* Owner{ Health != nullptr ? Health->GetOwner() : nullptr };
+
+            if (Owner != nullptr && Owner->GetClass() == TowerClass && Health->GetTeam() == Team && !Health->IsDead() && !Owner->IsPendingDestroy()) {
+                ++Count;
+            }
+        }
+
+        return Count;
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveStarted(Int32 WaveIndex) {
@@ -217,6 +269,11 @@ namespace TowerDefense {
 
         mGameOver = true;
         mVictory = Victory;
+
+        if (Victory) {
+            Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound);
+        }
+
         mOnGameOver.Broadcast(Victory);
     }
 

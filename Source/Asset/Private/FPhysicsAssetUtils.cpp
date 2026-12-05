@@ -271,6 +271,21 @@ namespace Asset::FPhysicsAssetUtils {
             Constraint.mSecAxis2 = RelTM.mRotation.RotateVector(FVector{0.0f, 1.0f, 0.0f});
         }
 
+        // 언리얼 FPhysAssetCreateParams::bDisableCollisionsByDefault처럼 같은 몸의 바디끼리는 부딪히지 않게 합니다(바닥·벽과는 부딪힘).
+        // 자동으로 만든 바디는 서로 겹치기 쉬워서, 래그돌을 켜는 순간 겹친 바디끼리 밀어내며 몸이 공중으로 튀어 오릅니다.
+        // 예: 바디 13개 → 13 × 12 ÷ 2 = 78쌍을 끕니다.
+        if (Params.mDisableCollisionsByDefault) {
+            const auto& Bodies{PhysicsAsset.mSkeletalBodySetups};
+
+            for (Index_t First{}; First < Bodies.size(); ++First) {
+                for (Index_t Second{First + 1}; Second < Bodies.size(); ++Second) {
+                    if (Bodies[First] != nullptr && Bodies[Second] != nullptr) {
+                        PhysicsAsset.mCollisionDisabledPairs.emplace_back(Bodies[First]->GetBoneName(), Bodies[Second]->GetBoneName());
+                    }
+                }
+            }
+        }
+
         return !PhysicsAsset.mSkeletalBodySetups.empty();
     }
 

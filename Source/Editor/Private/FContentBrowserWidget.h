@@ -245,8 +245,9 @@ namespace Editor {
         /**
          * @brief 현재 폴더에 이름이 충돌하지 않는 머티리얼 에셋을 만듭니다.
          */
-        void CreateMaterial();
-        void CreateMaterialIn(const std::filesystem::path& Directory);
+        void CreateMaterial(bool UseGraph = true);
+        /** @brief Directory에 새 머티리얼을 만듭니다. UseGraph가 false면 노드 그래프 없는 단순 머티리얼(파티클·Blend Mode 편집용)입니다. */
+        void CreateMaterialIn(const std::filesystem::path& Directory, bool UseGraph = true);
         void CreateMaterialInstance(const std::filesystem::path& ParentPath);
 
         void BeginNewImage(const std::filesystem::path& Directory);

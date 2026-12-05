@@ -355,6 +355,20 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetTankBuildEnabled, Meta = (LuaWritable = "true"))
         bool mTankBuildEnabled{true};
 
+        // 테크 트리 잠금 이유("몸빵탑 필요" 등)입니다. 비어 있으면 열린 타워입니다. 툴팁에 씁니다.
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        Core::FString mBuildLock{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        Core::FString mHealBuildLock{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        Core::FString mDroneBuildLock{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        Core::FString mLaserBuildLock{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        Core::FString mPoolBuildLock{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        Core::FString mTankBuildLock{};
+
         UPROPERTY(Transient, Setter = SetUnitActionsVisible, Meta = (LuaWritable = "true"))
         bool mUnitActionsVisible{};
         // -1 hides the contextual command when the selection has no available coach unit.

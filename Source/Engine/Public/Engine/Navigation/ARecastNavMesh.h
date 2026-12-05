@@ -39,8 +39,10 @@ namespace Engine {
         Int32 GetTileSizeInCells() const;
 
         bool BuildNavigation(const Core::TArray<FBox>& Bounds, Core::FString& Error) override;
+        bool RebuildNavigationInArea(const Core::TArray<FBox>& Bounds, const FBox& Area, Core::FString& Error) override;
         bool PostDuplicate(const CoreUObject::UObject* Source, const CoreUObject::FObjectDuplicationContext* Context) override;
         Engine::FNavigationPath FindPath(const FVector& Start, const FVector& Goal) const override;
+        bool ProjectPoint(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const override;
         void DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const override;
 
         Engine::ARecastNavMesh::FBakedNavMesh GetBakedNavMesh() const;

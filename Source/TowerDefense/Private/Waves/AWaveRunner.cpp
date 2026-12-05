@@ -19,6 +19,8 @@
 #include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
 
+#include <algorithm>
+
 namespace TowerDefense {
 
     TowerDefense::AWaveRunner::AWaveRunner() = default;
@@ -34,9 +36,9 @@ namespace TowerDefense {
 
         mElapsed += DeltaTime;
 
-        // 1) 시작 대기: 예) StartDelay 3초 → 3초가 지나면 웨이브 시작 알림(A의 UI가 "Wave 1"을 띄움).
+        // 1) 시작 대기: 예) 1웨이브는 StartDelay 3초, 2웨이브부터는 WaveBreak 10초를 쉰 뒤 시작 알림(A의 UI가 "Wave 2"를 띄움).
         if (!mStarted) {
-            if (mElapsed < mStartDelay) {
+            if (mElapsed < (mWaveIndex == 1 ? mStartDelay : mWaveBreak)) {
                 return;
             }
 
@@ -44,8 +46,10 @@ namespace TowerDefense {
             mNextSpawnTime = mElapsed;
             UE_LOG(LogTemp, Log, "[Wave] wave {} started", mWaveIndex);
 
-            // M7: 웨이브 적이 같이 쓸 흐름장을 한 번만 만듭니다. 적이 5마리든 50마리든 길찾기는 이 한 번입니다.
-            BuildFlowField();
+            // M7: 웨이브 적이 같이 쓸 흐름장을 게임에서 한 번만 만듭니다. 적이 5마리든 50마리든 길찾기는 이 한 번입니다.
+            if (mFlowField == nullptr) {
+                BuildFlowField();
+            }
 
             if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)}) {
                 GameMode->NotifyWaveStarted(mWaveIndex);
@@ -53,7 +57,7 @@ namespace TowerDefense {
         }
 
         // 2) 내보내기: 예) Count 5, Interval 1초 → 3, 4, 5, 6, 7초에 한 마리씩.
-        if (mSpawned < mCount && mElapsed >= mNextSpawnTime) {
+        if (mSpawned < GetWaveCount() && mElapsed >= mNextSpawnTime) {
             if (TowerDefense::AWaveSpawner* Spawner{FindSpawner()}) {
                 // 흐름장이 있으면 흐름장 이동으로, 없으면(nullptr) 유닛 기본값인 NavMesh 이동으로 진군합니다.
                 if (TowerDefense::ATDUnit* Unit{Spawner->SpawnUnit(mFlowProvider.get())}) {
@@ -70,13 +74,24 @@ namespace TowerDefense {
         }
 
         // 3) 다 내보낸 뒤 모두 죽으면 웨이브 종료 알림. 승패와는 무관합니다.
-        if (mSpawned >= mCount && AreAllSpawnedDead()) {
-            mFinished = true;
+        if (mSpawned >= GetWaveCount() && AreAllSpawnedDead()) {
             UE_LOG(LogTemp, Log, "[Wave] wave {} ended", mWaveIndex);
 
             if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)}) {
                 GameMode->NotifyWaveEnded(mWaveIndex);
             }
+
+            // 4) 마지막 웨이브였으면 멈추고, 아니면 다음 웨이브를 준비합니다(쉬는 시간은 1)에서 기다림).
+            if (mMaxWaves > 0 && mWaveIndex >= mMaxWaves) {
+                mFinished = true;
+                return;
+            }
+
+            ++mWaveIndex;
+            mStarted = false;
+            mElapsed = 0.0f;
+            mSpawned = 0;
+            mUnits.clear();
         }
     }
 
@@ -154,6 +169,10 @@ namespace TowerDefense {
         }
 
         return nullptr;
+    }
+
+    Int32 TowerDefense::AWaveRunner::GetWaveCount() const {
+        return std::max(mCount + mCountIncrease * (mWaveIndex - 1), 0);
     }
 
     bool TowerDefense::AWaveRunner::AreAllSpawnedDead() const {
