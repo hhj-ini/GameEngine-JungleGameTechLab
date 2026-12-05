@@ -115,6 +115,7 @@ namespace TowerDefense {
         // 칸은 최대 단계만큼 미리 만들어 둡니다. 실제 모양은 BeginPlay에서 단계에 맞춥니다.
         const FTowerPieces* MaxPieces{ FindLevelPieces(TowerDefense::Balance::TowerMaxLevel) };
         const float MaxScale{ GetPieceScale(TowerDefense::Balance::TowerMaxLevel) };
+        const FQuat MaxRotation{ GetPieceRotation(TowerDefense::Balance::TowerMaxLevel) };
 
         for (std::size_t Index{}; Index < TowerPieceCount; ++Index)
         {
@@ -129,7 +130,7 @@ namespace TowerDefense {
             const float PieceScale{ HasMesh ? MaxScale : UnusedPieceScale };
             Piece->SetTransform(FTransform{
                 FVector{ 0.0f, 0.0f, HasMesh ? PieceFloorHeight * MaxScale * static_cast<float>(Index) : 0.0f },
-                FQuat{},
+                HasMesh ? MaxRotation : FQuat{},
                 FVector{ PieceScale, PieceScale, PieceScale } });
 
             if (!AddComponent(std::move(Piece))) 
@@ -262,9 +263,10 @@ namespace TowerDefense {
         }
 
         const float Scale{ GetPieceScale(Level) };
+        const FQuat Rotation{ GetPieceRotation(Level) };
 
         for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
-            Out[Index] = { (*Pieces)[Index], PieceFloorHeight * Scale * static_cast<float>(Index), Scale };
+            Out[Index] = { (*Pieces)[Index], PieceFloorHeight * Scale * static_cast<float>(Index), Scale, Rotation };
         }
 
         return true;
@@ -310,6 +312,7 @@ namespace TowerDefense {
                 // 맵에서 작게 숨겨 둔 빈 칸도 여기서 제 크기와 높이를 찾습니다.
                 FTransform Transform{ Piece->GetTransform() };
                 Transform.mLocation = Feet + FVector{ 0.0f, 0.0f, Slot.Height };
+                Transform.mRotation = Slot.Rotation;
                 Transform.mScale = FVector{ Slot.Scale, Slot.Scale, Slot.Scale };
                 Piece->SetTransform(Transform);
             } else {
@@ -390,6 +393,10 @@ namespace TowerDefense {
         }
 
         return &TowerLevelPieces[static_cast<std::size_t>(Level - 1)];
+    }
+
+    FQuat ATDTower::GetPieceRotation(Int32) const {
+        return FQuat{};
     }
 
     float ATDTower::GetPieceScale(Int32) const {

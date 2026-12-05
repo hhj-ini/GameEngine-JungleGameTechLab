@@ -114,7 +114,7 @@ namespace TowerDefense {
 
             // 안 쓰는 칸은 메시가 없으면 기본 정육면체라 발밑에 아주 작게 접어 둡니다.
             const float Scale{ Used ? Slot.Scale : HiddenScale };
-            Ghost->SetTransform(FTransform{ Feet + FVector{ 0.0f, 0.0f, Used ? Slot.Height : 0.0f }, FQuat{}, FVector{ Scale, Scale, Scale } });
+            Ghost->SetTransform(FTransform{ Feet + FVector{ 0.0f, 0.0f, Used ? Slot.Height : 0.0f }, Used ? Slot.Rotation : FQuat{}, FVector{ Scale, Scale, Scale } });
             Ghost->SetHiddenInGame(!Used);
         }
 
