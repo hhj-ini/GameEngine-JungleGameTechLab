@@ -16,6 +16,7 @@
 namespace CoreUObject {
     class UClass;
 }
+namespace Engine { class ULandscapeComponent; }
 
 namespace TowerDefense {
 
@@ -67,12 +68,39 @@ namespace TowerDefense {
         void CancelPlacing();
         bool IsPlacementActive() const;
         bool SetPlacementActive(bool Active);
+        bool BeginTraining(float UnitIndex);
+        bool ResolveDeployment(const FVector& Anchor, Int32 Footprint, bool Tower, FVector& Center, Core::FString& Reason) const;
+        bool FindDeployment(const FVector& Anchor, Int32 Footprint, FVector& Center) const;
+        const FVector4& GetDeploymentZone() const { return mDeploymentZone; }
+        float GetGridCellSize() const { return mGridCellSize; }
+        Int32 GetTrainingIndex() const { return mTrainingIndex; }
+        void FinishReadyPlacement(Uint32 OrderId);
 
         /** @brief 미리보기와 확정 시 같은 셀 중심을 사용합니다. W가 1이면 설치를 요청합니다. */
         bool UpdatePlacement(const FVector4& Cell);
 
     private:
         bool SetAttackTargeting(bool Active);
+        bool BindPlacementGround(const CoreUObject::TObjectRef<Engine::AActor>& Ground);
+        bool ProbeGround(float X, float Y, float& Height) const;
+        bool BeginReadyPlacement(bool Active);
+        Uint32 mReadyOrderId{};
+        Core::TArray<CoreUObject::TObjectRef<Engine::ULandscapeComponent>> mPlacementTiles{};
+
+        UPROPERTY(Transient, Setter = BindPlacementGround, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mPlacementGround{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        FVector4 mDeploymentZone{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        FVector4 mProtectedLane{};
+        UPROPERTY(Transient, Setter = BeginTraining, Meta = (LuaWritable = "true"))
+        float mTrainingRequest{};
+        UPROPERTY(Transient, Setter = BeginReadyPlacement, Meta = (LuaWritable = "true"))
+        bool mReadyPlacement{};
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mTrainingIndex{-1};
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mFootprint{1};
 
         UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mAttackTargeting{};

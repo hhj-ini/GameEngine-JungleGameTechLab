@@ -10,6 +10,14 @@ local notice = ""
 local restartError = ""
 local orderNotice, orderTime = "", 0
 local traceEnabled = false
+local deploymentMap
+local placementMessages = {
+    OUTSIDE = "배치 구역 안의 칸을 고르세요.",
+    BLOCKED = "이 칸은 막혔습니다. 다른 칸을 고르세요.",
+    FULL = "훈련 대기열이 가득 찼습니다.",
+    ["NO GOLD"] = "골드가 부족합니다.",
+}
+
 local minimapMap
 local placementHint
 local rejectedX, rejectedY, rejectedReason
@@ -289,7 +297,7 @@ local function showBuildingSelection()
     end
 end
 
-local function showPreview(center, size, blocked)
+local function showPreview(center, size, blocked, troop)
     local width = blocked and -size or size
     if not placementHint or placementHint.x ~= center.x or placementHint.y ~= center.y
         or placementHint.z ~= center.z or placementHint.width ~= width then
@@ -297,16 +305,17 @@ local function showPreview(center, size, blocked)
         placementHint = {x = center.x, y = center.y, z = center.z, width = width}
     end
     hideMark(enemyOutline)
+    hideMark(outline)
     if blocked then
-        hideMark(outline)
         hideMark(range)
         hidePreviewModel()
-        showMark(blockedCell, center, size, size)
         return
     end
-    hideMark(blockedCell)
-    showMark(outline, center, size, size)
-    if previewModel and previewModel:IsValid() then
+    if troop then
+        hidePreviewModel()
+        hideMark(range)
+        return
+    elseif previewModel and previewModel:IsValid() then
         previewModel:SetActorLocation(center)
         previewModel:SetVisible(true)
     end
@@ -385,36 +394,35 @@ local function updatePlacement(applySelection)
     local hit = hitGround(map, origin, direction)
     if not hit or not hit.IsHit then
         hideMarks()
-        return "전장 밖"
+        return placementMessages.OUTSIDE
     end
 
     local size = controller:GetProperty("GridCellSize")
     if size <= 0 then
         hideMarks()
-        return "격자 정보 대기"
+        return "배치 구역을 준비하고 있습니다."
     end
     local ox, oy = controller:GetProperty("GridOriginX"), controller:GetProperty("GridOriginY")
-    local x = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
-    local y = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
+    local span = controller:GetProperty("Footprint")
+    local ax = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
+    local ay = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
+    local x, y = ax + (span - 1) * size * 0.5, ay + (span - 1) * size * 0.5
     -- 커서가 셀 가장자리에 있어도 미리보기와 요청은 셀 중심의 지면 높이를 쓴다.
     local center = hitGround(map, Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
     if not center or not center.IsHit then
         hideMarks()
-        return "전장 밖"
+        return placementMessages.OUTSIDE
     end
     local z = center.Position.z
-    if x ~= rejectedX or y ~= rejectedY then
-        rejectedX, rejectedY, rejectedReason = nil, nil, nil
-    end
-
-    local valid = controller:SetVector4Property("PlacementCell", x, y, z, 0)
+    local valid = controller:SetVector4Property("PlacementCell", ax, ay, z, 0)
     local position = Vector.new(x, y, z)
+    local troop = controller:GetProperty("TrainingIndex") >= 0
     if not valid then
-        showPreview(position, size, true)
-        return controller:GetProperty("PlacementReason")
+        showPreview(position, size * span, true, troop)
+        return placementMessages[controller:GetProperty("PlacementReason")] or "다른 칸을 고르세요."
     end
     if Input.WasPressed(Key.MouseLeft) then
-        if controller:SetVector4Property("PlacementCell", x, y, z, 1) then
+        if controller:SetVector4Property("PlacementCell", ax, ay, z, 1) then
             hideMarks()
             local tower = controller:GetActorProperty("PlacedTower")
             if tower then
@@ -423,11 +431,11 @@ local function updatePlacement(applySelection)
             end
             return ""
         end
-        rejectedX, rejectedY = x, y
-        rejectedReason = controller:GetProperty("PlacementReason")
+        showPreview(position, size * span, true, troop)
+        return placementMessages[controller:GetProperty("PlacementReason")] or "다른 칸을 고르세요."
     end
-    showPreview(position, size, rejectedReason ~= nil)
-    return rejectedReason or ""
+    showPreview(position, size * span, false, troop)
+    return ""
 end
 
 -- 선택 스크립트가 먼저 호출해 건설 취소와 같은 프레임에 일반 명령이 나가는 것을 막는다.
@@ -482,6 +490,15 @@ local function handleInput(selected, handleCardAction, applySelection)
     end
 
     updateProduction(getProductionBuilding())
+
+    local map = World.BattlefieldMap
+    if map and map.deployment and deploymentMap ~= map then
+        controller:SetActorProperty("PlacementGround", map.ground)
+        local zone, lane = map.deployment, map.protectedLane
+        controller:SetVector4Property("DeploymentZone", zone[1], zone[2], zone[3], zone[4])
+        controller:SetVector4Property("ProtectedLane", lane[1], lane[2], lane[3], lane[4])
+        deploymentMap = map
+    end
 
     if Input.WasPressed(Key.K) then
         traceEnabled = not traceEnabled
