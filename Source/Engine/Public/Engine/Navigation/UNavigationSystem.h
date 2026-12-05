@@ -33,6 +33,10 @@ namespace Engine {
          */
         bool RebuildNavigationInArea(const FBox& Area, Core::FString& Error);
         Engine::FNavigationPath FindPath(const FVector& Start, const FVector& Goal) const;
+        /**
+         * @brief Point 근처에서 가장 가까운 NavMesh 위 점을 찾습니다. 언리얼 UNavigationSystemV1::ProjectPointToNavigation과 같은 역할입니다.
+         */
+        bool ProjectPointToNavigation(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const;
 
         void DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const;
         void DrawMovementPaths(Engine::FPrimitiveDrawInterface& DrawInterface, float Thickness) const;

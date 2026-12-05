@@ -154,6 +154,7 @@ namespace Engine {
         bool InitializeQuery();
         const Engine::ARecastNavMesh::FBakedNavMesh& GetMesh() const;
         Engine::FNavigationPath FindPath(const FVector& Start, const FVector& Goal) const;
+        bool ProjectPoint(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const;
         void Draw(Engine::FPrimitiveDrawInterface& DrawInterface) const;
 
     private:
@@ -182,6 +183,27 @@ namespace Engine {
 
     const Engine::ARecastNavMesh::FBakedNavMesh& FPImplRecastNavMesh::GetMesh() const {
         return mMesh;
+    }
+
+    bool FPImplRecastNavMesh::ProjectPoint(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const {
+        if (!Point.IsFinite()) {
+            return false;
+        }
+
+        // FindPath와 같은 방식이지만, 찾는 박스 크기를 호출하는 쪽이 정합니다(Recast는 Y가 위쪽).
+        const FVector RecastPoint{Engine::ToRecastPosition(Point)};
+        const float Position[]{RecastPoint.x, RecastPoint.y, RecastPoint.z};
+        const float Extents[]{HorizontalExtent, VerticalExtent, HorizontalExtent};
+        const dtQueryFilter Filter{};
+        dtPolyRef Ref{};
+        float Projected[3]{};
+
+        if (dtStatusFailed(mQuery->findNearestPoly(Position, Extents, &Filter, &Ref, Projected)) || Ref == 0) {
+            return false;
+        }
+
+        OutLocation = Engine::FromRecastPosition(Projected);
+        return true;
     }
 
     Engine::FNavigationPath FPImplRecastNavMesh::FindPath(const FVector& Start, const FVector& Goal) const {
@@ -522,6 +544,10 @@ namespace Engine {
 
     Engine::FNavigationPath ARecastNavMesh::FindPath(const FVector& Start, const FVector& Goal) const {
         return mImpl != nullptr ? mImpl->FindPath(Start, Goal) : Engine::FNavigationPath{};
+    }
+
+    bool ARecastNavMesh::ProjectPoint(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const {
+        return mImpl != nullptr && mImpl->ProjectPoint(Point, HorizontalExtent, VerticalExtent, OutLocation);
     }
 
     void ARecastNavMesh::DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const {

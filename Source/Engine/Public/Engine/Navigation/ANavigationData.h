@@ -20,6 +20,10 @@ namespace Engine {
          */
         virtual bool RebuildNavigationInArea(const Core::TArray<FBox>& Bounds, const FBox& /*Area*/, Core::FString& Error) { return BuildNavigation(Bounds, Error); }
         virtual Engine::FNavigationPath FindPath(const FVector& Start, const FVector& Goal) const = 0;
+        /**
+         * @brief Point에서 가로 HorizontalExtent, 세로 VerticalExtent 박스 안의 가장 가까운 NavMesh 위 점을 찾습니다. 언리얼 ANavigationData::ProjectPoint와 같은 역할입니다.
+         */
+        virtual bool ProjectPoint(const FVector& /*Point*/, float /*HorizontalExtent*/, float /*VerticalExtent*/, FVector& /*OutLocation*/) const { return false; }
         virtual void DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const = 0;
 
     private:
