@@ -238,6 +238,7 @@ namespace Renderer {
         mOverlayBlend.Reset();
         mAdditiveBlend.Reset();
         mViewBuffer.Reset();
+        mWindBuffer.Reset();
         mLandscapeLodBuffer.Reset();
         mLandscapeBrushBuffer.Reset();
         mLandscapeWeightmapBuffer.Reset();
@@ -517,6 +518,7 @@ namespace Renderer {
         const bool HasLandscapeBrush{Brush.mRadiusInQuads > 0.0f && Brush.mQuadsPerTile > 0 && Brush.mLandscapeId.IsValid()};
         const bool CaptureLandscape{ShowLandscapeDebug && (Flags.mLandscapeLodColors || Flags.mLandscapeWireframeOnTop || HasLandscapeBrush)};
         OpaqueParameters.mLandscapeDebugCommands = CaptureLandscape ? &LandscapeCommands : nullptr;
+        UpdateWind();
         const bool DepthVisualization{Family.mViewMode == Engine::EViewMode::SceneDepth || Family.mViewMode == Engine::EViewMode::DepthOfFieldWeights};
         const bool ShowDecals{!Visualization || Family.mViewMode == Engine::EViewMode::WorldNormal || Family.mViewMode == Engine::EViewMode::BaseColor || Family.mViewMode == Engine::EViewMode::BaseColorAlpha};
         const bool DrawDecals{!mForwardShading && Family.mShowFlags.mPrimitives && !Scene->GetDecals().empty() && ShowDecals && Family.mViewMode != Engine::EViewMode::Wireframe};
@@ -528,7 +530,9 @@ namespace Renderer {
             mViewBuffer.Update(mContext.Get(), Family.mView.mViewProjection);
         } else if ((!NeedsLighting || PrepareLighting(Family)) && DrawMeshPass(*mOpaqueMeshPass, *Scene, Family, OpaqueParameters, MarkDecalReceivers)) {
             if (DrawDecals) {
-                mStats.mDrawCalls += mDecalPass->Render(mDevice.Get(), mContext.Get(), *Target, Family, Scene->GetDecals());
+                static Core::FStat DecalPassTime{"render", "Decal pass CPU (inclusive)", Core::EStatUnit::Milliseconds};
+                const Core::FScopedStatTimer StatTimer{DecalPassTime};
+                mStats.mDrawCalls += mDecalPass->Render(mDevice.Get(), mContext.Get(), *Target, Family, Scene->GetDecals(), mDecalSettings);
             }
 
             if (mDeferredLightingPass != nullptr && !DepthVisualization) {
@@ -1190,7 +1194,12 @@ namespace Renderer {
             return false;
         }
 
-        if (!mTextRenderer->Initialize(mDevice.Get(), EngineContent / "Fonts/Default.json") || !mGameUIRenderer->Initialize(mDevice.Get())) {
+        // 이름 있는 글꼴은 프로젝트 Content/Fonts를 먼저 찾고, 없으면 엔진 Content/Fonts에서 찾습니다.
+        const auto FontDirectories{[this]() {
+            return Core::TArray<std::filesystem::path>{mAssets->GetContentRoot() / "Fonts", mAssets->GetEngineContentRoot() / "Fonts"};
+        }};
+
+        if (!mTextRenderer->Initialize(mDevice.Get(), EngineContent / "Fonts/Default.json", FontDirectories) || !mGameUIRenderer->Initialize(mDevice.Get())) {
             return false;
         }
 
@@ -1232,6 +1241,10 @@ namespace Renderer {
 
         if (!mViewBuffer.Create(mDevice.Get(), BufferError)) {
             Core::ErrorHandler::Fatal("Renderer", "View buffer allocation failed");
+        }
+
+        if (!mWindBuffer.Create(mDevice.Get(), BufferError)) {
+            Core::ErrorHandler::Fatal("Renderer", "Wind buffer allocation failed");
         }
 
         if (!mLineViewBuffer.Create(mDevice.Get(), BufferError)) {
@@ -2075,6 +2088,15 @@ namespace Renderer {
         return SubmitMeshCommands(nullptr, EMeshPass::LandscapeDebug, DebugCommands, false, Brush);
     }
 
+    void Renderer::FRenderer::UpdateWind() {
+        // 위상을 2π로 감아 오래 실행해도 정밀도가 떨어지거나 움직임이 튀지 않게 합니다.
+        constexpr double GustRadiansPerSecond{1.8};
+        constexpr double Turn{6.283185307179586};
+        const double Seconds{std::chrono::duration<double>(std::chrono::steady_clock::now() - mWindStartTime).count()};
+
+        mWindBuffer.Update(mContext.Get(), {static_cast<float>(std::fmod(Seconds * GustRadiansPerSecond, Turn)), 0.0f, 0.0f, 0.0f});
+    }
+
     ID3D11BlendState* Renderer::FRenderer::GetTranslucencyBlendState(const Asset::UMaterial* Material) const {
         return Material != nullptr && Material->GetBlendMode() == Asset::EBlendMode::Additive ? mAdditiveBlend.Get() : mOverlayBlend.Get();
     }
@@ -2090,6 +2112,9 @@ namespace Renderer {
         constexpr UINT LandscapeLayerSamplerSlot{11};
         constexpr Index_t WeightmapConstantsSlot{8};
         constexpr Index_t BrushConstantsSlot{9};
+        // MeshVertex.hlsli의 WindConstants 슬롯입니다.
+        constexpr Index_t WindConstantsSlot{11};
+        mWindBuffer.Bind(mContext.Get(), RenderCore::EShaderStage::Vertex, WindConstantsSlot);
         const bool OpaquePass{Pass == Renderer::EMeshPass::OpaqueMeshPass};
         const bool TranslucencyPass{Pass == Renderer::EMeshPass::TranslucencyMeshPass};
         const bool SurfacePass{OpaquePass || TranslucencyPass};

@@ -20,12 +20,10 @@ namespace Renderer {
     /**
      * @brief 폰트 아틀라스, 텍스처, 샘플러와 상수 버퍼를 준비합니다.
      */
-    bool Renderer::FTextRenderer::Initialize(ID3D11Device* Device, const std::filesystem::path& FontPath) {
-        auto Texture{CoreUObject::NewObject<Asset::UTexture2D>()};
-        std::filesystem::path ImagePath{FontPath};
-        ImagePath.replace_extension(L".png");
+    bool Renderer::FTextRenderer::Initialize(ID3D11Device* Device, const std::filesystem::path& FontPath, FFontDirectories FontDirectories) {
+        std::unique_ptr<FFont> DefaultFont{LoadFont(Device, FontPath)};
 
-        if (!mAtlas.Load(FontPath) || !Texture->LoadFromFile(ImagePath, false) || Texture->GetSizeX() != mAtlas.GetWidth() || Texture->GetSizeY() != mAtlas.GetHeight() || !Texture->CreateResources(Device)) {
+        if (DefaultFont == nullptr) {
             Core::ErrorHandler::Report("Text", "Cannot load the font atlas", Core::ErrorHandler::EErrorLevel::Error);
 
             return false;
@@ -44,9 +42,86 @@ namespace Renderer {
             return false;
         }
 
-        mTexture = std::move(Texture);
+        mDefaultFont = std::move(DefaultFont);
+        mFontDirectories = std::move(FontDirectories);
+        mDevice = Device;
+        mFonts.clear();
+        mLayouts.clear();
 
         return true;
+    }
+
+    /**
+     * @brief 아틀라스 JSON과 같은 이름의 PNG를 읽어 GPU 텍스처를 만듭니다.
+     */
+    std::unique_ptr<Renderer::FTextRenderer::FFont> Renderer::FTextRenderer::LoadFont(ID3D11Device* Device, const std::filesystem::path& FontPath) {
+        auto Font{std::make_unique<FFont>()};
+        auto Texture{CoreUObject::NewObject<Asset::UTexture2D>()};
+        std::filesystem::path ImagePath{FontPath};
+        ImagePath.replace_extension(L".png");
+
+        if (Device == nullptr || !Font->mAtlas.Load(FontPath) || !Texture->LoadFromFile(ImagePath, false) || Texture->GetSizeX() != Font->mAtlas.GetWidth() || Texture->GetSizeY() != Font->mAtlas.GetHeight() || !Texture->CreateResources(Device)) {
+            return nullptr;
+        }
+
+        Font->mTexture = std::move(Texture);
+
+        return Font;
+    }
+
+    /**
+     * @brief 이름의 글꼴을 찾아 처음 쓸 때 불러옵니다.
+     */
+    const Renderer::FTextRenderer::FFont* Renderer::FTextRenderer::ResolveFont(const Core::FString& FontName, const Core::FString& Text) {
+        if (FontName.empty() || !mFontDirectories) {
+            return mDefaultFont.get();
+        }
+
+        // 프로젝트를 바꾸면 찾을 폴더가 달라지므로 불러온 글꼴을 비웁니다.
+        Core::TArray<std::filesystem::path> Directories{mFontDirectories()};
+
+        if (Directories != mSearchedDirectories) {
+            mSearchedDirectories = std::move(Directories);
+            mFonts.clear();
+            mLayouts.clear();
+        }
+
+        auto Position{mFonts.find(FontName)};
+
+        if (Position == mFonts.end()) {
+            std::unique_ptr<FFont> Font{};
+            const bool ValidName{FontName.size() <= 64 && std::all_of(FontName.begin(), FontName.end(), [](char Character) {
+                return (Character >= 'A' && Character <= 'Z') || (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '-' || Character == '_';
+            })};
+
+            for (const std::filesystem::path& Directory : mSearchedDirectories) {
+                const std::filesystem::path Path{Directory / (FontName + ".json")};
+                std::error_code Error{};
+
+                if (!ValidName || !std::filesystem::is_regular_file(Path, Error)) {
+                    continue;
+                }
+
+                Font = LoadFont(mDevice.Get(), Path);
+
+                if (Font == nullptr) {
+                    Core::ErrorHandler::Report("Text", "Cannot load the font atlas " + Path.string(), Core::ErrorHandler::EErrorLevel::Warning);
+                }
+
+                break;
+            }
+
+            if (Font == nullptr) {
+                Core::ErrorHandler::Report("Text", "Font '" + FontName + "' is not available. The default font is used.", Core::ErrorHandler::EErrorLevel::Warning);
+            }
+
+            Position = mFonts.emplace(FontName, std::move(Font)).first;
+        }
+
+        // 숫자 전용 글꼴에 한글을 넣는 경우처럼 글리프가 빠지면 문자열 전체를 기본 글꼴로 그립니다.
+        const FFont* Font{Position->second.get()};
+
+        return Font != nullptr && Font->mAtlas.HasGlyphs(Text) ? Font : mDefaultFont.get();
     }
 
     /**
@@ -110,10 +185,16 @@ namespace Renderer {
             Constants.mTransform = World * View.mViewProjection;
         }
 
-        Constants.mColor = Text.mColor;
-        Constants.mParameters = {mAtlas.GetDistanceRange(), static_cast<float>(mAtlas.GetWidth()), static_cast<float>(mAtlas.GetHeight()), 0.0f};
+        const FFont* Font{ResolveFont(Text.mFontName, Text.mText)};
 
-		return SubmitText(Context, Text.mText, Constants);
+        if (Font == nullptr) {
+            return false;
+        }
+
+        Constants.mColor = Text.mColor;
+        Constants.mParameters = {Font->mAtlas.GetDistanceRange(), static_cast<float>(Font->mAtlas.GetWidth()), static_cast<float>(Font->mAtlas.GetHeight()), 0.0f};
+
+		return SubmitText(Context, *Font, Font == mDefaultFont.get() ? Core::FString{} : Text.mFontName, Text.mText, Constants);
     }
 
 	// 씬 뷰 없이 뷰포트 크기만으로 화면 공간 텍스트를 렌더링
@@ -135,27 +216,36 @@ namespace Renderer {
 		Constants.mTransform(3, 1) = Clip.y;
 		Constants.mTransform(3, 2) = Clip.z;
 		Constants.mTransform(3, 3) = Clip.w;
-		Constants.mColor = Text.mColor;
-		Constants.mParameters = {mAtlas.GetDistanceRange(), static_cast<float>(mAtlas.GetWidth()), static_cast<float>(mAtlas.GetHeight()), 0.0f};
+		const FFont* Font{ResolveFont(Text.mFontName, Text.mText)};
 
-		return SubmitText(Context, Text.mText, Constants);
-	}
-
-	// 캐시된 텍스트 정점을 업로드하고 파이프라인에 제출
-	bool Renderer::FTextRenderer::SubmitText(ID3D11DeviceContext* Context, const Core::FString& Text, const FTextConstants& Constants) {
-		if (Context == nullptr || mTexture == nullptr || mVertexShader == nullptr || mPixelShader == nullptr || mLayout == nullptr) {
+		if (Font == nullptr) {
 			return false;
 		}
 
-		if (!mLayouts.contains(Text)) {
+		Constants.mColor = Text.mColor;
+		Constants.mParameters = {Font->mAtlas.GetDistanceRange(), static_cast<float>(Font->mAtlas.GetWidth()), static_cast<float>(Font->mAtlas.GetHeight()), 0.0f};
+
+		return SubmitText(Context, *Font, Font == mDefaultFont.get() ? Core::FString{} : Text.mFontName, Text.mText, Constants);
+	}
+
+	// 캐시된 텍스트 정점을 업로드하고 파이프라인에 제출
+	bool Renderer::FTextRenderer::SubmitText(ID3D11DeviceContext* Context, const FFont& Font, const Core::FString& FontName, const Core::FString& Text, const FTextConstants& Constants) {
+		if (Context == nullptr || Font.mTexture == nullptr || mVertexShader == nullptr || mPixelShader == nullptr || mLayout == nullptr) {
+			return false;
+		}
+
+		// 같은 문자열도 글꼴마다 배치가 다르므로 글꼴 이름을 키에 넣습니다. 이름에는 '\x1F'가 들어갈 수 없습니다.
+		const Core::FString Key{FontName + '\x1F' + Text};
+
+		if (!mLayouts.contains(Key)) {
 			if (mLayouts.size() >= 128) {
 				mLayouts.clear();
 			}
 
-			mLayouts.emplace(Text, mAtlas.BuildVertices(Text));
+			mLayouts.emplace(Key, Font.mAtlas.BuildVertices(Text));
 		}
 
-		const Core::TArray<Renderer::FTextVertex>& Vertices{mLayouts.at(Text)};
+		const Core::TArray<Renderer::FTextVertex>& Vertices{mLayouts.at(Key)};
 
 		if (Vertices.empty()) {
 			return false;
@@ -172,7 +262,7 @@ namespace Renderer {
 
 		mConstants.Update(Context, Constants);
 
-		ID3D11ShaderResourceView* Atlas{mTexture->GetShaderResourceView()};
+		ID3D11ShaderResourceView* Atlas{Font.mTexture->GetShaderResourceView()};
 		ID3D11SamplerState* Sampler{mSampler.Get()};
 
 		Context->IASetInputLayout(mLayout.Get());
@@ -197,18 +287,32 @@ namespace Renderer {
      * @brief 아틀라스와 정점 및 상수 버퍼의 사용량을 반환합니다.
      */
     std::size_t Renderer::FTextRenderer::GetResourceBytes() const {
-        return (mTexture != nullptr ? mTexture->GetResourceBytes() : 0) + mVertices.GetResourceBytes() + sizeof(FTextConstants);
+        std::size_t Bytes{mVertices.GetResourceBytes() + sizeof(FTextConstants)};
+
+        if (mDefaultFont != nullptr && mDefaultFont->mTexture != nullptr) {
+            Bytes += mDefaultFont->mTexture->GetResourceBytes();
+        }
+
+        for (const auto& [Name, Font] : mFonts) {
+            if (Font != nullptr && Font->mTexture != nullptr) {
+                Bytes += Font->mTexture->GetResourceBytes();
+            }
+        }
+
+        return Bytes;
     }
 
     /**
      * @brief 문자 평면에서 문자열이 차지하는 경계 사각형을 계산합니다.
      */
-    bool Renderer::FTextRenderer::GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum) const {
-        if (Text.size() > 65536) {
+    bool Renderer::FTextRenderer::GetBounds(const Core::FString& Text, FVector2& Minimum, FVector2& Maximum, const Core::FString& FontName) {
+        const FFont* Font{Text.size() <= 65536 ? ResolveFont(FontName, Text) : nullptr};
+
+        if (Font == nullptr) {
             return false;
         }
 
-        const Core::TArray<Renderer::FTextVertex> Vertices{mAtlas.BuildVertices(Text)};
+        const Core::TArray<Renderer::FTextVertex> Vertices{Font->mAtlas.BuildVertices(Text)};
 
         if (Vertices.empty()) {
             return false;

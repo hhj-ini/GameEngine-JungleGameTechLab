@@ -2,6 +2,7 @@
 local dragThreshold = 5
 local startX, startY, pressedActor, pressedTarget
 local dragging = false
+local previewUnits = {}
 local clickWindow = 0.35
 local clickRemaining, lastClickID = 0, nil
 local lastClickX, lastClickY
@@ -324,6 +325,12 @@ end
 
 local function endGesture()
     if dragging then
+        for _, unit in pairs(previewUnits) do
+            if unit:IsValid() then
+                unit:SetBoolProperty("SelectionPreview", false)
+            end
+        end
+        previewUnits = {}
         showBox(0, 0, 0, 0)
     end
     startX, startY, pressedActor, pressedTarget = nil, nil, nil, nil
@@ -381,7 +388,8 @@ local function handleInput(dt)
         if Input.WasPressed(Key.MouseRight) then
             clickRemaining = 0
         end
-        return World.BattlefieldOrders.handlePointer(selected), x, y
+        local kind, target = World.BattlefieldOrders.handlePointer(selected)
+        return kind, x, y, target
     end
 
     local dx, dy = x - startX, y - startY
@@ -420,12 +428,32 @@ local function handleInput(dt)
         endGesture()
     elseif dragging then
         showBox(left, top, math.max(1, right - left), math.max(1, bottom - top))
+        -- 놓을 때와 같은 판정으로 후보만 표시하고, 실제 선택은 건드리지 않는다.
+        local candidates = {}
+        for _, unit in ipairs(World.FindComponentsInScreenRect("UCommandableComponent", left, top, right, bottom)) do
+            if unit:GetProperty("Selectable") then
+                local id = unit.Owner.UUID
+                candidates[id] = unit
+                if not previewUnits[id] then
+                    unit:SetBoolProperty("SelectionPreview", true)
+                end
+            end
+        end
+        for id, unit in pairs(previewUnits) do
+            if not candidates[id] and unit:IsValid() then
+                unit:SetBoolProperty("SelectionPreview", false)
+            end
+        end
+        previewUnits = candidates
     end
 end
 
 function Tick(dt)
-    local kind, x, y = handleInput(dt)
-    World.BattlefieldOrders.showCursor(kind, x, y)
+    local kind, x, y, target = handleInput(dt)
+    if World.BattlefieldHUD then
+        World.BattlefieldHUD.refreshSelectionPanel(selected)
+    end
+    World.BattlefieldOrders.showCursor(kind, x, y, target)
     World.BattlefieldOrders.updateFocusMarkers(selected)
 end
 

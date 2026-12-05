@@ -23,6 +23,39 @@ cbuffer ObjectConstants : register(b0) {
 #include "ViewConstants.hlsli"
 
 /**
+ * @brief 렌더러가 시간으로 갱신하는 바람 위상입니다.
+ */
+cbuffer WindConstants : register(b11) {
+    /**
+     * @brief 돌풍 한 주기의 위상 X이며 0 이상 2π 미만입니다.
+     */
+    float4 WindPhase;
+};
+
+/**
+ * @brief 바람이 정점을 미는 월드 공간 변위를 계산합니다.
+ * @details 바람 방향으로 흘러가는 돌풍이 닿으면 빠르게 넘어갔다가 천천히 돌아옵니다. 한 객체의 정점은 같은 박자로 움직이며,
+ *          객체 원점에서는 움직이지 않고 위로 갈수록 커집니다.
+ * @param[in] WorldPosition 흔들기 전의 정점 월드 위치입니다.
+ * @param[in] Origin 객체 원점의 월드 위치입니다.
+ * @param[in] Strength 미터 단위 흔들림 폭입니다.
+ * @return 월드 위치에 더할 변위입니다.
+ */
+float3 WindOffset(float3 WorldPosition, float3 Origin, float Strength) {
+    const float FullHeight = 6.0f;
+    const float2 Direction = float2(0.8f, 0.6f);
+    const float GustSpacing = 45.0f;
+    const float PushPortion = 0.3f;
+    const float Height = saturate((WorldPosition.z - Origin.z) / FullHeight);
+    const float Cycle = frac(WindPhase.x / 6.2831853f - dot(Origin.xy, Direction) / GustSpacing);
+    const float Gust = Cycle < PushPortion ? smoothstep(0.0f, PushPortion, Cycle) : 1.0f - smoothstep(PushPortion, 1.0f, Cycle);
+    // 돌풍 사이에는 살짝 되젖혀 있다가 바람 방향으로 크게 넘어갑니다.
+    const float Lean = 2.2f * Gust - 0.8f;
+
+    return float3(Direction * Lean, -0.2f * max(Lean, 0.0f)) * (Strength * Height);
+}
+
+/**
  * @brief 정점 셰이더가 읽을 메시 또는 선분 입력 형식입니다.
  */
 struct FMeshVertexInput {
@@ -139,6 +172,12 @@ FPixelInput BuildPixelInput(FMeshVertexInput Input) {
 #endif
 
     Output.mWorldPosition = mul(float4(Input.mPosition, 1.0f), ObjectWorld).xyz;
+
+    // 그림자 깊이 셰이더(Depth.hlsl)는 이 함수를 쓰지 않으므로 그림자는 흔들리지 않습니다.
+    if (TextureFlags.w > 0.0f) {
+        Output.mWorldPosition += WindOffset(Output.mWorldPosition, ObjectWorld[3].xyz, TextureFlags.w);
+    }
+
     Output.mPosition = mul(float4(Output.mWorldPosition, 1.0f), ViewProjection);
     Output.mNormal = SafeNormal(mul(Input.mNormal, transpose((float3x3)ObjectInverse)));
     Output.mTangent = float4(SafeNormal(mul(Input.mTangent.xyz, (float3x3)ObjectWorld)), Input.mTangent.w * (determinant((float3x3)ObjectWorld) < 0.0f ? -1.0f : 1.0f));

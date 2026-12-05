@@ -1,0 +1,34 @@
+{
+    "Output": "../Content/Fonts",
+    "Fonts": [
+        {
+            "Name": "Paperlogy-ExtraBold",
+            "Source": "Paperlogy/Paperlogy-8ExtraBold.ttf",
+            "Charset": "Charsets/KoreanUI.txt",
+            "Size": 32,
+            "License": "Paperlogy/OFL.txt"
+        },
+        {
+            "Name": "Paperlogy-Black",
+            "Source": "Paperlogy/Paperlogy-9Black.ttf",
+            "Charset": "Charsets/KoreanUI.txt",
+            "Size": 32,
+            "License": "Paperlogy/OFL.txt"
+        },
+        {
+            "Name": "BebasNeue",
+            "Source": "BebasNeue/BebasNeue-Regular.ttf",
+            "Charset": "Charsets/Latin.txt",
+            "Size": 64,
+            "License": "BebasNeue/OFL.txt"
+        },
+        {
+            "Name": "TmonMonsori",
+            "Source": "TmonMonsori/*.?tf",
+            "Charset": "Charsets/KoreanUI.txt",
+            "Size": 32,
+            "License": "TmonMonsori/LICENSE.txt",
+            "Optional": true
+        }
+    ]
+}

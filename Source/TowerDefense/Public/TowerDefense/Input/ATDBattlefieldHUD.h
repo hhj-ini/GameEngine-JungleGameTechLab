@@ -1,10 +1,20 @@
 #pragma once
 
 #include "Engine/AGameHUD.h"
+#include "Core/Math/FMatrix.h"
+#include <array>
+#include <optional>
 #include "ATDBattlefieldHUD.generated.h"
 
+namespace Asset {
+    class UTexture2D;
+}
+
 namespace Engine {
+    class ULandscapeComponent;
+    struct FWidgetRect;
     class UImage;
+    class UButton;
     class UTextBlock;
     class UWidget;
     class UPanelWidget;
@@ -20,21 +30,63 @@ namespace TowerDefense {
     public:
         bool InitializeDefaultComponents() override;
         void BeginPlay() override;
-        void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize) const override;
+        void Tick(float DeltaTime) override;
+        bool DrawsMouseCursor() const override;
+        void CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View = nullptr) const override;
         bool HandlePointerMove(const FVector2& Position, const FVector2& ViewportSize) override;
         bool HandlePointerDown(const FVector2& Position, const FVector2& ViewportSize) override;
+        bool HandlePointerUp(const FVector2& Position, const FVector2& ViewportSize) override;
 
     private:
+        Engine::FWidgetRect GetMinimapRect(const FVector2& ViewportSize) const;
+        void DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
+        bool SetMinimapBounds(const FVector4& Bounds);
+        FVector2 WorldToMap(const FVector2& WorldXY) const;
+        Core::TArray<CoreUObject::TObjectRef<Engine::ULandscapeComponent>> mMapTiles{};
+        CoreUObject::TObjectRef<Asset::UTexture2D> mMinimapImage{};
+        std::shared_ptr<Asset::UTexture2D> mMinimapTerrain{};
+        mutable std::optional<FMatrix> mFootprintView{};
+        mutable std::array<FVector, 4> mFootprintWorld{};
+        void SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect);
+        CoreUObject::TObjectRef<Engine::UImage> mMinimapSlot{};
+        CoreUObject::TObjectRef<Engine::UImage> mMinimapFrame{};
+        bool mDraggingMinimap{};
+
+        /** @brief 전장 지면의 최소 XY와 최대 XY입니다. */
+        UPROPERTY(Transient, Setter = SetMinimapBounds, Meta = (LuaWritable = "true"))
+        FVector4 mMinimapBounds{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        float mMinimapGroundZ{};
+
+        /** @brief 게임모드에 본진이 등록되기 전 표시할 전장 배치 액터입니다. */
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mMinimapAllyBase{};
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mMinimapEnemyBase{};
+
+        /** @brief 미니맵에서 요청한 위치입니다. Lua가 처리하면 U를 -1로 되돌립니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        float mMinimapU{-1.0f};
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mMinimapV{};
+
         /** @brief Lua가 지정한 드래그 박스의 좌상단 픽셀 좌표와 폭·높이입니다. */
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         FVector4 mSelectionRect{};
 
-        /** @brief 포인터의 화면 좌표와 우클릭 동작입니다. Z가 0이면 숨기고 1이면 이동, 2면 공격입니다. */
+        /** @brief 공격 가능한 대상 위에서 Z가 2이면 XY 화면 좌표에 조준점을 표시합니다. */
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         FVector4 mOrderCursor{};
 
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mPointerHintTarget{};
+
+        /** @brief 설치 칸 중심 XYZ와 한 변의 길이입니다. W가 음수면 설치 불가, 0이면 숨깁니다. */
+        UPROPERTY(Transient, Meta = (LuaWritable = "true"))
+        FVector4 mPlacementHint{};
+
+        void DrawPointerHint(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
         void DrawOrderCursor(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        CoreUObject::TObjectRef<Engine::UImage> mMoveCursorIcon{};
         CoreUObject::TObjectRef<Engine::UImage> mAttackCursorIcon{};
 
         /** @brief Lua에서 만든 선택 요약을 하단 위젯에 표시합니다. */
@@ -57,7 +109,16 @@ namespace TowerDefense {
         bool SetResultTitle(const Core::FString& Text);
         bool SetResultReason(const Core::FString& Text);
         bool SetStatusInfo(const Core::FString& Text);
+        bool SetGoldText(const Core::FString& Text);
+        bool SetBuildPrice(const Core::FString& Text);
+        bool SetActionPrice(const Core::FString& Text);
+        bool SetActionIcon(const Core::FString& Name);
+        bool SetTowerSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
+        void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
+        std::array<CoreUObject::TObjectRef<Engine::UButton>, 4> mCommandButtons{};
+        CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};
+        float mHoverSeconds{};
         bool SetBuildInfo(const Core::FString& Text);
         bool SetActionInfo(const Core::FString& Text);
         bool SetBuildEnabled(bool Enabled);
@@ -65,6 +126,7 @@ namespace TowerDefense {
         bool SetUnitActionsVisible(bool Visible);
         Engine::UWidget* FindWidget(const Core::FString& Name) const;
         void SetWidgetText(const Core::FString& Name, const Core::FString& Text);
+        void ShowDecoration(const Core::FString& Name, bool Visible);
         bool IsOverInfoPanel(const FVector2& Position, const FVector2& ViewportSize) const;
 
         UPROPERTY(Transient, Setter = SetSelectionInfo, Meta = (LuaWritable = "true"))
@@ -106,6 +168,17 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetStatusInfo, Meta = (LuaWritable = "true"))
         Core::FString mStatusInfo{};
 
+        UPROPERTY(Transient, Setter = SetGoldText, Meta = (LuaWritable = "true"))
+        Core::FString mGoldText{};
+        UPROPERTY(Transient, Setter = SetBuildPrice, Meta = (LuaWritable = "true"))
+        Core::FString mBuildPrice{};
+        UPROPERTY(Transient, Setter = SetActionPrice, Meta = (LuaWritable = "true"))
+        Core::FString mActionPrice{};
+        UPROPERTY(Transient, Setter = SetActionIcon, Meta = (LuaWritable = "true"))
+        Core::FString mActionIcon{};
+        UPROPERTY(Transient, Setter = SetTowerSelected, Meta = (LuaWritable = "true"))
+        bool mTowerSelected{};
+
         UPROPERTY(Transient, Setter = SetResultTitle, Meta = (LuaWritable = "true"))
         Core::FString mResultTitle{};
 
@@ -140,12 +213,11 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UPanelWidget> mRootPanel{};
         CoreUObject::TObjectRef<Engine::UTextBlock> mSelectionLabel{};
         CoreUObject::TObjectRef<Engine::UImage> mSelectionPanel{};
+        CoreUObject::TObjectRef<Engine::UImage> mSelectionPortrait{};
+        CoreUObject::TObjectRef<Engine::UImage> mConsole{};
+        CoreUObject::TObjectRef<Engine::UImage> mCommandDeck{};
         CoreUObject::TObjectRef<Engine::UImage> mProductionPanel{};
-        CoreUObject::TObjectRef<Engine::UImage> mUpgradePanel{};
         CoreUObject::TObjectRef<Engine::UProgressBar> mProductionBar{};
-        CoreUObject::TObjectRef<Engine::UImage> mSelectionIcon{};
-        CoreUObject::TObjectRef<Engine::UImage> mControlsPanel{};
-        CoreUObject::TObjectRef<Engine::UImage> mCommandConsole{};
         CoreUObject::TObjectRef<Engine::UImage> mStatusPanel{};
         CoreUObject::TObjectRef<Engine::UImage> mNoticePanel{};
     };

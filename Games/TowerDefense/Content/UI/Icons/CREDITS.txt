@@ -1,0 +1,23 @@
+Game-icons.net
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+
+Original white-on-transparent PNGs. Filenames changed for use in TowerDefense.
+
+Infantry.png - Visored helm by Lorc
+https://game-icons.net/1x1/lorc/visored-helm.html
+
+Tower.png - Stone tower by Lorc
+https://game-icons.net/1x1/lorc/stone-tower.html
+
+Gold.png - Crown coin by Lorc
+https://game-icons.net/1x1/lorc/crown-coin.html
+
+Upgrade.png - Upgrade by Delapouite
+https://game-icons.net/1x1/delapouite/upgrade.html
+
+AttackMove.png - On target by Lorc
+https://game-icons.net/1x1/lorc/on-target.html
+
+Stop.png - Plain square by Delapouite
+https://game-icons.net/1x1/delapouite/plain-square.html

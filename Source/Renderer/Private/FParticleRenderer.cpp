@@ -15,6 +15,16 @@ namespace Renderer {
         constexpr Uint32 DefaultTextureSize{64};
 
         /**
+         * @brief 파티클이 이보다 적은 묶음은 256칸을 두 번 세는 것보다 비교 정렬이 쌉니다.
+         */
+        constexpr std::size_t RadixSortThreshold{128};
+
+        /**
+         * @brief 거리 키를 나누는 칸의 마지막 번호입니다.
+         */
+        constexpr float MaximumSortKey{65535.0f};
+
+        /**
          * @brief 되돌아가는 꼭짓점에서 폭을 이 배율까지 줄입니다.
          */
         constexpr float MinimumPinch{0.1f};
@@ -203,19 +213,25 @@ namespace Renderer {
             return false;
         }
 
-        SortInstances(Batch, View);
+        // 정렬하지 않는 묶음은 렌더 데이터를 그대로 올려 복사를 한 번 줄입니다.
+        std::span<const Engine::FParticleSpriteInstance> Instances{Batch.mInstances};
+
+        if (Batch.mSortMode != Engine::EParticleSortMode::None) {
+            SortInstances(Batch, View);
+            Instances = mScratch;
+        }
 
         Core::FString Error{};
 
-        if (!mInstances.Upload(Context, std::span<const Engine::FParticleSpriteInstance>{mScratch}, Error)) {
+        if (!mInstances.Upload(Context, Instances, Error)) {
             return false;
         }
 
         Context->VSSetShader(mVertexShader.Get(), nullptr, 0);
         Context->PSSetShader(mPixelShader.Get(), nullptr, 0);
         mInstances.Bind(Context, RenderCore::EShaderStage::Vertex, 1);
-        Context->DrawInstanced(6, static_cast<UINT>(mScratch.size()), 0, 0);
-        Renderer::RendererStats::Triangles.Add(2.0 * static_cast<double>(mScratch.size()));
+        Context->DrawInstanced(6, static_cast<UINT>(Instances.size()), 0, 0);
+        Renderer::RendererStats::Triangles.Add(2.0 * static_cast<double>(Instances.size()));
 
         ID3D11ShaderResourceView* Empty{};
 
@@ -329,12 +345,6 @@ namespace Renderer {
     void Renderer::FParticleRenderer::SortInstances(const Engine::FParticleSpriteBatch& Batch, const Engine::FSceneView& View) {
         const Engine::EParticleSortMode Mode{Batch.mSortMode};
 
-        if (Mode == Engine::EParticleSortMode::None) {
-            mScratch.assign(Batch.mInstances.begin(), Batch.mInstances.end());
-
-            return;
-        }
-
         mSortKeys.resize(Batch.mInstances.size());
 
         for (Index_t Index{}; Index < Batch.mInstances.size(); ++Index) {
@@ -358,6 +368,20 @@ namespace Renderer {
         }
 
         // 거리와 깊이는 먼 것부터 그려야 알파 합성이 맞습니다. 나이순은 순번으로 정합니다.
+        const bool ByDistance{Mode == Engine::EParticleSortMode::ViewProjDepth || Mode == Engine::EParticleSortMode::DistanceToView};
+
+        mScratch.resize(mSortKeys.size());
+
+        if (ByDistance && mSortKeys.size() >= RadixSortThreshold) {
+            RadixSortFarFirst();
+
+            for (Index_t Index{}; Index < mRadixItems.size(); ++Index) {
+                mScratch[Index] = Batch.mInstances[mRadixItems[Index].second];
+            }
+
+            return;
+        }
+
         if (Mode == Engine::EParticleSortMode::AgeOldestFirst) {
             std::ranges::sort(mSortKeys, [](const auto& A, const auto& B) {
                 return A.first < B.first;
@@ -368,10 +392,54 @@ namespace Renderer {
             });
         }
 
-        mScratch.resize(mSortKeys.size());
-
         for (Index_t Index{}; Index < mSortKeys.size(); ++Index) {
             mScratch[Index] = Batch.mInstances[mSortKeys[Index].second];
+        }
+    }
+
+    void Renderer::FParticleRenderer::RadixSortFarFirst() {
+        float Minimum{mSortKeys.front().first};
+        float Maximum{Minimum};
+
+        for (const auto& Entry : mSortKeys) {
+            Minimum = std::min(Minimum, Entry.first);
+            Maximum = std::max(Maximum, Entry.first);
+        }
+
+        const float Scale{Maximum > Minimum ? MaximumSortKey / (Maximum - Minimum) : 0.0f};
+
+        mRadixItems.resize(mSortKeys.size());
+        mRadixScratch.resize(mSortKeys.size());
+
+        for (Index_t Index{}; Index < mSortKeys.size(); ++Index) {
+            // 먼 파티클이 작은 키를 갖게 뒤집습니다. 유한하지 않은 값은 비교에서 걸러져 0이 됩니다.
+            const float Scaled{(Maximum - mSortKeys[Index].first) * Scale};
+            const Uint32 Key{Scaled > 0.0f ? static_cast<Uint32>(std::min(Scaled, MaximumSortKey)) : 0u};
+
+            mRadixItems[Index] = {Key, mSortKeys[Index].second};
+        }
+
+        for (Uint32 Shift{}; Shift < 16; Shift += 8) {
+            Uint32 Offsets[256]{};
+
+            for (const auto& Item : mRadixItems) {
+                ++Offsets[(Item.first >> Shift) & 0xFFu];
+            }
+
+            Uint32 Total{};
+
+            for (Uint32& Offset : Offsets) {
+                const Uint32 Count{Offset};
+
+                Offset = Total;
+                Total += Count;
+            }
+
+            for (const auto& Item : mRadixItems) {
+                mRadixScratch[Offsets[(Item.first >> Shift) & 0xFFu]++] = Item;
+            }
+
+            mRadixItems.swap(mRadixScratch);
         }
     }
 

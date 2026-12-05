@@ -131,6 +131,11 @@ namespace Engine {
 				Archive.Serialize("FontSize", Node.mFontSize);
 			}
 
+			// 기본 글꼴인 노드는 필드를 쓰지 않아 기존 에셋의 내용이 그대로 유지됩니다.
+			if (Archive.IsLoading() ? Archive.HasField("FontName") : !Node.mFontName.empty()) {
+				Archive.Serialize("FontName", Node.mFontName);
+			}
+
 			Uint32 HorizontalValue{static_cast<Uint32>(Node.mHorizontalAlignment)};
 
 			if (!Archive.IsLoading() || Archive.HasField("HorizontalAlignment")) {
@@ -153,6 +158,9 @@ namespace Engine {
 
 			if (!Archive.IsLoading() || Archive.HasField("TexturePath")) {
 				Archive.Serialize("TexturePath", Node.mTexturePath);
+			}
+			if (Archive.IsLoading() ? Archive.HasField("SliceMargin") : Node.mSliceMargin > 0) {
+				Archive.Serialize("SliceMargin", Node.mSliceMargin);
 			}
 		}
 	}
@@ -316,6 +324,7 @@ namespace Engine {
 			if (Node.mType == Engine::EWidgetNodeType::Image) {
 				std::unique_ptr<Engine::UImage> Image{CoreUObject::NewObject<Engine::UImage>()};
 				Image->SetColorAndOpacity(Node.mColor);
+				Image->SetSliceMargin(Node.mSliceMargin);
 
 				if (Assets != nullptr && !Node.mTexturePath.empty()) {
 					Core::FString TextureError{};
@@ -331,6 +340,7 @@ namespace Engine {
 				std::unique_ptr<Engine::UTextBlock> Text{CoreUObject::NewObject<Engine::UTextBlock>()};
 				Text->SetText(Node.mText);
 				Text->SetFontSize(Node.mFontSize);
+				Text->SetFontName(Node.mFontName);
 				Text->SetColorAndOpacity(Node.mColor);
 				Text->SetHorizontalAlignment(Node.mHorizontalAlignment);
 				Text->SetVerticalAlignment(Node.mVerticalAlignment);
@@ -374,6 +384,7 @@ namespace Engine {
 					Label->SetName(Node.mName + "_Label");
 					Label->SetText(Node.mText);
 					Label->SetFontSize(Node.mFontSize);
+					Label->SetFontName(Node.mFontName);
 					Label->SetHorizontalAlignment(Engine::EWidgetHorizontalAlignment::Center);
 					Label->SetVerticalAlignment(Engine::EWidgetVerticalAlignment::Center);
 					Button->SetContent(std::move(Label));

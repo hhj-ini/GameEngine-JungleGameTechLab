@@ -76,6 +76,13 @@ namespace Renderer {
         Core::TArray<Renderer::FTextVertex> BuildVertices(const Core::FString& Text) const;
 
         /**
+         * @brief 문자열의 모든 보이는 문자에 글리프가 있는지 확인합니다.
+         * @param[in] Text UTF-8 문자열입니다.
+         * @return 제어 문자를 뺀 모든 코드포인트의 글리프가 있으면 true입니다.
+         */
+        bool HasGlyphs(const Core::FString& Text) const;
+
+        /**
          * @brief MSDF 거리장의 픽셀 범위를 반환합니다.
          * @return 계산하거나 조회한 값입니다.
          */

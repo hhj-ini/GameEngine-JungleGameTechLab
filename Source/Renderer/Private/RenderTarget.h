@@ -103,10 +103,9 @@ namespace Renderer {
         /**
          * @brief 데칼 노멀 혼합에 필요한 원본 또는 누적 노멀 복사본을 준비합니다.
          * @param Device 리소스를 생성할 D3D11 장치입니다.
-         * @param Accumulated 이전 데칼까지 누적된 노멀을 읽을지 여부입니다.
          * @return 타깃이 소유하는 샘플링용 텍스처이며 준비 실패 시 nullptr입니다.
          */
-        Asset::UTexture2D* GetDecalNormalSource(ID3D11Device* Device, bool Accumulated);
+        Asset::UTexture2D* GetDecalNormalSource(ID3D11Device* Device);
 
         /**
          * @brief 장면 드로와 교대 후처리 입력으로 사용하는 컬러 텍스처를 조회합니다.
@@ -197,11 +196,6 @@ namespace Renderer {
          * @brief 데칼 적용 전 노멀을 읽기 위해 소유한 복사 텍스처입니다.
          */
         std::unique_ptr<Asset::UTexture2D> mDecalNormalSource{};
-
-        /**
-         * @brief 겹친 데칼의 누적 노멀을 읽기 위해 소유한 중간 텍스처입니다.
-         */
-        std::unique_ptr<Asset::UTexture2D> mDecalNormalHistory{};
 
         /**
          * @brief 가로 픽셀 수입니다.

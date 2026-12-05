@@ -154,6 +154,11 @@ namespace Asset {
         bool mTwoSided{};
 
         /**
+         * @brief 정점이 바람에 흔들리는 미터 단위 폭입니다.
+         */
+        float mWindStrength{};
+
+        /**
          * @brief 머티리얼 표면의 불투명·반투명 블렌드 방식입니다.
          */
         Asset::EBlendMode mBlendMode{Asset::EBlendMode::Opaque};

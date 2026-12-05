@@ -231,11 +231,37 @@ def sample(grid, x, y):
     return grid[row][column]
 
 
-ROUNDED = []                    # 마지막 build가 만든 둥근 입구들(스플랫에서 씁니다)
+RAMPS = []                      # 마지막 build가 만든 경사로들(스플랫에서 씁니다)
+
+
+def warp(layout, pixel):
+    """map_layout.json의 stretchY만큼 그림 좌표를 위아래로 늘립니다. 설계 파일의 좌표는 늘리기 전 값으로 적습니다."""
+    stretch = layout.get("stretchY")
+    if not stretch:
+        return list(pixel)
+    return [pixel[0], stretch["center"] + (pixel[1] - stretch["center"]) * stretch["scale"]]
+
+
+def warped(layout):
+    """좌표를 모두 늘린 layout 사본을 돌려줍니다."""
+    result = json.loads(json.dumps(layout))
+    if not result.pop("stretchY", None):
+        return result
+    move = lambda points: [warp(layout, p) for p in points]
+    result["playArea"] = move(result["playArea"])
+    result["grayLowGround"] = {name: move(points) for name, points in result["grayLowGround"].items()}
+    result["voids"] = [move(points) for points in result.get("voids", [])]
+    result["slivers"] = move(result.get("slivers", []))
+    result["rampCandidates"] = move(result["rampCandidates"])
+    for base in result["bases"].values():
+        base["center"], base["outline"] = warp(layout, base["center"]), move(base["outline"])
+    for exit_ in result["baseExits"]:
+        exit_["from"], exit_["to"] = warp(layout, exit_["from"]), warp(layout, exit_["to"])
+    return result
 
 
 def build(layout, skipped):
-    layout = json.loads(json.dumps(layout))
+    layout = warped(layout)
     play = rounded_outline(layout["playArea"], 2)
     low = [rounded_outline(polygon) for polygon in layout["grayLowGround"].values()]
     voids = [rounded_outline(polygon, 2) for polygon in layout.get("voids", [])]
@@ -326,7 +352,7 @@ def build(layout, skipped):
                 lowered += floor != OUTSIDE
     print("unreachable samples turned into outside:", removed, "lowered to low ground:", lowered)
 
-    ROUNDED[:] = [ramp for ramp, _ in ramps if ramp[7]]
+    RAMPS[:] = [ramp for ramp, _ in ramps]
     heights = soften(grid)
     for ramp, protected in ramps:
         stamp_ramp(heights, ramp, protected)
@@ -372,6 +398,7 @@ def main():
     write_png(HERE / "heightmap_253.png", SIZE, SIZE, [v for row in grid for value in row for v in (value, value, value)], 3)
 
     # 미리보기: 층별 색, 절벽은 검정, 걸어서 갈 수 없는 평지는 자주색
+    layout = warped(layout)
     north = layout["bases"]["north"]["center"]
     south = layout["bases"]["south"]["center"]
     cell = lambda p: (round(p[0] / PIXELS_PER_METER), round((p[1] + PAD) / PIXELS_PER_METER))

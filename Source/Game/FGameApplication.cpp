@@ -119,6 +119,7 @@ namespace Game {
 
             mEngine.SynchronizeWorld();
             mViewport->Draw();
+            mPlatform.SetClientCursorHidden(!LoadingScene && mGameClient.UsesHUDCursor());
 
             if (!mRenderer.CopyToBackBuffer(mViewport->GetRenderTarget())) {
                 return ReportFailure("Cannot display the game viewport");

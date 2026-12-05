@@ -214,6 +214,17 @@ namespace Renderer {
     }
 
     /**
+     * @brief 문자열의 모든 보이는 문자에 글리프가 있는지 확인합니다.
+     */
+    bool Renderer::FFontAtlas::HasGlyphs(const Core::FString& Text) const {
+        const Core::TArray<Uint32> CodePoints{Decode(Text)};
+
+        return std::all_of(CodePoints.begin(), CodePoints.end(), [this](Uint32 CodePoint) {
+            return CodePoint < 0x20u || mGlyphs.contains(CodePoint);
+        });
+    }
+
+    /**
      * @brief 코드포인트의 글리프를 찾고 없으면 대체 글리프를 반환합니다.
      */
     const Renderer::FFontGlyph* Renderer::FFontAtlas::FindGlyph(Uint32 CodePoint) const {

@@ -1,5 +1,6 @@
 #include "Engine/UI/UTextBlock.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace Engine {
@@ -32,6 +33,25 @@ namespace Engine {
 		}
 
 		mFontSize = FontSize;
+
+		return true;
+	}
+
+	const Core::FString& UTextBlock::GetFontName() const {
+		return mFontName;
+	}
+
+	bool UTextBlock::SetFontName(const Core::FString& FontName) {
+		// 글꼴 이름은 파일 이름으로 쓰므로 경로 문자를 받지 않습니다.
+		const bool Valid{FontName.size() <= 64 && std::all_of(FontName.begin(), FontName.end(), [](char Character) {
+			return (Character >= 'A' && Character <= 'Z') || (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '-' || Character == '_';
+		})};
+
+		if (!Valid) {
+			return false;
+		}
+
+		mFontName = FontName;
 
 		return true;
 	}
@@ -78,7 +98,7 @@ namespace Engine {
 		}
 
 		const FVector4 FinalColor{mColorAndOpacity.x, mColorAndOpacity.y, mColorAndOpacity.z, FinalAlpha};
-		OutDrawList.AddText(AllocatedRect, mText, mFontSize, FinalColor, mHorizontalAlignment, mVerticalAlignment, BaseZOrder + GetZOrder());
+		OutDrawList.AddText(AllocatedRect, mText, mFontSize, FinalColor, mHorizontalAlignment, mVerticalAlignment, BaseZOrder + GetZOrder(), mFontName);
 	}
 
 }
