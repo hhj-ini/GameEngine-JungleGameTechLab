@@ -221,8 +221,9 @@ namespace Engine {
          * @param[in] Input 복사해 둘 이번 프레임 입력입니다.
          * @param[in] PointerRay 이번 프레임의 월드 포인터 광선이며, 사용할 수 없으면 nullptr입니다.
          * @param[in] PointerView 뷰포트 픽셀과 월드 좌표를 변환하는 데 사용한 화면 뷰입니다.
+         * @param[in] ViewportSize 포인터 입력과 별도로 전달된 게임 화면의 픽셀 크기입니다.
          */
-        void SetFrameInput(const Core::FInput& Input, const FRay* PointerRay, const Engine::FSceneView* PointerView);
+        void SetFrameInput(const Core::FInput& Input, const FRay* PointerRay, const Engine::FSceneView* PointerView, const FVector2& ViewportSize);
 
         /**
          * @brief Lua Input 바인딩이 읽는 입력을 비워 입력이 없는 상태로 만듭니다.
@@ -279,6 +280,7 @@ namespace Engine {
          * @brief Lua Input 바인딩이 읽는 이번 프레임 입력입니다.
          */
         Core::FInput mFrameInput{};
+        FVector2 mViewportSize{};
         std::optional<FRay> mPointerRay{};
         std::optional<Engine::FSceneView> mPointerView{};
 
