@@ -33,6 +33,8 @@
 #include "TowerDefense/Input/UTDBuildingComponent.h"
 
 #include <algorithm>
+#include "TowerDefense/Economy/TowerDefenseTech.h"
+
 #include <array>
 #include <cmath>
 #include <format>
@@ -1349,6 +1351,14 @@ namespace TowerDefense {
         }
 
         Core::FString Title, Detail, Key;
+        // 건설 버튼: 제목에 테크 단계·계열을 붙이고, 잠겼으면 선행 조건을, 골드가 모자라면 그 사실을 보여 줍니다.
+        const auto BuildTooltip = [&](const Core::FString& Info, const Core::FString& Lock, bool Enabled, const char* Description) {
+            Title = Info;
+            if (const auto* Tech{Tech::FindTowerTechByDisplayName(Info)}) {
+                Title += "  " + Tech::GetTierLabel(*Tech);
+            }
+            Detail = !Lock.empty() ? "잠김: " + Lock : Enabled ? Core::FString{Description} : Core::FString{"골드가 부족합니다."};
+        };
         if (Button == mCommandButtons[0].Get()) {
             Title = "ATK MOVE";
             Detail = "땅을 클릭하면 가는 길의 적을 공격합니다.";
@@ -1368,20 +1378,15 @@ namespace TowerDefense {
                 Detail = mActionInfo == "MAX" ? "이 타워는 최고 단계입니다." : "강화에 필요한 골드가 부족합니다.";
             }
         } else if (Button == mCommandButtons[4].Get()) {
-            Title = mHealBuildInfo;
-            Detail = mHealBuildEnabled ? "주변 아군 유닛·타워를 치유합니다." : "골드가 부족합니다.";
+            BuildTooltip(mHealBuildInfo, mHealBuildLock, mHealBuildEnabled, "주변 아군 유닛·타워를 치유합니다.");
         } else if (Button == mCommandButtons[5].Get()) {
-            Title = mDroneBuildInfo;
-            Detail = mDroneBuildEnabled ? "다가온 적에게 자폭 벌레를 보내 범위 피해를 줍니다." : "골드가 부족합니다.";
+            BuildTooltip(mDroneBuildInfo, mDroneBuildLock, mDroneBuildEnabled, "다가온 적에게 자폭 벌레를 보내 범위 피해를 줍니다.");
         } else if (Button == mCommandButtons[6].Get()) {
-            Title = mLaserBuildInfo;
-            Detail = mLaserBuildEnabled ? "적을 레이저로 따라가며 지집니다. 오래 지질수록 세집니다." : "골드가 부족합니다.";
+            BuildTooltip(mLaserBuildInfo, mLaserBuildLock, mLaserBuildEnabled, "적을 레이저로 따라가며 지집니다. 오래 지질수록 세집니다.");
         } else if (Button == mCommandButtons[7].Get()) {
-            Title = mPoolBuildInfo;
-            Detail = mPoolBuildEnabled ? "탑 둘레에 보라 장판을 늘 깔아 둡니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다." : "골드가 부족합니다.";
+            BuildTooltip(mPoolBuildInfo, mPoolBuildLock, mPoolBuildEnabled, "탑 둘레에 보라 장판을 늘 깔아 둡니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다.");
         } else if (Button == mCommandButtons[8].Get()) {
-            Title = mTankBuildInfo;
-            Detail = mTankBuildEnabled ? "공격하지 않지만 체력이 아주 많은 벽입니다. 적의 길목에서 대신 맞아 줍니다." : "골드가 부족합니다.";
+            BuildTooltip(mTankBuildInfo, mTankBuildLock, mTankBuildEnabled, "공격하지 않지만 체력이 아주 많은 벽입니다. 적의 길목에서 대신 맞아 줍니다.");
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
             if (mBuildInfo == "CANCEL")
@@ -1389,7 +1394,7 @@ namespace TowerDefense {
             else if (mBuildInfo == "BACK")
                 Detail = "병종 목록을 닫습니다.";
             else
-                Detail = mBuildEnabled ? "빈칸을 클릭하면 타워를 세웁니다." : "건설에 필요한 골드가 부족합니다.";
+                BuildTooltip(mBuildInfo, mBuildLock, mBuildEnabled, "빈칸을 클릭하면 타워를 세웁니다.");
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};

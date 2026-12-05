@@ -162,10 +162,10 @@ namespace TowerDefense::Balance
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
     inline constexpr std::array<FTowerKind, 6> BuildableTowers{ {
         { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
-        { "치유탑",   "ATDHealingTower", 120,            5.0f },
-        { "벌레탑",   "ATDDroneTower",   150,            8.0f },
-        { "레이저탑", "ATDLaserTower",   140,            7.0f },
-        { "장판탑",   "ATDPoolTower",    130,            3.5f },
+        { "치유탑",   "ATDHealingTower", 100,            5.0f },
+        { "벌레탑",   "ATDDroneTower",   200,            8.0f },
+        { "레이저탑", "ATDLaserTower",   200,            7.0f },
+        { "장판탑",   "ATDPoolTower",    100,            3.5f },
         { "몸빵탑",   "ATDTankTower",    110,            0.0f },
     } };
 

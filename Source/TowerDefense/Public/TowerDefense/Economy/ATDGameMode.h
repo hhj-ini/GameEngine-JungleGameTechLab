@@ -76,6 +76,15 @@ namespace TowerDefense {
         bool CanPlaceTowerAt(const FVector& Location) const;
 
         /**
+         * @brief Team이 지금 갖고 있는(살아 있는) TowerClass 타워 수입니다. 파생 클래스는 세지 않습니다.
+         * @details 테크 트리(TowerDefenseTech.h)의 선행 건물 조건에 씁니다. 부서지면 바로 빠집니다.
+         */
+        Int32 CountTowers(const CoreUObject::UClass* TowerClass, TowerDefense::ETeam Team) const;
+
+        /** @brief 이번 판에 TryPlaceTower로 지은 타워 수입니다. 부서져도 줄지 않습니다. */
+        Int32 GetTowersBuilt() const { return mTowersBuilt; }
+
+        /**
          * @brief 비용을 확인하고 타워를 Location에 스폰합니다. 골드가 모자라면 nullptr입니다.
          */
         virtual Engine::AActor* TryPlaceTower(const CoreUObject::UClass* TowerClass, Int32 Cost, const FVector& Location);
@@ -148,6 +157,10 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mGameOver{};
         Int32 mKills{}, mCompletedWaves{};
+
+        // 테크 트리의 건설 단계 조건(MinTowersBuilt)에 씁니다.
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mTowersBuilt{};
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mVictory{};
