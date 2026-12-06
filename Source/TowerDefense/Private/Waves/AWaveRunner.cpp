@@ -35,7 +35,7 @@ namespace TowerDefense {
     Core::TArray<Core::FString> AWaveRunner::GetPendingTemplates() const {
         // 강화 모드에서 병종 구성이 있으면 실제로 나올 구성을 그대로 미리 보여 줍니다.
         if (mEscalatingWaves && GetPendingWave()) {
-            FWaveComposition Plan{BuildComposition(mWaveIndex, std::min(GetWaveCount(), std::max(mMaxEnemiesPerWave, 1)))};
+            FWaveComposition Plan{BuildComposition(mWaveIndex, std::min(GetWaveCount(), GetWaveEnemyCap(mWaveIndex)))};
 
             if (!Plan.mNames.empty()) {
                 return std::move(Plan.mNames);
@@ -222,6 +222,11 @@ namespace TowerDefense {
         return nullptr;
     }
 
+    Int32 TowerDefense::AWaveRunner::GetWaveEnemyCap(Int32 Wave) const {
+        const Int32 BaseCap{std::max(mMaxEnemiesPerWave, 1)};
+        return (mMaxWaves >= 10 && Wave >= 9) ? std::max(BaseCap, 100) : BaseCap;
+    }
+
     Int32 TowerDefense::AWaveRunner::GetWaveCount() const {
         // 강화 모드는 마릿수를 이전 웨이브의 처치 보상으로 정해 mPlannedCount에 둡니다. 첫 웨이브는 Count입니다.
         if (mEscalatingWaves) {
@@ -331,7 +336,7 @@ namespace TowerDefense {
     void TowerDefense::AWaveRunner::LaunchWave() {
         TowerDefense::AWaveSpawner* Spawner{FindSpawner()};
         const Int32 Wave{mWaveIndex};
-        const Int32 Count{std::min(GetWaveCount(), std::max(mMaxEnemiesPerWave, 1))};
+        const Int32 Count{std::min(GetWaveCount(), GetWaveEnemyCap(Wave))};
 
         if (Spawner == nullptr) {
             UE_LOG(LogTemp, Warning, "[Wave] spawner '{}' not found", mSpawnerName);
@@ -405,7 +410,7 @@ namespace TowerDefense {
 
         // 다음 웨이브는 이번 웨이브의 처치 보상으로 플레이어가 살 수 있는 유닛 수만큼 늘어납니다.
         const Int32 Growth{GetNextWaveGrowth(BountyPool)};
-        const Int32 NextCount{std::min(Count + Growth, std::max(mMaxEnemiesPerWave, 1))};
+        const Int32 NextCount{std::min(Count + Growth, GetWaveEnemyCap(Wave + 1))};
 
         UE_LOG(LogTemp, Log, "[Wave] wave {} launched: {} enemies from {} gate(s), bounty pool {}, hp x{:.2f}; next wave {} enemies", Wave, Active.mUnits.size(),
             GateUsed, BountyPool, HealthScale, NextCount);
