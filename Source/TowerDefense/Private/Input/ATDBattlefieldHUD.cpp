@@ -239,7 +239,9 @@ namespace TowerDefense {
             if (mQuestionTargeting && SelectedRadius > 0) {
                 const auto* Coach{CoreUObject::Cast<ATDCoach>(Owner)};
                 if (Coach && Coach->GetQuestionCooldown() <= 0 && !Coach->IsQuestionStunned()) {
-                    // 오라의 민트색 점선 바깥에 조준 중인 코치의 사거리를 그린다.
+                    // 오라의 민트색 점선 바깥에 조준 중인 코치의 사거리를 흰 실선으로 그린다.
+                    // 밝은 모래 위에서도 읽히도록 어두운 테두리를 먼저 깐다. 금색은 골드 전용이다.
+                    const FVector4 RangeShadow{HUDPalette::Ink.x, HUDPalette::Ink.y, HUDPalette::Ink.z, .55f};
                     FVector2 previous{};
                     bool visible{};
                     for (int i = 0; i <= 64; ++i) {
@@ -247,7 +249,10 @@ namespace TowerDefense {
                         const auto point = Feet + FVector{std::cos(angle), std::sin(angle), 0} * ATDCoach::QuestionRange;
                         FVector2 pixel{};
                         const bool projected = Core::Math::Project(point, View.mViewProjection, View.mSize, pixel);
-                        if (visible && projected) DrawList.AddLine(previous, pixel, 2, Viewport, HUDPalette::Gold, -2);
+                        if (visible && projected) {
+                            DrawList.AddLine(previous, pixel, 4, Viewport, RangeShadow, -3);
+                            DrawList.AddLine(previous, pixel, 2, Viewport, HUDPalette::Key, -2);
+                        }
                         previous = pixel;
                         visible = projected;
                     }
@@ -1663,7 +1668,7 @@ namespace TowerDefense {
             const float y = status.mY;
             List.AddSolidRect({left, y, status.mX - 8.f - left, 38}, HUDPalette::Frame, 2);
             const int seconds = std::max(0, static_cast<int>(std::ceil(runner->GetDelayRemaining())));
-            List.AddText({left, y, 100, 38}, std::format("{}초 후 출발", seconds), 16, HUDPalette::Gold, H::Center, V::Center, 3);
+            List.AddText({left, y, 100, 38}, std::format("{}초 후 출발", seconds), 16, HUDPalette::Key, H::Center, V::Center, 3);
             float x = left + 100;
             for (const auto& item : mWavePortraits) {
                 List.AddSolidRect({x, y + 3, 32, 32}, HUDPalette::Enemy, 3);
@@ -2005,6 +2010,8 @@ namespace TowerDefense {
 
         Core::FString Title, Detail, Key;
         Core::FString Requirement;
+        // 금색은 골드와 가격에만 씁니다. 잠김 조건은 흰색, 골드 부족은 경고색입니다.
+        auto RequirementColor{HUDPalette::Key};
         // 잠긴 타워도 효과를 비교할 수 있도록 조건은 설명 아래에 표시합니다.
         const auto BuildTooltip = [&](const Core::FString& Info, const Core::FString& Lock, bool Enabled, const char* Description) {
             Title = Info;
@@ -2015,7 +2022,10 @@ namespace TowerDefense {
                     Detail += "\n선행 탑을 잃으면 다시 잠깁니다.";
             }
             if (!Lock.empty()) Requirement = "건설 잠김 / " + Lock;
-            else if (!Enabled) Requirement = "골드가 부족합니다.";
+            else if (!Enabled) {
+                Requirement = "골드가 부족합니다.";
+                RequirementColor = HUDPalette::Alert;
+            }
         };
         if (Button == mCommandButtons[0].Get()) {
             Title = "공격 이동";
@@ -2088,7 +2098,7 @@ namespace TowerDefense {
         DrawList.AddText({X + 12, Y + 7, Width - 52, 21}, Title, 16, HUDPalette::Key, H::Left, V::Center, Layer);
         DrawList.AddText({X + 12, Y + 31, Width - 24, DetailHeight}, Detail, 14, HUDPalette::Sub, H::Left, V::Center, Layer);
         if (!Requirement.empty()) {
-            DrawList.AddText({X + 12, Y + 31 + DetailHeight, Width - 24, 22}, Requirement, 14, HUDPalette::Gold, H::Left, V::Center, Layer);
+            DrawList.AddText({X + 12, Y + 31 + DetailHeight, Width - 24, 22}, Requirement, 14, RequirementColor, H::Left, V::Center, Layer);
         }
         if (!Key.empty()) {
             const Engine::FWidgetRect KeyRect{X + Width - 32, Y + 8, 20, 18};
