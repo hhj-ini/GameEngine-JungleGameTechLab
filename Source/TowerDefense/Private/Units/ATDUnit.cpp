@@ -359,12 +359,19 @@ namespace TowerDefense {
             }
         }
 
-        // 테스트용: 클릭 입력 대신 시작하자마자 Move 명령을 스스로 보냅니다.
+        // 테스트용: 클릭 입력 대신 mDebugMoveGoal로 이동·AttackMove 명령을 스스로 보냅니다.
+        // 주기(mDebugAttackMoveInterval > 0)가 켜진 AttackMove는 시작 시 유닛마다 텀을 두고 분산 출발한 뒤 수시로 다시 찍습니다.
         if (mDebugMoveOnBeginPlay) {
-            TowerDefense::FUnitCommand Command{};
-            Command.Type = mDebugAttackMove ? TowerDefense::ECommandType::AttackMove : TowerDefense::ECommandType::Move;
-            Command.Location = mDebugMoveGoal;
-            HandleCommand(Command);
+            if (mDebugAttackMove && mDebugAttackMoveInterval > 0.0f) {
+                const float Spread{std::max(0.1f, mDebugAttackMoveInterval - 0.1f)};
+                const float Delay{0.1f + std::fmod(static_cast<float>(gActiveUnits.size()) * 0.05f, Spread)};
+                mDebugAttackMoveTimer = mDebugAttackMoveInterval - Delay;
+            } else {
+                TowerDefense::FUnitCommand Command{};
+                Command.Type = mDebugAttackMove ? TowerDefense::ECommandType::AttackMove : TowerDefense::ECommandType::Move;
+                Command.Location = mDebugMoveGoal;
+                HandleCommand(Command);
+            }
         }
 
         // 테스트용: 이름이 같은 액터를 찾아 Attack 명령을 스스로 보냅니다.
@@ -461,6 +468,19 @@ namespace TowerDefense {
         }
 
         UpdateTravelSamples(DeltaTime);
+
+        if (mDebugMoveOnBeginPlay && mDebugAttackMove && mDebugAttackMoveInterval > 0.0f && mState != TowerDefense::EUnitState::Dead && !IsQuestionStunned()) {
+            mDebugAttackMoveTimer += DeltaTime;
+            if (mDebugAttackMoveTimer >= mDebugAttackMoveInterval) {
+                mDebugAttackMoveTimer = std::fmod(mDebugAttackMoveTimer, mDebugAttackMoveInterval);
+                if (mState == TowerDefense::EUnitState::Idle || mState == EUnitState::Move || GetValidTarget() == nullptr) {
+                    TowerDefense::FUnitCommand Command{};
+                    Command.Type = TowerDefense::ECommandType::AttackMove;
+                    Command.Location = mDebugMoveGoal;
+                    HandleCommand(Command);
+                }
+            }
+        }
 
         switch (mState) {
             case TowerDefense::EUnitState::Move:

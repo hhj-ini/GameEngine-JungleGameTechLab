@@ -637,7 +637,21 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     local mapOrder
     if u >= 0 and map then
         local v = Actor:GetProperty("MinimapV")
-        local x, y = map.max.x - v * (map.max.x - map.min.x), map.min.y + u * (map.max.y - map.min.y)
+        local q = Actor:GetProperty("MinimapQuarterTurns") or 0
+        local x, y
+        if q == 1 then
+            x = map.min.x + u * (map.max.x - map.min.x)
+            y = map.min.y + v * (map.max.y - map.min.y)
+        elseif q == 2 then
+            x = map.min.x + v * (map.max.x - map.min.x)
+            y = map.max.y - u * (map.max.y - map.min.y)
+        elseif q == 3 then
+            x = map.max.x - u * (map.max.x - map.min.x)
+            y = map.max.y - v * (map.max.y - map.min.y)
+        else
+            x = map.max.x - v * (map.max.x - map.min.x)
+            y = map.min.y + u * (map.max.y - map.min.y)
+        end
         if pending == "MinimapRight" or pending == "MinimapAttack" then
             if trainMenu then
                 trainMenu = false
