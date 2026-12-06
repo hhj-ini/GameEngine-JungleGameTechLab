@@ -107,12 +107,16 @@ namespace TowerDefense {
          */
         TowerDefense::UHealthComponent* GetBase(TowerDefense::ETeam Team) const;
 
+        bool HasCoachAuraAt(const FVector& Position) const;
+
         /** @brief 전투 대상 목록입니다. UHealthComponent가 BeginPlay/EndPlay에서 스스로 등록·해제합니다. */
         void RegisterCombatant(TowerDefense::UHealthComponent* Health);
         void UnregisterCombatant(TowerDefense::UHealthComponent* Health);
         const Core::TArray<TowerDefense::UHealthComponent*>& GetCombatants() const;
 
         FGoldChangedDelegate& GetOnGoldChanged();
+        using FEnemySummonDelegate = CoreUObject::TDelegate<const Core::FString&, const Core::FString&>;
+        FEnemySummonDelegate& GetOnEnemySummoned() { return mOnEnemySummoned; }
         FWaveDelegate& GetOnWaveStarted();
         FWaveDelegate& GetOnWaveEnded();
         FGameOverDelegate& GetOnGameOver();
@@ -172,6 +176,7 @@ namespace TowerDefense {
 
         // 전투 대상 배열
         Core::TArray<TowerDefense::UHealthComponent*> mCombatants{};
+        Core::TArray<TowerDefense::UHealthComponent*> mCoaches{};
 
         TowerDefense::UHealthComponent* mAllyBase{};
         TowerDefense::UHealthComponent* mEnemyBase{};
@@ -193,6 +198,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mVictory{};
         FGoldChangedDelegate mOnGoldChanged{};
+        FEnemySummonDelegate mOnEnemySummoned{};
         FWaveDelegate mOnWaveStarted{};
         FWaveDelegate mOnWaveEnded{};
         FGameOverDelegate mOnGameOver{};

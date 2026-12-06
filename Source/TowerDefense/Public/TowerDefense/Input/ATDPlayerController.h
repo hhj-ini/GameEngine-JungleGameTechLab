@@ -155,6 +155,13 @@ namespace TowerDefense {
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Int32 mTankTowerCost{-1};
 
+        /** @brief 버프탑 건설 버튼이 쓰는 이름과 비용입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mBuffTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mBuffTowerCost{-1};
+
         // 테크 트리(TowerDefenseTech.h) 잠금 이유입니다. 비어 있으면 지을 수 있고, 아니면 "몸빵탑 필요" 같은 문구입니다.
         // 선행 타워가 부서지면 다시 잠기므로 매 프레임 갱신합니다. mTowerLock은 지금 고른 종류(mTowerName)의 것입니다.
         void RefreshTechLocks();
@@ -180,6 +187,9 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Core::FString mTankTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mBuffTowerLock{};
 
         UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mAttackTargeting{};

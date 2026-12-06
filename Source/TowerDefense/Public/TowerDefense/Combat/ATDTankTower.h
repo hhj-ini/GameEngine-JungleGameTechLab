@@ -25,6 +25,7 @@ namespace TowerDefense {
         ~ATDTankTower() override;
 
         bool InitializeDefaultComponents() override;
+        bool GetLevelLayout(Int32 Level, FLevelLayout& Out) const override;
 
     protected:
         const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const override;

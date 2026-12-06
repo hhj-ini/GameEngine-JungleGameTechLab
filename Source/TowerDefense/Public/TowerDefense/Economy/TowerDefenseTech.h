@@ -52,7 +52,7 @@ namespace TowerDefense::Tech {
     //  - 건물 개수:  { "ATDTower", 2 }                       경비탑 2개 이상
     //  - 테크 조합:  { { "ATDHealingTower", 1 }, { "ATDPoolTower", 1 } }  치유탑과 장판탑 모두
     //  - 건설 단계:  MinTowersBuilt = 5                       이번 판에 타워를 5번 이상 지음
-    inline constexpr std::array<FTowerTech, 6> TowerTechTree{ {
+    inline constexpr std::array<FTowerTech, 7> TowerTechTree{ {
         // Tier 1 · 기본 방어 테크: 조건 없음
         { "ATDTower",        1, EBranch::Assault, {}, 0 },
         { "ATDTankTower",    1, EBranch::Support, {}, 0 },
@@ -62,6 +62,9 @@ namespace TowerDefense::Tech {
         // Tier 3 · 고급 무기 테크
         { "ATDDroneTower",   3, EBranch::Support, { { { "ATDHealingTower", 1 } } }, 0 },
         { "ATDLaserTower",   3, EBranch::Assault, { { { "ATDPoolTower", 1 } } }, 0 },
+        // 버프탑은 두 계열의 2단계(치유탑·장판탑)를 모두 갖춰야 열리는 합류 테크입니다(테크 조합 조건).
+        // 한쪽만 파고들던 플레이어가 다른 쪽에도 투자하게 만드는 보상입니다.
+        { "ATDBuffTower",    3, EBranch::Assault, { { { "ATDHealingTower", 1 }, { "ATDPoolTower", 1 } } }, 0 },
     } };
 
     /** @brief 클래스 이름의 테크 정보입니다. 표에 없으면 nullptr이고, 조건 없이 지을 수 있다고 봅니다. */

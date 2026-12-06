@@ -53,7 +53,7 @@ namespace TowerDefense {
         /**
          * @brief 이름이 TemplateName인 템플릿 유닛을 찾습니다.
          */
-        TowerDefense::ATDUnit* FindTemplate() const;
+        TowerDefense::ATDUnit* FindTemplate(const Core::FString& Name) const;
 
         /**
          * @brief 진군 목표 지점(발 높이)을 계산합니다. 목표 액터 중심에서 스포너 쪽으로 GoalStandOff만큼 앞입니다.
@@ -66,6 +66,17 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         Core::FString mTemplateName{"EnemyTemplate"};
+
+        // 설정한 경우 두 번째 스폰부터 두 템플릿을 번갈아 사용합니다.
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        Core::FString mAlternateTemplateName{};
+
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        Core::TArray<Core::FString> mFollowingTemplateNames{};
+
+        /** 첫 소환 띠에 사용할 병종명입니다. 비우면 템플릿 이름을 사용합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Spawn")
+        Core::FString mFighterDisplayName{};
 
         /**
          * @brief 진군할 목표 액터 이름입니다. 보통 아군 본진입니다.

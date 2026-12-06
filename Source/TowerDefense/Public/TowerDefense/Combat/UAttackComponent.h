@@ -57,6 +57,8 @@ namespace TowerDefense {
          * @brief 현재 대상에게 공격을 내보냅니다. 발사체가 없으면 즉시 피해, 있으면 발사체를 스폰합니다.
          */
         void Fire();
+        /** @brief 지정한 월드 위치에서 발사합니다. 피해와 발사 이벤트는 Fire와 같습니다. */
+        void FireFrom(const FVector& Muzzle);
 
         float GetRange() const;
         float GetDamage() const;
@@ -76,9 +78,19 @@ namespace TowerDefense {
 
         FAttackFiredDelegate& GetOnAttackFired();
 
+        /**
+         * @brief 공격력 증가 버프를 겁니다. Duration초 동안 이 컴포넌트 주인이 주는 피해가 Multiplier배가 됩니다.
+         * @details 공격력 증가탑(ATDBuffTower)이 주기적으로 다시 걸어 범위 안에 있는 동안 유지됩니다.
+         *          여러 버프가 겹치면 가장 센 배율 하나만 적용하고, 남은 시간은 더 긴 쪽을 따릅니다.
+         */
+        void ApplyDamageBuff(float Multiplier, float Duration);
+
+        /** @brief 지금 적용 중인 피해 배율입니다. 버프가 없으면 1입니다. Combat::ApplyDamage가 곱합니다. */
+        float GetDamageMultiplier() const;
+
 
     private:
-        bool LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info);
+        bool LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info, const FVector& Muzzle);
 
         UPROPERTY(Edit, Serialize, Category = "Attack")
         float mMuzzleHeight{ 1.5f };
@@ -108,6 +120,11 @@ namespace TowerDefense {
         float mSplashRadius{};
 
         const CoreUObject::UClass* mProjectileClass{};
+
+        // 공격력 증가 버프 배율과 남은 시간입니다. HUD가 버프 표시에 읽습니다.
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mDamageBuff{ 1.0f };
+        float mDamageBuffRemaining{};
         CoreUObject::TObjectRef<Engine::AActor> mTarget{};
         float mCooldownRemaining{};
         FAttackFiredDelegate mOnAttackFired{};

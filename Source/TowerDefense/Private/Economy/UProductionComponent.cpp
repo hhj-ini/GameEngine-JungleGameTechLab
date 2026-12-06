@@ -168,7 +168,7 @@ namespace TowerDefense {
                 return nullptr;
             }
 
-            auto* Unit{ CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(Order.UnitClass)) };
+            auto* Unit{ CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(Template->GetClass())) };
 
             if (Unit == nullptr)
             {

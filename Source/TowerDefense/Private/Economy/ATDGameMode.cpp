@@ -6,6 +6,7 @@
 
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
 #include "Engine/Audio/FSoundPlayer.h"
@@ -18,6 +19,8 @@
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Economy/TowerDefenseTech.h"
 #include "TowerDefense/Units/ATDUnit.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 
 #include <algorithm>
 
@@ -268,7 +271,9 @@ namespace TowerDefense {
         mGameOver = true;
         mVictory = Victory;
 
-        if (Victory) {
+        // 결과 화면이 있으면 승리음은 결과 화면이 냅니다(중복 방지). 없을 때만 알림 종류로 냅니다.
+        const auto* Hud{GetWorld() ? CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()) : nullptr};
+        if (Victory && !(Hud && Hud->HasResultScreen())) {
             Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound, 1.0f, Engine::ESoundKind::Alert);
         }
 
@@ -281,14 +286,27 @@ namespace TowerDefense {
         }
     }
 
+    bool ATDGameMode::HasCoachAuraAt(const FVector& Position) const {
+        for (const auto* Health : mCoaches) {
+            const auto* Coach{Health->GetOwner()};
+            if (Health->IsDead() || Health->GetTeam() != ETeam::Ally || Coach->IsPendingDestroy()) continue;
+            const FVector Offset{Coach->GetActorLocation() - Position};
+            if (Offset.x * Offset.x + Offset.y * Offset.y <= Balance::CoachAuraRadius * Balance::CoachAuraRadius) return true;
+        }
+        return false;
+    }
+
     void TowerDefense::ATDGameMode::RegisterCombatant(TowerDefense::UHealthComponent* Health) {
         if (Health != nullptr && std::find(mCombatants.begin(), mCombatants.end(), Health) == mCombatants.end()) {
             mCombatants.push_back(Health);
+            const auto* Coach{CoreUObject::Cast<ATDCoach>(Health->GetOwner())};
+            if (Coach && !Coach->IsSpawnTemplate()) mCoaches.push_back(Health);
         }
     }
 
     void TowerDefense::ATDGameMode::UnregisterCombatant(TowerDefense::UHealthComponent* Health) {
         std::erase(mCombatants, Health);
+        std::erase(mCoaches, Health);
 
         if (Health == mAllyBase) {
             mAllyBase = nullptr;

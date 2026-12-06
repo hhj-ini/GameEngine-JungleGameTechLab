@@ -21,16 +21,18 @@ local function showMoveMarker(position)
     end
 end
 
-local function footprintSize(target)
-    local bounds = target:GetComponentByName("Selection Bounds")
-        or target:GetComponentByClass("UPrimitiveComponent")
+local function footprint(target)
+    local pos = target:GetActorLocation()
+    local capsule = target:GetComponentByClass("UCapsuleComponent")
+    local bounds = capsule or target:GetComponentByName("Selection Bounds") or target:GetComponentByClass("UPrimitiveComponent")
     if bounds then
         local low, high = bounds:GetWorldBounds()
         if low then
-            return high.x - low.x, high.y - low.y
+            if capsule then pos = Vector.new(pos.x, pos.y, low.z) end
+            return pos, high.x - low.x, high.y - low.y
         end
     end
-    return 0, 0
+    return pos, 0, 0
 end
 
 local function updateFocusMarkers(selected)
@@ -54,13 +56,13 @@ local function updateFocusMarkers(selected)
     end
     for id, target in pairs(wanted) do
         local marker = visibleMarkers[id]
+        local feet, width, depth = footprint(target)
         if marker then
-            marker:SetActorLocation(target:GetActorLocation())
+            marker:SetActorLocation(feet)
         else
-            local width, depth = footprintSize(target)
             local scale = math.max(1.5, width, depth)
             local pose = Transform.new()
-            pose.Location = target:GetActorLocation()
+            pose.Location = feet
             pose.Scale = Vector.new(scale, scale, 1)
             marker = table.remove(freeMarkers)
             if marker then
@@ -95,16 +97,16 @@ local function updateHoverMarker()
         return
     end
 
+    local feet, width, depth = footprint(target)
     if hoverMarker and hoverMarker:IsValid() and hoverTargetID == target.UUID then
-        hoverMarker:SetActorLocation(target:GetActorLocation())
+        hoverMarker:SetActorLocation(feet)
         return
     end
 
     -- 사각 본진의 모서리까지 드러나도록 원본 링 지름(2.36m)을 피킹 박스의 대각선에 맞춘다.
-    local width, depth = footprintSize(target)
     local scale = math.max(1.5, math.sqrt(width * width + depth * depth)) * 1.12 / 2.36
     local pose = Transform.new()
-    pose.Location = target:GetActorLocation()
+    pose.Location = feet
     pose.Scale = Vector.new(scale, scale, 1)
     if hoverMarker and hoverMarker:IsValid() then
         hoverMarker:SetActorTransform(pose)
@@ -137,20 +139,20 @@ local function pickOrderTarget()
     return nil, target
 end
 
-local function reportOrder(action, count, target)
+local function reportOrder(action, count, target, sound)
     if World.BattlefieldHUD then
-        World.BattlefieldHUD.showOrderResult(action, count, target)
+        World.BattlefieldHUD.showOrderResult(action, count, target, sound)
+    elseif sound then
+        Audio.PlaySound(sound, 0.8, "Voice")
     end
 end
 
 -- M6 진형 1단계 (B): 여러 명에게 이동을 내리면 한 점에 몰리지 않게 목적지 주변에 인원수만큼 자리를 만들어 나눠 줍니다.
 -- 언리얼 엔진에는 진형 기능이 없어서 직접 만듭니다. 자리 배정은 2단계(improveAssignment)에서 이동 거리 합이 짧아지게 다듬습니다.
-local FormationSpacing = 1.2 -- 자리 사이 간격(m). 유닛 지름 0.7m + 여유 0.5m.
-
 -- 목적지 target을 가운데로, 무리가 걸어가는 방향(facing)을 앞으로 하는 격자 자리를 count개 만듭니다.
 -- 예: 4명, 앞 = +X → 2열 2줄, 자리 = target + (앞 ±0.6, 옆 ±0.6).
 -- 예: 5명 → 3열 2줄, 앞줄 3명, 뒷줄 2명(가운데 정렬).
-local function makeFormationSlots(target, count, facingX, facingY)
+local function makeFormationSlots(target, count, facingX, facingY, spacing)
     local cols = math.ceil(math.sqrt(count))
     local rows = math.ceil(count / cols)
     -- 옆(오른쪽) 방향 = 앞 방향을 +90° 돌린 것입니다. 예: 앞 (1, 0) → 옆 (0, 1).
@@ -160,8 +162,8 @@ local function makeFormationSlots(target, count, facingX, facingY)
         local row = math.floor(i / cols)
         local col = i % cols
         local inRow = (row == rows - 1) and (count - row * cols) or cols
-        local side = (col - (inRow - 1) / 2) * FormationSpacing     -- 가운데 0, 왼쪽 음수, 오른쪽 양수
-        local ahead = ((rows - 1) / 2 - row) * FormationSpacing     -- 앞줄 양수, 뒷줄 음수
+        local side = (col - (inRow - 1) / 2) * spacing     -- 가운데 0, 왼쪽 음수, 오른쪽 양수
+        local ahead = ((rows - 1) / 2 - row) * spacing     -- 앞줄 양수, 뒷줄 음수
         local x = target.x + facingX * ahead + rightX * side
         local y = target.y + facingY * ahead + rightY * side
         local slot = Vector.new(x, y, target.z)
@@ -204,9 +206,12 @@ local function assignFormationSlots(selected, target)
     local ids = {}
     local positions = {}
     local centerX, centerY = 0, 0
+    local spacing = 1.2
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
-            local pos = unit.command.Owner:GetActorLocation()
+            local pos, width, depth = footprint(unit.command.Owner)
+            -- 회전한 캡슐의 월드 경계가 넓어져도 최대 지름 1.3m에 여유 0.2m면 충분하다.
+            spacing = math.min(1.5, math.max(spacing, width + 0.2, depth + 0.2))
             ids[#ids + 1] = id
             centerX, centerY = centerX + pos.x, centerY + pos.y
         end
@@ -226,7 +231,7 @@ local function assignFormationSlots(selected, target)
     if length < 0.01 then
         dx, dy, length = 1, 0, 1
     end
-    local slots = makeFormationSlots(target, #ids, dx / length, dy / length)
+    local slots = makeFormationSlots(target, #ids, dx / length, dy / length, spacing)
 
     -- order[i] = i번째 유닛이 갈 자리 번호. 처음엔 순서대로 주고 교환으로 다듬습니다.
     local order = {}
@@ -294,7 +299,6 @@ end
 -- 대표 = 선택 목록에서 가장 먼저 고른 유닛(BattlefieldSelection이 매긴 order가 가장 작은 유닛). 늘 같은 유닛이 대답합니다.
 -- 예: 페페 3을 고른 뒤 Shift로 포도 2를 더함 → 대표는 계속 먼저 고른 페페 → 이동하면 페페 소리 하나.
 local moveOrderSound = "Audio/Move.wav"
-local moveOrderVolume = 0.8
 local selectVoiceVolume = 0.7
 local selectVoiceCooldown = 0.5   -- 같은 대표를 연달아 클릭하면 이 시간(초) 안에는 다시 내지 않습니다.
 local selectVoiceRemaining, lastSelectLeader = 0, nil
@@ -384,14 +388,8 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             markerRemaining = 0
             reportOrder("집중 공격", issued, target)
         else
-            if not attackMove then
-                local sound = pickMoveSound(selected)
-                if sound then
-                    Audio.PlaySound(sound, moveOrderVolume, "Voice")
-                end
-            end
             showMoveMarker(target)
-            reportOrder(attackMove and "공격 이동" or "이동", issued)
+            reportOrder(attackMove and "공격 이동" or "이동", issued, nil, not attackMove and pickMoveSound(selected))
         end
     end
 end
@@ -439,6 +437,19 @@ local function showCursor(kind, x, y, target)
     end
 end
 
+local questionTargeting = false
+local questionHint
+local function questionCooldown(selected)
+    local remaining
+    for _, unit in pairs(selected) do
+        if unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand") then
+            local seconds = unit.command:GetProperty("QuestionCooldown")
+            remaining = remaining and math.min(remaining, seconds) or seconds
+        end
+    end
+    return remaining
+end
+
 local function handleTargeting(selected, command)
     local controller = World.GetPlayerController()
     if not controller then
@@ -446,7 +457,9 @@ local function handleTargeting(selected, command)
     end
 
     local targeting = controller:GetProperty("AttackTargeting")
-    if not next(selected) then
+    if not targeting then questionTargeting = false end
+    if not next(selected) or (questionTargeting and questionCooldown(selected) == nil) then
+        questionTargeting = false
         if targeting then
             controller:SetBoolProperty("AttackTargeting", false)
         end
@@ -475,7 +488,20 @@ local function handleTargeting(selected, command)
         return true
     end
 
+    if command == "CoachQuestion" or Input.WasPressed(Key.Q) then
+        local remaining = questionCooldown(selected)
+        if remaining ~= nil then
+            if remaining > 0 then
+                World.BattlefieldHUD.showQuestionFailure(string.format("왜요? 재사용까지 %d초", math.ceil(remaining)))
+            else
+                questionHint = "7m 안의 적 클릭 (우클릭 취소)"
+                questionTargeting = controller:SetBoolProperty("AttackTargeting", true)
+            end
+            return true
+        end
+    end
     if command == "AttackMove" or Input.WasPressed(Key.A) then
+        questionTargeting = false
         targeting = controller:SetBoolProperty("AttackTargeting", true)
         if command == "AttackMove" then
             return true
@@ -484,15 +510,34 @@ local function handleTargeting(selected, command)
     if not targeting then
         return false
     end
-    if Input.GetPointerPosition() then
+    local x, y = Input.GetPointerPosition()
+    if x then
         if Input.WasPressed(Key.MouseRight) then
             controller:SetBoolProperty("AttackTargeting", false)
         elseif Input.WasPressed(Key.MouseLeft) then
             local kind, target, health = pickOrderTarget()
-            if kind then
+            if questionTargeting then
+                local issued = 0
+                for _, unit in pairs(selected) do
+                    if kind == "Attack" and unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand")
+                        and unit.command:SetActorProperty("AttackTarget", target) then issued = issued + 1 end
+                end
+                if issued == 0 then
+                    questionHint = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
+                        and "코치를 적에게 더 가까이 옮겨 주세요"
+                        or "적 유닛을 클릭하세요"
+                    World.BattlefieldHUD.showQuestionFailure(questionHint)
+                    return true
+                end
+                reportOrder("왜요? 시전", issued)
+            elseif kind then
                 issuePointerOrder(selected, true, kind, target, health)
             end
             controller:SetBoolProperty("AttackTargeting", false)
+        elseif questionTargeting then
+            local kind, target = pickOrderTarget()
+            local enemy = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
+            return true, "Attack", x, y, enemy and target or nil
         end
     end
     return true
@@ -505,6 +550,8 @@ function BeginPlay()
         table.insert(freeMarkers, attackMarker)
     end
     World.BattlefieldOrders = {
+        questionCooldown = questionCooldown,
+        questionPrompt = function() return questionTargeting and questionHint end,
         handlePointer = handlePointer, showCursor = showCursor,
         handleTargeting = handleTargeting, updateFocusMarkers = updateFocusMarkers,
         playSelectVoice = playSelectVoice

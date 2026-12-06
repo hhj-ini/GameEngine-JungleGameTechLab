@@ -18,6 +18,9 @@ namespace TowerDefense::Balance
         float MaxHPScale{ 1.0f };
     };
 
+    inline constexpr float CoachAuraRadius{5.0f};
+    inline constexpr float CoachAuraAttackRate{1.25f};
+
     inline constexpr Int32 TowerBuildCost{ 100 };
 
 
@@ -149,6 +152,29 @@ namespace TowerDefense::Balance
         return &TankTowerLevels[static_cast<std::size_t>(Level - 1)];
     }
 
+    // 버프탑(공격력 증가탑) 단계입니다. 공격하지 않고, 반경(Range) 안 아군 타워·유닛의 피해를 키웁니다.
+    // Damage = 피해 배율(1.25면 25% 증가), Cooldown = 버프를 다시 거는 간격(초)입니다.
+    inline constexpr std::array<FTowerLevelStats, 3> BuffTowerLevels{ {
+        { 0,   5.0f, 1.25f, 0.5f, 1.0f },
+        { 90,  5.5f, 1.4f,  0.5f, 1.4f },
+        { 180, 6.0f, 1.6f,  0.5f, 1.8f },
+    } };
+
+    static_assert(BuffTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
+
+    inline const FTowerLevelStats* FindBuffTowerLevel(Int32 Level)
+    {
+        if (Level < 1 || Level > TowerMaxLevel)
+        {
+            return nullptr;
+        }
+
+        return &BuffTowerLevels[static_cast<std::size_t>(Level - 1)];
+    }
+
+    // 버프는 다시 걸지 않으면 이만큼 뒤에 풀립니다. 반경을 벗어난 아군은 곧 원래 피해로 돌아갑니다.
+    inline constexpr float BuffLingerSeconds{ 1.0f };
+
     struct FTowerKind
     {
         const char* DisplayName{};
@@ -157,16 +183,19 @@ namespace TowerDefense::Balance
         Int32 Cost{};
         // 설치 미리보기에 그릴 사거리입니다. 1단계 Range와 같게 둡니다.
         float PreviewRange{};
+        const char* Icon{};
     };
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
-    inline constexpr std::array<FTowerKind, 6> BuildableTowers{ {
-        { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f },
-        { "치유탑",   "ATDHealingTower", 100,            5.0f },
-        { "벌레탑",   "ATDDroneTower",   200,            8.0f },
-        { "레이저탑", "ATDLaserTower",   200,            7.0f },
-        { "장판탑",   "ATDPoolTower",    100,            3.5f },
-        { "몸빵탑",   "ATDTankTower",    110,            0.0f },
+    inline constexpr std::array<FTowerKind, 7> BuildableTowers{ {
+        { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f, "UI/Icons/Tower.png" },
+        { "치유탑",   "ATDHealingTower", 100,            5.0f, "UI/Icons/HealTower.png" },
+        { "벌레탑",   "ATDDroneTower",   200,            8.0f, "UI/Icons/DroneTower.png" },
+        { "레이저탑", "ATDLaserTower",   200,            7.0f, "UI/Icons/LaserTower.png" },
+        { "장판탑",   "ATDPoolTower",    100,            3.5f, "UI/Icons/PoolTower.png" },
+        { "몸빵탑",   "ATDTankTower",    110,            0.0f, "UI/Icons/TankTower.png" },
+        // 전용 아이콘이 생기기 전까지 경비탑 아이콘을 빌려 씁니다.
+        { "버프탑",   "ATDBuffTower",    200,            5.0f, "UI/Icons/Tower.png" },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };
@@ -181,6 +210,8 @@ namespace TowerDefense::Balance
         return &BuildableTowers[static_cast<std::size_t>(Index)];
     }
 
+    enum class EArmyTier { Light, Medium, Heavy };
+
     struct FUnitStats
     {
         const char* DisplayName{};
@@ -191,19 +222,20 @@ namespace TowerDefense::Balance
         Int32 Footprint{};
         const char* Icon{};
         const char* Portrait{};
+        EArmyTier Tier{EArmyTier::Light};
+        const char* ShortName{};
     };
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
-    // 등급: 약(기본 병사·치이카와) / 중(페페·포도·고양이) / 강(히토리). 약·중·강 칸 UI가 생기기 전까지는 순서대로 돌려 고릅니다.
-    // 새 캐릭터 줄은 전용 아이콘이 없어 기본 병사(약·중)·중갑병(강) 아이콘을 빌려 씁니다.
-    inline constexpr std::array<FUnitStats, 7> ProducibleUnits{ {
-        { "기본 병사", "AllyTemplate",       50,  5.0f, 1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
-        { "중갑병",    "AllyHeavyTemplate", 150, 10.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png" },
-        { "페페",     "AllyPepeTemplate",     120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
-        { "포도",     "AllyGrapeTemplate",    120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
-        { "고양이",   "AllyCatTemplate",      120, 8.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
-        { "히토리",   "AllyHitoriTemplate",   250, 14.0f, 2, "UI/Icons/HeavyInfantry.png", "UI/Portraits/HeavyInfantry.png" },
-        { "치이카와", "AllyChiikawaTemplate", 50,  5.0f,  1, "UI/Icons/Infantry.png", "UI/Portraits/Infantry.png" },
+    inline constexpr std::array<FUnitStats, 8> ProducibleUnits{ {
+        { "교육생", "AllyTemplate",   50,  5.0f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png" },
+        { "피카츄", "AllyPikachuTemplate",       50,  5.0f, 1, "UI/Icons/Pikachu.png", "UI/Icons/Pikachu.png" },
+        { "치이카와", "AllyChiikawaTemplate", 50,  5.0f,  1, "UI/Icons/Chiikawa.png", "UI/Icons/Chiikawa.png" },
+        { "페페",     "AllyPepeTemplate",     120, 8.0f,  1, "UI/Icons/Pepe.png", "UI/Icons/Pepe.png", EArmyTier::Medium },
+        { "포도",     "AllyGrapeTemplate",    120, 8.0f,  1, "UI/Icons/Grape.png", "UI/Icons/Grape.png", EArmyTier::Medium },
+        { "오이이아 고양이", "AllyCatTemplate", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Icons/Cat.png", EArmyTier::Medium, "오이이아" },
+        { "히토리",   "AllyHitoriTemplate",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Icons/AnimalHitori.png", EArmyTier::Heavy },
+        { "코치",   "CoachTemplate", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };
