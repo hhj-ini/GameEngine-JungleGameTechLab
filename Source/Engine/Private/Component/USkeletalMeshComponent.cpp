@@ -14,6 +14,7 @@
 #include "Core/Literals/AngleFunctions.h"
 #include "Core/Base/ErrorHandler.h"
 #include "Engine/EPrimitiveType.h"
+#include "Engine/EngineStats.h"
 #include "Engine/FSceneInterface.h"
 #include "Engine/FSkeletalMeshSceneProxy.h"
 #include "Core/Math/FRay.h"
@@ -1651,6 +1652,8 @@ namespace Engine {
         if (mAnimInstance == nullptr || mSkeletalMesh == nullptr || mSkeleton == nullptr) {
             return;
         }
+
+        const Core::FScopedStatTimer StatTimer{Engine::EngineStats::SkeletalAnimation};
 
         // 화면 밖에서는 시간, 상태 전이, 노티파이, 루트 모션만 진행하고 포즈 계산을 미룹니다.
         const bool Evaluate{ShouldEvaluatePose()};

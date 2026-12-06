@@ -37,6 +37,21 @@ namespace Engine {
         extern Core::FStat Raycast;
 
         /**
+         * @brief 프레임 시작 때 Tick 후보를 모아 그룹별 실행 큐를 만드는 시간을 측정하는 통계 항목입니다.
+         */
+        extern Core::FStat TickQueue;
+
+        /**
+         * @brief 액터·컴포넌트 Tick 그룹 실행 시간(Tick 안의 모든 작업 포함)을 측정하는 통계 항목입니다.
+         */
+        extern Core::FStat TickGroups;
+
+        /**
+         * @brief 스켈레탈 메시 애니메이션 갱신(포즈 계산·적용 포함) 시간을 측정하는 통계 항목입니다.
+         */
+        extern Core::FStat SkeletalAnimation;
+
+        /**
          * @brief 호출한 액터 Tick 수를 측정하는 통계 항목입니다.
          */
         extern Core::FStat ActorTicks;

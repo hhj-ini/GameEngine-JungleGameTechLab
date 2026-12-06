@@ -54,6 +54,14 @@ namespace Engine {
             Core::TArray<FVoice> Voices{};
             std::mutex Mutex{};
             Uint32 NextId{};
+
+            // Shutdown 없이 프로그램이 끝나도 안전하게: 멤버(Waves)가 해제되기 전에 XAudio2 처리 스레드를 먼저 멈춥니다.
+            // 멈추지 않으면 재생 중인 목소리(반복 소리 등)가 이미 해제된 샘플 버퍼를 읽어 종료 때 접근 위반이 납니다.
+            ~FAudioState() {
+                if (Engine != nullptr) {
+                    Engine->StopEngine();
+                }
+            }
         };
 
         FAudioState& GetState() {

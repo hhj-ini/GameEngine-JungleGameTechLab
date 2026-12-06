@@ -518,7 +518,9 @@ namespace Editor {
 
         using Core::EKey;
 
-        const FVector2 Mouse{Input.GetMousePosition()};
+        const FVector2 ClientMouse{Input.GetMousePosition()};
+        const ImVec2 ScreenMouse{Editor::EditorStyle::ResolveViewportMousePosition({ClientMouse.x, ClientMouse.y}, Input.IsFocused(), mMouseCaptured)};
+        const FVector2 Mouse{ScreenMouse.x, ScreenMouse.y};
         const FVector2 Delta{Input.GetMouseDelta()};
         const FVector2 Extent{Size.x, Size.y};
         const ImVec2 Origin{ImGui::GetItemRectMin()};

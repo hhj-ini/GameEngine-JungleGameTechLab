@@ -71,6 +71,18 @@ namespace TowerDefense {
         return TowerDefense::Balance::FindDroneTowerLevel(Level);
     }
 
+    const char* ATDDroneTower::GetEnemyMeshPath() const {
+        // 적 팀은 같은 크기로 만든 SF 메시를 씁니다. Tools/generate_scifi_towers.ps1로 만듭니다.
+        return "Meshes/SciFi/SM_SciFi_Drone.masset";
+    }
+
+    float ATDDroneTower::GetEnemyPieceScale(Int32 Level) const {
+        // 아군은 조각 수로 키가 자라지만 SF 격납고는 한 덩어리라 단계마다 배율로 키웁니다.
+        constexpr std::array<float, 3> Scales{ 1.6f, 2.0f, 2.4f };
+        const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(Scales.size())) - 1 };
+        return Scales[static_cast<std::size_t>(Index)];
+    }
+
     const ATDTower::FTowerPieces* ATDDroneTower::FindLevelPieces(Int32 Level) const {
         if (Level < 1 || Level > static_cast<Int32>(DroneLevelPieces.size())) {
             return nullptr;

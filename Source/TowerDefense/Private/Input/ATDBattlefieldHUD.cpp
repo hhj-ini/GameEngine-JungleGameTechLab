@@ -765,6 +765,8 @@ namespace TowerDefense {
 
     bool ATDBattlefieldHUD::SetBuildInfo(const Core::FString& Text) {
         mBuildInfo = Text;
+        // 설치 버튼은 테크 트리 순서입니다: 가운데 줄 공격 계열, 아래 줄 방어 계열, 왼쪽부터 1·2·3단계.
+        // 경비탑은 공격 계열 1단계라 가운데 줄 왼쪽 끝(CommandSlot11) 칸입니다.
         const bool Navigation{Text == "BACK" || Text == "CANCEL"};
         if (!Navigation) {
             auto* Button{mCommandButtons[3].Get()};

@@ -26,6 +26,10 @@ namespace Editor {
         Style.FontSizeBase = FontSize;
         Style.FontScaleMain = 1.0f;
         Style.FontScaleDpi = 1.0f;
+        if ((Input.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0) {
+            Style.WindowRounding = 0.0f;
+            Style.Colors[ImGuiCol_WindowBg].w = 1.0f;
+        }
         mBaseStyle = Style;
         mAppliedScale = 0.0f;
     }
@@ -96,6 +100,10 @@ namespace Editor {
         mBaseStyle.FontSizeBase = FontSize;
         mBaseStyle.FontScaleMain = 1.0f;
         mBaseStyle.FontScaleDpi = 1.0f;
+        if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0) {
+            mBaseStyle.WindowRounding = 0.0f;
+            mBaseStyle.Colors[ImGuiCol_WindowBg].w = 1.0f;
+        }
         mAppliedScale = 0.0f;
     }
 

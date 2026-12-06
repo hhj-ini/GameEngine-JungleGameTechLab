@@ -60,6 +60,11 @@ namespace TowerDefense {
         return TowerDefense::Balance::FindBuffTowerLevel(Level);
     }
 
+    const char* ATDBuffTower::GetEnemyMeshPath() const {
+        // 적 팀은 같은 크기로 만든 SF 메시를 씁니다. Tools/generate_scifi_towers.ps1로 만듭니다.
+        return "Meshes/SciFi/SM_SciFi_Buff.masset";
+    }
+
     const ATDTower::FTowerPieces* ATDBuffTower::FindLevelPieces(Int32 Level) const {
         if (Level < 1 || Level > static_cast<Int32>(BuffLevelPieces.size())) {
             return nullptr;

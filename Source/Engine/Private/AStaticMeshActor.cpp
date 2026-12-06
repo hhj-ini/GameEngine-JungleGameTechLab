@@ -15,7 +15,10 @@ namespace Engine {
     /**
      * @brief AStaticMeshActor의 초기 상태와 전달받은 의존성을 구성합니다.
      */
-    Engine::AStaticMeshActor::AStaticMeshActor() = default;
+    Engine::AStaticMeshActor::AStaticMeshActor() {
+        // 정적 메시 액터는 Tick에서 할 일이 없습니다(AActor::Tick은 빈 함수). 수천 개를 배치하는 맵에서 매 프레임 빈 Tick을 큐에 넣고 실행하지 않도록 끕니다.
+        GetPrimaryActorTick().SetCanEverTick(false);
+    }
 
     /**
      * @brief 객체의 수명을 끝내고 소유한 리소스를 정리합니다.

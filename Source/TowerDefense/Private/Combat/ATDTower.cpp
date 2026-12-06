@@ -261,6 +261,14 @@ namespace TowerDefense {
             return false;
         }
 
+        // 적 팀 타워는 조각을 쌓지 않고 SF 메시 한 덩어리를 첫 칸에 둡니다. 나머지 칸은 숨깁니다.
+        if (const char* EnemyMesh{ IsEnemyTower() ? GetEnemyMeshPath() : nullptr }) {
+            const float EnemyScale{ GetEnemyPieceScale(Level) };
+            Out = {};
+            Out[0] = { EnemyMesh, 0.0f, EnemyScale };
+            return true;
+        }
+
         const float Scale{ GetPieceScale(Level) };
 
         for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
@@ -424,6 +432,19 @@ namespace TowerDefense {
 
         const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(GuardGizmoScales.size())) - 1 };
         return GuardGizmoScales[static_cast<std::size_t>(Index)];
+    }
+
+    const char* ATDTower::GetEnemyMeshPath() const {
+        return "Meshes/SciFi/SM_SciFi_Guard.masset";
+    }
+
+    float ATDTower::GetEnemyPieceScale(Int32 Level) const {
+        return GetPieceScale(Level);
+    }
+
+    bool ATDTower::IsEnemyTower() const {
+        const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+        return Health != nullptr && Health->GetTeam() == TowerDefense::ETeam::Enemy;
     }
 
     const char* ATDTower::GetPowerLabel() const {
