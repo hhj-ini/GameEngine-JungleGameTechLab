@@ -80,6 +80,7 @@ namespace TowerDefense {
         void OnMatchEnded(bool Victory);
         struct FFighterNotice {
             Core::FString Name, Portrait;
+            Core::FString Detail{};
         };
         struct FFighterBanner {
             CoreUObject::TObjectRef<Engine::UUserWidget> Widget{};

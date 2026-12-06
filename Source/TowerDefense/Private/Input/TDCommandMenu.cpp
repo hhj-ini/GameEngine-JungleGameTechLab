@@ -169,6 +169,16 @@ namespace TowerDefense {
         mResultWidget = CoreUObject::MakeObjectRef(result);
         mAllyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/FighterUnlock.masset", 140));
         mEnemyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/EnemySummon.masset", 140));
+        // 초상화가 상단 상태판의 두 번째 줄을 가리지 않도록 배너 전체를 내린다.
+        for (auto* banner : {mAllyBanner.Widget.Get(), mEnemyBanner.Widget.Get()}) {
+            auto* root = banner ? CoreUObject::Cast<Engine::UPanelWidget>(banner->GetRootWidget()) : nullptr;
+            if (!root) continue;
+            for (const auto& child : root->GetChildren()) {
+                auto slot = child->GetAnchorData();
+                slot.mOffsetTop += 30.f;
+                child->SetAnchorData(slot);
+            }
+        }
         for (auto* widget : {menu, guide, result}) {
             if (!widget) continue;
             auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
@@ -252,7 +262,7 @@ namespace TowerDefense {
                                  {0, 0, 1, 1}, HUDPalette::Key, layer + 1);
         }
         list.AddSolidRect({x, y + 148, 168, 2}, HUDPalette::Gold, layer + 1);
-        text(x, y + 155, 168, "MVP", HUDPalette::Gold, H::Center, 17);
+        text(x, y + 155, 168, "피해량 MVP", HUDPalette::Gold, H::Center, 17);
         text(x, y + 179, 168, best.Name, HUDPalette::Key, H::Center, 17);
 
         const int columns = rows.size() > 8 ? 2 : 1;
@@ -351,8 +361,8 @@ namespace TowerDefense {
         };
         switch (mMenu) {
         case P::Title:
-            title = "TOWER DEFENSE";
-            body = "적 본진을 파괴하면 승리합니다.\n\n본진에서 생산 목록을 열어 아군을 훈련하세요.\n타워를 세워 본진을 지키세요.";
+            title = "정글 vs 빅테크";
+            body = "빅테크의 공세를 막고 적 본진을 파괴하세요.\n\n타워를 세워 정글 본진을 지키고,\n정글 올스타를 모아 반격하세요.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
             row(A::Settings, "SETTINGS");
@@ -420,6 +430,7 @@ namespace TowerDefense {
             const int killScore = kills * 10, waveScore = waves * 100, bonus = victory ? 500 : 0;
             title = victory ? "VICTORY" : "DEFEAT";
             body = victory ? "적 본진을 파괴했습니다." : "아군 본진이 파괴되었습니다.";
+            if (mode->GetCombatRecords().empty()) body += "  기록된 피해가 없습니다.";
             setText("ResultScore", std::to_string(killScore + waveScore + bonus));
             setText("ResultKillDetail", std::format("적 {}기 처치   (1기당 10점)", kills));
             setText("ResultWaveDetail", std::format("웨이브 {}회 완료   (1회당 100점)", waves));
@@ -592,7 +603,7 @@ namespace TowerDefense {
             for (const auto& kind : Balance::ProducibleUnits) {
                 if (command->GetUnitName() == kind.DisplayName) {
                     const auto& portrait = command->GetHudIconPath();
-                    mAllyBanner.Pending.push_back({FighterBannerName(name), portrait.empty() ? kind.Portrait : portrait});
+                    mAllyBanner.Pending.push_back({FighterBannerName(name), portrait.empty() ? kind.Portrait : portrait, kind.Role});
                     return;
                 }
             }
@@ -605,7 +616,8 @@ namespace TowerDefense {
         if (CoreUObject::Cast<ATDChromeDino>(actor))
             QueueBattleTip("TD.Hint.Dino", "돌진 경로 회피 / 코치 Q로 기절");
         const char* portrait = actor ? FindCombatPortrait(*actor) : nullptr;
-        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), portrait ? portrait : "UI/Portraits/HeavyInfantry.png"});
+        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), portrait ? portrait : "UI/Portraits/HeavyInfantry.png",
+                                        CoreUObject::Cast<ATDChromeDino>(actor) ? "돌진 경로 주의" : "정글 본진으로 진격 중"});
     }
 
     void ATDBattlefieldHUD::UpdateFighterBanner(FFighterBanner& banner, float deltaTime, float entryOffset) {
@@ -626,6 +638,8 @@ namespace TowerDefense {
             const auto& next = banner.Pending.front();
             if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(Child(root, "FighterName")))
                 label->SetText(next.Name);
+            if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(Child(root, "UnlockLabel")))
+                label->SetText(next.Detail.empty() ? "참전!" : next.Detail);
             if (!next.Portrait.empty()) {
                 if (auto* image = CoreUObject::Cast<Engine::UImage>(Child(root, "FighterPortrait"))) {
                     image->SetTexture(LoadPortrait(next.Portrait));
