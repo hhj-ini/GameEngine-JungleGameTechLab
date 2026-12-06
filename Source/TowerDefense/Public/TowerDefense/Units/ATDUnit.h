@@ -174,6 +174,9 @@ namespace TowerDefense {
         /** @brief 매 프레임: 손에 든 삼지창(정육면체 조각들)을 처음 한 번 만들고, 팔뼈 위치를 따라 옮깁니다. */
         void UpdateTrident(float DeltaTime);
 
+        /** @brief 매 프레임: 탈것(말)을 처음 한 번 만들고, 내 발밑을 따라가며 달리기/서기 애니를 바꿉니다. 나는 말 등 높이로 올라갑니다. */
+        void UpdateMount();
+
         /** @brief 공격 시작: 삼지창 찌르기를 켭니다. AttackHit 시각에 가장 깊이 찌르고 애니 끝에 돌아옵니다. */
         void BeginTridentStab();
 
@@ -666,6 +669,39 @@ namespace TowerDefense {
 
         UPROPERTY(Edit, Serialize, Category = "Trident")
         float mTridentStabTilt{75.0f};
+
+        /** 탈것 스켈레탈 메시입니다. 비우면 걸어 다닙니다. 예: 히토리 → 말(FarmHorseRig). */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountMesh{};
+
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountIdleAnimation{};
+
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountRunAnimation{};
+
+        /** 탈것 크기 배율입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        float mMountScale{1.0f};
+
+        /** 탈것 방향 보정(도)입니다. 내 메시 보정(MeshYawOffset)에 더합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        float mMountYawOffset{0.0f};
+
+        /** 탈것의 이 뼈 높이에 내 다리뼈(mMountRiderBone)를 맞춰 앉힙니다. 예: 말 "torso", 히토리 "Leg_L". */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountSeatBone{};
+
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountRiderBone{};
+
+        /** 위 높이 맞춤에 더하는 값(m)입니다. 안장 두께. */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        float mMountSeatUp{0.1f};
+
+        CoreUObject::TObjectRef<Engine::AActor> mMount{};
+        bool mMountBuilt{};
+        bool mMountRunning{};
 
         Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mTridentParts{};
         Core::TArray<FMatrix> mTridentLocal{};   ///< 조각마다 "팔뼈 기준" 변환. 월드 = 로컬 × 팔뼈 월드.

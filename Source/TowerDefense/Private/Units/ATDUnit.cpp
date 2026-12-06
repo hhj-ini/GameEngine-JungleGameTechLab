@@ -36,6 +36,7 @@
 #include "PhysicsRuntime/UPhysicsAsset.h"
 #include <limits>
 #include "Engine/AStaticMeshActor.h"
+#include "Engine/ASkeletalMeshActor.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "TowerDefense/Combat/ATDLobProjectile.h"
 #include <random>
@@ -389,6 +390,7 @@ namespace TowerDefense {
         UpdateLashArm(DeltaTime);
         UpdateLash(DeltaTime);
         UpdateTrident(DeltaTime);
+        UpdateMount();
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
         if (IsQuestionStunned()) {
@@ -917,6 +919,8 @@ namespace TowerDefense {
             if (auto* Actor{Part.Get()}; Actor && !Actor->IsPendingDestroy()) Actor->Destroy();
         }
         mTridentParts.clear();
+        if (auto* Mount{mMount.Get()}; Mount && !Mount->IsPendingDestroy()) Mount->Destroy();
+        mMount = {};
 
         if (TowerDefense::UHealthComponent* Health{mHealth.Get()}) {
             Health->GetOnDamaged().RemoveAll(this);
@@ -1164,6 +1168,14 @@ namespace TowerDefense {
         mTridentScale = Template.mTridentScale;
         mTridentStabReach = Template.mTridentStabReach;
         mTridentStabTilt = Template.mTridentStabTilt;
+        mMountMesh = Template.mMountMesh;
+        mMountIdleAnimation = Template.mMountIdleAnimation;
+        mMountRunAnimation = Template.mMountRunAnimation;
+        mMountScale = Template.mMountScale;
+        mMountYawOffset = Template.mMountYawOffset;
+        mMountSeatBone = Template.mMountSeatBone;
+        mMountRiderBone = Template.mMountRiderBone;
+        mMountSeatUp = Template.mMountSeatUp;
         mMoveSound = Template.mMoveSound;
         mMoveLoopSound = Template.mMoveLoopSound;
         mSoundVolume = Template.mSoundVolume;
@@ -1956,6 +1968,59 @@ namespace TowerDefense {
             {{0, -0.115f, 0.74f}, {0.03f, 0.03f, 0.03f}}, {{0, -0.115f, 0.82f}, {0.03f, 0.03f, 0.03f}}, // 왼쪽 갈래 안쪽 톱니
             {{0, 0.115f, 0.74f}, {0.03f, 0.03f, 0.03f}},  {{0, 0.115f, 0.82f}, {0.03f, 0.03f, 0.03f}},  // 오른쪽 갈래 안쪽 톱니
         };
+    }
+
+    void ATDUnit::UpdateMount() {
+        Engine::UWorld* World{GetWorld()};
+        Engine::USkeletalMeshComponent* Rider{GetMesh()};
+        if (mMountMesh.empty() || mIsSpawnTemplate || World == nullptr || Rider == nullptr) {
+            return;
+        }
+
+        // 말은 내 발밑, 내가 보는 방향(+메시 보정)으로 둡니다. 예: 발 (3, 4, 0), Yaw 30 + 보정 90 → 말 Yaw 120.
+        const float Yaw{GetActorTransform().mRotation.Rotator().yaw + mMeshYawOffset + mMountYawOffset};
+        const FTransform MountTransform{GetFootLocation(), FQuat{FRotator{0.0f, Yaw, 0.0f}}, FVector{mMountScale, mMountScale, mMountScale}};
+
+        // 1) 처음 한 번: 말을 만들고, 말 등(SeatBone) 높이에 내 다리뼈(RiderBone)가 오도록 내 메시를 올립니다.
+        if (!mMountBuilt) {
+            mMountBuilt = true;
+            auto* Mount{CoreUObject::Cast<Engine::ASkeletalMeshActor>(World->SpawnActor(Engine::ASkeletalMeshActor::StaticClass()))};
+            Engine::USkeletalMeshComponent* MountMesh{Mount != nullptr ? Mount->GetSkeletalMeshComponent() : nullptr};
+            if (MountMesh == nullptr) {
+                return;
+            }
+            MountMesh->SetMeshPath(mMountMesh);
+            MountMesh->SetCollisionEnabled(false);
+            Mount->SetActorTransform(MountTransform);
+            mMount = CoreUObject::MakeObjectRef<Engine::AActor>(Mount);
+            if (const Asset::UAnimSequence* Idle{LoadAnimation(mMountIdleAnimation)}) MountMesh->PlayAnimation(Idle, true);
+
+            // 예: 말 등뼈 높이 1.3m, 내 다리뼈 높이 0.5m, 안장 0.1 → 내 메시를 0.9m 올립니다.
+            FTransform Seat{}, Hip{};
+            const bool HasSeat{MountMesh->GetBoneWorldTransform(MountMesh->GetBoneIndex(mMountSeatBone), Seat)};
+            const bool HasHip{Rider->GetBoneWorldTransform(Rider->GetBoneIndex(mMountRiderBone), Hip)};
+            const float Lift{HasSeat && HasHip ? Seat.mLocation.z - Hip.mLocation.z + mMountSeatUp : 1.0f};
+            Rider->MoveComponent(FVector{0.0f, 0.0f, Lift}, false);
+            UE_LOG(LogTemp, Log, "[Mount] {}: seat {}, rider lifted {:.2f}m", GetName(), HasSeat && HasHip ? "found" : "not found", Lift);
+        }
+
+        auto* Mount{CoreUObject::Cast<Engine::ASkeletalMeshActor>(mMount.Get())};
+        if (Mount == nullptr || Mount->IsPendingDestroy()) {
+            return;
+        }
+        Mount->SetActorTransform(MountTransform);
+
+        // 2) 0.3m/s보다 빠르면 달리기, 아니면 서기. 바뀔 때만 애니를 갈아 끼웁니다. 죽으면 말은 그 자리에 섭니다.
+        const Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()};
+        FVector Velocity{Movement != nullptr ? Movement->GetVelocity() : FVector{}};
+        Velocity.z = 0.0f;
+        const bool Running{mState != EUnitState::Dead && Velocity.LengthSquared() > 0.09f};
+        if (Running != mMountRunning) {
+            mMountRunning = Running;
+            if (const Asset::UAnimSequence* Clip{LoadAnimation(Running ? mMountRunAnimation : mMountIdleAnimation)}) {
+                Mount->GetSkeletalMeshComponent()->PlayAnimation(Clip, true);
+            }
+        }
     }
 
     void ATDUnit::BeginTridentStab() {
