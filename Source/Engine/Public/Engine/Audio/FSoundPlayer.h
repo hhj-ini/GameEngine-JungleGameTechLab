@@ -3,6 +3,8 @@
 #include "Core/Types.h"
 #include "Core/Math/FVector.h"
 
+#include <filesystem>
+
 namespace Engine {
 
     class UWorld;
@@ -13,11 +15,13 @@ namespace Engine {
      */
     enum class ESoundKind : Uint8 {
         UI,      ///< 버튼·확인 같은 화면 소리. 기본값입니다.
-        Voice,   ///< 유닛 대답(선택·명령·생산 완료). 새 대답이 오면 이전 대답을 끊습니다.
+        Voice,   ///< 저절로 나는 대사(생산 완료 등). 다른 대사·응답이 나는 중이면 새 것을 버립니다(10마리 동시 생산 → 첫 대사만).
         Combat,  ///< 공격이 맞는 소리·스킬.
         Death,   ///< 죽는 소리.
         Loop,    ///< 걷는 동안 반복하는 소리(고양이).
         Alert,   ///< 본진 피격·승리 같은 알림. 가장 중요합니다.
+        Reply,   ///< 내가 클릭·명령한 유닛의 응답. 나는 중인 대사·응답을 끊고 바로 냅니다(클릭이 씹힌 느낌을 막음).
+        Warning, ///< 공격 예고(공룡 경고 등). 멀리서 나도 최소 40%로 들립니다.
     };
 
     /**
@@ -33,11 +37,20 @@ namespace Engine {
         struct FKindRule {
             Int32 Priority{};       ///< 클수록 중요합니다. 전체 상한에 걸리면 낮은 것부터 끊습니다.
             Int32 MaxCount{};       ///< 이 종류가 동시에 날 수 있는 수입니다.
-            bool StopOldest{};      ///< 넘치면 true: 가장 오래된 같은 종류를 끊고 재생, false: 새 것을 버림(언리얼 PreventNew).
+            bool StopOldest{};      ///< 넘치면 true: 가장 오래된 같은 무리를 끊고 재생, false: 새 것을 버림(언리얼 PreventNew).
+            ESoundKind Group{};     ///< 동시 재생 수를 같이 세는 무리입니다. 예: Reply의 무리는 Voice라 대사와 응답은 합쳐서 1개입니다.
+            float MinGain{};        ///< 거리로 줄여도 이보다 작아지지 않습니다. 1이면 거리와 상관없이 그대로(대답·알림·화면 소리).
         };
 
         /** @brief 종류별 규칙 표입니다. 예: Voice는 {80, 1, true}라 대답은 늘 하나, 새 대답이 이전 대답을 끊습니다. */
         static FKindRule GetKindRule(ESoundKind Kind);
+
+        /**
+         * @brief 이미 찾은 wav 파일을 재생합니다. 월드가 없는 곳(팀 사운드 뱅크)이 씁니다. 거리 배율은 Volume에 미리 곱해 옵니다.
+         * @param Pitch 재생 속도 배율입니다. 1.05면 5% 높고 빠르게 납니다(0.5~2).
+         * @return 재생 번호(StopSound에 씀). 실패하거나 규칙에 걸려 버렸으면 0입니다.
+         */
+        static Uint32 PlayFile(const std::filesystem::path& File, float Volume, ESoundKind Kind, float Pitch = 1.0f);
 
         /**
          * @brief Content 기준 경로의 wav를 한 번 재생합니다. 예: PlaySound2D(World, "Audio/Thunder.wav", 0.8f, ESoundKind::Combat)
@@ -49,12 +62,18 @@ namespace Engine {
          * @brief Location에서 난 소리를 화면 중앙과의 거리만큼 줄여 재생합니다. 좌우 패닝 없는 단순 감쇠입니다.
          * @details 화면 중앙 = 카메라 정면 광선이 Location 높이의 땅과 만나는 점. 그 점과의 수평 거리 d로 볼륨을 곱합니다.
          *          d ≤ FullVolumeDistance(15m) → 100%, d ≥ SilentDistance(40m) → 재생 안 함, 사이는 직선으로 줄어듦. 예: 27.5m → 50%.
-         *          Voice·Alert·UI는 내 명령·알림이라 거리와 상관없이 그대로 냅니다. 언리얼 Sound Attenuation(Linear)의 단순화입니다.
+         *          종류의 MinGain보다는 작아지지 않습니다(대답·알림·화면 소리는 1이라 그대로, 공격 예고는 0.4). 언리얼 Sound Attenuation(Linear)의 단순화입니다.
          */
         static bool PlaySoundAtLocation(const Engine::UWorld* World, const Core::FString& Path, const FVector& Location, float Volume = 1.0f, ESoundKind Kind = ESoundKind::Combat);
 
         /** @brief PlaySoundAtLocation이 쓰는 거리 배율(0~1)입니다. 카메라가 없거나 수평으로 보고 있으면 1입니다. */
         static float GetDistanceGain(const Engine::UWorld* World, const FVector& Location);
+
+        /**
+         * @brief 화면 중앙을 지나는 광선(카메라 위치와 방향)으로 거리 배율을 구합니다. 카메라 관리자가 없는 곳(사운드 뱅크)이 씁니다.
+         * @details 예: 광선이 (0, 0, 0)에서 땅과 만나고 소리가 (0, 27.5, 0)이면 d = 27.5m → 0.5.
+         */
+        static float GetDistanceGain(const FVector& ViewOrigin, const FVector& ViewDirection, const FVector& Location);
 
         /**
          * @brief wav를 멈출 때까지 반복 재생하고, 멈출 때 쓸 번호를 돌려줍니다. 실패하면 0입니다. 종류는 Loop입니다.

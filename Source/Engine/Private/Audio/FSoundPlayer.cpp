@@ -42,6 +42,7 @@ namespace Engine {
             Core::FString Path{};
             Uint32 Id{};   ///< 재생마다 1씩 커지는 번호입니다. 작을수록 먼저(오래전에) 시작한 소리이고, 반복 재생을 멈출 때도 씁니다.
             ESoundKind Kind{ESoundKind::UI};
+            ESoundKind Group{ESoundKind::UI};   ///< 동시 재생 수를 같이 세는 무리(FKindRule::Group)입니다.
             Int32 Priority{};
         };
 
@@ -61,6 +62,7 @@ namespace Engine {
         }
 
         // RIFF 청크를 훑어 "fmt "와 "data"만 꺼냅니다. 16비트 PCM wav만 받습니다(예: 모노 22kHz 16bit).
+        // 확장 형식(WAVE_FORMAT_EXTENSIBLE, 0xFFFE)으로 저장된 16비트 PCM도 받습니다. 속 형식 번호가 24바이트 뒤에 있습니다.
         bool ReadWave(const std::filesystem::path& File, FWave& Out) {
             std::ifstream Stream{File, std::ios::binary};
             const Core::TArray<char> Bytes{std::istreambuf_iterator<char>{Stream}, std::istreambuf_iterator<char>{}};
@@ -84,7 +86,15 @@ namespace Engine {
                 if (std::memcmp(Bytes.data() + Offset, "fmt ", 4) == 0 && Size >= 16) {
                     std::memcpy(&Out.Format, Body, 16);
                     Out.Format.cbSize = 0;
-                    HasFormat = Out.Format.wFormatTag == WAVE_FORMAT_PCM;
+
+                    if (Out.Format.wFormatTag == 0xFFFE && Size >= 28) {
+                        Uint32 SubFormat{};
+                        std::memcpy(&SubFormat, Body + 24, 4);
+                        if (SubFormat == WAVE_FORMAT_PCM) {
+                            Out.Format.wFormatTag = WAVE_FORMAT_PCM;
+                        }
+                    }
+                    HasFormat = Out.Format.wFormatTag == WAVE_FORMAT_PCM && Out.Format.wBitsPerSample == 16;
                 } else if (std::memcmp(Bytes.data() + Offset, "data", 4) == 0) {
                     Out.Samples.assign(Body, Body + Size);
                 }
@@ -139,19 +149,20 @@ namespace Engine {
             return Found;
         }
 
-        // 종류 상한과 전체 상한을 보고 자리를 만듭니다. 자리가 있으면 true, 이번 소리를 버려야 하면 false입니다.
-        // 예: Voice(상한 1)가 이미 하나 나는 중 → 그 대답을 끊고 true. Combat(상한 6, 새 것 버림)이 6개 → false.
+        // 무리 상한과 전체 상한을 보고 자리를 만듭니다. 자리가 있으면 true, 이번 소리를 버려야 하면 false입니다.
+        // 예: 대사(Voice)가 나는 중에 응답(Reply, 같은 무리 상한 1, 끊기) → 그 대사를 끊고 true.
+        //     응답이 나는 중에 대사(Voice, 새 것 버림) → false. Combat(상한 6, 새 것 버림)이 6개 → false.
         //     전체 16개가 꽉 찼고 새 소리가 Death(50) → Combat(40)·Loop(20) 중 가장 낮은 우선순위의 가장 오래된 것을 끊고 true.
         bool MakeRoom(FAudioState& State, const Core::FString& Path, ESoundKind Kind) {
             const FSoundPlayer::FKindRule Rule{FSoundPlayer::GetKindRule(Kind)};
-            const auto SameKind{std::count_if(State.Voices.begin(), State.Voices.end(), [&](const FVoice& Item) { return Item.Kind == Kind; })};
+            const auto SameGroup{std::count_if(State.Voices.begin(), State.Voices.end(), [&](const FVoice& Item) { return Item.Group == Rule.Group; })};
 
-            if (SameKind >= Rule.MaxCount) {
+            if (SameGroup >= Rule.MaxCount) {
                 if (!Rule.StopOldest) {
-                    MACAW_LOG(LogSound, Log, "Skip '{}': {} sounds of the same kind already playing.", Path, SameKind);
+                    MACAW_LOG(LogSound, Log, "Skip '{}': {} sounds of the same group already playing.", Path, SameGroup);
                     return false;
                 }
-                StopVoiceAt(State, static_cast<size_t>(FindOldest(State, [&](const FVoice& Item) { return Item.Kind == Kind; })));
+                StopVoiceAt(State, static_cast<size_t>(FindOldest(State, [&](const FVoice& Item) { return Item.Group == Rule.Group; })));
             }
 
             if (static_cast<Int32>(State.Voices.size()) < FSoundPlayer::MaxTotalVoices) {
@@ -192,9 +203,11 @@ namespace Engine {
 
     namespace {
 
-        // 한 번 재생과 반복 재생이 같이 쓰는 본문입니다. 시작하면 목소리 번호(반복이 아니면 0이 아닌 임의 값)를 돌려주고, 실패하면 0입니다.
-        Uint32 StartVoice(const Engine::UWorld* World, const Core::FString& Path, float Volume, bool Loop, ESoundKind Kind) {
-            if (Path.empty() || World == nullptr || World->GetAssets() == nullptr) {
+        // 모든 재생이 거치는 본문입니다. Key는 같은 소리를 알아보는 이름(캐시·같은 파일 3개 세기), Resolve는 처음 읽을 때만 부르는 파일 찾기입니다.
+        // 시작하면 재생 번호를 돌려주고, 실패하거나 규칙에 걸려 버렸으면 0입니다.
+        template <typename TResolve>
+        Uint32 StartKey(const Core::FString& Path, TResolve Resolve, float Volume, bool Loop, ESoundKind Kind, float Pitch) {
+            if (Path.empty()) {
                 return 0;
             }
 
@@ -219,7 +232,7 @@ namespace Engine {
 
             if (Found == State.Waves.end()) {
                 Core::FString Error{};
-                const std::filesystem::path File{World->GetAssets()->ResolvePath(Core::FilePath::FromUtf8(Path), Error)};
+                const std::filesystem::path File{Resolve(Error)};
                 auto Wave{std::make_unique<FWave>()};
 
                 if (File.empty() || !ReadWave(File, *Wave)) {
@@ -251,6 +264,8 @@ namespace Engine {
             Buffer.LoopCount = Loop ? XAUDIO2_LOOP_INFINITE : 0;
 
             Voice->SetVolume(std::clamp(Volume, 0.0f, 2.0f));
+            // 음높이: 1.05면 5% 높고 빠르게. XAudio2 기본 목소리는 2배까지 받습니다.
+            Voice->SetFrequencyRatio(std::clamp(Pitch, XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_DEFAULT_FREQ_RATIO));
 
             if (FAILED(Voice->SubmitSourceBuffer(&Buffer)) || FAILED(Voice->Start(0))) {
                 MACAW_LOG(LogSound, Warning, "Cannot start '{}'.", Path);
@@ -259,28 +274,47 @@ namespace Engine {
             }
 
             const Uint32 Id{++State.NextId == 0 ? ++State.NextId : State.NextId};
-            State.Voices.push_back({Voice, Path, Id, Kind, FSoundPlayer::GetKindRule(Kind).Priority});
+            const FSoundPlayer::FKindRule Rule{FSoundPlayer::GetKindRule(Kind)};
+            State.Voices.push_back({Voice, Path, Id, Kind, Rule.Group, Rule.Priority});
             MACAW_LOG(LogSound, Log, "Play '{}'{} ({} voices now).", Path, Loop ? " looping" : "", State.Voices.size());
             return Id;
+        }
+
+        // Content 기준 경로(예: "Audio/Spawn.wav")로 재생합니다. 파일 위치는 월드의 에셋 관리자로 찾습니다.
+        Uint32 StartVoice(const Engine::UWorld* World, const Core::FString& Path, float Volume, bool Loop, ESoundKind Kind) {
+            if (World == nullptr || World->GetAssets() == nullptr) {
+                return 0;
+            }
+
+            return StartKey(Path, [&](Core::FString& Error) { return World->GetAssets()->ResolvePath(Core::FilePath::FromUtf8(Path), Error); }, Volume, Loop, Kind, 1.0f);
         }
 
     }
 
     FSoundPlayer::FKindRule FSoundPlayer::GetKindRule(ESoundKind Kind) {
-        // 우선순위: 알림 > 대답 > 화면 > 죽음 > 전투 > 걷기. 전투 중에도 내 명령 대답과 알림은 묻히지 않습니다.
+        // 우선순위: 알림 > 공격 예고 > 응답 > 대사 > 화면 > 죽음 > 전투 > 걷기. 전투 중에도 내 명령 응답과 알림은 묻히지 않습니다.
+        // 응답과 대사는 같은 무리(Voice)라 합쳐서 1개: 응답은 끊고 들어가고, 대사는 비어 있을 때만 납니다.
+        //                     우선순위 상한 끊기  무리                  최소 음량
         switch (Kind) {
-        case ESoundKind::Alert:  return {100, 1, false};
-        case ESoundKind::Voice:  return {80, 1, true};
-        case ESoundKind::UI:     return {70, 4, false};
-        case ESoundKind::Death:  return {50, 4, false};
-        case ESoundKind::Combat: return {40, 6, false};
-        case ESoundKind::Loop:   return {20, 1, false};
+        case ESoundKind::Alert:   return {100, 1, false, ESoundKind::Alert,   1.0f};
+        case ESoundKind::Warning: return {90,  2, false, ESoundKind::Warning, 0.4f};
+        case ESoundKind::Reply:   return {85,  1, true,  ESoundKind::Voice,   1.0f};
+        case ESoundKind::Voice:   return {80,  1, false, ESoundKind::Voice,   1.0f};
+        case ESoundKind::UI:      return {70,  4, false, ESoundKind::UI,      1.0f};
+        case ESoundKind::Death:   return {50,  4, false, ESoundKind::Death,   0.0f};
+        case ESoundKind::Combat:  return {40,  6, false, ESoundKind::Combat,  0.0f};
+        case ESoundKind::Loop:    return {20,  1, false, ESoundKind::Loop,    1.0f};
         }
-        return {0, 1, false};
+        return {0, 1, false, Kind, 1.0f};
     }
 
     bool FSoundPlayer::PlaySound2D(const Engine::UWorld* World, const Core::FString& Path, float Volume, ESoundKind Kind) {
         return StartVoice(World, Path, Volume, false, Kind) != 0;
+    }
+
+    Uint32 FSoundPlayer::PlayFile(const std::filesystem::path& File, float Volume, ESoundKind Kind, float Pitch) {
+        const auto Text{File.u8string()};
+        return StartKey(Core::FString{Text.begin(), Text.end()}, [&](Core::FString&) { return File; }, Volume, false, Kind, Pitch);
     }
 
     float FSoundPlayer::GetDistanceGain(const Engine::UWorld* World, const FVector& Location) {
@@ -290,11 +324,12 @@ namespace Engine {
             return 1.0f;
         }
 
+        return GetDistanceGain(Camera->GetCameraLocation(), Camera->GetCameraRotation().ForwardVector(), Location);
+    }
+
+    float FSoundPlayer::GetDistanceGain(const FVector& From, const FVector& Forward, const FVector& Location) {
         // 카메라 정면 광선이 소리 높이(z)의 평면과 만나는 점이 화면 중앙입니다.
         // 예: 카메라 (0, -20, 24)가 아래로 비스듬히 봄 → 땅 z 0과 (0, 0, 0)에서 만남. 소리가 (0, 30, 0)이면 d = 30m → 배율 0.4.
-        const FVector From{Camera->GetCameraLocation()};
-        const FVector Forward{Camera->GetCameraRotation().ForwardVector()};
-
         if (Forward.z > -0.05f) {
             return 1.0f;   // 거의 수평으로 보면 땅과 만나는 점이 너무 멀어 감쇠하지 않습니다.
         }
@@ -308,12 +343,9 @@ namespace Engine {
     }
 
     bool FSoundPlayer::PlaySoundAtLocation(const Engine::UWorld* World, const Core::FString& Path, const FVector& Location, float Volume, ESoundKind Kind) {
-        // 내 명령 대답·알림·화면 소리는 어디서 났든 들려야 합니다.
-        if (Kind == ESoundKind::Voice || Kind == ESoundKind::Alert || Kind == ESoundKind::UI) {
-            return PlaySound2D(World, Path, Volume, Kind);
-        }
-
-        const float Gain{GetDistanceGain(World, Location)};
+        // 종류의 최소 음량보다 작아지지 않습니다. 대답·알림·화면 소리는 1이라 어디서 났든 그대로, 공격 예고는 최소 40%.
+        const float MinGain{GetKindRule(Kind).MinGain};
+        const float Gain{MinGain >= 1.0f ? 1.0f : std::max(GetDistanceGain(World, Location), MinGain)};
 
         if (Gain <= 0.0f) {
             return false;   // 화면에서 40m 넘게 떨어진 전투는 재생하지 않아 자리를 아낍니다.

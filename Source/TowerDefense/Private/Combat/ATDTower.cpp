@@ -24,6 +24,7 @@
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorld.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -39,29 +40,24 @@ namespace {
     constexpr std::size_t TowerPieceCount{ TowerDefense::ATDTower::PieceCount };
     constexpr std::array<const char*, TowerPieceCount> PieceComponentNames{ "Piece0", "Piece1", "Piece2", "Piece3" };
 
-    // Kenney Castle Kit 몸통 조각은 원본 1m 높이입니다. 폭이 1.6m가 되도록 키웁니다.
+    // 조각표를 따로 두지 않은 타워의 기본 크기입니다. Kenney Castle Kit 몸통 조각(원본 1m)을 폭 1.6m로 키웁니다.
     constexpr float TowerScale{ 1.6f };
     constexpr float PieceFloorHeight{ 1.0f };
     // 안 쓰는 칸을 접어 두는 크기입니다. 0이면 변환이 무효가 될 수 있어 아주 작은 값을 씁니다.
     constexpr float UnusedPieceScale{ 0.001f };
 
-    namespace TowerMesh {
-        constexpr const char* Base{ "Meshes/Castle/Ally/SM_TowerBase.masset" };
-        constexpr const char* Mid{ "Meshes/Castle/Ally/SM_TowerMid.masset" };
-        constexpr const char* MidWindows{ "Meshes/Castle/Ally/SM_TowerMidWindows.masset" };
-        constexpr const char* Top{ "Meshes/Castle/Ally/SM_TowerTop.masset" };
-        constexpr const char* Roof{ "Meshes/Castle/Ally/SM_TowerRoof.masset" };
-        constexpr const char* RoofHigh{ "Meshes/Castle/Ally/SM_TowerRoofHigh.masset" };
-    }
-
     using FTowerPieces = TowerDefense::ATDTower::FTowerPieces;
 
-    // 단계별로 아래 칸부터 쌓을 메시입니다. nullptr 칸은 숨깁니다.
+    // 기본 경비탑은 이동 기즈모 하나입니다. 발밑 중앙에 오도록 옮겨 둔 메시라 단계가 오를수록 크기만 커집니다.
+    constexpr const char* GuardGizmoMesh{ "Meshes/Gizmo/SM_GizmoTower.masset" };
     constexpr std::array<FTowerPieces, 3> TowerLevelPieces{ {
-        { TowerMesh::Base, TowerMesh::Top, nullptr, nullptr },
-        { TowerMesh::Base, TowerMesh::MidWindows, TowerMesh::Roof, nullptr },
-        { TowerMesh::Base, TowerMesh::Mid, TowerMesh::MidWindows, TowerMesh::RoofHigh },
+        { GuardGizmoMesh, nullptr, nullptr, nullptr },
+        { GuardGizmoMesh, nullptr, nullptr, nullptr },
+        { GuardGizmoMesh, nullptr, nullptr, nullptr },
     } };
+    // 기즈모는 높이 1.12m, 폭 1.13m입니다. 단계별 배율입니다.
+    constexpr std::array<float, 3> GuardGizmoScales{ 2.0f, 2.4f, 2.8f };
+    static_assert(GuardGizmoScales.size() == TowerLevelPieces.size(), "단계 수와 크기표 수가 같아야 합니다.");
 
     static_assert(TowerLevelPieces.size() == TowerDefense::Balance::TowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
 
@@ -415,8 +411,17 @@ namespace TowerDefense {
         return &TowerLevelPieces[static_cast<std::size_t>(Level - 1)];
     }
 
-    float ATDTower::GetPieceScale(Int32) const {
-        return TowerScale;
+    float ATDTower::GetPieceScale(Int32 Level) const {
+        // 경비탑 조각표(기즈모)를 그대로 쓰는 타워만 기즈모 크기를 씁니다. 조각표만 바꾼 하위 타워(레이저·벌레·장판)는 성 조각 크기 그대로입니다.
+        const FTowerPieces* Pieces{ FindLevelPieces(Level) };
+        const bool UsesGuardPieces{ Pieces != nullptr && Pieces >= TowerLevelPieces.data() && Pieces < TowerLevelPieces.data() + TowerLevelPieces.size() };
+
+        if (!UsesGuardPieces) {
+            return TowerScale;
+        }
+
+        const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(GuardGizmoScales.size())) - 1 };
+        return GuardGizmoScales[static_cast<std::size_t>(Index)];
     }
 
     const char* ATDTower::GetPowerLabel() const {

@@ -1117,6 +1117,7 @@ namespace TowerDefense {
         mSkillEffectDuration = Template.mSkillEffectDuration;
         mDeathSound = Template.mDeathSound;
         mSpawnSound = Template.mSpawnSound;
+        mSelectSound = Template.mSelectSound;
         mSpawnEffect = Template.mSpawnEffect;
         mHitEffect = Template.mHitEffect;
         mDeathEffect = Template.mDeathEffect;
@@ -1403,7 +1404,9 @@ namespace TowerDefense {
         if (Path.starts_with("Audio/") && GetWorld()) {
             if (auto* Hud{CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD())}) {
                 const ETDSoundKind BankKind{Kind == Engine::ESoundKind::Voice ? ETDSoundKind::Voice
-                    : Kind == Engine::ESoundKind::Alert ? ETDSoundKind::Warning
+                    : Kind == Engine::ESoundKind::Reply ? ETDSoundKind::SelectionVoice
+                    : Kind == Engine::ESoundKind::Alert || Kind == Engine::ESoundKind::Warning ? ETDSoundKind::Warning
+                    : Kind == Engine::ESoundKind::Death ? ETDSoundKind::Death
                     : Kind == Engine::ESoundKind::UI ? ETDSoundKind::UI : ETDSoundKind::Combat};
                 Hud->PlayUnitSound(Core::FilePath::FromUtf8(Path).wstring().c_str(), GetActorLocation(), BankKind, 0.f, 1.f, std::clamp(mSoundVolume, 0.f, 2.f));
                 return;
