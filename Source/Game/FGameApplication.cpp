@@ -84,6 +84,7 @@ namespace Game {
                 }
             }
             if (mPlatform.IsMinimized()) {
+                mPlatform.SetCursorConfined(false);
                 mPlatform.GetInput().SetGameInputEnabled(false);
                 mTimer.Tick();
                 MsgWaitForMultipleObjects(0, nullptr, false, 16, QS_ALLINPUT);
@@ -144,6 +145,8 @@ namespace Game {
             mEngine.SynchronizeWorld();
             mViewport->Draw();
             mPlatform.SetClientCursorHidden(!LoadingScene && mGameClient.UsesHUDCursor());
+            // 게임 중에는 커서가 창 밖으로 나가지 않게 클라이언트 영역에 가둡니다.
+            mPlatform.SetCursorConfined(true);
 
             if (!mRenderer.CopyToBackBuffer(mViewport->GetRenderTarget())) {
                 return ReportFailure("Cannot display the game viewport");
