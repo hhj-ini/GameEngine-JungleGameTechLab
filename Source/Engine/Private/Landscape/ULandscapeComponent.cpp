@@ -19,6 +19,8 @@
 #include "PhysicsRuntime/UBodySetup.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <utility>
 
 namespace Engine {
@@ -78,9 +80,93 @@ namespace Engine {
                 Found = true;
             }
         }};
+        const auto TestTriangles{[&](Index_t First, Index_t Last) {
+            for (Index_t Index{First}; Index < Last; Index += 3) {
+                TestTriangle(GetPosition(Indices[Index]), GetPosition(Indices[Index + 1]), GetPosition(Indices[Index + 2]));
+            }
+        }};
 
-        for (Index_t Index{}; Index < Indices.size(); Index += 3) {
-            TestTriangle(GetPosition(Indices[Index]), GetPosition(Indices[Index + 1]), GetPosition(Indices[Index + 2]));
+        // 홀이 없으면 쿼드마다 삼각형 두 개가 행 순서로 놓입니다. 이때는 광선이 지나는 쿼드만 검사합니다.
+        // 홀 때문에 쿼드별 삼각형 수가 다르면 모든 삼각형을 검사합니다.
+        const auto& Positions{Mesh.GetPositions()};
+        const Index_t Side{Region.mSamplesPerSide};
+        const Index_t Quads{Side > 1u ? Side - 1u : 0u};
+        const float Spacing{Positions.size() > 1u ? Positions[1].x - Positions[0].x : 0.0f};
+        if (Quads == 0u || Positions.size() != Side * Side || Indices.size() != 6u * Quads * Quads || !(Spacing > 0.0f)) {
+            TestTriangles(0u, Indices.size());
+            return Found;
+        }
+
+        // 격자 좌표(쿼드 한 칸 = 1)로 바꾼 광선을 지형 상자 안쪽 구간으로 자릅니다.
+        const float Extent{static_cast<float>(Quads)};
+        const FVector GridOrigin{(LocalRay.mOrigin.x - Positions[0].x) / Spacing, (LocalRay.mOrigin.y - Positions[0].y) / Spacing, LocalRay.mOrigin.z};
+        const FVector GridDirection{LocalRay.mDirection.x / Spacing, LocalRay.mDirection.y / Spacing, LocalRay.mDirection.z};
+        float Enter{0.0f}, Exit{Distance};
+        const auto Clip{[&](float Origin, float Direction, float Low, float High) {
+            if (Direction == 0.0f) {
+                return Origin >= Low && Origin <= High;
+            }
+            float Near{(Low - Origin) / Direction}, Far{(High - Origin) / Direction};
+            if (Near > Far) {
+                std::swap(Near, Far);
+            }
+            Enter = std::max(Enter, Near);
+            Exit = std::min(Exit, Far);
+            return Enter <= Exit;
+        }};
+        if (!Clip(GridOrigin.x, GridDirection.x, 0.0f, Extent) || !Clip(GridOrigin.y, GridDirection.y, 0.0f, Extent)
+            || !Clip(GridOrigin.z, GridDirection.z, mLocalBounds.mMinimum.z - 1.0e-3f, mLocalBounds.mMaximum.z + 1.0e-3f)) {
+            return false;
+        }
+
+        const auto Cell{[&](float Value) {
+            return static_cast<Index_t>(std::clamp(std::floor(Value), 0.0f, Extent - 1.0f));
+        }};
+        const auto At{[&](float T) {
+            return FVector2{GridOrigin.x + GridDirection.x * T, GridOrigin.y + GridDirection.y * T};
+        }};
+        const auto Boundary{[&](Index_t Index, float Origin, float Direction) {
+            if (Direction > 0.0f) return (static_cast<float>(Index + 1u) - Origin) / Direction;
+            if (Direction < 0.0f) return (static_cast<float>(Index) - Origin) / Direction;
+            return std::numeric_limits<float>::infinity();
+        }};
+        const auto Step{[](float Direction) {
+            return Direction != 0.0f ? 1.0f / std::abs(Direction) : std::numeric_limits<float>::infinity();
+        }};
+
+        // 경계선 위의 교점을 놓치지 않도록 각 구간을 조금 넓혀 이웃 쿼드까지 함께 검사합니다.
+        constexpr float EdgeMargin{1.0e-3f};
+        const auto Start{At(Enter)};
+        Index_t X{Cell(Start.x)}, Y{Cell(Start.y)};
+        float NextX{Boundary(X, GridOrigin.x, GridDirection.x)}, NextY{Boundary(Y, GridOrigin.y, GridDirection.y)};
+        const float StepX{Step(GridDirection.x)}, StepY{Step(GridDirection.y)};
+        float SegmentStart{Enter};
+        while (true) {
+            const float SegmentEnd{std::min({NextX, NextY, Exit})};
+            const auto A{At(SegmentStart)}, B{At(SegmentEnd)};
+            const Index_t X0{Cell(std::min(A.x, B.x) - EdgeMargin)}, X1{Cell(std::max(A.x, B.x) + EdgeMargin)};
+            const Index_t Y0{Cell(std::min(A.y, B.y) - EdgeMargin)}, Y1{Cell(std::max(A.y, B.y) + EdgeMargin)};
+            for (Index_t QuadY{Y0}; QuadY <= Y1; ++QuadY) {
+                for (Index_t QuadX{X0}; QuadX <= X1; ++QuadX) {
+                    const Index_t First{6u * (QuadY * Quads + QuadX)};
+                    TestTriangles(First, First + 6u);
+                }
+            }
+            // 뒤 구간의 교점은 이 구간 끝보다 멀리 있으므로 여기서 멈춥니다.
+            if ((Found && Distance <= SegmentEnd) || SegmentEnd >= Exit) {
+                break;
+            }
+            if (NextX < NextY) {
+                if (GridDirection.x > 0.0f ? X + 1u >= Quads : X == 0u) break;
+                X = GridDirection.x > 0.0f ? X + 1u : X - 1u;
+                SegmentStart = NextX;
+                NextX += StepX;
+            } else {
+                if (GridDirection.y > 0.0f ? Y + 1u >= Quads : Y == 0u) break;
+                Y = GridDirection.y > 0.0f ? Y + 1u : Y - 1u;
+                SegmentStart = NextY;
+                NextY += StepY;
+            }
         }
 
         return Found;
