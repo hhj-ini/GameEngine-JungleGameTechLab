@@ -284,17 +284,30 @@ namespace TowerDefense {
         DrawCoachQuestions(DrawList, Viewport, coachHeads, Occupied);
     }
 
-    const char* ATDBattlefieldHUD::FindCombatIcon(const Engine::AActor& Actor) {
+    const char* ATDBattlefieldHUD::FindCombatPortrait(const Engine::AActor& Actor) {
         const auto& type = Actor.GetClass()->GetName();
-        if (type == "ATDClaude") return "UI/Icons/Claude.png";
-        if (type == "ATDGemini") return "UI/Icons/Gemini.png";
-        if (type == "ATDGPT") return "UI/Icons/GPT.png";
-        if (type == "ATDChromeDino") return "UI/Icons/ChromeDino.png";
+        if (type == "ATDClaude") return "UI/Portraits/Claude.png";
+        if (type == "ATDGemini") return "UI/Portraits/Gemini.png";
+        if (type == "ATDGPT") return "UI/Portraits/GPT.png";
+        if (type == "ATDChromeDino") return "UI/Portraits/ChromeDino.png";
         if (type == "ATDBase") return "UI/Icons/Headquarters.png";
         for (const auto& kind : Balance::BuildableTowers) {
             if (type == kind.ClassName) return kind.Icon;
         }
         return nullptr;
+    }
+
+    Asset::UTexture2D* ATDBattlefieldHUD::LoadPortrait(const Core::FString& Path) {
+        auto* assets = GetWorld()->GetAssets();
+        if (!assets || Path.empty()) return nullptr;
+
+        Core::FString error;
+        // GameUI는 샘플 색을 그대로 출력하므로 sRGB 디코딩을 끈 초상화 에셋을 우선한다.
+        if (Path.starts_with("UI/Portraits/") && Path.ends_with(".png")) {
+            if (auto* texture = assets->LoadTexture(Core::FilePath::FromUtf8(Path + ".masset"), error))
+                return texture;
+        }
+        return assets->LoadTexture(Core::FilePath::FromUtf8(Path), error);
     }
 
     bool ATDBattlefieldHUD::SetHealthCardTarget(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
@@ -304,13 +317,17 @@ namespace TowerDefense {
             Asset::UTexture2D* Texture{};
             const auto* Actor{Target.Get()};
             const auto* Health{Combat::FindHealth(Actor)};
-            const char* icon = Actor ? FindCombatIcon(*Actor) : nullptr;
+            const char* art = Actor ? FindCombatPortrait(*Actor) : nullptr;
             const bool allied = Health && Health->GetTeam() == ETeam::Ally;
             const bool alliedTower = allied && CoreUObject::Cast<ATDTower>(Actor);
-            if (alliedTower && icon)
-                SetCommandTexture("SelectedTowerIcon", icon);
+            if (auto* frame = CoreUObject::Cast<Engine::UImage>(FindWidget("PortraitFrame"))) {
+                const bool enemyUnit = Health && Health->GetTeam() == ETeam::Enemy && CoreUObject::Cast<ATDUnit>(Actor);
+                frame->SetColorAndOpacity(enemyUnit ? HUDPalette::Enemy : HUDPalette::Slot);
+            }
+            if (alliedTower && art)
+                SetCommandTexture("SelectedTowerIcon", art);
             if (Actor && !alliedTower && !(allied && CoreUObject::Cast<ATDBase>(Actor))) {
-                Core::FString path{icon ? icon : ""};
+                Core::FString path{art ? art : ""};
                 if (path.empty()) {
                     for (const auto& Part : Actor->GetComponents()) {
                         if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}) {
@@ -319,9 +336,7 @@ namespace TowerDefense {
                         }
                     }
                 }
-                Core::FString error;
-                if (auto* assets{GetWorld()->GetAssets()}; assets && !path.empty())
-                    Texture = assets->LoadTexture(Core::FilePath::FromUtf8(path), error);
+                Texture = LoadPortrait(path);
             }
             Portrait->SetTexture(Texture);
             ShowDecoration("SelectionPortrait", Texture != nullptr);

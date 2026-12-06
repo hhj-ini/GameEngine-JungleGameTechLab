@@ -78,7 +78,7 @@ namespace TowerDefense {
         void RestartBattle(bool ToTitle);
         void OnMatchEnded(bool Victory);
         struct FFighterNotice {
-            Core::FString Name, Icon;
+            Core::FString Name, Portrait;
         };
         struct FFighterBanner {
             CoreUObject::TObjectRef<Engine::UUserWidget> Widget{};
@@ -90,7 +90,8 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<UProductionComponent> mBannerProduction{};
         void OnAllyProduced(Engine::AActor* Unit);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
-        static const char* FindCombatIcon(const Engine::AActor& Actor);
+        static const char* FindCombatPortrait(const Engine::AActor& Actor);
+        Asset::UTexture2D* LoadPortrait(const Core::FString& Path);
         void UpdateFighterBanner(FFighterBanner& Banner, float DeltaTime, float EntryOffset);
         void LoadPreferences();
         bool SavePreferences() const;

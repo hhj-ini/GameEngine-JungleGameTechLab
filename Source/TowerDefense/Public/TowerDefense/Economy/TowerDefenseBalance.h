@@ -204,12 +204,12 @@ namespace TowerDefense::Balance
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
     inline constexpr std::array<FUnitStats, 8> ProducibleUnits{ {
         { "교육생", "AllyTemplate",   50,  5.0f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png" },
-        { "피카츄", "AllyPikachuTemplate",       50,  5.0f, 1, "UI/Icons/Pikachu.png", "UI/Icons/Pikachu.png" },
-        { "치이카와", "AllyChiikawaTemplate", 50,  5.0f,  1, "UI/Icons/Chiikawa.png", "UI/Icons/Chiikawa.png" },
-        { "페페",     "AllyPepeTemplate",     120, 8.0f,  1, "UI/Icons/Pepe.png", "UI/Icons/Pepe.png", EArmyTier::Medium },
-        { "포도",     "AllyGrapeTemplate",    120, 8.0f,  1, "UI/Icons/Grape.png", "UI/Icons/Grape.png", EArmyTier::Medium },
-        { "오이이아 고양이", "AllyCatTemplate", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Icons/Cat.png", EArmyTier::Medium, "오이이아" },
-        { "히토리",   "AllyHitoriTemplate",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Icons/AnimalHitori.png", EArmyTier::Heavy },
+        { "피카츄", "AllyPikachuTemplate",       50,  5.0f, 1, "UI/Icons/Pikachu.png", "UI/Portraits/Pikachu.png" },
+        { "치이카와", "AllyChiikawaTemplate", 50,  5.0f,  1, "UI/Icons/Chiikawa.png", "UI/Portraits/Chiikawa.png" },
+        { "페페",     "AllyPepeTemplate",     120, 8.0f,  1, "UI/Icons/Pepe.png", "UI/Portraits/Pepe.png", EArmyTier::Medium },
+        { "포도",     "AllyGrapeTemplate",    120, 8.0f,  1, "UI/Icons/Grape.png", "UI/Portraits/Grape.png", EArmyTier::Medium },
+        { "오이이아 고양이", "AllyCatTemplate", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Portraits/Cat.png", EArmyTier::Medium, "오이이아" },
+        { "히토리",   "AllyHitoriTemplate",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Portraits/AnimalHitori.png", EArmyTier::Heavy },
         { "코치",   "CoachTemplate", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
     } };
 

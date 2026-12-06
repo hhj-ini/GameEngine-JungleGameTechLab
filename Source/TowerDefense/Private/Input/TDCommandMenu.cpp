@@ -530,7 +530,8 @@ namespace TowerDefense {
             if (!mAllyBanner.Seen.insert(name).second) return;
             for (const auto& kind : Balance::ProducibleUnits) {
                 if (command->GetUnitName() == kind.DisplayName) {
-                    mAllyBanner.Pending.push_back({FighterBannerName(name), kind.Icon});
+                    const auto& portrait = command->GetHudIconPath();
+                    mAllyBanner.Pending.push_back({FighterBannerName(name), portrait.empty() ? kind.Portrait : portrait});
                     return;
                 }
             }
@@ -540,8 +541,8 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::OnEnemySummoned(const Core::FString& templateName, const Core::FString& displayName) {
         if (!mEnemyBanner.Seen.insert(templateName).second) return;
         const auto* actor = GetWorld()->FindActor(templateName);
-        const char* icon = actor ? FindCombatIcon(*actor) : nullptr;
-        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), icon ? icon : "UI/Icons/HeavyInfantry.png"});
+        const char* portrait = actor ? FindCombatPortrait(*actor) : nullptr;
+        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), portrait ? portrait : "UI/Portraits/HeavyInfantry.png"});
     }
 
     void ATDBattlefieldHUD::UpdateFighterBanner(FFighterBanner& banner, float deltaTime, float entryOffset) {
@@ -562,10 +563,9 @@ namespace TowerDefense {
             const auto& next = banner.Pending.front();
             if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(Child(root, "FighterName")))
                 label->SetText(next.Name);
-            if (!next.Icon.empty()) {
+            if (!next.Portrait.empty()) {
                 if (auto* image = CoreUObject::Cast<Engine::UImage>(Child(root, "FighterPortrait"))) {
-                    Core::FString error;
-                    image->SetTexture(GetWorld()->GetAssets()->LoadTexture(next.Icon, error));
+                    image->SetTexture(LoadPortrait(next.Portrait));
                 }
             }
             banner.Pending.pop_front();
