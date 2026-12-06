@@ -377,8 +377,10 @@ namespace TowerDefense {
                 const bool enemyUnit = Health && Health->GetTeam() == ETeam::Enemy && CoreUObject::Cast<ATDUnit>(Actor);
                 frame->SetColorAndOpacity(enemyUnit ? HUDPalette::Enemy : HUDPalette::Slot);
             }
-            if (alliedTower && art)
-                SetCommandTexture("SelectedTowerIcon", art);
+            if (alliedTower && art) {
+                const bool guard = Actor->GetClass()->GetName() == "ATDTower";
+                SetCommandTexture("SelectedTowerIcon", guard ? "UI/Portraits/Tower.png" : art);
+            }
             if (Actor && !alliedTower && !(allied && CoreUObject::Cast<ATDBase>(Actor))) {
                 Core::FString path{art ? art : ""};
                 if (path.empty()) {
@@ -1209,7 +1211,7 @@ namespace TowerDefense {
                     Core::FString Error;
                     auto* Texture{Assets && !Path.empty() ? Assets->LoadTexture(Core::FilePath::FromUtf8(Path), Error) : nullptr};
                     Icon->SetColorAndOpacity(Texture && usePortraitColor ? FVector4{1, 1, 1, 1} : HUDPalette::Ink);
-                    if (!Texture && Assets) Texture = Assets->LoadTexture("UI/Portraits/Trainee.png", Error);
+                    if (!Texture && Assets) Texture = Assets->LoadTexture("UI/Icons/Unknown.png", Error);
                     Icon->SetTexture(Texture);
                     Slot.IconPath = Path;
                 }
@@ -1674,7 +1676,7 @@ namespace TowerDefense {
             }
             const auto* actor = GetWorld()->FindActor(name);
             const auto* path = actor ? FindCombatPortrait(*actor) : nullptr;
-            auto* image = LoadPortrait(path ? path : "UI/Portraits/HeavyInfantry.png");
+            auto* image = LoadPortrait(path ? path : "UI/Icons/Unknown.png");
             names.push_back(name);
             mWavePortraits.push_back({CoreUObject::MakeObjectRef(image), 1});
         }

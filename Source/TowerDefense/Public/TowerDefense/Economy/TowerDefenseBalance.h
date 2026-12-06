@@ -201,8 +201,7 @@ namespace TowerDefense::Balance
         { "레이저탑", "ATDLaserTower",   200,            7.0f, "UI/Icons/LaserTower.png" },
         { "장판탑",   "ATDPoolTower",    100,            3.5f, "UI/Icons/PoolTower.png" },
         { "몸빵탑",   "ATDTankTower",    110,            0.0f, "UI/Icons/TankTower.png" },
-        // 전용 아이콘이 생기기 전까지 경비탑 아이콘을 빌려 씁니다.
-        { "버프탑",   "ATDBuffTower",    200,            5.0f, "UI/Icons/Tower.png" },
+        { "버프탑",   "ATDBuffTower",    200,            5.0f, "UI/Icons/BuffTower.png" },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };
@@ -244,7 +243,7 @@ namespace TowerDefense::Balance
         { "오이이아 고양이", "AllyCatTemplate", "빠르게 접근해 연속 공격", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Portraits/Cat.png", EArmyTier::Medium, "오이이아" },
         { "히토리",   "AllyHitoriTemplate", "높은 체력으로 전선 돌파",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Portraits/AnimalHitori.png", EArmyTier::Heavy },
         { "코치",   "CoachTemplate", "근접 공격 / Q로 적 기절", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
-        { "마카우",   "AllyMacawTemplate", "긴 사거리와 강한 광역 공격", 200, 12.0f, 2, "UI/Portraits/Macaw.png", "UI/Portraits/Macaw.png", EArmyTier::Heavy },
+        { "마카우",   "AllyMacawTemplate", "긴 사거리와 강한 광역 공격", 200, 12.0f, 2, "UI/Icons/Macaw.png", "UI/Portraits/Macaw.png", EArmyTier::Heavy },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };

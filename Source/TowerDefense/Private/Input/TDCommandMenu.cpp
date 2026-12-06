@@ -619,7 +619,7 @@ namespace TowerDefense {
         if (CoreUObject::Cast<ATDChromeDino>(actor))
             QueueBattleTip("TD.Hint.Dino", "돌진 경로 회피 / 코치 Q로 기절");
         const char* portrait = actor ? FindCombatPortrait(*actor) : nullptr;
-        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), portrait ? portrait : "UI/Portraits/HeavyInfantry.png",
+        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), portrait ? portrait : "UI/Icons/Unknown.png",
                                         CoreUObject::Cast<ATDChromeDino>(actor) ? "돌진 경로 주의" : "정글 본진으로 진격 중"});
     }
 

@@ -76,7 +76,7 @@ namespace TowerDefense {
 
         /** @brief 선택 카드에 사용할 병종 아이콘입니다. 비우면 이름만 표시합니다. */
         UPROPERTY(Edit, Serialize, Category = "Selection")
-        Core::FString mHudIconPath{"UI/Portraits/Infantry.png"};
+        Core::FString mHudIconPath{"UI/Icons/Unknown.png"};
 
         /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
         bool TrySetSelected(bool Selected);
