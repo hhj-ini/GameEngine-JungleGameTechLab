@@ -59,6 +59,11 @@ namespace TowerDefense {
         mDisplayName = Name;
     }
 
+    void UTDBuildingComponent::SetConstructionState(float Progress, float RemainingSeconds) {
+        mConstructionProgress = std::clamp(Progress, 0.0f, 1.0f);
+        mConstructionRemaining = mConstructionProgress < 1.0f ? std::max(0.0f, RemainingSeconds) : 0.0f;
+    }
+
     bool UTDBuildingComponent::IsSelectable() const {
         const auto* Health{Combat::FindHealth(GetOwner())};
         return Health != nullptr && Health->GetTeam() == ETeam::Ally && !Health->IsDead();
@@ -68,6 +73,11 @@ namespace TowerDefense {
         mActionResult.clear();
         const auto* Mode{ATDGameMode::Get(GetOwner())};
         if (!Requested || !IsSelectable() || Mode == nullptr || Mode->IsGameOver() || mActionCost < 0) {
+            return false;
+        }
+
+        if (IsUnderConstruction()) {
+            mActionResult = "건설 중";
             return false;
         }
 

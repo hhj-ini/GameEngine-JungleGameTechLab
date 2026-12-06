@@ -233,7 +233,7 @@ namespace Engine {
             const auto Playing{std::count_if(State.Voices.begin(), State.Voices.end(), [&](const FVoice& Item) { return Item.Path == Path; })};
 
             if (Playing >= FSoundPlayer::MaxInstancesPerSound && !FSoundPlayer::GetKindRule(Kind).StopOldest) {
-                MACAW_LOG(LogSound, Log, "Skip '{}': already {} playing.", Path, Playing);
+                MACAW_LOG(LogSound, Verbose, "Skip '{}': already {} playing.", Path, Playing);
                 return 0;
             }
 

@@ -36,6 +36,8 @@
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
+#include "Engine/Component/UDecalComponent.h"
 #include "PhysicsRuntime/CollisionTypes.h"
 #include "PhysicsRuntime/UBodySetup.h"
 #include "PhysicsRuntime/UPhysicsAsset.h"
@@ -70,15 +72,222 @@ namespace TowerDefense {
          */
         Core::TArray<ATDUnit*> gActiveUnits{};
 
+        /**
+         * @brief gActiveUnits가 바뀔 때마다 올리는 번호입니다. 이웃 격자가 이 값으로 다시 만들지 판단합니다.
+         */
+        Uint64 gActiveUnitsGeneration{};
+
         void RegisterActiveUnit(ATDUnit* Unit) {
             if (std::find(gActiveUnits.begin(), gActiveUnits.end(), Unit) == gActiveUnits.end()) {
                 gActiveUnits.push_back(Unit);
+                ++gActiveUnitsGeneration;
             }
         }
 
         void UnregisterActiveUnit(ATDUnit* Unit) {
-            std::erase(gActiveUnits, Unit);
+            if (std::erase(gActiveUnits, Unit) > 0) {
+                ++gActiveUnitsGeneration;
+            }
         }
+
+        /**
+         * @brief 한 월드의 유닛을 바닥 평면 격자 칸에 나눠 담은 이웃 검색용 목록입니다.
+         * @details 밀어내기·비켜 주기·충돌 예측은 원래 유닛마다 모든 유닛을 훑었습니다(유닛 500개면 프레임당 25만 쌍 × 3).
+         *          월드 Tick마다 한 번 위치를 칸에 담고, 검색은 반경이 닿는 칸만 봅니다. 위치는 담은 뒤에도 이번 프레임 동안 움직이므로
+         *          검색 반경에 이동 여유를 더하고, 실제 판정은 예전처럼 각 유닛의 지금 위치로 합니다. 후보는 gActiveUnits 순서로 돌려주어
+         *          합산·동점 처리 순서도 예전과 같습니다.
+         */
+        struct FUnitGrid {
+            const Engine::UWorld* mWorld{};
+            Uint64 mTickCount{};
+            Uint64 mGeneration{};
+            bool mBuilt{};
+            float mCellSize{2.0f};
+            float mMinX{};
+            float mMinY{};
+            Int32 mWidth{};
+            Int32 mHeight{};
+            /** @brief 담을 때 본 가장 빠른 속력(m/s)입니다. 최고 걷기 속도와 실제 속도 중 큰 값입니다. */
+            float mMaxSpeed{};
+            /** @brief 담을 때 본 가장 큰 캡슐 반지름(m)입니다. */
+            float mMaxRadius{};
+            /** @brief 칸 c의 항목은 mItems[mCellStart[c] .. mCellStart[c + 1])입니다. */
+            Core::TArray<Uint32> mCellStart{};
+            /** @brief gActiveUnits 안의 위치입니다. 칸마다 오름차순입니다. */
+            Core::TArray<Uint32> mItems{};
+        };
+
+        Core::TArray<FUnitGrid> gUnitGrids{};
+
+        const FUnitGrid& GetUnitGrid(const Engine::UWorld& World) {
+            FUnitGrid* Grid{};
+
+            for (FUnitGrid& Candidate : gUnitGrids) {
+                if (Candidate.mWorld == &World) {
+                    Grid = &Candidate;
+                    break;
+                }
+            }
+
+            if (Grid == nullptr) {
+                // 사라진 월드의 격자는 유닛이 모두 빠지면서 비므로, 빈 격자 자리를 재사용합니다.
+                for (FUnitGrid& Candidate : gUnitGrids) {
+                    if (Candidate.mItems.empty()) {
+                        Grid = &Candidate;
+                        break;
+                    }
+                }
+
+                if (Grid == nullptr) {
+                    Grid = &gUnitGrids.emplace_back();
+                }
+
+                Grid->mWorld = &World;
+                Grid->mBuilt = false;
+            }
+
+            if (Grid->mBuilt && Grid->mTickCount == World.GetTickCount() && Grid->mGeneration == gActiveUnitsGeneration) {
+                return *Grid;
+            }
+
+            Grid->mBuilt = true;
+            Grid->mTickCount = World.GetTickCount();
+            Grid->mGeneration = gActiveUnitsGeneration;
+            Grid->mItems.clear();
+            Grid->mCellStart.clear();
+            Grid->mMaxSpeed = 0.0f;
+            Grid->mMaxRadius = 0.0f;
+
+            static Core::TArray<Uint32> Members{};
+            static Core::TArray<FVector> Locations{};
+            Members.clear();
+            Locations.clear();
+
+            float MinX{std::numeric_limits<float>::max()};
+            float MinY{std::numeric_limits<float>::max()};
+            float MaxX{std::numeric_limits<float>::lowest()};
+            float MaxY{std::numeric_limits<float>::lowest()};
+
+            for (Uint32 Index{}; Index < gActiveUnits.size(); ++Index) {
+                const ATDUnit* Unit{gActiveUnits[Index]};
+
+                if (Unit == nullptr || Unit->GetWorld() != &World) {
+                    continue;
+                }
+
+                const FVector Location{Unit->GetActorLocation()};
+                Members.push_back(Index);
+                Locations.push_back(Location);
+                MinX = std::min(MinX, Location.x);
+                MinY = std::min(MinY, Location.y);
+                MaxX = std::max(MaxX, Location.x);
+                MaxY = std::max(MaxY, Location.y);
+
+                if (const Engine::UCapsuleComponent* Capsule{Unit->GetCapsuleComponent()}) {
+                    Grid->mMaxRadius = std::max(Grid->mMaxRadius, Capsule->GetScaledCapsuleRadius().GetBase());
+                }
+
+                if (const Engine::UCharacterMovementComponent* Movement{Unit->GetCharacterMovement()}) {
+                    // 판정은 모두 바닥 평면(x, y)에서 하므로 수평 속력만 봅니다. 수직 속도는 막혀 선 채로 중력이 쌓여 수백 m/s가 되기도 합니다.
+                    FVector Velocity{Movement->GetVelocity()};
+                    Velocity.z = 0.0f;
+                    Grid->mMaxSpeed = std::max({Grid->mMaxSpeed, Movement->GetMaxWalkSpeed(), Velocity.Length()});
+                }
+            }
+
+            if (Members.empty()) {
+                Grid->mWidth = 0;
+                Grid->mHeight = 0;
+                return *Grid;
+            }
+
+            // 숨겨 둔 스폰 템플릿처럼 멀리 떨어진 유닛이 있어도 칸 수가 커지지 않게, 한 변이 512칸을 넘으면 칸을 키웁니다.
+            constexpr float BaseCellSize{2.0f};
+            constexpr float MaxCellsPerSide{512.0f};
+            const float Extent{std::max(MaxX - MinX, MaxY - MinY)};
+            Grid->mCellSize = std::max(BaseCellSize, Extent / MaxCellsPerSide);
+            Grid->mMinX = MinX;
+            Grid->mMinY = MinY;
+            Grid->mWidth = static_cast<Int32>((MaxX - MinX) / Grid->mCellSize) + 1;
+            Grid->mHeight = static_cast<Int32>((MaxY - MinY) / Grid->mCellSize) + 1;
+
+            const auto CellOf{[Grid](const FVector& Location) {
+                const Int32 X{std::clamp(static_cast<Int32>((Location.x - Grid->mMinX) / Grid->mCellSize), 0, Grid->mWidth - 1)};
+                const Int32 Y{std::clamp(static_cast<Int32>((Location.y - Grid->mMinY) / Grid->mCellSize), 0, Grid->mHeight - 1)};
+                return static_cast<Uint32>(Y * Grid->mWidth + X);
+            }};
+
+            // 칸별 개수를 센 뒤 누적해 시작 위치를 정합니다. gActiveUnits 순서로 넣으므로 칸 안은 오름차순입니다.
+            Grid->mCellStart.assign(static_cast<std::size_t>(Grid->mWidth) * Grid->mHeight + 1, 0u);
+
+            for (const FVector& Location : Locations) {
+                ++Grid->mCellStart[CellOf(Location) + 1];
+            }
+
+            for (std::size_t Cell{1}; Cell < Grid->mCellStart.size(); ++Cell) {
+                Grid->mCellStart[Cell] += Grid->mCellStart[Cell - 1];
+            }
+
+            Grid->mItems.resize(Members.size());
+            static Core::TArray<Uint32> Cursor{};
+            Cursor.assign(Grid->mCellStart.begin(), Grid->mCellStart.end() - 1);
+
+            for (std::size_t Member{}; Member < Members.size(); ++Member) {
+                Grid->mItems[Cursor[CellOf(Locations[Member])]++] = Members[Member];
+            }
+
+            return *Grid;
+        }
+
+        /**
+         * @brief Center에서 바닥 평면 Reach(m) 안에 있을 수 있는 같은 월드의 유닛을 gActiveUnits 순서로 돌려줍니다.
+         * @param[in] DeltaTime 이번 프레임 시간입니다. 격자를 담은 뒤 나와 상대가 움직였을 거리만큼 반경을 넓힙니다.
+         * @return 다음 호출 전까지만 유효한 후보 목록입니다. 거리 판정은 호출하는 쪽이 지금 위치로 다시 합니다.
+         */
+        const Core::TArray<ATDUnit*>& QueryNearbyUnits(const Engine::UWorld& World, const FVector& Center, float Reach, float DeltaTime) {
+            static Core::TArray<Uint32> Indices{};
+            static Core::TArray<ATDUnit*> Result{};
+            Indices.clear();
+            Result.clear();
+
+            const FUnitGrid& Grid{GetUnitGrid(World)};
+
+            if (Grid.mWidth == 0) {
+                return Result;
+            }
+
+            // 담은 뒤 나와 상대가 각각 최대 속력으로 한 프레임 움직였을 수 있고, 넉백처럼 더 빨라질 수도 있어 여유를 둡니다.
+            constexpr float SpeedSafety{1.5f};
+            constexpr float ExtraMargin{0.25f};
+            const float Radius{Reach + 2.0f * Grid.mMaxSpeed * SpeedSafety * std::max(DeltaTime, 0.0f) + ExtraMargin};
+            const Int32 MinX{std::max(static_cast<Int32>(std::floor((Center.x - Radius - Grid.mMinX) / Grid.mCellSize)), 0)};
+            const Int32 MinY{std::max(static_cast<Int32>(std::floor((Center.y - Radius - Grid.mMinY) / Grid.mCellSize)), 0)};
+            const Int32 MaxX{std::min(static_cast<Int32>(std::floor((Center.x + Radius - Grid.mMinX) / Grid.mCellSize)), Grid.mWidth - 1)};
+            const Int32 MaxY{std::min(static_cast<Int32>(std::floor((Center.y + Radius - Grid.mMinY) / Grid.mCellSize)), Grid.mHeight - 1)};
+
+            for (Int32 Y{MinY}; Y <= MaxY; ++Y) {
+                for (Int32 X{MinX}; X <= MaxX; ++X) {
+                    const Uint32 Cell{static_cast<Uint32>(Y * Grid.mWidth + X)};
+                    Indices.insert(Indices.end(), Grid.mItems.begin() + Grid.mCellStart[Cell], Grid.mItems.begin() + Grid.mCellStart[Cell + 1]);
+                }
+            }
+
+            std::sort(Indices.begin(), Indices.end());
+            Result.reserve(Indices.size());
+
+            for (const Uint32 Index : Indices) {
+                if (Index < gActiveUnits.size()) {
+                    Result.push_back(gActiveUnits[Index]);
+                }
+            }
+
+            return Result;
+        }
+
+        /**
+         * @brief 이번 프레임의 유닛 Tick 시간입니다. 이웃 검색이 이동 여유를 계산할 때 씁니다.
+         */
+        float gUnitTickDeltaTime{};
 
         /**
          * @brief 유닛 프레임 비용 측정 항목입니다. 에디터 뷰포트 통계의 "td" 그룹에 나옵니다.
@@ -385,6 +594,7 @@ namespace TowerDefense {
             mMovementProvider = &TowerDefense::FFlyingMovementProvider::Get();
         }
         CreateStateText(); // 머리 위 상태 글자는 기본으로 숨겨 두고 H 키로 켭니다.
+        CreateBlobShadow();
 
         // 메시가 애니 노티파이(예: "AttackHit")를 보내면 HandleAnimNotify가 받습니다.
         GetOnAnimNotify().AddDynamic(this, &TowerDefense::ATDUnit::HandleAnimNotify);
@@ -425,6 +635,45 @@ namespace TowerDefense {
             }
         }
 
+    }
+
+    void TowerDefense::ATDUnit::CreateBlobShadow() {
+        constexpr const char* BlobShadowName{"BlobShadow"};
+        bool HasBlobShadow{};
+
+        // 붙은 메시(본체, 무기 등)는 그림자를 드리우지 않고, 발밑 데칼이 몸에 찍히지 않게 데칼도 받지 않습니다.
+        for (const auto& Component : GetComponents()) {
+            if (auto* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())}) {
+                Primitive->SetCastShadow(false);
+                Primitive->SetReceivesDecals(false);
+            }
+
+            HasBlobShadow = HasBlobShadow || (CoreUObject::Cast<Engine::UDecalComponent>(Component.get()) != nullptr && Component->GetName() == BlobShadowName);
+        }
+
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+
+        if (HasBlobShadow || Capsule == nullptr) {
+            return;
+        }
+
+        const float Radius{Capsule->GetScaledCapsuleRadius().GetBase() * 1.7f};
+        const float HalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+
+        auto Decal{CoreUObject::NewObject<Engine::UDecalComponent>()};
+        Decal->SetName(BlobShadowName);
+        Decal->SetTexturePath("Textures/Effects/BlobShadow.png");
+        // 데칼은 로컬 X축으로 투영합니다. 깊이는 경사진 땅에서도 발밑에 닿을 만큼만 둡니다.
+        Decal->SetExtent({std::max(0.5f, HalfHeight * 0.5f), Radius, Radius});
+        Decal->SetOpacity(0.75f);
+        Engine::UDecalComponent* Added{Decal.get()};
+
+        if (!AddComponent(std::move(Decal))) {
+            return;
+        }
+
+        // 루트(캡슐)를 따라 움직입니다. 원형이라 유닛이 돌아도 모양은 같습니다.
+        Added->SetTransform(FTransform{GetActorLocation() - FVector{0.0f, 0.0f, HalfHeight}, FQuat{FRotator{-90.0f, 0.0f, 0.0f}}, FVector{1.0f, 1.0f, 1.0f}});
     }
 
     float ATDUnit::GetBasicAttackRate() const {
@@ -478,6 +727,7 @@ namespace TowerDefense {
 
         const Core::FScopedStatTimer TickTimer{gStatUnitTick};
         gStatActiveUnits.Set(static_cast<double>(gActiveUnits.size()));
+        gUnitTickDeltaTime = DeltaTime;
 
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
         UpdateAttackShake(DeltaTime);
@@ -496,6 +746,8 @@ namespace TowerDefense {
         UpdateFlightAltitude(DeltaTime);
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
+        // 맞아서 떠 있는 동안은 걷기·공격을 하지 않습니다. 착지하면 하던 이동을 다시 요청합니다.
+        if (UpdateKnockback(DeltaTime)) return;
         if (IsQuestionStunned()) {
             mQuestionStunRemaining -= DeltaTime;
             if (IsQuestionStunned()) return;
@@ -551,11 +803,11 @@ namespace TowerDefense {
                         if (Status == Engine::EPathFollowingStatus::Blocked && Travel >= MinDetourTravel && mMoveRetries < MaxMoveRetries &&
                             mMovementProvider->RequestMove(*this, mMoveGoal)) {
                             ++mMoveRetries;
-                            UE_LOG(LogTemp, Log, "[Unit] {}: no progress for 1s but moved {:.2f}m (detour), keep going ({}/{})", GetName(), Travel, mMoveRetries,
+                            UE_LOG(LogTemp, Verbose, "[Unit] {}: no progress for 1s but moved {:.2f}m (detour), keep going ({}/{})", GetName(), Travel, mMoveRetries,
                                 MaxMoveRetries);
                         } else {
                             if (Status == Engine::EPathFollowingStatus::Blocked) {
-                                UE_LOG(LogTemp, Log, "[Unit] {}: blocked, moved only {:.2f}m in 1s (retries {}/{}), stop", GetName(), Travel, mMoveRetries,
+                                UE_LOG(LogTemp, Verbose, "[Unit] {}: blocked, moved only {:.2f}m in 1s (retries {}/{}), stop", GetName(), Travel, mMoveRetries,
                                     MaxMoveRetries);
                             }
 
@@ -598,7 +850,7 @@ namespace TowerDefense {
                 mTimeSinceDeath += DeltaTime;
 
                 if (mCorpseLifeSpan > 0.0f && mTimeSinceDeath >= mCorpseLifeSpan) {
-                    UE_LOG(LogTemp, Log, "[Ragdoll] {}: corpse removed after {:.1f}s", GetName(), mTimeSinceDeath);
+                    UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: corpse removed after {:.1f}s", GetName(), mTimeSinceDeath);
                     Destroy();
                     return;
                 }
@@ -647,7 +899,8 @@ namespace TowerDefense {
         const FVector Self{GetActorLocation()};
         FVector Push{};
 
-        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+        // Spacing 안의 상대만 밉니다.
+        for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, Spacing, gUnitTickDeltaTime)) {
             if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->mIsAirUnit || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
@@ -773,7 +1026,11 @@ namespace TowerDefense {
         FVector Step{};
         const TowerDefense::ATDUnit* YieldTo{};
 
-        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+        // Horizon 안에 나와 부딪히려면 상대는 (반지름 합 + 상대 속력 × Horizon) 안에 있어야 합니다. 반지름은 격자에서 본 가장 큰 값을 씁니다.
+        const FUnitGrid& Grid{GetUnitGrid(*World)};
+        const float YieldReach{SelfRadius + Grid.mMaxRadius + Grid.mMaxSpeed * 1.5f * Horizon};
+
+        for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, YieldReach, gUnitTickDeltaTime)) {
             if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->mIsAirUnit || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
@@ -828,9 +1085,9 @@ namespace TowerDefense {
 
         if (YieldTo != mYieldTo) {
             if (YieldTo != nullptr) {
-                UE_LOG(LogTemp, Log, "[Yield] {}: stepping aside for {}", GetName(), YieldTo->GetName());
+                UE_LOG(LogTemp, Verbose, "[Yield] {}: stepping aside for {}", GetName(), YieldTo->GetName());
             } else {
-                UE_LOG(LogTemp, Log, "[Yield] {}: path clear, standing still", GetName());
+                UE_LOG(LogTemp, Verbose, "[Yield] {}: path clear, standing still", GetName());
             }
 
             mYieldTo = YieldTo;
@@ -860,7 +1117,11 @@ namespace TowerDefense {
         const float SelfRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
         float Soonest{-1.0f};
 
-        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+        // Horizon 안에 부딪히려면 상대는 (반지름 합 + 상대 속도 × Horizon) 안에 있어야 합니다. 상대 속력은 (내 속력 + 가장 빠른 속력)을 넘지 않습니다.
+        const FUnitGrid& Grid{GetUnitGrid(*World)};
+        const float CollisionReach{SelfRadius + Grid.mMaxRadius + (Velocity.Length() + Grid.mMaxSpeed * 1.5f) * Horizon};
+
+        for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, CollisionReach, gUnitTickDeltaTime)) {
             if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->mIsAirUnit || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
@@ -934,7 +1195,7 @@ namespace TowerDefense {
         // 0.5초 안에 부딪힐 상대가 없으면 원래 방향 그대로 갑니다.
         if (HitTime < 0.0f) {
             if (mAvoidTurn != 0.0f) {
-                UE_LOG(LogTemp, Log, "[RVO] {}: path clear, back to original direction", GetName());
+                UE_LOG(LogTemp, Verbose, "[RVO] {}: path clear, back to original direction", GetName());
                 mAvoidTurn = 0.0f;
             }
 
@@ -996,7 +1257,7 @@ namespace TowerDefense {
         const float Turn{FoundClear ? BestTurn : LatestTurn};
 
         if (Hit != mPredictedHit || Turn != mAvoidTurn) {
-            UE_LOG(LogTemp, Log, "[RVO] {}: would hit {} in {:.2f}s -> turn {:+.0f}deg{}", GetName(), Hit != nullptr ? Hit->GetName() : "?", HitTime, Turn,
+            UE_LOG(LogTemp, Verbose, "[RVO] {}: would hit {} in {:.2f}s -> turn {:+.0f}deg{}", GetName(), Hit != nullptr ? Hit->GetName() : "?", HitTime, Turn,
                 FoundClear ? "" : " (no clear way, latest hit)");
             mPredictedHit = Hit;
             mAvoidTurn = Turn;
@@ -1279,6 +1540,8 @@ namespace TowerDefense {
         mChargeTime = Template.mChargeTime;
         mMeshYawOffset = Template.mMeshYawOffset;
         mDeathPushSpeed = Template.mDeathPushSpeed;
+        mMass = Template.mMass;
+        mKnockbackPerDamage = Template.mKnockbackPerDamage;
         mUseRagdoll = Template.mUseRagdoll;
         mSkillAnimation = Template.mSkillAnimation;
         mSkillCooldown = Template.mSkillCooldown;
@@ -1405,7 +1668,7 @@ namespace TowerDefense {
         }
 
         // 화면 없이도 상태 흐름을 확인할 수 있게 로그에 한 줄 남깁니다.
-        UE_LOG(LogTemp, Log, "[Unit] {}: {} -> {}", GetName(), GetStateName(mState), GetStateName(State));
+        UE_LOG(LogTemp, Verbose, "[Unit] {}: {} -> {}", GetName(), GetStateName(mState), GetStateName(State));
 
         mState = State;
         UpdateStateText();
@@ -1512,7 +1775,7 @@ namespace TowerDefense {
             return false;
         }
 
-        UE_LOG(LogTemp, Log, "[UnitTest] {}: preview {}", GetName(), Action);
+        UE_LOG(LogTemp, Verbose, "[UnitTest] {}: preview {}", GetName(), Action);
         return true;
     }
 
@@ -1619,7 +1882,7 @@ namespace TowerDefense {
         }
 
         if (TowerDefense::UAttackComponent* Attack{mAttack.Get()}) {
-            UE_LOG(LogTemp, Log, "[Unit] {}: AttackHit -> Fire", GetName());
+            UE_LOG(LogTemp, Verbose, "[Unit] {}: AttackHit -> Fire", GetName());
             // 손 타이밍 혀(페페)는 소리를 혀가 나가는 순간(UpdateLashArm)에 냅니다.
             if (mLashHandBones.empty()) PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
 
@@ -1662,7 +1925,7 @@ namespace TowerDefense {
 
         PlayUnitSound(mSkillImpactSound, Engine::ESoundKind::Combat);
         SpawnSkillEffect(Info.HitLocation);
-        UE_LOG(LogTemp, Log, "[Unit] {}: SkillHit -> {:.0f} damage in {:.1f}m around {}", GetName(), mSkillDamage, mSkillRadius, Target->GetName());
+        UE_LOG(LogTemp, Verbose, "[Unit] {}: SkillHit -> {:.0f} damage in {:.1f}m around {}", GetName(), mSkillDamage, mSkillRadius, Target->GetName());
     }
 
     void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path, Engine::ESoundKind Kind) const {
@@ -1755,6 +2018,8 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleDamaged(const TowerDefense::FDamageInfo& Info) {
+        ApplyKnockback(Info);
+
         if (mRetaliateWhenAttacked && mState == TowerDefense::EUnitState::Idle) {
             Engine::AActor* Attacker{Info.Instigator.Get()};
             const auto* AttackerHealth{TowerDefense::Combat::FindHealth(Attacker)};
@@ -1783,6 +2048,7 @@ namespace TowerDefense {
 
     void TowerDefense::ATDUnit::HandleDeath(Engine::AActor* Killer) {
         mQuestionStunRemaining = 0;
+        mKnockAirborne = false;
         if (mMovementProvider != nullptr) {
             mMovementProvider->Stop(*this);
         }
@@ -1828,7 +2094,138 @@ namespace TowerDefense {
             }
         }
 
-        UE_LOG(LogTemp, Log, "[Ragdoll] {}: push ({:.2f},{:.2f}) at {:.1f}m/s, {} bodies", GetName(), Direction.x, Direction.y, mDeathPushSpeed, Pushed);
+        UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: push ({:.2f},{:.2f}) at {:.1f}m/s, {} bodies", GetName(), Direction.x, Direction.y, mDeathPushSpeed, Pushed);
+    }
+
+    FVector TowerDefense::ATDUnit::GetKnockbackDirection(const Engine::AActor& Target) const {
+        FVector Direction{Target.GetActorLocation() - GetActorLocation()};
+        Direction.z = 0.0f;
+        if (Direction.LengthSquared() < 0.0001f) {
+            Direction = GetActorTransform().mRotation.ForwardVector();
+            Direction.z = 0.0f;
+        }
+        Direction = Direction.Normalized();
+
+        // 휘두르는 무기는 바깥(손 쪽)에서 반대편으로 쓸고 지나갑니다. 맞은 적은 "나 → 적"에 "쓰는 쪽"을 더한 방향으로 날아갑니다.
+        // 예: 적이 정면 (1,0), 손이 왼쪽 (0,1) → 쓰는 쪽 (0,-1) → (1,-0.8)을 정규화 = 앞오른쪽 39도.
+        if (mWeaponSwing > 0.0f && mSwingOutward.LengthSquared() > 0.0001f) {
+            Direction = (Direction - mSwingOutward * 0.8f).Normalized();
+        }
+        return Direction;
+    }
+
+    float TowerDefense::ATDUnit::GetMass() const {
+        if (mMass > 0.0f) return mMass;
+        // 약한 적(로고 3종·공룡)은 몸 캡슐이 큰 적과 같아 크기로는 구분이 안 됩니다. 종류로 보고 피카츄·치이카와만큼 가볍게 둡니다.
+        if (CoreUObject::Cast<TowerDefense::ATDClaude>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDGemini>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDGPT>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDChromeDino>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr) {
+            return 6.5f;
+        }
+        // 단순화: 몸 크기를 반높이 하나로 봅니다. 세제곱(부피)으로는 작은 애와 큰 애 차이가 2.5배뿐이라, 6제곱으로 차이를 크게 벌립니다(반높이 1m = 70kg).
+        // 예: 치이카와 0.66 → 6kg, 피카츄 0.68 → 7kg, 적 0.9 → 37kg, 사람 0.98 → 62kg, 히토리 1.06 → 99kg.
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 1.0f};
+        const float Size3{HalfHeight * HalfHeight * HalfHeight};
+        return std::max(70.0f * Size3 * Size3, 1.0f);
+    }
+
+    void TowerDefense::ATDUnit::ApplyKnockback(const TowerDefense::FDamageInfo& Info) {
+        constexpr float MinLaunchSpeed{3.0f}; // 이보다 느리면 띄우지 않습니다. 예: 37kg 적이 피해 60 × 1.5를 맞으면 2.4m/s라 버팁니다.
+        constexpr float MaxLaunchSpeed{8.0f}; // 예: 6.5kg 약한 적이 히토리(35 × 6)에 맞아도 8m/s, 약 15m까지만 날아갑니다.
+
+        Engine::AActor* Attacker{Info.Instigator.Get()};
+        const TowerDefense::UHealthComponent* Health{mHealth.Get()};
+        if (Attacker == nullptr || Attacker == this || Health == nullptr || Health->IsDead() || mState == TowerDefense::EUnitState::Dead || mIsSpawnTemplate) {
+            return;
+        }
+
+        // 충격량 = 피해 × 공격자 배율. 속도 = 충격량 ÷ 내 질량. 예: 피해 21 × 1.5 → 6kg 치이카와 5.4m/s(약 8m 날아감), 히토리 35 × 6 → 37kg 적 5.7m/s.
+        // 유닛이 아닌 공격자(타워·발사체 주인 없음)는 배율 1입니다.
+        const auto* AttackerUnit{CoreUObject::Cast<TowerDefense::ATDUnit>(Attacker)};
+        const float PerDamage{AttackerUnit != nullptr ? AttackerUnit->mKnockbackPerDamage : 1.0f};
+        const float Mass{GetMass()};
+        float Speed{Info.Amount * PerDamage / Mass};
+        if (Speed < MinLaunchSpeed) {
+            return;
+        }
+        Speed = std::min(Speed, MaxLaunchSpeed);
+
+        FVector Direction{};
+        if (AttackerUnit != nullptr) {
+            Direction = AttackerUnit->GetKnockbackDirection(*this);
+        } else {
+            Direction = GetActorLocation() - Attacker->GetActorLocation();
+            Direction.z = 0.0f;
+            Direction = Direction.LengthSquared() > 0.0001f ? Direction.Normalized() : FVector{1.0f, 0.0f, 0.0f};
+        }
+
+        // 위로 크게 띄웁니다. 예: 수평 5.4m/s → 위 3 + 4.3 = 7.3m/s → 1.5초 떠서 약 8m 날아갑니다.
+        mKnockVelocity = Direction * Speed + FVector{0.0f, 0.0f, 3.0f + Speed * 0.8f};
+        if (!mKnockAirborne) {
+            mKnockFloorZ = GetActorLocation().z;
+            mKnockBaseRotation = GetActorTransform().mRotation;
+            mKnockSpinAngle = 0.0f;
+        }
+        // 날아가는 방향으로 앞구르기하도록, 위 × 방향 축으로 돌립니다.
+        mKnockSpinAxis = FVector{0.0f, 0.0f, 1.0f}.Cross(Direction);
+        mKnockAirborne = true;
+
+        // 이동 컴포넌트가 몸을 NavMesh 높이로 다시 붙이지 않게 잠시 끕니다.
+        if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
+            Movement->StopMovementImmediately();
+            Movement->SetMovementMode(Engine::EMovementMode::None);
+        }
+        UE_LOG(LogTemp, Log, "[Knockback] {}: mass {:.0f}kg, hit {:.0f} x {:.1f} -> {:.1f}m/s dir ({:.2f},{:.2f})", GetName(), Mass, Info.Amount, PerDamage, Speed,
+            Direction.x, Direction.y);
+    }
+
+    bool TowerDefense::ATDUnit::UpdateKnockback(float DeltaTime) {
+        if (!mKnockAirborne) {
+            return false;
+        }
+
+        const float GravityZ{GetWorld() != nullptr ? GetWorld()->GetGravityZ() : -9.8f};
+        mKnockVelocity.z += GravityZ * DeltaTime;
+        FVector Next{GetActorLocation() + mKnockVelocity * DeltaTime};
+
+        // 뜬 높이로 다시 내려오면 착지합니다(단순화: 땅 높이는 뜬 자리 높이로 봅니다).
+        if (mKnockVelocity.z < 0.0f && Next.z <= mKnockFloorZ) {
+            Next.z = mKnockFloorZ;
+            mKnockAirborne = false;
+        }
+
+        // 공중에서는 초당 1.5바퀴 구릅니다. 착지하면 원래 회전으로 돌아옵니다.
+        FTransform Transform{GetActorTransform()};
+        Transform.mLocation = Next;
+        if (mKnockAirborne) {
+            mKnockSpinAngle += 3.0f * 3.14159265f * DeltaTime;
+            Transform.mRotation = mKnockSpinAxis.LengthSquared() > 0.0001f ? FQuat{mKnockSpinAxis.Normalized(), mKnockSpinAngle} * mKnockBaseRotation : mKnockBaseRotation;
+            SetActorTransform(Transform);
+            return true;
+        }
+        Transform.mRotation = mKnockBaseRotation;
+        SetActorTransform(Transform);
+
+        // 멀리 날아가 바위 속이나 길 밖에 떨어질 수 있으니, 발 아래 가장 가까운 NavMesh 위 점(가로 5m, 세로 3m 안)으로 내려놓습니다.
+        const Engine::UWorld* World{GetWorld()};
+        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+        if (const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}; Navigation != nullptr && Capsule != nullptr) {
+            const float HalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+            FVector Ground{};
+            if (Navigation->ProjectPointToNavigation(Next - FVector{0.0f, 0.0f, HalfHeight}, 5.0f, 3.0f, Ground)) {
+                SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
+            }
+        }
+
+        if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
+            Movement->SetMovementMode(Engine::EMovementMode::NavWalking);
+        }
+        if (mMovementProvider && (mState == EUnitState::Move || mState == EUnitState::Chase)) {
+            mMovementProvider->RequestMove(*this, mState == EUnitState::Move ? mMoveGoal : mChaseGoal);
+        }
+        return false;
     }
 
     bool TowerDefense::ATDUnit::EnableRagdoll() {
@@ -1851,7 +2248,7 @@ namespace TowerDefense {
 
         // 래그돌을 끈 유닛은 캡슐·이동만 끄고 여기서 멈춥니다. Dead 상태가 죽음 애니메이션을 재생합니다.
         if (!mUseRagdoll) {
-            UE_LOG(LogTemp, Log, "[Ragdoll] {}: off, death animation only", GetName());
+            UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: off, death animation only", GetName());
             return false;
         }
 
@@ -1892,7 +2289,7 @@ namespace TowerDefense {
             }
             mOneShotPlaying = false;
         }
-        UE_LOG(LogTemp, Log, "[Ragdoll] {}: {}", GetName(), Simulating ? "on" : "no physics bodies, death animation only");
+        UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: {}", GetName(), Simulating ? "on" : "no physics bodies, death animation only");
         return Simulating;
     }
 
@@ -1977,7 +2374,7 @@ namespace TowerDefense {
 
         // AttackMove 중이면 너무 멀리 도망간 목표는 포기하고 원래 목적지로 다시 걷습니다. 직접 내린 Attack 명령은 끝까지 쫓습니다.
         if (mAttackMoving && GetDistanceTo(*Target) > ChaseGiveUpRadius) {
-            UE_LOG(LogTemp, Log, "[Unit] {}: target {} is over {:.0f}m away, give up and resume march", GetName(), Target->GetName(), ChaseGiveUpRadius);
+            UE_LOG(LogTemp, Verbose, "[Unit] {}: target {} is over {:.0f}m away, give up and resume march", GetName(), Target->GetName(), ChaseGiveUpRadius);
             mMovementProvider->Stop(*this);
             ResumeAttackMoveOrIdle();
             return;
@@ -2044,7 +2441,7 @@ namespace TowerDefense {
         if (!mOneShotPlaying && IsSkillReady()) {
             mSkillCooldownRemaining = mSkillCooldown;
             mCastingSkill = true;
-            UE_LOG(LogTemp, Log, "[Unit] {}: cast skill at {}", GetName(), Target->GetName());
+            UE_LOG(LogTemp, Verbose, "[Unit] {}: cast skill at {}", GetName(), Target->GetName());
             PlayUnitSound(mSkillCastSound, Engine::ESoundKind::Combat);
             PlayOneShot(mSkillAnimation);
             return;
@@ -2418,12 +2815,19 @@ namespace TowerDefense {
                 Grip = (ArmL.mLocation + ArmR.mLocation) * 0.5f + Forward * ((ArmL.mLocation - ArmR.mLocation).Length() * 0.5f);
             }
             Grip = Grip + Forward * mTridentOffset.x + Right * mTridentOffset.y + Up * mTridentOffset.z;
-            UE_LOG(LogTemp, Log, "[Trident] {}: grip ({:.2f},{:.2f},{:.2f}) shoulder z {:.2f} on {}", GetName(), Grip.x, Grip.y, Grip.z, ArmR.mLocation.z, mTridentBone);
+            // 기타를 든 손이 몸 어느 쪽에 있는지(몸뼈 → 손, 수평). 뼈 이름(Arm_R)이 화면상 어느 쪽인지 모델마다 달라서 방향을 실제 위치로 정합니다.
+            // 예: 몸 (0,0,1.2), 손 (0.1,−0.45,0.5) → 바깥 (0.2,−0.98,0). 기타는 이 바깥쪽으로 뻗어야 몸을 뚫지 않습니다.
+            FVector Outward{Grip - Bone.mLocation};
+            Outward = Outward - Up * Outward.Dot(Up);
+            Outward = Outward.LengthSquared() > 0.0001f ? Outward.Normalized() : Right;
+            UE_LOG(LogTemp, Log, "[Trident] {}: grip ({:.2f},{:.2f},{:.2f}) shoulder z {:.2f} on {}, body ({:.2f},{:.2f},{:.2f}) outward·right {:.2f} outward·forward {:.2f}", GetName(), Grip.x, Grip.y, Grip.z, ArmR.mLocation.z, mTridentBone,
+                Bone.mLocation.x, Bone.mLocation.y, Bone.mLocation.z, Outward.Dot(Right), Outward.Dot(Forward));
             mTridentGripLocal = FTransform{Grip, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneInverse;
 
             // 창은 그림처럼 몸 앞을 가로질러 왼쪽 앞(앞에서 60도)을 향합니다. 앞으로만 뻗으면 위에서 보는 카메라에서 둥근 몸에 가렸습니다.
-            // 기타는 오른쪽 어깨 위로 비스듬히 들어 올린 자세(휘두르기 직전)입니다.
-            const FVector Along{Guitar ? (Forward * 0.2f + Right * 0.9f + Up * 0.4f).Normalized() : (Forward * 0.5f - Right * 0.87f).Normalized()};
+            // 기타는 한 손으로 목(헤드)을 쥐고, 몸 바깥쪽으로 비스듬히 앞·위를 향해 듭니다. 예전에는 늘 "오른쪽(Right)"으로 뻗어서
+            // 손이 몸 왼쪽에 있는 히토리는 기타가 몸을 가로질러 관통했습니다.
+            const FVector Along{Guitar ? (Outward * 0.85f + Forward * 0.35f + Up * 0.25f).Normalized() : (Forward * 0.5f - Right * 0.87f).Normalized()};
             const FQuat SpearRotation{Along.Rotation().Quaternion()};
             const FVector Side{SpearRotation.RightVector()}, SpearUp{SpearRotation.UpVector()};
             const std::span<const FTridentPiece> Pieces{Guitar ? std::span<const FTridentPiece>{GuitarPieces} : std::span<const FTridentPiece>{TridentPieces}};
@@ -2466,12 +2870,16 @@ namespace TowerDefense {
                 else if (T < SweepStart) Degrees = WindUp * Smooth(T / SweepStart);
                 else if (T < SweepEnd) Degrees = WindUp + (-mWeaponSwing - WindUp) * Smooth((T - SweepStart) / (SweepEnd - SweepStart));
                 else Degrees = -mWeaponSwing * (1.0f - Smooth((T - SweepEnd) / std::max(mStabLength - SweepEnd, 0.01f)));
-                // 부호: −90도 돌렸을 때 오른쪽 벡터가 앞을 향하도록 고릅니다.
+                // 부호: −90도 돌렸을 때 "손이 있는 바깥쪽" 벡터가 앞을 향하도록 고릅니다. 그래야 바깥 → 앞 → 반대편으로, 몸 앞을 지나 휘두릅니다.
                 const float Radians{Degrees * 3.14159265f / 180.0f};
-                FQuat Yaw{Up, Radians};
-                if (FQuat{Up, -1.5707963f}.RotateVector(Right).Dot(Forward) < 0.0f) Yaw = FQuat{Up, -Radians};
                 FTransform GripWorld{};
                 (mTridentGripLocal * BoneWorld).TryGetTransform(GripWorld);
+                FVector Outward{GripWorld.mLocation - Bone.mLocation};
+                Outward = Outward - Up * Outward.Dot(Up);
+                Outward = Outward.LengthSquared() > 0.0001f ? Outward.Normalized() : Right;
+                mSwingOutward = Outward;
+                FQuat Yaw{Up, Radians};
+                if (FQuat{Up, -1.5707963f}.RotateVector(Outward).Dot(Forward) < 0.0f) Yaw = FQuat{Up, -Radians};
                 const FVector Pivot{GripWorld.mLocation};
                 Stab = FTransform{FVector{0.0f, 0.0f, 0.0f} - Pivot, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
                      * FTransform{FVector{0.0f, 0.0f, 0.0f}, Yaw, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()

@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -47,6 +48,17 @@ namespace {
     constexpr float PieceFloorHeight{ 1.0f };
     // 안 쓰는 칸을 접어 두는 크기입니다. 0이면 변환이 무효가 될 수 있어 아주 작은 값을 씁니다.
     constexpr float UnusedPieceScale{ 0.001f };
+
+    // 건설 중 아직 안 드러난 윗부분을 그리는 반투명 윤곽 칸입니다. 설치 미리보기와 같은 초록 반투명 재질을 씁니다.
+    constexpr std::array<const char*, TowerDefense::ATDTower::PieceCount> GhostComponentNames{ "BuildGhost0", "BuildGhost1", "BuildGhost2", "BuildGhost3" };
+    constexpr const char* GhostMaterialPath{ "Materials/PreviewValid.masset" };
+    // 기준선이 이만큼(m) 움직였을 때만 렌더 상태를 다시 보냅니다.
+    constexpr float ConstructionCutStep{ 0.02f };
+    // 기준선 바로 아래에서 빛나는 띠의 두께(m)와 세기입니다.
+    constexpr float ConstructionGlowBand{ 0.35f };
+    constexpr float ConstructionGlowStrength{ 2.5f };
+    // 외형이 거의 납작해도 기준선이 움직일 거리가 있게 하는 최소 높이(m)입니다.
+    constexpr float MinConstructionHeight{ 0.1f };
 
     using FTowerPieces = TowerDefense::ATDTower::FTowerPieces;
 
@@ -206,6 +218,11 @@ namespace TowerDefense {
         const TowerDefense::Balance::FTowerLevelStats* Next{ FindLevelStats(mLevel + 1) };
         TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
         const TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+
+        if (mUnderConstruction) {
+            Reason = "건설 중";
+            return false;
+        }
 
         if (Next == nullptr) {
             Reason = "최대 단계";
@@ -413,7 +430,187 @@ namespace TowerDefense {
             return;
         }
 
+        // 건설 중에는 공격·장판·회복 같은 타워 동작을 하지 않습니다. 전투 대상으로는 그대로 남아 맞고 부서질 수 있습니다.
+        if (mUnderConstruction) {
+            TickConstruction(DeltaTime);
+            return;
+        }
+
         TickTower(DeltaTime);
+    }
+
+    void ATDTower::BeginConstruction(float Seconds) {
+        TowerDefense::UHealthComponent* Health{ GetHealthComponent() };
+
+        if (mUnderConstruction || !std::isfinite(Seconds) || Seconds <= 0.0f || Health == nullptr || Health->IsDead()) {
+            return;
+        }
+
+        mUnderConstruction = true;
+        mConstructionSeconds = Seconds;
+        mConstructionElapsed = 0.0f;
+
+        // 아직 윤곽 칸이 없을 때 재야 실제 조각만으로 높이가 나옵니다.
+        const FBox Bounds{ GetObstacleBounds() };
+        mConstructionBottom = Bounds.mMinimum.z;
+        mConstructionTop = std::max(Bounds.mMaximum.z, mConstructionBottom + MinConstructionHeight);
+
+        Health->SetHP(Health->GetMaxHP() * TowerDefense::Balance::TowerConstructionStartHP);
+
+        for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
+            if (Engine::UStaticMeshComponent* Piece{ FindMeshByName(*this, PieceComponentNames[Index]) }) {
+                mPieceCastShadow[Index] = Piece->GetCastShadow();
+                mPieceCastFarShadow[Index] = Piece->GetCastFarShadow();
+                Piece->SetCastShadow(false);
+                Piece->SetCastFarShadow(false);
+            }
+        }
+
+        if (TowerDefense::UTDBuildingComponent* Building{ GetBuildingComponent() }) {
+            Building->SetConstructionState(0.0f, mConstructionSeconds);
+        }
+
+        ApplyConstructionVisual(true);
+    }
+
+    bool ATDTower::IsUnderConstruction() const {
+        return mUnderConstruction;
+    }
+
+    float ATDTower::GetConstructionProgress() const {
+        if (!mUnderConstruction || mConstructionSeconds <= 0.0f) {
+            return 1.0f;
+        }
+
+        return std::clamp(mConstructionElapsed / mConstructionSeconds, 0.0f, 1.0f);
+    }
+
+    float ATDTower::GetConstructionSeconds() const {
+        return TowerDefense::Balance::TowerConstructionSeconds;
+    }
+
+    void ATDTower::TickConstruction(float DeltaTime) {
+        const float Before{ GetConstructionProgress() };
+        mConstructionElapsed += std::max(DeltaTime, 0.0f);
+        const float After{ GetConstructionProgress() };
+
+        // 체력은 시작 비율에서 진행도만큼 차오릅니다. 맞아서 깎인 양은 그대로 남습니다.
+        if (TowerDefense::UHealthComponent * Health{ GetHealthComponent() }) {
+            const float Growth{ (1.0f - TowerDefense::Balance::TowerConstructionStartHP) * Health->GetMaxHP() };
+            Health->Heal(Growth * (After - Before));
+        }
+
+        if (After >= 1.0f) {
+            FinishConstruction();
+            return;
+        }
+
+        if (TowerDefense::UTDBuildingComponent* Building{ GetBuildingComponent() }) {
+            Building->SetConstructionState(After, mConstructionSeconds - mConstructionElapsed);
+        }
+
+        ApplyConstructionVisual(false);
+    }
+
+    void ATDTower::FinishConstruction() {
+        mUnderConstruction = false;
+
+        for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
+            if (Engine::UStaticMeshComponent* Piece{ FindMeshByName(*this, PieceComponentNames[Index]) }) {
+                Piece->ClearHeightClip();
+                Piece->SetCastShadow(mPieceCastShadow[Index]);
+                Piece->SetCastFarShadow(mPieceCastFarShadow[Index]);
+            }
+
+            if (Engine::UStaticMeshComponent* Ghost{ FindMeshByName(*this, GhostComponentNames[Index]) }) {
+                Ghost->ClearHeightClip();
+            }
+        }
+
+        SetConstructionGhostsVisible(false);
+
+        if (TowerDefense::UTDBuildingComponent* Building{ GetBuildingComponent() }) {
+            Building->SetConstructionState(1.0f, 0.0f);
+        }
+
+        RefreshUpgradeState();
+    }
+
+    void ATDTower::ApplyConstructionVisual(bool Force) {
+        const float Cut{ mConstructionBottom + (mConstructionTop - mConstructionBottom) * GetConstructionProgress() };
+
+        if (!Force && std::abs(Cut - mAppliedCutHeight) < ConstructionCutStep) {
+            return;
+        }
+
+        mAppliedCutHeight = Cut;
+        // 레이저탑처럼 조각이 도는 타워도 윤곽이 따라오게 기준선을 옮길 때마다 맞춥니다.
+        SyncConstructionGhosts();
+
+        for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
+            if (Engine::UStaticMeshComponent* Piece{ FindMeshByName(*this, PieceComponentNames[Index]) }) {
+                // 실제 조각은 기준선 아래만, 기준선 바로 아래는 빛나는 띠로 그립니다.
+                Piece->SetHeightClip(FVector4{ Cut, 1.0f, ConstructionGlowBand, ConstructionGlowStrength });
+            }
+
+            if (Engine::UStaticMeshComponent* Ghost{ FindMeshByName(*this, GhostComponentNames[Index]) }) {
+                // 윤곽은 기준선 위만 그려 실제 조각과 겹쳐 깜빡이지 않게 합니다.
+                Ghost->SetHeightClip(FVector4{ Cut, -1.0f, 0.0f, 0.0f });
+            }
+        }
+    }
+
+    void ATDTower::SyncConstructionGhosts() {
+        for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
+            const Engine::UStaticMeshComponent* Piece{ FindMeshByName(*this, PieceComponentNames[Index]) };
+
+            if (Piece == nullptr) {
+                continue;
+            }
+
+            Engine::UStaticMeshComponent* Ghost{ FindMeshByName(*this, GhostComponentNames[Index]) };
+
+            if (Ghost == nullptr) {
+                auto Created{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
+                Created->SetName(GhostComponentNames[Index]);
+                Created->SetMaterialPath(GhostMaterialPath);
+                Created->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
+                Created->SetCollisionEnabled(false);
+                Created->SetRaycastEnabled(false);
+                Created->SetCastShadow(false);
+                Created->SetCastFarShadow(false);
+                Created->SetReceivesDecals(false);
+                Created->SetGenerateOverlapEvents(false);
+                Created->SetHiddenInGame(true);
+                Ghost = Created.get();
+
+                if (!AddComponent(std::move(Created))) {
+                    continue;
+                }
+            }
+
+            const bool Used{ !Piece->IsHiddenInGame() };
+
+            if (Used) {
+                if (Ghost->GetMeshPath() != Piece->GetMeshPath()) {
+                    Ghost->SetMeshPath(Piece->GetMeshPath());
+                }
+
+                Ghost->SetTransform(Piece->GetTransform());
+            }
+
+            Ghost->SetHiddenInGame(!(mUnderConstruction && Used));
+        }
+    }
+
+    void ATDTower::SetConstructionGhostsVisible(bool Visible) {
+        for (std::size_t Index{}; Index < TowerPieceCount; ++Index) {
+            Engine::UStaticMeshComponent* Piece{ FindMeshByName(*this, PieceComponentNames[Index]) };
+
+            if (Engine::UStaticMeshComponent* Ghost{ FindMeshByName(*this, GhostComponentNames[Index]) }) {
+                Ghost->SetHiddenInGame(!(Visible && Piece != nullptr && !Piece->IsHiddenInGame()));
+            }
+        }
     }
 
     const TowerDefense::Balance::FTowerLevelStats* ATDTower::FindLevelStats(Int32 Level) const {

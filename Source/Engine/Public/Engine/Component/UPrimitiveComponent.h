@@ -12,6 +12,7 @@
 #include "Core/ReflectionMacros.h"
 #include "Engine/Component/USceneComponent.h"
 #include "Core/Math/FVector2.h"
+#include "Core/Math/FVector4.h"
 #include "PhysicsRuntime/FBodyInstance.h"
 #include "UPrimitiveComponent.generated.h"
 
@@ -212,6 +213,23 @@ namespace Engine {
          * @return 이 객체가 보관하는 값의 참조입니다.
          */
         const FVector2& GetUVOffset() const;
+
+        /**
+         * @brief 월드 높이 기준으로 표면 일부만 그리게 합니다. 건설 중인 건물이 아래부터 드러나는 연출에 씁니다.
+         * @param[in] HeightClip X는 기준 높이(m), Y는 방향(1이면 기준 아래만, -1이면 기준 위만 남김, 0이면 끔), Z는 기준선 바로 아래 빛 띠 두께(m), W는 빛 세기입니다.
+         * @details 표면 셰이더에서만 잘라 내므로 그림자 깊이에는 반영되지 않습니다. 필요하면 그림자를 따로 끄세요.
+         */
+        void SetHeightClip(const FVector4& HeightClip);
+
+        /**
+         * @brief 높이 자르기를 끄고 메시 전체를 그립니다.
+         */
+        void ClearHeightClip();
+
+        /**
+         * @brief 현재 높이 자르기 값입니다. Y가 0이면 꺼져 있습니다.
+         */
+        const FVector4& GetHeightClip() const;
 
         /**
          * @brief 프리미티브의 그림자 생성 여부를 반환합니다.
@@ -559,6 +577,11 @@ namespace Engine {
          * @brief 기본 UV에 더할 셀 원점입니다.
          */
         FVector2 mUVOffset{};
+
+        /**
+         * @brief 표면을 월드 높이로 잘라 내는 값입니다. 저장하지 않는 실행 중 연출 상태입니다.
+         */
+        FVector4 mHeightClip{};
 
         /**
          * @brief 현재 UV 변환을 제어하는 컴포넌트 핸들입니다.

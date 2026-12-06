@@ -2171,7 +2171,7 @@ namespace Renderer {
                 if (Particle != nullptr) {
                     Instances.push_back({{Particle->mWorld, Particle->mWorldInverse}, Particle->mColor});
                 } else {
-                    Instances.push_back({Command.mPrimitive->mObjectConstants});
+                    Instances.push_back({Command.mPrimitive->mObjectConstants, FVector4{1.0f, 1.0f, 1.0f, 1.0f}, Command.mPrimitive->mProxy->mHeightClip});
                 }
             }
 

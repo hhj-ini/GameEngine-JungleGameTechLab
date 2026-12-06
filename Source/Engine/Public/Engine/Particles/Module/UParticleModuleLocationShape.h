@@ -54,6 +54,10 @@ namespace Engine {
 
         void SetRingAxis(const FVector& Axis);
 
+        float GetArcDegrees() const;
+
+        void SetArcDegrees(float Degrees);
+
     private:
         UPROPERTY(Edit, Serialize, Category = "Shape")
         Engine::EParticleLocationShape mShape{Engine::EParticleLocationShape::Sphere};
@@ -69,6 +73,13 @@ namespace Engine {
          */
         UPROPERTY(Edit, Serialize, Category = "Shape")
         FVector mRingAxis{0.0f, 0.0f, 1.0f};
+
+        /**
+         * @brief 고리를 몇 도만큼만 그릴지입니다. 360이면 온 고리, 150이면 앞쪽 부채꼴만 그립니다.
+         * @details 부채꼴의 가운데는 축이 (0, 0, 1)일 때 에미터 +X(정면)입니다. 구 모양에는 쓰지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Shape")
+        float mArcDegrees{360.0f};
     };
 
 }
