@@ -67,6 +67,9 @@ namespace TowerDefense {
         };
         FPreferences mPreferences{}, mDraft{};
         EMenu mMenu{EMenu::Battle}, mReturnMenu{EMenu::Title};
+        enum class EMusic { None, Title, Battle };
+        EMusic mMusic{EMusic::None};
+        void PlayMusic(EMusic Music);
         std::array<EMenuAction, 6> mRowActions{};
         int mFocusRow{};
         int mMenuCursorRow{-2}; // 커서 소리용으로 기억한 줄. -2는 메뉴를 막 연 상태라 소리를 내지 않는다.
