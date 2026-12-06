@@ -51,6 +51,8 @@
 #include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/AParticleSystemActor.h"
 #include "Engine/Component/UParticleSystemComponent.h"
+#include "Engine/Component/ULuaScriptComponent.h"
+#include <unordered_map>
 #include "Engine/Navigation/NavigationPath.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Core/Log/Log.h"
@@ -350,11 +352,6 @@ namespace TowerDefense {
         constexpr float ChaseGiveUpRadius{16.0f};
 
         /**
-         * @brief AttackMove 중 막혀서 선 유닛이 원래 목적지로 다시 출발해 보는 간격(초)입니다.
-         */
-        constexpr float MarchRetryInterval{1.0f};
-
-        /**
          * @brief 상태 글자를 머리(캡슐 위끝)보다 이만큼(m) 위에 띄웁니다.
          */
         constexpr float StateTextGap{0.6f};
@@ -613,17 +610,13 @@ namespace TowerDefense {
         }
 
         // 테스트용: 클릭 입력 대신 mDebugMoveGoal로 이동·AttackMove 명령을 스스로 보냅니다.
-        // 주기(mDebugAttackMoveInterval > 0)가 켜진 AttackMove는 시작 시 유닛마다 텀을 두고 분산 출발한 뒤 수시로 다시 찍습니다.
+        // 재시도가 켜진 테스트 유닛은 첫 출발을 분산합니다. 이후에는 실제로 막혔을 때만 재시도합니다.
         if (mDebugMoveOnBeginPlay) {
             if (mDebugAttackMove && mDebugAttackMoveInterval > 0.0f) {
                 const float Spread{std::max(0.1f, mDebugAttackMoveInterval - 0.1f)};
-                const float Delay{0.1f + std::fmod(static_cast<float>(gActiveUnits.size()) * 0.05f, Spread)};
-                mDebugAttackMoveTimer = mDebugAttackMoveInterval - Delay;
+                mDebugMoveDelay = 0.1f + std::fmod(static_cast<float>(gActiveUnits.size()) * 0.05f, Spread);
             } else {
-                TowerDefense::FUnitCommand Command{};
-                Command.Type = mDebugAttackMove ? TowerDefense::ECommandType::AttackMove : TowerDefense::ECommandType::Move;
-                Command.Location = mDebugMoveGoal;
-                HandleCommand(Command);
+                StartDebugMove();
             }
         }
 
@@ -783,17 +776,8 @@ namespace TowerDefense {
 
         UpdateTravelSamples(DeltaTime);
 
-        if (mDebugMoveOnBeginPlay && mDebugAttackMove && mDebugAttackMoveInterval > 0.0f && mState != TowerDefense::EUnitState::Dead && !IsQuestionStunned()) {
-            mDebugAttackMoveTimer += DeltaTime;
-            if (mDebugAttackMoveTimer >= mDebugAttackMoveInterval) {
-                mDebugAttackMoveTimer = std::fmod(mDebugAttackMoveTimer, mDebugAttackMoveInterval);
-                if (mState == EUnitState::Idle || mState == EUnitState::Move || (!mOneShotPlaying && GetValidTarget() == nullptr)) {
-                    TowerDefense::FUnitCommand Command{};
-                    Command.Type = TowerDefense::ECommandType::AttackMove;
-                    Command.Location = mDebugMoveGoal;
-                    HandleCommand(Command);
-                }
-            }
+        if (mDebugMoveDelay > 0.0f && mState == EUnitState::Idle && !mOneShotPlaying && (mDebugMoveDelay -= DeltaTime) <= 0.0f) {
+            StartDebugMove();
         }
 
         switch (mState) {
@@ -828,7 +812,6 @@ namespace TowerDefense {
                                 mAttackMoving = false;
                             }
 
-                            mMarchRetryTimer = 0.0f;
                             SetState(TowerDefense::EUnitState::Idle);
                         }
                     }
@@ -849,9 +832,7 @@ namespace TowerDefense {
                     break;
                 }
 
-                // AttackMove 중 멈춰 선 유닛(예: 진군하는 적이 막힘)은 1초마다 원래 목적지로 다시 출발해 봅니다.
-                if (mAttackMoving && (mMarchRetryTimer += DeltaTime) >= MarchRetryInterval) {
-                    mMarchRetryTimer = 0.0f;
+                if (mAttackMoving && mMarchRetryInterval > 0.0f && !mOneShotPlaying && (mMarchRetryRemaining -= DeltaTime) <= 0.0f) {
                     ResumeAttackMoveOrIdle();
                 }
                 break;
@@ -1323,6 +1304,8 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
+        // 웨이브 러너가 먼저 끝나도 공유 NavMesh의 미처리 요청과 부분 경로는 지웁니다.
+        TowerDefense::FNavMeshMovementProvider::Get().Stop(*this);
         UnregisterActiveUnit(this);
         UpdateMoveLoopSound(false);
 
@@ -1357,11 +1340,13 @@ namespace TowerDefense {
         if (IsQuestionStunned()) return;
 
         // 새 명령은 이전 AttackMove를 끝냅니다. AttackMove 자신만 아래에서 다시 켭니다.
+        mDebugMoveDelay = 0.0f;
         mAttackMoving = false;
 
         switch (Command.Type) {
             case TowerDefense::ECommandType::AttackMove:
                 mAttackMoving = true;
+                mMarchRetryInterval = Command.MarchRetryInterval;
                 [[fallthrough]];  // 걷기 시작은 Move와 같습니다. 적 발견은 Tick의 Move 상태에서 합니다.
 
             case TowerDefense::ECommandType::Move:
@@ -1417,13 +1402,21 @@ namespace TowerDefense {
         }
     }
 
+    void TowerDefense::ATDUnit::StartDebugMove() {
+        HandleCommand({mDebugAttackMove ? ECommandType::AttackMove : ECommandType::Move, mDebugMoveGoal, {}, mDebugAttackMoveInterval});
+    }
+
     TowerDefense::EUnitState TowerDefense::ATDUnit::GetState() const {
         return mState;
     }
 
     void TowerDefense::ATDUnit::SetMovementProvider(TowerDefense::IMovementProvider* Provider) {
         // 공중 유닛은 웨이브나 연출이 NavMesh·흐름장 방식을 지정해도 항상 날아서 움직입니다.
-        mMovementProvider = mIsAirUnit ? &TowerDefense::FFlyingMovementProvider::Get() : Provider;
+        auto* Next{mIsAirUnit ? &TowerDefense::FFlyingMovementProvider::Get() : Provider};
+        if (mMovementProvider != nullptr && mMovementProvider != Next) {
+            mMovementProvider->Stop(*this);
+        }
+        mMovementProvider = Next;
     }
 
     void TowerDefense::ATDUnit::UpdateFlightAltitude(float DeltaTime) {
@@ -1635,22 +1628,98 @@ namespace TowerDefense {
         mCorpseLifeSpan = Template.mCorpseLifeSpan;
         mDebugShowState = Template.mDebugShowState;
 
+        // 공중 유닛 설정: BeginPlay가 이동 방식과 이동 모드를 정할 때 읽으므로 지연 스폰의 BeginPlay 전에 복사합니다.
+        mIsAirUnit = Template.mIsAirUnit;
+        mFlightHeight = Template.mFlightHeight;
+        mFlightClimbSpeed = Template.mFlightClimbSpeed;
+
+        // 정적 메시 몸체(Sol·Sonnet)와 그 위에 붙은 입자는 템플릿 자리 기준의 월드 변환으로 저장돼 있습니다.
+        // 그래서 복제본을 잠시 템플릿 자리에 세우고 컴포넌트를 붙인 뒤, 원래 자리로 옮깁니다. 붙은 컴포넌트는 엔진의 부모 따라가기로 함께 옮겨집니다.
+        const FTransform WantedTransform{GetActorTransform()};
+        const bool MovedToTemplate{SetActorTransform(Template.GetActorTransform())};
+
+        // 템플릿 컴포넌트 → 복제본 컴포넌트입니다. 부모를 찾을 때 씁니다(부모가 먼저 목록에 있어야 합니다).
+        std::unordered_map<const Engine::USceneComponent*, Engine::USceneComponent*> Clones{};
+        const auto ResolveParent{[&](const Engine::USceneComponent* SourceParent) -> Engine::USceneComponent* {
+            if (const auto Found{Clones.find(SourceParent)}; Found != Clones.end()) {
+                return Found->second;
+            }
+
+            if (SourceParent != nullptr && SourceParent == Template.GetCapsuleComponent()) {
+                return GetCapsuleComponent();
+            }
+
+            return Mesh;
+        }};
+
         // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 지연 스폰이면 BeginPlay는 FinishSpawning 때 함께 돕니다.
         for (const auto& Component : Template.GetComponents()) {
-            // 뼈 파티클(오라, 칼 궤적 등)도 복사해 메시에 붙입니다. 없으면 템플릿으로 만든 유닛은 이펙트가 하나도 안 나옵니다.
-            // 파티클 쪽 값(Template, 뼈, 노티파이)만 복사하고, 위치·부모 같은 장면 컴포넌트 값은 새 메시 기준으로 둡니다.
-            if (const auto* Particle{CoreUObject::Cast<Engine::UBoneParticleComponent>(Component.get())}) {
-                auto Copy{CoreUObject::NewObject<Engine::UBoneParticleComponent>()};
-                const CoreUObject::UClass* SceneClass{Engine::USceneComponent::StaticClass()};
-                for (const CoreUObject::FProperty* Property : Particle->GetClass()->GetProperties()) {
-                    if (Property->HasFlag(Core::EPropertyFlags::Edit) && SceneClass->FindProperty(Property->GetName()) == nullptr) {
-                        Property->CopyValue(Copy.get(), Particle);
+            // 정적 메시 몸체: 메시·재질·그림자·충돌 설정을 그대로 옮기고 템플릿과 같은 부모에 붙입니다.
+            if (const auto* Body{CoreUObject::Cast<Engine::UStaticMeshComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::UStaticMeshComponent>()};
+                Copy->SetName(Body->GetName());
+
+                for (const char* Name : {"Mesh", "Material", "SlotMaterials", "CastShadow", "CastFarShadow", "ReceiveShadow", "ReceivesDecals", "HiddenInGame",
+                         "RaycastEnabled", "GenerateOverlapEvents", "BodyInstance", "CollisionEnabled"}) {
+                    if (const CoreUObject::FProperty* Property{Body->GetClass()->FindProperty(Name)}) {
+                        Property->CopyValue(Copy.get(), Body);
                     }
                 }
+
+                Copy->SetTransform(Body->GetTransform());
+                auto* Added{Copy.get()};
+
+                if (AddComponent(std::move(Copy))) {
+                    if (Engine::USceneComponent* Parent{ResolveParent(Body->GetAttachParent())}; Parent != nullptr) {
+                        Added->SetAttachParent(Parent);
+                    }
+
+                    Clones[Body] = Added;
+                }
+                continue;
+            }
+
+            // 본과 노티파이 설정을 복사하고, 부모 클래스의 에셋 경로와 자동 재생 설정도 등록 전에 채웁니다.
+            if (const auto* Particle{CoreUObject::Cast<Engine::UBoneParticleComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::UBoneParticleComponent>()};
+                CopyOwnProperties(*Copy, *Particle);
+                Copy->SetTemplatePath(Particle->GetTemplatePath());
+                Copy->SetAutoActivate(Particle->IsAutoActivate());
                 Copy->SetName(Particle->GetName());
-                Engine::UBoneParticleComponent* Added{Copy.get()};
+                auto* Added{Copy.get()};
+                if (AddComponent(std::move(Copy))) {
+                    // 템플릿에서 정적 메시 몸체에 붙어 있었으면 복제한 몸체에, 아니면 스켈레탈 메시에 붙입니다.
+                    if (Engine::USceneComponent* Parent{ResolveParent(Particle->GetAttachParent())}; Parent != nullptr) {
+                        Added->SetAttachParent(Parent);
+                    }
+                }
+                continue;
+            }
+
+            // 본이 없는 일반 입자(예: Sonnet 배기구)입니다. 위치는 템플릿 월드 변환 그대로 두고 템플릿과 같은 부모에 붙입니다.
+            if (const auto* Particle{CoreUObject::Cast<Engine::UParticleSystemComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::UParticleSystemComponent>()};
+                Copy->SetTemplatePath(Particle->GetTemplatePath());
+                Copy->SetAutoActivate(Particle->IsAutoActivate());
+                Copy->SetName(Particle->GetName());
+                Copy->SetTransform(Particle->GetTransform());
+                auto* Added{Copy.get()};
+                if (AddComponent(std::move(Copy))) {
+                    if (Engine::USceneComponent* Parent{ResolveParent(Particle->GetAttachParent())}; Parent != nullptr) {
+                        Added->SetAttachParent(Parent);
+                    }
+
+                    Clones[Particle] = Added;
+                }
+                continue;
+            }
+
+            // 효과음 스크립트(UnitSounds.lua)입니다. 어떤 소리를 낼지는 스크립트가 고릅니다.
+            if (const auto* Script{CoreUObject::Cast<Engine::ULuaScriptComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::ULuaScriptComponent>()};
+                Copy->SetName(Script->GetName());
+                Copy->SetScriptPath(Script->GetScriptPath());
                 AddComponent(std::move(Copy));
-                if (Engine::USkeletalMeshComponent* Mesh{GetMesh()}) Added->SetAttachParent(Mesh);
                 continue;
             }
 
@@ -1685,6 +1754,11 @@ namespace TowerDefense {
             }
         }
 
+        // 붙인 컴포넌트가 제자리를 잡았으니 원래 자리로 돌아갑니다.
+        if (MovedToTemplate) {
+            SetActorTransform(WantedTransform);
+        }
+
         // 지연 스폰(FinishSpawning 전)이면 BeginPlay가 RefreshComponents를 부르므로 여기서 할 일이 없습니다.
         // 이미 시작한 유닛에 복사한 경우만 컴포넌트를 다시 찾습니다.
         if (HasBegunPlay()) {
@@ -1697,6 +1771,11 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::SetState(TowerDefense::EUnitState State) {
+        if (State == EUnitState::Idle && mAttackMoving && mMarchRetryInterval > 0.0f) {
+            // 같은 웨이브가 한꺼번에 막혀도 재요청은 서로 다른 프레임에 보냅니다.
+            const float Spread{mMarchRetryInterval >= 3.0f ? 0.5f * std::fmod(static_cast<float>(mThrottleSlot) * 0.618034f, 1.0f) : 0.0f};
+            mMarchRetryRemaining = mMarchRetryInterval + Spread;
+        }
         if (mState == State) {
             return;
         }
@@ -2444,6 +2523,12 @@ namespace TowerDefense {
 
         const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
 
+        if (mAttackMoving && (Status == Engine::EPathFollowingStatus::Blocked || Status == Engine::EPathFollowingStatus::PartialArrival)) {
+            mAcquireTimer = std::max(AcquireInterval, mMarchRetryInterval);
+            ResumeAttackMoveOrIdle();
+            return;
+        }
+
         // 경로는 요청한 순간의 "점"(목표 가장자리)으로 가는 길입니다. 지금 다시 구한 가장자리 점이 그 점에서 멀어졌거나 길이 끝났으면 다시 요청합니다.
         FVector Moved{GetFeetPoint(*Target, *this) - mChaseGoal};
         Moved.z = 0.0f;
@@ -2452,6 +2537,7 @@ namespace TowerDefense {
             mChaseGoal = GetFeetPoint(*Target, *this);
 
             if (!mMovementProvider->RequestMove(*this, mChaseGoal)) {
+                if (mAttackMoving) mAcquireTimer = std::max(AcquireInterval, mMarchRetryInterval);
                 ResumeAttackMoveOrIdle();
             }
         }
@@ -3125,6 +3211,7 @@ namespace TowerDefense {
         mChaseGoal = GetFeetPoint(*Found, *this);
 
         if (!mMovementProvider->RequestMove(*this, mChaseGoal)) {
+            if (mAttackMoving) mAcquireTimer = std::max(AcquireInterval, mMarchRetryInterval);
             return false;
         }
 
@@ -3142,8 +3229,7 @@ namespace TowerDefense {
             return;
         }
 
-        // 길을 못 잡아도 AttackMove는 켜 둡니다. Idle이 1초마다 다시 출발해 봅니다.
-        mMarchRetryTimer = 0.0f;
+        // 길을 못 잡아도 AttackMove를 기억해 둡니다. Idle에서 재시도 간격을 기다립니다.
         SetState(TowerDefense::EUnitState::Idle);
     }
 

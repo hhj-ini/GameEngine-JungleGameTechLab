@@ -9,13 +9,14 @@
 #include "TowerDefense/Units/IMovementProvider.h"
 
 #include <unordered_map>
+#include <unordered_set>
 
 namespace TowerDefense {
 
     /**
      * @brief NavMesh 이동 방식입니다. (소유: B)
-     * @details 상태를 갖지 않습니다. 경로는 각 유닛의 UPathFollowingComponent에 들어 있어서
-     *          모든 유닛이 Get()의 인스턴스 하나를 같이 씁니다.
+     * @details 경로 자체는 각 유닛의 UPathFollowingComponent에 들어 있습니다.
+     *          모든 유닛이 Get()의 인스턴스 하나와 프레임당 경로 요청 상한을 공유합니다.
      */
     class FNavMeshMovementProvider final : public TowerDefense::IMovementProvider {
     public:
@@ -44,6 +45,9 @@ namespace TowerDefense {
 
         /** @brief 상한 때문에 미뤄진 요청입니다. 유닛당 마지막 목표 하나만 남습니다. 키는 비교만 하고 역참조하지 않습니다. */
         std::unordered_map<const TowerDefense::ATDUnit*, FVector> mPending{};
+
+        /** @brief 실제 목표 대신 부분 경로의 끝으로 걷는 유닛입니다. */
+        std::unordered_set<const TowerDefense::ATDUnit*> mPartialMoves{};
 
         float mBudgetTime{-1.0f};
         Int32 mRequestsThisFrame{};

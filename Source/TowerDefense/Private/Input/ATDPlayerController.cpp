@@ -197,6 +197,7 @@ namespace TowerDefense {
     }
 
     bool ATDPlayerController::BeginTraining(float Index) {
+        mPlacementReason.clear();
         if (!std::isfinite(Index) || Index < 0 || Index >= Balance::ProducibleUnitCount || Index != std::floor(Index)) {
             return false;
         }
@@ -208,10 +209,9 @@ namespace TowerDefense {
             return false;
         }
         if (!Production->TryQueueUnit(static_cast<Int32>(Index))) {
-            mPlacementReason = static_cast<Int32>(Production->GetQueue().size()) >= Production->GetMaxQueueSize() ? "FULL" : "NO GOLD";
+            mPlacementReason = "NO GOLD";
             return false;
         }
-        mPlacementReason.clear();
         return true;
     }
 

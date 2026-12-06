@@ -18,7 +18,6 @@ local deploymentMap
 local placementMessages = {
     OUTSIDE = "배치 구역 안의 칸을 고르세요.",
     BLOCKED = "이 칸은 막혔습니다. 다른 칸을 고르세요.",
-    FULL = "대기열 가득 참 / 주문을 눌러 취소",
     ["NO GOLD"] = "골드가 부족합니다.",
     -- 설치 도중 선행 타워가 부서지면 나옵니다.
     LOCKED = "선행 타워가 없어 지을 수 없습니다.",
@@ -787,16 +786,14 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
             orderNotice, notice = "", ""
         else
             Actor:SetStringProperty("BattleCue", "Denied")
-            -- 대기열 상태는 다음 프레임에도 다시 확인하므로 일시 알림으로 남기지 않는다.
             local reason = controller:GetProperty("PlacementReason")
-            orderNotice = reason == "FULL" and "" or placementMessages[reason] or "지금은 생산할 수 없습니다."
+            orderNotice = placementMessages[reason] or "지금은 생산할 수 없습니다."
             orderTime = 1.25
         end
         return true
     end
     if trainMenu then
-        local prompt = ordered and "" or "유닛 클릭 시 본진에서 생산"
-        if base and base:GetProperty("QueueFull") then prompt = placementMessages.FULL end
+        local prompt = ordered and "" or "유닛 클릭 또는 표시된 키로 생산"
         show("Notice", orderNotice ~= "" and orderNotice or prompt)
         return true
     end

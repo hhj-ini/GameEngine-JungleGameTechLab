@@ -14,7 +14,8 @@ namespace Engine {
 		Idle,
 		Moving,
 		Arrived,
-		Blocked
+		Blocked,
+		PartialArrival
 	};
 
 	UCLASS()

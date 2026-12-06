@@ -16,6 +16,7 @@
 #include "Engine/AStaticMeshActor.h"
 #include "Engine/Component/UCameraComponent.h"
 #include "Engine/Component/UStaticMeshComponent.h"
+#include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
 #include "Engine/ACharacter.h"
 #include "Engine/Landscape/ULandscapeComponent.h"
@@ -194,6 +195,8 @@ namespace TowerDefense {
         }
         DrawArmySlotAccents(OutDrawList, LayoutSize);
         DrawBattleUpdates(OutDrawList, LayoutSize);
+        DrawTrainingHotkeys(OutDrawList, LayoutSize);
+        DrawQueuePage(OutDrawList, LayoutSize);
         DrawCommandTooltip(OutDrawList, LayoutSize);
         OutDrawList.ScaleCommandsFrom(First, Scale);
 
@@ -344,6 +347,21 @@ namespace TowerDefense {
         if (type == "ATDGemini") return "UI/Portraits/Gemini.png";
         if (type == "ATDGPT") return "UI/Portraits/GPT.png";
         if (type == "ATDChromeDino") return "UI/Portraits/ChromeDino.png";
+        if (CoreUObject::Cast<ATDUnit>(&Actor)) {
+            for (const auto& Part : Actor.GetComponents()) {
+                if (const auto* Mesh{CoreUObject::Cast<Engine::USkeletalMeshComponent>(Part.get())}) {
+                    const auto& Path{Mesh->GetMeshPath()};
+                    if (Path == "Characters/Neon/SK_Neon.masset") return "UI/Portraits/Neon.png";
+                    if (Path == "Characters/Opus/SK_Opus.masset") return "UI/Portraits/Opus.png";
+                    if (Path == "Characters/Astra/SK_Astra.masset") return "UI/Portraits/Astra.png";
+                    if (Path == "Characters/Enemies/Argon/SK_Argon.masset") return "UI/Portraits/Argon.png";
+                } else if (const auto* Hull{CoreUObject::Cast<Engine::UStaticMeshComponent>(Part.get())}) {
+                    const auto& Path{Hull->GetMeshPath()};
+                    if (Path == "Characters/Enemies/MechaKit/SM_MechaKit_Sol.masset") return "UI/Portraits/Sol.png";
+                    if (Path == "Characters/Enemies/MechaKit/SM_MechaKit_Sonnet.masset") return "UI/Portraits/Sonnet.png";
+                }
+            }
+        }
         if (type == "ATDBase") return "UI/Icons/Headquarters.png";
         for (const auto& kind : Balance::BuildableTowers) {
             if (type == kind.ClassName) return kind.Icon;
@@ -2268,6 +2286,7 @@ namespace TowerDefense {
                 return true;
             }
         }
+        const bool Scrolled{ScrollQueue(Position, ViewportSize)};
         const bool Handled{Engine::AGameHUD::HandlePointerMove(Position, ViewportSize)};
         Engine::UButton* Hovered{};
         for (const auto& Ref : mCommandButtons) {
@@ -2280,13 +2299,14 @@ namespace TowerDefense {
             mHoveredCommand = CoreUObject::MakeObjectRef(Hovered);
             mHoverSeconds = 0.0f;
         }
-        return Handled || IsOverInfoPanel(Position, ViewportSize) || BattleUpdateAt(Position, ViewportSize) >= 0;
+        return Scrolled || Handled || IsOverInfoPanel(Position, ViewportSize) || BattleUpdateAt(Position, ViewportSize) >= 0;
     }
 
     bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Pixel, const FVector2& PixelSize) {
         const float Scale{GetHUDScale(PixelSize)};
         const FVector2 Position{Pixel / Scale}, ViewportSize{PixelSize / Scale};
         mPressedCardUnit.Reset();
+        mPressedOrder = 0;
         if (IsGameMenuOpen()) {
             Engine::AGameHUD::HandlePointerDown(Position, ViewportSize);
             return true;
@@ -2299,7 +2319,6 @@ namespace TowerDefense {
         if (Engine::AGameHUD::HandlePointerDown(Position, ViewportSize)) {
             // 누르는 동안 칸이 재배치돼도 다른 유닛에 클릭이 전달되지 않게 합니다.
             const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
-            mPressedOrder = 0;
             for (size_t I{}; I < mDisplayedOrders.size(); ++I) {
                 const auto* Order{mCommandButtons[FirstQueueButton + I].Get()};
                 if (Order && Order->IsRendered() && Order->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
@@ -2339,7 +2358,9 @@ namespace TowerDefense {
         }
         const float Scale{GetHUDScale(ViewportSize)};
         if (!IsGameMenuOpen()) LayoutArmyGrid(ViewportSize / Scale);
-        return Engine::AGameHUD::HandlePointerUp(Position / Scale, ViewportSize / Scale);
+        const bool Handled{Engine::AGameHUD::HandlePointerUp(Position / Scale, ViewportSize / Scale)};
+        mPressedOrder = 0;
+        return Handled;
     }
 
 }

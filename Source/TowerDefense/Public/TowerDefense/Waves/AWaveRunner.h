@@ -114,6 +114,27 @@ namespace TowerDefense {
         Int32 GetNextWaveGrowth(Int32 PotentialBounty) const;
 
         /**
+         * @brief 한 웨이브의 병종 구성입니다.
+         */
+        struct FWaveComposition {
+            /** @brief 나올 순서대로의 템플릿 이름입니다. 비어 있으면 스포너의 순환 목록을 씁니다. */
+            Core::TArray<Core::FString> mNames{};
+            /** @brief 맨 앞 몇 마리가 삼대장인지입니다. 삼대장은 체력 배율을 받지 않습니다. */
+            Int32 mBosses{};
+            /** @brief 이 웨이브가 쓴 약한 적·중급 적 마릿수입니다. 나온 뒤 순환 번호에 더합니다. */
+            Int32 mWeakUsed{};
+            Int32 mMediumUsed{};
+        };
+
+        /**
+         * @brief Wave번 웨이브 Count마리의 병종을 정합니다.
+         * @details 삼대장은 마지막 3웨이브에 한 마리씩만 나옵니다: 마지막−2웨이브는 첫째, 마지막−1은 첫째·둘째, 마지막은 셋 모두입니다(mBossTemplateNames 순서).
+         *          나머지 자리는 mMediumStartWave부터 중급이 섞이고, 중급 비율은 웨이브마다 늘어 상한까지 갑니다. 중급은 약한 적 사이에 고르게 끼웁니다.
+         *          mMaxWaves가 0이면(끝없는 모드) 삼대장은 나오지 않습니다.
+         */
+        FWaveComposition BuildComposition(Int32 Wave, Int32 Count) const;
+
+        /**
          * @brief 게임 시작 후 첫 적이 나오기까지 기다리는 시간(초)입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Wave")
@@ -216,6 +237,52 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Escalation")
         float mSpawnSpacing{1.2f};
+
+        /**
+         * @brief 약한 적 템플릿 이름들입니다. 모든 웨이브에서 차례로 돌아가며 나옵니다. 비어 있으면 병종 구성을 쓰지 않고 스포너의 목록을 따릅니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Composition")
+        Core::TArray<Core::FString> mWeakTemplateNames{};
+
+        /**
+         * @brief 중급 적 템플릿 이름들입니다. mMediumStartWave부터 약한 적 사이에 섞여 차례로 돌아가며 나옵니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Composition")
+        Core::TArray<Core::FString> mMediumTemplateNames{};
+
+        /**
+         * @brief 삼대장 템플릿 이름들입니다. 등장 순서대로 적습니다. 예: 네온, 오퍼스, 아스트라 → 마지막−2웨이브 네온, 마지막−1 네온·오퍼스, 마지막 셋 모두.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Composition")
+        Core::TArray<Core::FString> mBossTemplateNames{};
+
+        /**
+         * @brief 중급 적이 섞이기 시작하는 웨이브입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Composition")
+        Int32 mMediumStartWave{3};
+
+        /**
+         * @brief 중급이 처음 섞이는 웨이브에서 삼대장을 뺀 적 중 중급 비율입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Composition")
+        float mMediumShareStart{0.15f};
+
+        /**
+         * @brief 웨이브가 넘어갈 때마다 늘어나는 중급 비율입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Composition")
+        float mMediumShareGrowth{0.07f};
+
+        /**
+         * @brief 중급 비율의 상한입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Composition")
+        float mMediumShareMax{0.5f};
+
+        /** @brief 지금까지 나온 약한 적·중급 적 수입니다. 템플릿 목록을 이어서 돌리는 데 씁니다. */
+        Int32 mWeakCursor{};
+        Int32 mMediumCursor{};
 
         /**
          * @brief 웨이브 번호입니다. UI(A)가 "Wave 1"처럼 표시합니다.

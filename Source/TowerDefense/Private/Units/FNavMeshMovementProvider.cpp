@@ -81,8 +81,12 @@ namespace TowerDefense {
         Engine::UPathFollowingComponent* PathFollowing{Unit.GetPathFollowing()};
 
         // NavMesh가 없거나 목표에 닿는 길이 없으면 엔진이 false를 돌려줍니다.
-        if (PathFollowing == nullptr || PathFollowing->RequestMove(Unit, Goal)) {
-            return PathFollowing != nullptr;
+        if (PathFollowing == nullptr) {
+            return false;
+        }
+        if (PathFollowing->RequestMove(Unit, Goal)) {
+            mPartialMoves.erase(&Unit);
+            return true;
         }
 
         // 실패 이유를 남깁니다. 엔진은 bool만 돌려주므로 같은 길을 한 번 더 물어 상태를 얻습니다(실패할 때만 하므로 비용은 작습니다).
@@ -133,11 +137,16 @@ namespace TowerDefense {
         }
 
         if (Adjusted && PathFollowing->RequestMove(Unit, AdjustedGoal)) {
+            if (Path.mStatus == Engine::ENavigationPathStatus::Partial) {
+                mPartialMoves.insert(&Unit);
+            } else {
+                mPartialMoves.erase(&Unit);
+            }
             return true;
         }
 
         UE_LOG(LogTemp, Warning, "[Path] {}: no path to ({:.1f}, {:.1f}, {:.1f}), {:.0f}m away: {}", Unit.GetName(), Goal.x, Goal.y, Goal.z,
-            (Goal - Feet).Length(), GetPathStatusName(Navigation->FindPath(Feet, AdjustedGoal).mStatus));
+            (Goal - Feet).Length(), GetPathStatusName(Path.mStatus));
 
         return false;
     }
@@ -160,16 +169,25 @@ namespace TowerDefense {
                 mPending.erase(Found);
 
                 if (!RequestMoveNow(Unit, Goal)) {
+                    Stop(Unit);
                     return Engine::EPathFollowingStatus::Blocked;
                 }
             }
         }
 
         Engine::UPathFollowingComponent* PathFollowing{Unit.GetPathFollowing()};
-        return PathFollowing != nullptr ? PathFollowing->Advance(Unit, DeltaTime) : Engine::EPathFollowingStatus::Blocked;
+        const auto Status{PathFollowing != nullptr ? PathFollowing->Advance(Unit, DeltaTime) : Engine::EPathFollowingStatus::Blocked};
+        if (Status != Engine::EPathFollowingStatus::Moving) {
+            const bool Partial{mPartialMoves.erase(&Unit) > 0};
+            if (Partial && Status == Engine::EPathFollowingStatus::Arrived) {
+                return Engine::EPathFollowingStatus::PartialArrival;
+            }
+        }
+        return Status;
     }
 
     void TowerDefense::FNavMeshMovementProvider::Stop(TowerDefense::ATDUnit& Unit) {
+        mPartialMoves.erase(&Unit);
         if (!mPending.empty()) {
             mPending.erase(&Unit);
         }

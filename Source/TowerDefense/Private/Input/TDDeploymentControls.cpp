@@ -9,9 +9,11 @@
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Units/ATDAllStarUnits.h"
 #include <format>
+#include <utility>
 #include "Asset/FAssetManager.h"
 #include "Asset/UTexture2D.h"
 #include "Core/FilePath.h"
+#include "Core/Input.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UI/UButton.h"
 #include "Engine/UI/UTextBlock.h"
@@ -113,12 +115,79 @@ namespace TowerDefense {
                 auto* Production{HUDProduction(Mode)};
                 if (!mPressedOrder || !Production || Mode->IsGameOver()) return;
                 const auto& Queue{Production->GetQueue()};
-                if (I < Queue.size() && Queue[I].Id == mPressedOrder && Production->CancelOrder(static_cast<Int32>(I))) {
+                const size_t Index{mQueuePage * mDisplayedOrders.size() + I};
+                if (Index < Queue.size() && Queue[Index].Id == mPressedOrder && Production->CancelOrder(static_cast<Int32>(Index))) {
                     mPendingAction = "QueueChanged";
                 }
                 mPressedOrder = 0;
             });
         }
+    }
+
+    bool ATDBattlefieldHUD::HandleTrainingHotkey(const Core::FInput& Input) {
+        using K = Core::EKey;
+        if (!mTrainMenu || !mPendingAction.empty() || mRightPressed || Input.IsDown(K::Control)
+            || Input.IsDown(K::Shift) || Input.IsDown(K::Alt)) {
+            return false;
+        }
+
+        for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
+            const auto Key{static_cast<K>(Balance::ProducibleUnits[I].TrainingKey)};
+            if (Input.WasPressed(Key, Core::EInputRoute::Game)) {
+                mPendingAction = "Train/" + std::to_string(I);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void ATDBattlefieldHUD::DrawTrainingHotkeys(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
+        if (!mTrainMenu) return;
+        using H = Engine::EWidgetHorizontalAlignment;
+        using V = Engine::EWidgetVerticalAlignment;
+        const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
+        for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
+            const auto* Button{mCommandButtons[FirstTrainButton + I].Get()};
+            if (!Button || !Button->IsRendered()) continue;
+            const auto Rect{Button->ComputeRect(Viewport)};
+            const Engine::FWidgetRect KeyRect{Rect.mX + 4.f, Rect.mY + 4.f, 14.f, 14.f};
+            const int Layer{Button->GetZOrder() + 4};
+            DrawList.AddSolidRect(KeyRect, HUDPalette::FrameDeep, Layer);
+            DrawList.AddText(KeyRect, Core::FString(1, Balance::ProducibleUnits[I].TrainingKey),
+                12.f, HUDPalette::Key, H::Center, V::Center, Layer + 1);
+        }
+    }
+
+    bool ATDBattlefieldHUD::ScrollQueue(const FVector2& Position, const FVector2& ViewportSize) {
+        const float Wheel{std::exchange(mQueueWheel, 0.f)};
+        const size_t Slots{mDisplayedOrders.size()};
+        if (Wheel == 0.f || mPressedOrder || mRosterQueueCount <= static_cast<Int32>(Slots)) return false;
+
+        const auto* First{mCommandButtons[FirstQueueButton].Get()};
+        const auto* Last{mCommandButtons[FirstQueueButton + Slots - 1].Get()};
+        if (!First || !Last || !First->IsRendered()) return false;
+        const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
+        const auto Left{First->ComputeRect(Viewport)};
+        const auto Right{Last->ComputeRect(Viewport)};
+        const Engine::FWidgetRect Row{Left.mX, Left.mY, Right.mX + Right.mWidth - Left.mX, Left.mHeight};
+        if (!Row.Contains(Position.x, Position.y)) return false;
+
+        const size_t LastPage{(static_cast<size_t>(mRosterQueueCount) - 1) / Slots};
+        mQueuePage = Wheel < 0.f ? std::min(mQueuePage + 1, LastPage) : mQueuePage - (mQueuePage > 0 ? 1 : 0);
+        RefreshDeploymentControls();
+        return true;
+    }
+
+    void ATDBattlefieldHUD::DrawQueuePage(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const {
+        const size_t Slots{mDisplayedOrders.size()};
+        if (mRosterQueueCount <= static_cast<Int32>(Slots)) return;
+        const auto* Last{mCommandButtons[FirstQueueButton + Slots - 1].Get()};
+        if (!Last) return;
+        const auto Rect{Last->ComputeRect({0, 0, ViewportSize.x, ViewportSize.y})};
+        const size_t LastPage{(static_cast<size_t>(mRosterQueueCount) - 1) / Slots};
+        DrawList.AddText({Rect.mX + Rect.mWidth + 4.f, Rect.mY, 44.f, Rect.mHeight},
+            std::format("{}/{}", mQueuePage + 1, LastPage + 1), 13.f, HUDPalette::Key,
+            Engine::EWidgetHorizontalAlignment::Center, Engine::EWidgetVerticalAlignment::Center, Last->GetZOrder() + 2);
     }
 
     void ATDBattlefieldHUD::RefreshDeploymentControls() {
@@ -132,6 +201,8 @@ namespace TowerDefense {
         }
         const auto* Queue{Production && !Mode->IsGameOver() ? &Production->GetQueue() : nullptr};
         const Int32 Count{Queue ? static_cast<Int32>(Queue->size()) : 0};
+        const size_t Slots{mDisplayedOrders.size()};
+        mQueuePage = Count > 0 ? std::min(mQueuePage, (static_cast<size_t>(Count) - 1) / Slots) : 0;
         static_assert(Balance::ProducibleUnitCount <= TrainSlots);
         const bool ShowRoster{mTrainMenu && Mode && !Mode->IsGameOver()};
         const Int32 Gold{Mode ? Mode->GetGold() : 0};
@@ -149,6 +220,7 @@ namespace TowerDefense {
         }
         if (ShowRoster != mRosterVisible || Gold != mRosterGold || Count != mRosterQueueCount) {
             if (Count > 0) QueueBattleTip("TD.Hint.Queue", "주문 클릭으로 취소 / 전액 환불");
+            if (Count > static_cast<Int32>(Slots)) QueueBattleTip("TD.Hint.QueuePages", "대기열 위에서 휠로 주문 목록 넘기기");
             mRosterGold = Gold;
             mRosterVisible = ShowRoster;
             mRosterQueueCount = Count;
@@ -169,10 +241,9 @@ namespace TowerDefense {
                     continue;
                 }
                 const auto& Stats{Balance::ProducibleUnits[I]};
-                const bool Full{Production && Count >= Production->GetMaxQueueSize()};
                 Core::FString Text{std::to_string(Stats.Cost)};
-                const bool Unavailable{Full || Gold < Stats.Cost};
-                if (Unavailable && !Full) {
+                const bool Unavailable{Gold < Stats.Cost};
+                if (Unavailable) {
                     Text = "NEED " + std::to_string(Stats.Cost - Gold);
                 }
                 SetWidgetText(Item + "Caption", Stats.ShortName ? Stats.ShortName : Stats.DisplayName);
@@ -189,8 +260,20 @@ namespace TowerDefense {
                 }
             }
         }
-        for (size_t I{}; I < mDisplayedOrders.size(); ++I) {
+        for (size_t I{}; I < mPreviewOrders.size(); ++I) {
             const auto* Order{Queue && I < Queue->size() ? &(*Queue)[I] : nullptr};
+            const Uint32 Id{Order ? Order->Id : 0};
+            if (mPreviewOrders[I] == Id) continue;
+            mPreviewOrders[I] = Id;
+            if (Order) {
+                if (const auto* Stats{Balance::FindProducibleUnit(Order->UnitIndex)}) {
+                    SetCommandTexture(I == 0 ? "QueueInfantryIcon" : "WaitingInfantryIcon", Stats->Icon);
+                }
+            }
+        }
+        for (size_t I{}; I < mDisplayedOrders.size(); ++I) {
+            const size_t Index{mQueuePage * Slots + I};
+            const auto* Order{Queue && Index < Queue->size() ? &(*Queue)[Index] : nullptr};
             const Uint32 Id{Order ? Order->Id : 0};
             if (mDisplayedOrders[I] == Id) continue;
             mDisplayedOrders[I] = Id;
@@ -201,8 +284,6 @@ namespace TowerDefense {
             if (Order) {
                 if (const auto* Stats{Balance::FindProducibleUnit(Order->UnitIndex)}) {
                     SetCommandTexture("QueueIcon" + Number, Stats->Icon);
-                    if (I == 0) SetCommandTexture("QueueInfantryIcon", Stats->Icon);
-                    if (I == 1) SetCommandTexture("WaitingInfantryIcon", Stats->Icon);
                 }
             }
             ShowDecoration("QueueIcon" + Number, Order != nullptr);
@@ -223,10 +304,7 @@ namespace TowerDefense {
                     Detail += std::format("\n{:g}m 안 아군 공격 속도 +{:.0f}%", Balance::CoachAuraRadius, (Balance::CoachAuraAttackRate - 1.f) * 100);
                 }
                 const auto* Mode{ATDGameMode::Get(this)};
-                const auto* Production{HUDProduction(Mode)};
-                if (Production && static_cast<Int32>(Production->GetQueue().size()) >= Production->GetMaxQueueSize()) {
-                    Detail += "\n대기열 가득 참 / 주문을 눌러 취소";
-                } else if (Mode && Mode->GetGold() < Stats.Cost) {
+                if (Mode && Mode->GetGold() < Stats.Cost) {
                     Detail += std::format("\n{}골드 부족", Stats.Cost - Mode->GetGold());
                 }
                 return true;
@@ -235,12 +313,14 @@ namespace TowerDefense {
         for (size_t I{}; I < mDisplayedOrders.size(); ++I) {
             if (mCommandButtons[FirstQueueButton + I].Get() != Button) continue;
             const auto* Production{HUDProduction(ATDGameMode::Get(this))};
-            if (Production && I < Production->GetQueue().size()) {
-                const auto& Order{Production->GetQueue()[I]};
+            const size_t Index{mQueuePage * mDisplayedOrders.size() + I};
+            if (Production && Index < Production->GetQueue().size()) {
+                const auto& Order{Production->GetQueue()[Index]};
                 const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
-                Title = std::to_string(I + 1) + ". " + (Stats ? Stats->DisplayName : "");
-                if (I == 0 && Order.Remaining <= 0) Detail = "출격 대기 / 본진 앞을 비워 주세요.\n";
+                Title = std::to_string(Index + 1) + ". " + (Stats ? Stats->DisplayName : "");
+                if (Index == 0 && Order.Remaining <= 0) Detail = "출격 대기 / 본진 앞을 비워 주세요.\n";
                 Detail += std::format("클릭하면 취소 / {}골드 전액 환불", Order.Cost);
+                if (Production->GetQueue().size() > mDisplayedOrders.size()) Detail += "\n휠로 대기열 페이지 넘기기";
                 return true;
             }
         }

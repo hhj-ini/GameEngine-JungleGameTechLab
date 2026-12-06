@@ -33,6 +33,15 @@ namespace TowerDefense {
     TowerDefense::AWaveRunner::~AWaveRunner() = default;
 
     Core::TArray<Core::FString> AWaveRunner::GetPendingTemplates() const {
+        // 강화 모드에서 병종 구성이 있으면 실제로 나올 구성을 그대로 미리 보여 줍니다.
+        if (mEscalatingWaves && GetPendingWave()) {
+            FWaveComposition Plan{BuildComposition(mWaveIndex, std::min(GetWaveCount(), std::max(mMaxEnemiesPerWave, 1)))};
+
+            if (!Plan.mNames.empty()) {
+                return std::move(Plan.mNames);
+            }
+        }
+
         Core::TArray<Core::FString> names;
         if (const auto* spawner = FindSpawner(); spawner && GetPendingWave()) {
             const int count = GetWaveCount();
@@ -350,39 +359,47 @@ namespace TowerDefense {
         Active.mIndex = Wave;
         Int32 BountyPool{};
 
+        // 병종 구성: 삼대장이 있으면 맨 앞에 오므로, 아래에서 입구에 한 마리씩 돌려 담으면 삼대장이 서로 다른 입구로 갈라집니다.
+        const FWaveComposition Plan{BuildComposition(Wave, Count)};
+        mWeakCursor += Plan.mWeakUsed;
+        mMediumCursor += Plan.mMediumUsed;
+
         if (Spawner != nullptr) {
-            for (Int32 GateOrder{}; GateOrder < static_cast<Int32>(Gates.size()); ++GateOrder) {
+            // 입구마다 나선 자리 번호를 따로 셉니다.
+            Core::TArray<Int32> Cursors(Gates.size(), 0);
+
+            for (Int32 Index{}; Index < Count; ++Index) {
+                // 마릿수를 입구에 돌려 담습니다. 예: 10마리, 3곳 → 4, 3, 3마리. 종류도 입구마다 고르게 섞입니다.
+                const Int32 GateOrder{Index % GateUsed};
                 const Int32 GateIndex{Gates[static_cast<size_t>(GateOrder)]};
-                const Int32 GroupCount{Count / GateUsed + (GateOrder < Count % GateUsed ? 1 : 0)};
-                Int32 Cursor{};
 
-                for (Int32 Slot{}; Slot < GroupCount; ++Slot) {
-                    // 한 입구의 적들은 나선으로 벌려 세웁니다. 자리를 못 찾으면 스포너 자리에 서고 NavMesh/흐름장이 알아서 걷게 합니다.
-                    FVector Foot{};
-                    const FVector* FootPtr{nullptr};
+                // 한 입구의 적들은 나선으로 벌려 세웁니다. 자리를 못 찾으면 스포너 자리에 서고 NavMesh/흐름장이 알아서 걷게 합니다.
+                FVector Foot{};
+                const FVector* FootPtr{nullptr};
 
-                    if (mFlowField != nullptr && GateIndex < static_cast<Int32>(mGates.size()) &&
-                        mFlowField->FindSpawnSlot(mGates[static_cast<size_t>(GateIndex)], Cursor, mSpawnSpacing, Foot)) {
-                        FootPtr = &Foot;
-                    }
-
-                    TowerDefense::ATDUnit* Unit{Spawner->SpawnUnit(mFlowProvider.get(), FootPtr)};
-
-                    if (Unit == nullptr) {
-                        continue;
-                    }
-
-                    if (TowerDefense::UHealthComponent* Health{TowerDefense::Combat::FindHealth(Unit)}) {
-                        BountyPool += Health->GetBounty();
-
-                        if (HealthScale > 1.001f) {
-                            Health->SetMaxHP(Health->GetMaxHP() * HealthScale);
-                            Health->SetHP(Health->GetMaxHP());
-                        }
-                    }
-
-                    Active.mUnits.push_back(CoreUObject::MakeObjectRef(Unit));
+                if (mFlowField != nullptr && GateIndex < static_cast<Int32>(mGates.size()) &&
+                    mFlowField->FindSpawnSlot(mGates[static_cast<size_t>(GateIndex)], Cursors[static_cast<size_t>(GateOrder)], mSpawnSpacing, Foot)) {
+                    FootPtr = &Foot;
                 }
+
+                const Core::FString* TemplateName{static_cast<size_t>(Index) < Plan.mNames.size() ? &Plan.mNames[static_cast<size_t>(Index)] : nullptr};
+                TowerDefense::ATDUnit* Unit{Spawner->SpawnUnit(mFlowProvider.get(), FootPtr, TemplateName)};
+
+                if (Unit == nullptr) {
+                    continue;
+                }
+
+                if (TowerDefense::UHealthComponent* Health{TowerDefense::Combat::FindHealth(Unit)}) {
+                    BountyPool += Health->GetBounty();
+
+                    // 삼대장은 기획한 체력 그대로 나옵니다. 배율은 나머지 적에게만 겹칩니다.
+                    if (HealthScale > 1.001f && Index >= Plan.mBosses) {
+                        Health->SetMaxHP(Health->GetMaxHP() * HealthScale);
+                        Health->SetHP(Health->GetMaxHP());
+                    }
+                }
+
+                Active.mUnits.push_back(CoreUObject::MakeObjectRef(Unit));
             }
         }
 
@@ -406,6 +423,50 @@ namespace TowerDefense {
         mElapsed = 0.0f;
         mCountdownTarget = mForcedWaveInterval;
         mCountdownShortened = false;
+    }
+
+    TowerDefense::AWaveRunner::FWaveComposition TowerDefense::AWaveRunner::BuildComposition(Int32 Wave, Int32 Count) const {
+        FWaveComposition Plan{};
+
+        // 약한 적 목록이 없으면 구성을 쓰지 않습니다. 스포너가 자기 목록을 차례로 돌립니다.
+        if (mWeakTemplateNames.empty() || Count <= 0) {
+            return Plan;
+        }
+
+        // 1) 삼대장: 마지막 3웨이브에만, 한 마리씩. 마지막−2 → 1명, 마지막−1 → 2명, 마지막 → 3명.
+        if (mMaxWaves > 0 && !mBossTemplateNames.empty()) {
+            const Int32 Bosses{std::clamp(Wave - (mMaxWaves - 3), 0, std::min(3, static_cast<Int32>(mBossTemplateNames.size())))};
+            Plan.mBosses = std::min(Bosses, Count);
+
+            for (Int32 Boss{}; Boss < Plan.mBosses; ++Boss) {
+                Plan.mNames.push_back(mBossTemplateNames[static_cast<size_t>(Boss)]);
+            }
+        }
+
+        // 2) 나머지 자리: 중급 비율만큼을 약한 적 사이에 고르게 끼웁니다.
+        const Int32 Rest{Count - Plan.mBosses};
+        float MediumShare{};
+
+        if (!mMediumTemplateNames.empty() && Wave >= mMediumStartWave) {
+            MediumShare = std::min(mMediumShareMax, mMediumShareStart + mMediumShareGrowth * static_cast<float>(Wave - mMediumStartWave));
+        }
+
+        const Int32 Medium{std::clamp(static_cast<Int32>(std::lround(static_cast<float>(Rest) * MediumShare)), 0, Rest)};
+
+        for (Int32 Index{}; Index < Rest; ++Index) {
+            // (i+1)×중급/나머지의 정수 부분이 i×중급/나머지보다 커질 때마다 중급을 한 마리 넣습니다. 예: 10자리 중급 3 → 4, 7, 10번째가 중급.
+            const bool PlaceMedium{((Index + 1) * Medium) / Rest > (Index * Medium) / Rest};
+
+            if (PlaceMedium) {
+                Plan.mNames.push_back(mMediumTemplateNames[static_cast<size_t>(mMediumCursor + Plan.mMediumUsed) % mMediumTemplateNames.size()]);
+                ++Plan.mMediumUsed;
+            } else {
+                Plan.mNames.push_back(mWeakTemplateNames[static_cast<size_t>(mWeakCursor + Plan.mWeakUsed) % mWeakTemplateNames.size()]);
+                ++Plan.mWeakUsed;
+            }
+        }
+
+        return Plan;
     }
 
     Int32 TowerDefense::AWaveRunner::GetNextWaveGrowth(Int32 PotentialBounty) const {
