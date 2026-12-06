@@ -207,39 +207,12 @@ namespace TowerDefense {
         if (!Production || !Stats || !Mode || Mode->IsGameOver()) {
             return false;
         }
-        Base->SelectUnit(static_cast<Int32>(Index));
-        if (Production->GetQueue().size() >= static_cast<size_t>(Production->GetMaxQueueSize()) || Mode->GetGold() < Stats->Cost) {
-            mPlacementReason = Mode->GetGold() < Stats->Cost ? "NO GOLD" : "FULL";
+        if (!Production->TryQueueUnit(static_cast<Int32>(Index))) {
+            mPlacementReason = static_cast<Int32>(Production->GetQueue().size()) >= Production->GetMaxQueueSize() ? "FULL" : "NO GOLD";
             return false;
         }
-        BeginPlacing(nullptr, Stats->Cost);
-        mTrainingIndex = static_cast<Int32>(Index);
-        mFootprint = Stats->Footprint;
+        mPlacementReason.clear();
         return true;
-    }
-
-    bool ATDPlayerController::BeginReadyPlacement(bool Active) {
-        const auto* Base{ProductionBase(this)};
-        const auto* Production{Base ? Base->GetProductionComponent() : nullptr};
-        if (!Active || !Production || Production->GetQueue().empty() || Production->GetQueue().front().Remaining > 0) {
-            return false;
-        }
-        const auto& Order{Production->GetQueue().front()};
-        const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
-        if (!Stats) {
-            return false;
-        }
-        BeginPlacing(nullptr, 0);
-        mTrainingIndex = Order.UnitIndex;
-        mFootprint = Stats->Footprint;
-        mReadyOrderId = Order.Id;
-        return true;
-    }
-
-    void ATDPlayerController::FinishReadyPlacement(Uint32 OrderId) {
-        if (OrderId != 0 && mReadyOrderId == OrderId) {
-            CancelPlacing();
-        }
     }
 
     TowerDefense::ATDPlayerController::ATDPlayerController() {
@@ -423,40 +396,9 @@ namespace TowerDefense {
 
         const FVector Anchor{Cell.x, Cell.y, Cell.z};
         FVector Center;
-        if (!ResolveDeployment(Anchor, mFootprint, mTrainingIndex < 0, Center, mPlacementReason)) {
+        if (!ResolveDeployment(Anchor, 1, true, Center, mPlacementReason)) {
             UpdateTowerPreview(nullptr, false);
             return false;
-        }
-        if (mTrainingIndex >= 0) {
-            UpdateTowerPreview(nullptr, false);
-            auto* Base{ProductionBase(this)};
-            auto* Production{Base ? Base->GetProductionComponent() : nullptr};
-            if (!Production) {
-                mPlacementReason = "BLOCKED";
-                return false;
-            }
-            const auto& Queue{Production->GetQueue()};
-            if (mReadyOrderId && (Queue.empty() || Queue.front().Id != mReadyOrderId)) {
-                CancelPlacing();
-                return false;
-            }
-            if (!mReadyOrderId && static_cast<Int32>(Queue.size()) >= Production->GetMaxQueueSize()) {
-                mPlacementReason = "FULL";
-                return false;
-            }
-            if (Mode->GetGold() < mPlacingCost) {
-                mPlacementReason = "NO GOLD";
-                return false;
-            }
-            if (Cell.w == 0) {
-                return true;
-            }
-            if (!(mReadyOrderId ? Production->RetargetReady(mReadyOrderId, Anchor) : Production->TryQueueUnit(mTrainingIndex, Anchor))) {
-                mPlacementReason = "BLOCKED";
-                return false;
-            }
-            CancelPlacing();
-            return true;
         }
         const bool Placeable{Mode->CanPlaceTower(mPlacingTowerClass, mPlacingCost, Center, mPlacementReason)};
         // 놓을 수 없는 칸이어도 모양은 빨갛게 보여 줘, 어떤 타워를 어디에 놓으려는지 알 수 있게 합니다.
@@ -478,9 +420,6 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDPlayerController::CancelPlacing() {
-        mReadyOrderId = 0;
-        mTrainingIndex = -1;
-        mFootprint = 1;
         mInputState = TowerDefense::EInputState::Default;
         mPlacingTowerClass = nullptr;
         mPlacingCost = -1;

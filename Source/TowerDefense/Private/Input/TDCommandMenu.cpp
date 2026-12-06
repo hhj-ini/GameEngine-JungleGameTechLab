@@ -313,7 +313,7 @@ namespace TowerDefense {
         case P::Help:
             title = "FIELD GUIDE";
             body = "아군을 클릭하거나 드래그해 선택하세요.\n땅을 우클릭하면 이동하고 적을 우클릭하면 공격합니다.\n"
-                   "본진에서 생산 목록을 열어 병종을 고르세요.\n유닛이나 타워를 고른 뒤 빈칸을 클릭하세요.\n우클릭하면 배치를 취소합니다.";
+                   "생산 목록 [X]에서 유닛을 누르면 본진에서 생산합니다.\n타워를 고른 뒤 빈칸을 클릭하면 건설합니다.\n우클릭하면 건설을 취소합니다.";
             row(mMenu == P::Intro ? A::Continue : A::Back, mMenu == P::Intro ? "START BATTLE" : "BACK");
             break;
         case P::Pause:

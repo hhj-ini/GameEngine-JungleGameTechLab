@@ -681,7 +681,7 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::LayoutCommandCost(const Core::FString& Prefix, const Core::FString& Price) {
         const auto* Button{FindWidget(Prefix == "Action" ? "BuildingAction" : Prefix + "Button")};
-        SetCommandPriceRow(Prefix, Price, Button);
+        SetCommandPriceRow(Prefix, Price, Button, Price == "LOCK");
         if (!Button) return;
         const bool HasPrice{!Price.empty()};
         const auto Rect{Button->ComputeRect({})};
@@ -703,9 +703,8 @@ namespace TowerDefense {
             Label->SetOffsets(Rect.mX, Rect.mY + (HasPrice ? 24.f : 33.f), Rect.mWidth, 12.f);
     }
 
-    void ATDBattlefieldHUD::SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button) {
+    void ATDBattlefieldHUD::SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button, bool Muted) {
         SetWidgetText(Prefix + "Price", Price);
-        const bool Full{Price == "FULL"};
         const bool Shortfall{Price.starts_with("NEED ")};
         const bool HasCoin{!Price.empty() && Price.front() >= '0' && Price.front() <= '9'};
         ShowDecoration(Prefix + "Coin", HasCoin);
@@ -713,7 +712,7 @@ namespace TowerDefense {
         const auto Rect{Button->ComputeRect({})};
         const float CenterX{Rect.mX + Rect.mWidth * .5f};
         if (auto* Label{FindWidget(Prefix + "Price")}) {
-            TintCommandPart(Label, Shortfall ? HUDPalette::Alert : (Full ? HUDPalette::Sub : HUDPalette::Ink));
+            TintCommandPart(Label, Shortfall ? HUDPalette::Alert : (Muted ? HUDPalette::Sub : HUDPalette::Ink));
             // Bebas Neue digits share a 0.4 em advance in the bundled atlas.
             const float Advance{5.6f * static_cast<float>(Price.size())};
             constexpr float CoinSize{11.f}, Gap{2.f};
@@ -1731,9 +1730,10 @@ namespace TowerDefense {
         } else if (Button == mCommandButtons[2].Get()) {
             const auto Line{mActionInfo.find('\n')};
             Title = mActionInfo.substr(0, Line);
-            Detail = mActionIcon == "Upgrade" ? "타워를 한 단계 강화합니다." : "병종을 고른 뒤 배치할 빈칸을 클릭하세요.";
+            Detail = mActionIcon == "Upgrade" ? "타워를 한 단계 강화합니다." : "유닛을 누르면 본진에서 생산합니다.";
+            if (mActionIcon == "Train") Key = "X";
             if (Line != Core::FString::npos) {
-                Detail += "  " + mActionInfo.substr(Line + 1);
+                Detail += "\n" + mActionInfo.substr(Line + 1);
             }
             if (!mActionEnabled) {
                 Detail = mActionInfo == "MAX" ? "이 타워는 최고 단계입니다." : "강화에 필요한 골드가 부족합니다.";

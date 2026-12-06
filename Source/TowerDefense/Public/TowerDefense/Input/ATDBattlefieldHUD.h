@@ -188,7 +188,7 @@ namespace TowerDefense {
         bool SetGoldText(const Core::FString& Text);
         bool SetBuildPrice(const Core::FString& Text);
         void LayoutCommandCost(const Core::FString& Prefix, const Core::FString& Price);
-        void SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button);
+        void SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button, bool Muted = false);
         bool SetActionPrice(const Core::FString& Text);
         bool SetActionIcon(const Core::FString& Name);
         bool SetTowerSelected(bool Selected);
@@ -209,7 +209,7 @@ namespace TowerDefense {
         bool mTrainMenu{};
         std::array<Uint32, 5> mDisplayedOrders{};
         Uint32 mPressedOrder{};
-        Int32 mRosterMask{-1};
+        bool mRosterVisible{};
         Int32 mRosterGold{-1};
         Int32 mRosterQueueCount{-1};
         CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};

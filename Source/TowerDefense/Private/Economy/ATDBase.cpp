@@ -153,7 +153,7 @@ namespace TowerDefense {
 
         // HUD가 매 프레임 남은 시간을 읽으므로 매 Tick 갱신합니다.
         const Core::TArray<TowerDefense::FProductionOrder>& Queue{ Production->GetQueue() };
-        Building->SetProductionQueue(static_cast<Int32>(Queue.size()), Queue.empty() ? 0.0f : Queue.front().Remaining);
+        Building->SetProductionQueue(static_cast<Int32>(Queue.size()), Production->GetMaxQueueSize(), Queue.empty() ? 0.0f : Queue.front().Remaining);
 
         if (Queue.empty()) {
             Building->SetProductionFront({}, 0.0f);

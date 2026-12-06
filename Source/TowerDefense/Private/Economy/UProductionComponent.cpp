@@ -57,14 +57,15 @@ namespace TowerDefense {
         auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetOwner()->GetWorld()->GetFirstPlayerController())};
         const auto* Stats{Balance::FindProducibleUnit(Front.UnitIndex)};
         FVector Ground;
-        if (!Controller || !Stats || !Controller->FindDeployment(Front.Anchor, Stats->Footprint, Ground)) {
+        // 본진 출구가 막히면 같은 구역에서 가장 가까운 빈칸을 찾는다.
+        const FVector Exit{GetOwner()->GetActorLocation() + mSpawnOffset};
+        if (!Controller || !Stats || !Controller->FindDeployment(Exit, Stats->Footprint, Ground)) {
             mRetryRemaining = 0.25f;
             return;
         }
         mRetryRemaining = 0;
         const TowerDefense::FProductionOrder Order{ Front };
         mQueue.erase(mQueue.begin());
-        Controller->FinishReadyPlacement(Order.Id);
 
         if (Engine::AActor* Unit{SpawnUnit(Order, Ground)})
         {
@@ -79,7 +80,7 @@ namespace TowerDefense {
         mOnQueueChanged.Broadcast();
     }
 
-    bool UProductionComponent::TryQueueUnit(Int32 UnitIndex, const FVector& Anchor) {
+    bool UProductionComponent::TryQueueUnit(Int32 UnitIndex) {
         const auto* Stats{Balance::FindProducibleUnit(UnitIndex)};
         if (!Stats || static_cast<Int32>(mQueue.size()) >= mMaxQueueSize) {
             return false;
@@ -91,18 +92,9 @@ namespace TowerDefense {
             return false;
         }
 
-        mQueue.push_back({ATDUnit::StaticClass(), Stats->Cost, Stats->BuildTime, Stats->BuildTime, Stats->TemplateName, Anchor, UnitIndex, ++mLastOrderId});
+        mQueue.push_back({ATDUnit::StaticClass(), Stats->Cost, Stats->BuildTime, Stats->BuildTime, Stats->TemplateName, UnitIndex, ++mLastOrderId});
         mOnQueueChanged.Broadcast();
 
-        return true;
-    }
-
-    bool UProductionComponent::RetargetReady(Uint32 Id, const FVector& Anchor) {
-        if (mQueue.empty() || mQueue.front().Id != Id || mQueue.front().Remaining > 0) {
-            return false;
-        }
-        mQueue.front().Anchor = Anchor;
-        mRetryRemaining = 0;
         return true;
     }
 
@@ -117,9 +109,6 @@ namespace TowerDefense {
 
         if (Index == 0) {
             mRetryRemaining = 0;
-        }
-        if (auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetOwner()->GetWorld()->GetFirstPlayerController())}) {
-            Controller->FinishReadyPlacement(Order.Id);
         }
         Mode->AddGold(Order.Cost);
 
