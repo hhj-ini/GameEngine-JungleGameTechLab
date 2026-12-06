@@ -318,6 +318,7 @@ namespace TowerDefense {
     void ATDCoach::BeginPlay() {
         ATDUnit::BeginPlay();
         if (IsSpawnTemplate()) return;
+        FitAttackAnimationToCooldown();
         GetMesh()->SetAlwaysUpdatePose(true);
         mAuraEffect = AddEffect(*this, "CoachAura", "Particles/CoachAura.masset");
         if (auto* aura = mAuraEffect.Get()) {
@@ -471,6 +472,7 @@ namespace TowerDefense {
     void ATDTrainee::BeginPlay() {
         ATDUnit::BeginPlay();
         if (IsSpawnTemplate()) return;
+        FitAttackAnimationToCooldown();
         // 선배치 유닛과 생산 유닛 모두 확정된 메시에서 카드 정보를 가져온다.
         for (const auto& lab : TraineeLabs) {
             if (GetMesh()->GetMeshPath() != Core::FString(lab.Mesh) + ".masset") continue;

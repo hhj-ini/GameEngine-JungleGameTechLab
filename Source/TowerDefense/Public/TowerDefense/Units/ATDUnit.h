@@ -135,6 +135,7 @@ namespace TowerDefense {
          */
         void FaceTarget(const Engine::AActor& Target);
         virtual void PlayAttackMotion(TowerDefense::UAttackComponent& Attack);
+        void FitAttackAnimationToCooldown();
 
     public:
         /** @brief 던지는 공격의 겉모습입니다. ATDLobProjectile이 날아갈 때 읽습니다. */
@@ -418,6 +419,7 @@ namespace TowerDefense {
         float mQuestionStunRemaining{};
         ECoachMark mStunMark{ECoachMark::Question};
         bool mInCoachAura{};
+        float mMinimumAttackClipRate{};
         float mCoachEntryTime{};
         void UpdateCoachAura(float DeltaTime);
         void UpdateAttackClipRate();

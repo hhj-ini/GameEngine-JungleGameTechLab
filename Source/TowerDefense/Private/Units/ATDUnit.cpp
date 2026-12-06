@@ -386,10 +386,20 @@ namespace TowerDefense {
         return mInCoachAura ? Balance::CoachAuraAttackRate : 1.0f;
     }
 
+    void ATDUnit::FitAttackAnimationToCooldown() {
+        const auto* Attack = mAttack.Get();
+        if (!Attack || Attack->GetCooldown() <= 0.f) return;
+        if (const auto* Clip = LoadAnimation(mAttackAnimation)) {
+            // 공유 동작의 끝을 기다리느라 다음 공격이 늦어지지 않도록 유닛별 재생 속도를 구한다.
+            mMinimumAttackClipRate = static_cast<float>(Clip->GetPlayLength()) / Attack->GetCooldown();
+        }
+    }
+
     void ATDUnit::UpdateAttackClipRate() {
         auto* Mesh{GetMesh()};
         if (auto* Player{CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance())}) {
-            Player->SetPlayRate(Mesh->GetPlayRate() * GetBasicAttackRate());
+            const float Rate = std::max(Mesh->GetPlayRate(), mMinimumAttackClipRate);
+            Player->SetPlayRate(Rate * GetBasicAttackRate());
         }
     }
 
@@ -1855,7 +1865,7 @@ namespace TowerDefense {
             return;
         }
         PlayOneShot(mAttackAnimation);
-        if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
+        if (mOneShotPlaying && (mInCoachAura || mMinimumAttackClipRate > 0.f)) UpdateAttackClipRate();
         BeginAttackFlourish();
     }
 
