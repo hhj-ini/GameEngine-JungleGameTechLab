@@ -62,7 +62,9 @@ namespace Engine {
 
 	private:
 		FQuat ComputeNextRotation(const FQuat& CurrentRotation, const FVector& HorizontalVelocity, float DeltaTime) const;
+		FVector ComputeWalkingVelocity(float DeltaTime, const FVector& InputVector) const;
 		void SimulateWalking(float DeltaTime, const FVector& InputVector);
+		void SimulateNavWalking(float DeltaTime, const FVector& InputVector);
 		void SimulateFalling(float DeltaTime, const FVector& InputVector);
 		void SimulateFlying(float DeltaTime, const FVector& InputVector);
 
