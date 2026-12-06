@@ -1,6 +1,6 @@
 # 올스타 유닛 사운드 원본
 
-담당 범위(교육생 3종, 코치, AI 로고 3종, 크롬 공룡)의 소리 원본과 후보를 모아 둔 곳이다. 게임이 읽는 파일은 여기서 골라 다듬은 뒤 `Content/Audio/Units/<유닛>/`에 넣는다. UI 효과음은 `Content/Audio/UI/`에 둔다.
+담당 범위(정글러 3종, 코치, AI 로고 3종, 크롬 공룡)의 소리 원본과 후보를 모아 둔 곳이다. 게임이 읽는 파일은 여기서 골라 다듬은 뒤 `Content/Audio/Units/<유닛>/`에 넣는다. UI 효과음은 `Content/Audio/UI/`에 둔다.
 
 ## 게임에 넣는 파일 규격
 
@@ -18,7 +18,7 @@ Chromium `components/neterror/resources/sounds`에서 받았다. 원본 이름�
 | 파일 | 원작에서 | 이 게임에서 |
 |---|---|---|
 | `button-press.ogg` | 점프 | 돌진 도약 |
-| `hit.ogg` | 충돌 | 교육생을 밀칠 때 |
+| `hit.ogg` | 충돌 | 정글러를 밀칠 때 |
 | `score-reached.ogg` | 100점 도달 | 돌진 예고 |
 
 ## 후보 (`Candidates`)
@@ -89,7 +89,7 @@ UI 소리는 `Content/Audio/UI/`에 둔다. 예전 임시 `Confirm.wav`, `Denied
 
 | 폴더 | 이벤트 | 후보 |
 |---|---|---|
-| `Trainee_KeyHit` | 교육생 키보드 명중 | 카세트 버튼 3종, 타자기 스페이스, Kenney 클릭 3종 |
+| `Trainee_KeyHit` | 정글러 키보드 명중 | 카세트 버튼 3종, 타자기 스페이스, Kenney 클릭 3종 |
 | `Trainee_KeycapRattle` | 키캡이 튀는 꼬리음 | 카세트 덜컹임, Kenney 플라스틱·가벼운 충돌 |
 | `LunchBell` | 점심 종 | 딩동댕 종 2종(출처 미상), 레트로 벨 |
 | `Coach_QuestionLaunch` | 물음표 발사 | Kenney `question` 3종 |
@@ -121,9 +121,9 @@ UI 소리는 `Content/Audio/UI/`에 둔다. 예전 임시 `Confirm.wav`, `Denied
 
 예전 임시 소리 `Content/Audio/KeyboardHit.wav`(Kenney `impactWood_light_000`과 `click_002`를 섞은 0.17초 샘플), `CoachQuestionPop.wav`, `GeminiDing.wav`·`GeminiRing.wav`(330Hz·494Hz 사인파), `ClaudeStroke.wav`는 위 표의 소리로 바뀌어 더 이상 재생하지 않는다. 코치의 “왜요?”는 손짓과 물음표로 표시하고 발사 순간에 `Coach_QuestionLaunch`를 낸다.
 
-교육생은 전장 유닛이나 병력판 카드를 직접 클릭하면 자기 랩의 녹음 파일 중 하나를 재생한다. 번호 순으로 대응하는 대사는 다음과 같다.
+정글러는 전장 유닛이나 병력판 카드를 직접 클릭하면 자기 랩의 녹음 파일 중 하나를 재생한다. 번호 순으로 대응하는 대사는 다음과 같다.
 
-| 교육생 음성 이벤트 | 대사 |
+| 정글러 음성 이벤트 | 대사 |
 |---|---|
 | `GameLab_Select_01~03` | 게임? / 게임 하러 오세요 / 게임 최고 |
 | `SWAI_Select_01~04` | 밥? / 밥 먹으러 가자 / 밥 먹을 시간이다 / 밥 먹자 |

@@ -510,9 +510,6 @@ namespace TowerDefense {
 
     // 생산 버튼과 선택 카드의 짧은 이름은 유지하고 참전 배너에만 별칭을 씁니다.
     static Core::FString FighterBannerName(const Core::FString& name) {
-        if (name == "SW-AI랩 교육생") return "정글러: SW-AI Lab";
-        if (name == "게임테크랩 교육생") return "정글러: Game Tech Lab";
-        if (name == "게임랩 교육생") return "정글러: Game Lab";
         if (name == "페페") return "개구리 페페";
         if (name == "오이이아 고양이") return "OIIA 고양이";
         if (name == "히토리") return "고토 히토리";
@@ -522,7 +519,7 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::OnAllyProduced(Engine::AActor* unit) {
-        // 교육생의 소속은 생산이 끝난 뒤 카드 이름으로 구분할 수 있습니다.
+        // 정글러의 소속은 생산이 끝난 뒤 카드 이름으로 구분할 수 있습니다.
         for (const auto& part : unit->GetComponents()) {
             const auto* command = CoreUObject::Cast<UCommandableComponent>(part.get());
             if (!command) continue;
