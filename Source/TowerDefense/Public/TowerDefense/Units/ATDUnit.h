@@ -169,7 +169,8 @@ namespace TowerDefense {
         TowerDefense::UAttackComponent* GetAttackComponent() const;
         Engine::AActor* GetValidTarget() const;
         virtual void OnQuestionStun() {}
-        virtual bool UsesBasicAttack() const { return true; }
+        virtual bool CanAcquireTarget() const { return true; }
+        virtual void HandleAnimNotify(const Core::FString& Name);
 
     private:
         /**
@@ -329,11 +330,6 @@ namespace TowerDefense {
 
         /** @brief 띄운 스킬 파티클의 남은 시간을 줄이고, 다 된 것은 지웁니다. Clear면 남은 시간과 상관없이 모두 지웁니다. */
         void UpdateSkillEffects(float DeltaTime, bool Clear = false);
-
-        /**
-         * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
-         */
-        virtual void HandleAnimNotify(const Core::FString& Name);
 
         /**
          * @brief 피해를 받으면 피격 애니를 한 번 재생합니다.

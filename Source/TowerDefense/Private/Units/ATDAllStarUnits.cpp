@@ -365,16 +365,12 @@ namespace TowerDefense {
         ATDUnit::HandleCommand({ECommandType::Stop, {}, {}});
         FaceTarget(*target);
         mQuestionTarget = target;
-        mQuestionCooldown = 4.0f;
+        mQuestionCooldown = Balance::CoachQuestionCooldown;
         PlayOneShot("Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Why.masset");
         return true;
     }
 
     void ATDCoach::HandleCommand(const FUnitCommand& command) {
-        if (command.Type == ECommandType::Attack) {
-            TryAsk(CoreUObject::Cast<ATDUnit>(command.Target.Get()));
-            return;
-        }
         mQuestionTarget = {};
         ATDUnit::HandleCommand(command);
     }
@@ -383,13 +379,16 @@ namespace TowerDefense {
         ATDUnit::Tick(dt);
         if (GetState() == EUnitState::Dead && mAuraRange.Get()) ShowAuraRange(false);
         mQuestionCooldown = std::max(0.0f, mQuestionCooldown - dt);
-        if (GetState() == EUnitState::Dead || IsQuestionStunned()) {
+        if (GetState() == EUnitState::Dead || IsQuestionStunned() || mQuestionCooldown <= 0) {
             mQuestionTarget = {};
         }
     }
 
     void ATDCoach::HandleAnimNotify(const Core::FString& name) {
-        if (name != "AskRelease") return;
+        if (name != "AskRelease") {
+            ATDUnit::HandleAnimNotify(name);
+            return;
+        }
         auto* target = mQuestionTarget.Get();
         mQuestionTarget = {};
         if (!target || target->IsPendingDestroy() || target->GetState() == EUnitState::Dead ||

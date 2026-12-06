@@ -2020,7 +2020,8 @@ namespace TowerDefense {
             BuildTooltip(mBuffBuildInfo, mBuffBuildLock, mBuffBuildEnabled, "주변 아군 유닛과 타워의 공격력을 높입니다.\n강화하면 효과와 범위가 커집니다.");
         } else if (Button == mCommandButtons[QuestionButtonIndex].Get()) {
             Title = CoachSkillName;
-            Detail = "7m 안의 적 유닛을 1초간 기절시킵니다.\n적 우클릭으로도 시전 / 건물 제외\n재사용 4초 / 조준 중 우클릭 취소";
+            Detail = std::format("{:g}m 안의 적 유닛을 {:g}초간 기절시킵니다.\nQ 후 적 유닛 좌클릭 / 건물 제외\n재사용 {:g}초 / 조준 중 우클릭 취소",
+                                 ATDCoach::QuestionRange, Balance::CoachQuestionStunSeconds, Balance::CoachQuestionCooldown);
             Key = "Q";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;

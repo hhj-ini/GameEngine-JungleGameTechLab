@@ -98,6 +98,9 @@ namespace TowerDefense {
         bool PreviewQuestion(const CoreUObject::TObjectRef<Engine::AActor>& Target);
         UPROPERTY(Transient, Setter = PreviewQuestion, Meta = (LuaWritable = "true"))
         CoreUObject::TObjectRef<Engine::AActor> mQuestionPreview{};
+        bool TryIssueQuestion(const CoreUObject::TObjectRef<Engine::AActor>& Target);
+        UPROPERTY(Transient, Setter = TryIssueQuestion, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mQuestionTarget{};
 
         /** @brief Lua에서 받은 목적지를 Move 명령으로 전달합니다. 같은 지점도 클릭마다 다시 보냅니다. */
         bool TryIssueMove(const FVector& Destination);

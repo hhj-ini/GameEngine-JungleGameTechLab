@@ -507,7 +507,7 @@ local function handleTargeting(selected, command)
                 local issued = 0
                 for _, unit in pairs(selected) do
                     if kind == "Attack" and unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand")
-                        and unit.command:SetActorProperty("AttackTarget", target) then issued = issued + 1 end
+                        and unit.command:SetActorProperty("QuestionTarget", target) then issued = issued + 1 end
                 end
                 if issued == 0 then
                     questionHint = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")

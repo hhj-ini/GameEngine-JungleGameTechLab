@@ -120,7 +120,7 @@ namespace TowerDefense {
          */
         TowerDefense::UHealthComponent* GetBase(TowerDefense::ETeam Team) const;
 
-        bool HasCoachAuraAt(const FVector& Position) const;
+        bool HasCoachAuraAt(const FVector& Position, const TowerDefense::UHealthComponent* Recipient) const;
 
         /** @brief 전투 대상 목록입니다. UHealthComponent가 BeginPlay/EndPlay에서 스스로 등록·해제합니다. */
         void RegisterCombatant(TowerDefense::UHealthComponent* Health);

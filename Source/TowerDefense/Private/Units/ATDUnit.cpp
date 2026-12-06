@@ -405,9 +405,9 @@ namespace TowerDefense {
 
     void ATDUnit::UpdateCoachAura(float DeltaTime) {
         const auto* Health{mHealth.Get()};
-        if (!Health || !UsesBasicAttack() || !mAttack.Get()) return;
+        if (!Health || !mAttack.Get()) return;
         const auto* Mode{Health->GetTeam() == ETeam::Ally && !Health->IsDead() ? ATDGameMode::Get(this) : nullptr};
-        const bool Inside{Mode && Mode->HasCoachAuraAt(GetActorLocation())};
+        const bool Inside{Mode && Mode->HasCoachAuraAt(GetActorLocation(), Health)};
         mCoachEntryTime = std::max(0.0f, mCoachEntryTime - DeltaTime);
         if (Inside == mInCoachAura) return;
         mInCoachAura = Inside;
@@ -423,7 +423,7 @@ namespace TowerDefense {
     void ATDUnit::ApplyQuestionStun(ECoachMark mark) {
         if (IsSpawnTemplate() || GetState() == EUnitState::Dead) return;
         mStunMark = mark;
-        mQuestionStunRemaining = 1.0f;
+        mQuestionStunRemaining = Balance::CoachQuestionStunSeconds;
         mCastingSkill = false;
         if (mMovementProvider) mMovementProvider->Stop(*this);
         ConsumeMovementInputVector();
@@ -1949,7 +1949,7 @@ namespace TowerDefense {
     }
 
     bool TowerDefense::ATDUnit::TryAcquireTarget() {
-        if (!UsesBasicAttack()) return false;
+        if (!CanAcquireTarget()) return false;
         const Core::FScopedStatTimer Timer{gStatAcquire};
         const TowerDefense::UHealthComponent* Health{mHealth.Get()};
 

@@ -20,6 +20,8 @@ namespace TowerDefense::Balance
 
     inline constexpr float CoachAuraRadius{5.0f};
     inline constexpr float CoachAuraAttackRate{1.25f};
+    inline constexpr float CoachQuestionStunSeconds{2.0f};
+    inline constexpr float CoachQuestionCooldown{4.0f};
 
     inline constexpr Int32 TowerBuildCost{ 100 };
 
@@ -236,7 +238,7 @@ namespace TowerDefense::Balance
         { "포도",     "AllyGrapeTemplate", "공격한 대상 주변까지 피해",    120, 8.0f,  1, "UI/Icons/Grape.png", "UI/Portraits/Grape.png", EArmyTier::Medium },
         { "오이이아 고양이", "AllyCatTemplate", "빠르게 접근해 연속 공격", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Portraits/Cat.png", EArmyTier::Medium, "오이이아" },
         { "히토리",   "AllyHitoriTemplate", "높은 체력으로 전선 돌파",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Portraits/AnimalHitori.png", EArmyTier::Heavy },
-        { "코치",   "CoachTemplate", "기본 공격 없음 / Q로 적 기절", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
+        { "코치",   "CoachTemplate", "근접 공격 / Q로 적 기절", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
         { "마카우",   "AllyMacawTemplate", "긴 사거리와 강한 광역 공격", 200, 12.0f, 2, "UI/Portraits/Macaw.png", "UI/Portraits/Macaw.png", EArmyTier::Heavy },
     } };
 
