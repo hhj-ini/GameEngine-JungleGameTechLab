@@ -26,6 +26,8 @@ namespace Engine {
 
 namespace TowerDefense {
 
+    class UProductionComponent;
+
     UCLASS()
     class ATDBattlefieldHUD : public Engine::AGameHUD {
         GENERATED_BODY()
@@ -85,7 +87,8 @@ namespace TowerDefense {
             float Remaining{};
         };
         FFighterBanner mAllyBanner{}, mEnemyBanner{};
-        void OnFighterGoldChanged(Int32 Gold);
+        CoreUObject::TObjectRef<UProductionComponent> mBannerProduction{};
+        void OnAllyProduced(Engine::AActor* Unit);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
         static const char* FindCombatIcon(const Engine::AActor& Actor);
         void UpdateFighterBanner(FFighterBanner& Banner, float DeltaTime, float EntryOffset);

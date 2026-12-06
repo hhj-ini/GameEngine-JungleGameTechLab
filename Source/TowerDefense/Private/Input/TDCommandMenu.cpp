@@ -17,6 +17,7 @@
 #include "Engine/UWorld.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
+#include "TowerDefense/Input/UCommandableComponent.h"
 
 #include <algorithm>
 #include <chrono>
@@ -184,11 +185,7 @@ namespace TowerDefense {
         InitializeUnitSounds();
         OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
         if (auto* mode = ATDGameMode::Get(this)) {
-            for (const auto& unit : Balance::ProducibleUnits) {
-                if (mode->GetGold() >= unit.Cost) mAllyBanner.Seen.insert(unit.TemplateName);
-            }
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
-            mode->GetOnGoldChanged().AddDynamic(this, &ATDBattlefieldHUD::OnFighterGoldChanged);
             mode->GetOnEnemySummoned().AddDynamic(this, &ATDBattlefieldHUD::OnEnemySummoned);
         }
         LoadPreferences();
@@ -208,9 +205,6 @@ namespace TowerDefense {
         mMenu = page;
         for (auto* banner : {mAllyBanner.Widget.Get(), mEnemyBanner.Widget.Get()}) {
             if (banner) banner->SetVisibility(ESlateVisibility::Collapsed);
-        }
-        if (page == EMenu::Battle) {
-            if (auto* mode = ATDGameMode::Get(this)) OnFighterGoldChanged(mode->GetGold());
         }
         mMenuOpenedAt = Seconds();
         mMenuError.clear();
@@ -514,10 +508,32 @@ namespace TowerDefense {
         if (HasResultScreen() && mCommandSounds) mCommandSounds->Play(victory ? L"Victory" : L"Defeat", mPreferences.Effects, ETDSoundKind::Warning);
     }
 
-    void ATDBattlefieldHUD::OnFighterGoldChanged(Int32 gold) {
-        for (const auto& unit : Balance::ProducibleUnits) {
-            if (gold >= unit.Cost && mAllyBanner.Seen.insert(unit.TemplateName).second)
-                mAllyBanner.Pending.push_back({unit.DisplayName, unit.Icon});
+    // 생산 버튼과 선택 카드의 짧은 이름은 유지하고 참전 배너에만 별칭을 씁니다.
+    static Core::FString FighterBannerName(const Core::FString& name) {
+        if (name == "SW-AI랩 교육생") return "정글러: SW-AI Lab";
+        if (name == "게임테크랩 교육생") return "정글러: Game Tech Lab";
+        if (name == "게임랩 교육생") return "정글러: Game Lab";
+        if (name == "페페") return "개구리 페페";
+        if (name == "오이이아 고양이") return "OIIA 고양이";
+        if (name == "히토리") return "고토 히토리";
+        if (name == "코치") return "신원미상의 코치";
+        if (name == "크롬 공룡") return "Chrome Dino";
+        return name;
+    }
+
+    void ATDBattlefieldHUD::OnAllyProduced(Engine::AActor* unit) {
+        // 교육생의 소속은 생산이 끝난 뒤 카드 이름으로 구분할 수 있습니다.
+        for (const auto& part : unit->GetComponents()) {
+            const auto* command = CoreUObject::Cast<UCommandableComponent>(part.get());
+            if (!command) continue;
+            const auto& name = command->GetCardName();
+            if (!mAllyBanner.Seen.insert(name).second) return;
+            for (const auto& kind : Balance::ProducibleUnits) {
+                if (command->GetUnitName() == kind.DisplayName) {
+                    mAllyBanner.Pending.push_back({FighterBannerName(name), kind.Icon});
+                    return;
+                }
+            }
         }
     }
 
@@ -525,7 +541,7 @@ namespace TowerDefense {
         if (!mEnemyBanner.Seen.insert(templateName).second) return;
         const auto* actor = GetWorld()->FindActor(templateName);
         const char* icon = actor ? FindCombatIcon(*actor) : nullptr;
-        mEnemyBanner.Pending.push_back({displayName, icon ? icon : "UI/Icons/HeavyInfantry.png"});
+        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), icon ? icon : "UI/Icons/HeavyInfantry.png"});
     }
 
     void ATDBattlefieldHUD::UpdateFighterBanner(FFighterBanner& banner, float deltaTime, float entryOffset) {

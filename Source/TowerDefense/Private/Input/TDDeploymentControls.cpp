@@ -136,7 +136,13 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::RefreshDeploymentControls() {
         const auto* Mode{ATDGameMode::Get(this)};
-        const auto* Production{HUDProduction(Mode)};
+        auto* Production{HUDProduction(Mode)};
+        // HUD가 먼저 시작된 경우에도 본진이 등록되면 생산 완료 알림을 한 번만 연결합니다.
+        if (mBannerProduction.Get() != Production) {
+            if (auto* Previous{mBannerProduction.Get()}) Previous->GetOnUnitProduced().RemoveAll(this);
+            mBannerProduction = CoreUObject::MakeObjectRef(Production);
+            if (Production) Production->GetOnUnitProduced().AddDynamic(this, &ATDBattlefieldHUD::OnAllyProduced);
+        }
         const auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetWorld()->GetFirstPlayerController())};
         const auto* Queue{Production && !Mode->IsGameOver() ? &Production->GetQueue() : nullptr};
         const Int32 Count{Queue ? static_cast<Int32>(Queue->size()) : 0};
