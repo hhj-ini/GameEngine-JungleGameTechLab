@@ -74,6 +74,11 @@ namespace TowerDefense {
         bool ResolveDeployment(const FVector& Anchor, Int32 Footprint, bool Tower, FVector& Center, Core::FString& Reason) const;
         bool FindDeployment(const FVector& Anchor, Int32 Footprint, FVector& Center) const;
         const FVector4& GetDeploymentZone() const { return mDeploymentZone; }
+        /**
+         * @brief 타워를 고정 배치 구역 대신 아군 시야 안에 짓는지입니다. 전장의 안개가 켜져 있을 때만 true입니다.
+         * @details 안개가 없는 맵이나 안개를 끈 개발자 모드에서는 예전처럼 배치 구역(DeploymentZone) 안에만 짓습니다.
+         */
+        bool UsesVisionPlacement() const;
         float GetGridCellSize() const { return mGridCellSize; }
         /** @brief 미리보기와 확정 시 같은 셀 중심을 사용합니다. W가 1이면 설치를 요청합니다. */
         bool UpdatePlacement(const FVector4& Cell);
