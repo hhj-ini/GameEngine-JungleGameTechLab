@@ -153,6 +153,7 @@ namespace TowerDefense {
             OutDrawList.AddSolidRect({Rect.mX + Rect.mWidth - Width, Rect.mY, Width, Rect.mHeight}, HUDPalette::Mint, Layer);
         }
         DrawArmySlotAccents(OutDrawList, LayoutSize);
+        DrawBattleUpdates(OutDrawList, LayoutSize);
         DrawCommandTooltip(OutDrawList, LayoutSize);
         OutDrawList.ScaleCommandsFrom(First, Scale);
 
@@ -1474,6 +1475,65 @@ namespace TowerDefense {
         return true;
     }
 
+    bool ATDBattlefieldHUD::SetControlGroup(const FVector4& Value) {
+        const int key = static_cast<int>(Value.x);
+        if (key < 0 || key > 9 || Value.y < 0) return false;
+        mGroupSizes[key] = static_cast<int>(Value.y);
+        return true;
+    }
+
+    // 0~9는 부대 번호, 10은 본진 경고. 그리기와 클릭에 같은 논리 좌표를 쓴다.
+    Engine::FWidgetRect ATDBattlefieldHUD::BattleUpdateRect(int Key, const FVector2& Size) const {
+        const auto* map = mMinimapFrame.Get();
+        if (!map || !map->IsRendered()) return {};
+        const auto frame = map->ComputeRect({0, 0, Size.x, Size.y});
+        if (Key == 10) {
+            const auto* mode = ATDGameMode::Get(this);
+            if (mode && GetWorld()->GetTimeSeconds() - mode->GetLastBaseHitTime() < 4.f)
+                return {frame.mX, frame.mY - 32.f, frame.mWidth, 28};
+            return {};
+        }
+        if (!mGroupSizes[Key]) return {};
+        const float pitch = std::min(65.f, (Size.x - 540.f) / 10.f);
+        int preceding = 0;
+        for (int i = 1; i < (Key ? Key : 10); ++i)
+            if (mGroupSizes[i]) ++preceding;
+        return {frame.mX + frame.mWidth + 10.f + pitch * preceding, frame.mY - 32.f, pitch - 4.f, 28};
+    }
+
+    int ATDBattlefieldHUD::BattleUpdateAt(const FVector2& Position, const FVector2& Size) const {
+        for (int key = 0; key <= 10; ++key) {
+            if (key < 10 && !mGroupSizes[key]) continue;
+            const auto rect = BattleUpdateRect(key, Size);
+            if (rect.mWidth > 0 && rect.Contains(Position.x, Position.y)) return key;
+        }
+        return -1;
+    }
+
+    void ATDBattlefieldHUD::DrawBattleUpdates(Engine::FWidgetDrawList& List, const FVector2& Size) const {
+        using H = Engine::EWidgetHorizontalAlignment;
+        using V = Engine::EWidgetVerticalAlignment;
+        for (int key = 0; key < 10; ++key) {
+            if (!mGroupSizes[key]) continue;
+            const auto box = BattleUpdateRect(key, Size);
+            if (box.mWidth <= 0) continue;
+            List.AddSolidRect(box, HUDPalette::Frame, 3);
+            const Engine::FWidgetRect cap{box.mX + 3, box.mY + 3, 21, 22};
+            List.AddSolidRect(cap, HUDPalette::Key, 4);
+            List.AddText(cap, std::to_string(key), 15, HUDPalette::Ink, H::Center, V::Center, 5);
+            List.AddText({box.mX + 24, box.mY, box.mWidth - 24, 28}, std::format("{}기", mGroupSizes[key]), 14, HUDPalette::Key, H::Center, V::Center, 4);
+        }
+        const auto alert = BattleUpdateRect(10, Size);
+        if (alert.mWidth > 0) {
+            List.AddSolidRect(alert, HUDPalette::FrameDeep, 4);
+            const float x = alert.mX, y = alert.mY;
+            List.AddSolidRect({x, y, 4, alert.mHeight}, HUDPalette::Alert, 5);
+            List.AddLine({x + 18, y + 7}, {x + 18, y + 15}, 3.5f, alert, HUDPalette::Alert, 5);
+            List.AddLine({x + 18, y + 20}, {x + 18, y + 20.5f}, 3.5f, alert, HUDPalette::Alert, 5);
+            List.AddText({x + 32, y, alert.mWidth - 36, 28}, "본진 공격받는 중", 15, HUDPalette::Key, H::Left, V::Center, 5);
+        }
+    }
+
     bool ATDBattlefieldHUD::SetOrderFeedback(const FVector4& Value) {
         mOrderFeedback = Value;
         mOrderFeedbackStart = GetWorld()->GetTimeSeconds();
@@ -1600,7 +1660,21 @@ namespace TowerDefense {
             }
 
             const FVector2 Center{ToMinimap(Base->GetActorLocation())};
-            const auto& Color{Allied ? AllyColor : EnemyColor};
+            const float elapsed = Mode ? GetWorld()->GetTimeSeconds() - Mode->GetLastBaseHitTime() : 5.f;
+            const bool alert = Allied && elapsed < 4.f;
+            const auto& Color = alert ? HUDPalette::Alert : Allied ? AllyColor : EnemyColor;
+            if (alert && mCommandRing) {
+                const float phase = mPreferences.Motion ? std::fmod(GetWorld()->GetTimeSeconds(), 1.f) : .35f;
+                const float radius = 10.f + 9.f * phase;
+                auto pulse = HUDPalette::Alert;
+                if (mPreferences.Motion) pulse.w = 1.f - phase * phase;
+                // 지도 모서리에서는 UV도 함께 잘라 경보가 옆 버튼으로 번지지 않게 한다.
+                const float x = Center.x - radius, y = Center.y - radius, diameter = radius * 2;
+                const float x0 = std::max(x, Rect.mX), x1 = std::min(x + diameter, Rect.mX + Rect.mWidth);
+                const float y0 = std::max(y, Rect.mY), y1 = std::min(y + diameter, Rect.mY + Rect.mHeight);
+                DrawList.AddTexturedRect({x0, y0, x1 - x0, y1 - y0}, mCommandRing.get(),
+                    {(x0 - x) / diameter, (y0 - y) / diameter, (x1 - x) / diameter, (y1 - y) / diameter}, pulse, Depth);
+            }
             const FVector2 Square[]{{-4, -4}, {4, -4}, {4, 4}, {-4, 4}};
             const FVector2 Diamond[]{{0, -5}, {5, 0}, {0, 5}, {-5, 0}};
             const auto& Corners{Allied ? Square : Diamond};
@@ -1885,7 +1959,7 @@ namespace TowerDefense {
             mHoveredCommand = CoreUObject::MakeObjectRef(Hovered);
             mHoverSeconds = 0.0f;
         }
-        return Handled || IsOverInfoPanel(Position, ViewportSize);
+        return Handled || IsOverInfoPanel(Position, ViewportSize) || BattleUpdateAt(Position, ViewportSize) >= 0;
     }
 
     bool ATDBattlefieldHUD::HandlePointerDown(const FVector2& Pixel, const FVector2& PixelSize) {
@@ -1897,6 +1971,10 @@ namespace TowerDefense {
             return true;
         }
         LayoutArmyGrid(ViewportSize);
+        if (const int key = BattleUpdateAt(Position, ViewportSize); key >= 0) {
+            mPendingAction = key == 10 ? "HomeBase" : "Group" + std::to_string(key);
+            return true;
+        }
         if (Engine::AGameHUD::HandlePointerDown(Position, ViewportSize)) {
             // 누르는 동안 칸이 재배치돼도 다른 유닛에 클릭이 전달되지 않게 합니다.
             const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};

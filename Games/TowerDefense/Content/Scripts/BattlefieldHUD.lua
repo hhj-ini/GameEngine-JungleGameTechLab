@@ -496,7 +496,7 @@ local function updatePlacement(applySelection)
 end
 
 -- 선택 스크립트가 먼저 호출해 건설 취소와 같은 프레임에 일반 명령이 나가는 것을 막는다.
-local function handleInput(selected, selectArmySlot, applySelection)
+local function handleInput(selected, selectArmySlot, applySelection, recallGroup)
     -- HUD는 월드가 첫 컨트롤러를 등록하기 전에 시작될 수 있다.
     if not controller or not controller:IsValid() then
         controller = World.GetPlayerController()
@@ -566,6 +566,15 @@ local function handleInput(selected, selectArmySlot, applySelection)
         controller:SetBoolProperty("AttackTargeting", false)
         hideMarks()
         selectArmySlot(Actor:GetActorProperty("ArmyClickTarget"))
+        return true
+    end
+    local groupKey = pending:match("^Group(%d)$")
+    if groupKey then
+        trainMenu = false
+        controller:SetBoolProperty("PlacementActive", false)
+        controller:SetBoolProperty("AttackTargeting", false)
+        hideMarks()
+        recallGroup(tonumber(groupKey) + 1)
         return true
     end
     if pending == "HomeBase" then

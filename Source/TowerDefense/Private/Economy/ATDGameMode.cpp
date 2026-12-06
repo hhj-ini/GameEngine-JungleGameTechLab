@@ -336,6 +336,7 @@ namespace TowerDefense {
         (void)Info;
         const Engine::UWorld* World{GetWorld()};
 
+        if (World && !IsGameOver()) mLastBaseHitTime = World->GetTimeSeconds();
         if (World == nullptr || IsGameOver() || mBaseAlertSound.empty()) {
             return;
         }

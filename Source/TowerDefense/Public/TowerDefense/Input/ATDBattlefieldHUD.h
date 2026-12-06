@@ -93,6 +93,7 @@ namespace TowerDefense {
             float Until{};
         };
         Core::TArray<FNewArrival> mNewArrivals{};
+        void DrawBattleUpdates(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         std::shared_ptr<Asset::UTexture2D> mCommandRing{};
         void DrawOrderMarkers(Engine::FWidgetDrawList& List, const Engine::FSceneView& View) const;
         bool SetOrderFeedback(const FVector4& Value);
@@ -100,6 +101,12 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetOrderFeedback, Meta = (LuaWritable = "true"))
         FVector4 mOrderFeedback{};
         float mOrderFeedbackStart{};
+        Engine::FWidgetRect BattleUpdateRect(int Key, const FVector2& Size) const;
+        int BattleUpdateAt(const FVector2& Position, const FVector2& Size) const;
+        bool SetControlGroup(const FVector4& Value);
+        UPROPERTY(Transient, Setter = SetControlGroup, Meta = (LuaWritable = "true"))
+        FVector4 mControlGroup{};
+        std::array<int, 10> mGroupSizes{};
         void OnAllyProduced(Engine::AActor* Unit);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
         static const char* FindCombatPortrait(const Engine::AActor& Actor);

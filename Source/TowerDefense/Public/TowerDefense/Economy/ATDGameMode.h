@@ -46,6 +46,8 @@ namespace TowerDefense {
         static TowerDefense::ATDGameMode* Get(const Engine::AActor* WorldContext);
 
         Int32 GetGold() const;
+        float GetLastBaseHitTime() const { return mLastBaseHitTime; }
+
         Int32 GetKills() const { return mKills; }
         Int32 GetCompletedWaves() const { return mCompletedWaves; }
         bool IsVictory() const { return mVictory; }
@@ -189,6 +191,7 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mGameOver{};
+        float mLastBaseHitTime{-1000.f};
         Int32 mKills{}, mCompletedWaves{};
 
         // 테크 트리의 건설 단계 조건(MinTowersBuilt)에 씁니다.
