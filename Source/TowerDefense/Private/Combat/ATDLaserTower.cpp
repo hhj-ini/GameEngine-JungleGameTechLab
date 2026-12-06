@@ -33,7 +33,7 @@ namespace {
     } };
 
     // 판다 원본은 높이 1.07m, 폭 0.8m입니다. 단계별 배율입니다.
-    constexpr std::array<float, 3> PandaScales{ 2.2f, 2.6f, 3.0f };
+    constexpr std::array<float, 3> PandaScales{ 4.4f, 5.2f, 6.0f };
     static_assert(PandaScales.size() == LaserLevelPieces.size(), "단계 수와 크기표 수가 같아야 합니다.");
 
     // 판다 메시는 +Y를 봅니다. 두 눈 앞면 가운데(메시 좌표, 배율 1)에서 빔이 나갑니다.

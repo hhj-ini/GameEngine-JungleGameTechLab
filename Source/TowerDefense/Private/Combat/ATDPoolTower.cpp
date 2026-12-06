@@ -31,7 +31,7 @@ namespace {
     } };
 
     // 냄비 원본은 폭 0.3m, 높이 0.1m입니다. 단계별 배율입니다(최대 폭 2.4m).
-    constexpr std::array<float, 3> PotScales{ 6.0f, 7.0f, 8.0f };
+    constexpr std::array<float, 3> PotScales{ 12.0f, 14.0f, 16.0f };
     static_assert(PotScales.size() == PoolLevelPieces.size(), "단계 수와 크기표 수가 같아야 합니다.");
 
     constexpr const char* AuraComponentName{ "PoolAura" };

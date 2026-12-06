@@ -21,8 +21,8 @@ namespace {
         { BookMesh, nullptr, nullptr, nullptr },
     } };
 
-    // 최고 단계에서도 책 폭이 건설 한 칸(2m) 안에 들어옵니다.
-    constexpr std::array<float, 3> BookScales{ 9.0f, 9.75f, 10.5f };
+    // 다른 타워(2배)보다 더 커 보이게 원래 크기의 3배로 키운 값입니다. 최고 단계 책 폭이 건설 한 칸(2m)을 넘습니다.
+    constexpr std::array<float, 3> BookScales{ 27.0f, 29.25f, 31.5f };
 
     static_assert(TankLevelPieces.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
     static_assert(BookScales.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");

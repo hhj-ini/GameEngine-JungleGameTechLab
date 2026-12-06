@@ -44,7 +44,7 @@ namespace {
     constexpr std::array<const char*, TowerPieceCount> PieceComponentNames{ "Piece0", "Piece1", "Piece2", "Piece3" };
 
     // 조각표를 따로 두지 않은 타워의 기본 크기입니다. Kenney Castle Kit 몸통 조각(원본 1m)을 폭 1.6m로 키웁니다.
-    constexpr float TowerScale{ 1.6f };
+    constexpr float TowerScale{ 3.2f };
     constexpr float PieceFloorHeight{ 1.0f };
     // 안 쓰는 칸을 접어 두는 크기입니다. 0이면 변환이 무효가 될 수 있어 아주 작은 값을 씁니다.
     constexpr float UnusedPieceScale{ 0.001f };
@@ -70,7 +70,7 @@ namespace {
         { GuardGizmoMesh, nullptr, nullptr, nullptr },
     } };
     // 기즈모는 높이 1.12m, 폭 1.13m입니다. 단계별 배율입니다.
-    constexpr std::array<float, 3> GuardGizmoScales{ 2.0f, 2.4f, 2.8f };
+    constexpr std::array<float, 3> GuardGizmoScales{ 4.0f, 4.8f, 5.6f };
     static_assert(GuardGizmoScales.size() == TowerLevelPieces.size(), "단계 수와 크기표 수가 같아야 합니다.");
 
     static_assert(TowerLevelPieces.size() == TowerDefense::Balance::TowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
