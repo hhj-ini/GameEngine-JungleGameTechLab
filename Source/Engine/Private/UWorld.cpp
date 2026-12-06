@@ -1571,40 +1571,26 @@ namespace Engine {
         if (mPhysicsScene != nullptr) {
             Core::TArray<PhysicsRuntime::FBodyInstance*> Bodies{};
 
-			for (Engine::ULevel* Level : GetActiveLevels()) {
-				if (Level == nullptr) {
-					continue;
-				}
+            for (Engine::UPrimitiveComponent* Primitive : mOverlapSources) {
+                if (Primitive->GetOwner() == nullptr || Primitive->GetOwner()->IsPendingDestroy() || !Primitive->ComponentOverlapMulti(Bodies)) {
+                    continue;
+                }
 
-				for (const auto& Actor : Level->GetActors()) {
-					if (Actor->IsPendingDestroy()) {
-						continue;
-					}
+                for (const PhysicsRuntime::FBodyInstance* Body : Bodies) {
+                    Engine::UPrimitiveComponent* Other{Body->GetOwnerComponent()};
 
-					for (const auto& Component : Actor->GetComponents()) {
-						Engine::UPrimitiveComponent* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
+                    if (Other == nullptr || Other == Primitive || !Other->GetGenerateOverlapEvents() || Other->GetOwner() == Primitive->GetOwner()) {
+                        continue;
+                    }
 
-						if (Primitive == nullptr || !Primitive->GetGenerateOverlapEvents() || !Primitive->ComponentOverlapMulti(Bodies)) {
-							continue;
-						}
+                    // 두 컴포넌트의 쿼리에서 같은 쌍이 나오므로 순서를 고정해 한 번만 남깁니다.
+                    FOverlapPair Pair{std::less<>{}(Primitive, Other) ? FOverlapPair{Primitive, Other} : FOverlapPair{Other, Primitive}};
 
-						for (const PhysicsRuntime::FBodyInstance* Body : Bodies) {
-							Engine::UPrimitiveComponent* Other{Body->GetOwnerComponent()};
-
-							if (Other == nullptr || Other == Primitive || !Other->GetGenerateOverlapEvents() || Other->GetOwner() == Primitive->GetOwner()) {
-								continue;
-							}
-
-							// 두 컴포넌트의 쿼리에서 같은 쌍이 나오므로 순서를 고정해 한 번만 남깁니다.
-							FOverlapPair Pair{std::less<>{}(Primitive, Other) ? FOverlapPair{Primitive, Other} : FOverlapPair{Other, Primitive}};
-
-							if (std::find(Current.begin(), Current.end(), Pair) == Current.end()) {
-								Current.push_back(std::move(Pair));
-							}
-						}
-					}
-				}
-			}
+                    if (std::find(Current.begin(), Current.end(), Pair) == Current.end()) {
+                        Current.push_back(std::move(Pair));
+                    }
+                }
+            }
         }
 
         PhysicsRuntime::PhysicsStats::OverlapPairs.Add(static_cast<double>(Current.size()));

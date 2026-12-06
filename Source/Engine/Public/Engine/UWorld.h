@@ -741,6 +741,11 @@ namespace Engine {
         Core::TArray<std::pair<CoreUObject::TObjectRef<Engine::UPrimitiveComponent>, CoreUObject::TObjectRef<Engine::UPrimitiveComponent>>> mOverlaps{};
 
         /**
+         * @brief 겹침 이벤트를 켰고 바디가 있는 컴포넌트입니다. 매 프레임 모든 액터를 훑지 않도록 UPrimitiveComponent가 넣고 뺍니다.
+         */
+        Core::TArray<Engine::UPrimitiveComponent*> mOverlapSources{};
+
+        /**
          * @brief 가장 바깥 콜백 전달 종료 후 제거할 액터 핸들입니다.
          */
         Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mPendingActors{};
