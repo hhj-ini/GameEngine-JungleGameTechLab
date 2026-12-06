@@ -26,6 +26,7 @@
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Component/UBillboardTextComponent.h"
+#include "Engine/Component/UBoneParticleComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
@@ -284,6 +285,8 @@ namespace TowerDefense {
             SetVisible(false);
 
             for (const auto& Component : GetComponents()) {
+                // 숨긴 원본의 오라가 맵 구석에서 계속 타지 않게 파티클도 끕니다.
+                if (auto* Particle{CoreUObject::Cast<Engine::UParticleSystemComponent>(Component.get())}) Particle->DeactivateSystem();
                 auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())};
                 TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
 
@@ -1170,6 +1173,23 @@ namespace TowerDefense {
 
         // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 지연 스폰이면 BeginPlay는 FinishSpawning 때 함께 돕니다.
         for (const auto& Component : Template.GetComponents()) {
+            // 뼈 파티클(오라, 칼 궤적 등)도 복사해 메시에 붙입니다. 없으면 템플릿으로 만든 유닛은 이펙트가 하나도 안 나옵니다.
+            // 파티클 쪽 값(Template, 뼈, 노티파이)만 복사하고, 위치·부모 같은 장면 컴포넌트 값은 새 메시 기준으로 둡니다.
+            if (const auto* Particle{CoreUObject::Cast<Engine::UBoneParticleComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::UBoneParticleComponent>()};
+                const CoreUObject::UClass* SceneClass{Engine::USceneComponent::StaticClass()};
+                for (const CoreUObject::FProperty* Property : Particle->GetClass()->GetProperties()) {
+                    if (Property->HasFlag(Core::EPropertyFlags::Edit) && SceneClass->FindProperty(Property->GetName()) == nullptr) {
+                        Property->CopyValue(Copy.get(), Particle);
+                    }
+                }
+                Copy->SetName(Particle->GetName());
+                Engine::UBoneParticleComponent* Added{Copy.get()};
+                AddComponent(std::move(Copy));
+                if (Engine::USkeletalMeshComponent* Mesh{GetMesh()}) Added->SetAttachParent(Mesh);
+                continue;
+            }
+
             if (const auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())}; Health != nullptr && mHealth.Get() == nullptr) {
                 auto Copy{CoreUObject::NewObject<TowerDefense::UHealthComponent>()};
                 CopyOwnProperties(*Copy, *Health);
