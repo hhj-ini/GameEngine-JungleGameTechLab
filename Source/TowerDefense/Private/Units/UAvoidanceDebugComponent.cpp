@@ -54,13 +54,13 @@ namespace TowerDefense {
         const FVector Blue{0.15f, 0.45f, 1.0f};
         const FVector Magenta{1.0f, 0.15f, 0.85f};
 
-        DrawInterface.DrawLine(Start, Start + mDesired * Length, Black, false, 3.0f, 1.0f);
-        DrawInterface.DrawLine(Start, Start + mChosen * Length, Blue, false, 3.0f, 1.0f);
+        DrawInterface.DrawLine(Start, Start + mDesired * Length, Black, false, 1.5f, 0.8f);
+        DrawInterface.DrawLine(Start, Start + mChosen * Length, Blue, false, 2.0f, 1.0f);
 
         if (mHasHit) {
             FVector HitPoint{mHitLocation};
             HitPoint.z = Start.z;
-            DrawInterface.DrawLine(Start, HitPoint, Magenta, false, 2.5f, 1.0f);
+            DrawInterface.DrawLine(Start, HitPoint, Magenta, false, 1.5f, 0.85f);
 
             // 상대 위치에 X 표시. 상대가 가까우면(0.7m) 선이 몸에 가려지므로 끝점을 따로 보여 줍니다.
             constexpr float Half{0.25f};

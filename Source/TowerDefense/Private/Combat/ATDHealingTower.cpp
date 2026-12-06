@@ -28,9 +28,8 @@ namespace {
         { CupMesh, nullptr, nullptr, nullptr },
     } };
 
-    // 컵 원본은 실제 크기(폭 0.1m, 높이 0.24m)입니다. 1단계 폭이 다른 탑(1.6m)과 비슷하도록 키우고, 단계마다 더 키웁니다.
-    // 폭/높이(m): 1단계 1.5/3.6, 2단계 1.75/4.2, 3단계 2.0/4.8
-    constexpr std::array<float, 3> CupScales{ 15.0f, 17.5f, 20.0f };
+    // 빨대까지 포함한 높이를 3.0~4.0m로 맞춥니다.
+    constexpr std::array<float, 3> CupScales{ 12.5f, 14.5f, 16.5f };
 
     static_assert(HealingLevelPieces.size() == TowerDefense::Balance::HealingTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
     static_assert(CupScales.size() == TowerDefense::Balance::HealingTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");

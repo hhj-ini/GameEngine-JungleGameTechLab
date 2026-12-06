@@ -8,6 +8,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/AActor.h"
+#include "Engine/Component/UCapsuleComponent.h"
 #include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/UWorld.h"
@@ -182,6 +183,9 @@ namespace TowerDefense {
         const float Scale{mSelectRadius / 1.18f};
         FTransform Pose{};
         Pose.mLocation = Owner->GetActorLocation();
+        if (const auto* Capsule{CoreUObject::Cast<Engine::UCapsuleComponent>(Owner->GetRootComponent())}) {
+            Pose.mLocation.z -= Capsule->GetScaledCapsuleHalfHeight().GetBase();
+        }
         Pose.mScale = {Scale, Scale, 1.0f};
         Mesh->SetTransform(Pose);
 

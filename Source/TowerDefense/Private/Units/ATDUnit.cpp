@@ -249,6 +249,7 @@ namespace TowerDefense {
 
         // 유닛은 캡슐이 광선을 받습니다. 메시를 레이캐스트 대상에서 빼면 캐릭터별 변형 사본이 만들어지지 않습니다.
         GetMesh()->SetRaycastTarget(false);
+        GetCapsuleComponent()->SetDrawOnlyIfSelected(true);
 
         return true;
     }
@@ -1071,18 +1072,18 @@ namespace TowerDefense {
             Mesh->SetSkeletonPath(TemplateMesh->GetSkeletonPath());
             Mesh->SetPhysicsAssetOverride(TemplateMesh->GetPhysicsAssetOverride());
 
-            // 병종마다 모델 크기가 달라 메시 배율도 본뜹니다. 예: 키 0.65m 히토리를 3배 → 약 1.9m.
+            // 템플릿의 발 위치 보정을 캡슐 중심 기준으로 복사합니다.
             FTransform Transform{Mesh->GetTransform()};
+            Transform.mLocation.z = GetActorLocation().z + (TemplateMesh->GetTransform().mLocation.z - Template.GetActorLocation().z);
             Transform.mScale = TemplateMesh->GetTransform().mScale;
             Mesh->SetTransform(Transform);
         }
 
         // 몸 크기·방향·속도: 큰 병종(포도 폭 1.4m)은 캡슐도 굵고, 모델마다 얼굴 방향과 걷는 속도가 다릅니다.
-        // 캡슐 높이는 그대로 둡니다. 메시가 캡슐 바닥(발)에 붙어 있어 높이를 바꾸면 발 위치도 옮겨야 하기 때문입니다.
         mMeshYawOffset = Template.mMeshYawOffset;
 
         if (Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}; Capsule != nullptr && Template.GetCapsuleComponent() != nullptr) {
-            Capsule->SetCapsuleRadius(Template.GetCapsuleComponent()->GetCapsuleRadius());
+            Capsule->SetCapsuleSize(Template.GetCapsuleComponent()->GetCapsuleRadius(), Template.GetCapsuleComponent()->GetCapsuleHalfHeight());
         }
 
         if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}; Movement != nullptr && Template.GetCharacterMovement() != nullptr) {

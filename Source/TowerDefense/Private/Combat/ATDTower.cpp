@@ -8,6 +8,7 @@
 #include "CoreUObject/Reflection/NewObject.h"
 #include "CoreUObject/Reflection/UClass.h"
 #include "Engine/Component/UStaticMeshComponent.h"
+#include "Engine/Component/UBoxComponent.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
@@ -311,6 +312,7 @@ namespace TowerDefense {
                 // 맵에서 작게 숨겨 둔 빈 칸도 여기서 제 크기와 높이를 찾습니다.
                 FTransform Transform{ Piece->GetTransform() };
                 Transform.mLocation = Feet + FVector{ 0.0f, 0.0f, Slot.Height };
+                Transform.mRotation = GetActorTransform().mRotation * FQuat{FRotator{0, Slot.Yaw, 0}};
                 Transform.mScale = FVector{ Slot.Scale, Slot.Scale, Slot.Scale };
                 Piece->SetTransform(Transform);
             } else {
@@ -327,6 +329,26 @@ namespace TowerDefense {
             Piece->SetCollisionEnabled(Used);
             Piece->SetRaycastEnabled(Used);
         }
+
+        // 조각이 늘어나는 강화 단계에서도 피킹과 바닥 윤곽을 실제 외형에 맞춥니다.
+        if (!GetMeshComponent()) return;
+        constexpr const char* SelectionName{"Selection Bounds"};
+        auto* Selection = CoreUObject::Cast<Engine::UBoxComponent>(FindDefaultComponent(Engine::UBoxComponent::StaticClass(), Core::FName{SelectionName}));
+        if (!Selection || Selection->GetName() != SelectionName) {
+            auto Box = CoreUObject::NewObject<Engine::UBoxComponent>();
+            Box->SetName(SelectionName);
+            Box->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
+            Box->SetHiddenInGame(true);
+            Box->SetDrawOnlyIfSelected(true);
+            Box->SetGenerateOverlapEvents(false);
+            Selection = Box.get();
+            if (!AddComponent(std::move(Box))) return;
+        }
+        const FBox Bounds{GetObstacleBounds()};
+        Selection->SetBoxExtent((Bounds.mMaximum - Bounds.mMinimum) * 0.5f);
+        FTransform Pose{};
+        Pose.mLocation = (Bounds.mMinimum + Bounds.mMaximum) * 0.5f;
+        Selection->SetTransform(Pose);
     }
 
     void TowerDefense::ATDTower::RefreshUpgradeState() {
@@ -453,9 +475,9 @@ namespace TowerDefense {
         FBox Bounds{};
 
         for (const auto& Component : GetComponents()) {
-            const auto* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())};
+            const auto* Primitive{CoreUObject::Cast<Engine::UStaticMeshComponent>(Component.get())};
 
-            if (Primitive == nullptr || !Primitive->IsRegistered()) {
+            if (Primitive == nullptr || !Primitive->IsRegistered() || Primitive->IsHiddenInGame()) {
                 continue;
             }
 
