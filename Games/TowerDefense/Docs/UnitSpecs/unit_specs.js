@@ -401,7 +401,7 @@ window.UNIT_SPECS_DATA = {
       "role": "근접 단일",
       "hp": 100,
       "speed": 6,
-      "range": 0.85,
+      "range": 1.5,
       "attackType": "키보드로 때리기",
       "areaKind": "없음(단일)",
       "area": null,
