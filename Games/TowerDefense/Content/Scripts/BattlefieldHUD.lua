@@ -370,7 +370,17 @@ local function refreshSelectionPanel(selected)
             title = inspectedName
         end
         show("BuildingInfo", title)
-        show("UpgradeInfo", remaining and healthTarget and "주변 아군 공격 속도 +25%" or "")
+        local detail = ""
+        if friendlyUnits and healthTarget then
+            local command = healthTarget:GetComponentByClass("UCommandableComponent")
+            local attack = healthTarget:GetComponentByClass("UAttackComponent")
+            if command and command:GetProperty("HasQuestionCommand") then
+                detail = "기본 공격 없음\n5m 안 아군 공격 속도 +25%\nQ  적 유닛 기절 / 사거리 7m"
+            elseif attack then
+                detail = string.format("기본 사거리 %gm\n공격 피해 %g", attack:GetProperty("Range"), attack:GetProperty("Damage"))
+            end
+        end
+        show("UpgradeInfo", detail)
         if friendlyUnits and not locked then
             building = getProductionBuilding()
         end

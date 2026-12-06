@@ -44,6 +44,7 @@ namespace TowerDefense {
         void SetSelected(bool Selected);
         float GetSelectRadius() const;
         const Core::FString& GetUnitName() const;
+        void SetUnitName(const Core::FString& Name) { mUnitName = Name; }
         const Core::FString& GetCardName() const { return mCardName.empty() ? mUnitName : mCardName; }
         void SetCardName(const Core::FString& Name) { mCardName = Name; }
         void SetSelectionVoice(const wchar_t* Event) { mSelectionVoice = Event; }
