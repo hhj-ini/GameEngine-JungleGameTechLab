@@ -10,6 +10,8 @@
 #include "Engine/Particles/UParticleLODLevel.h"
 #include "Engine/Particles/UParticleModule.h"
 #include "Engine/Particles/Module/UParticleModuleRequired.h"
+#include "Engine/Particles/Module/UParticleModuleScrollNoise.h"
+#include "CoreUObject/Reflection/Cast.h"
 #include "Engine/Particles/Module/UParticleModuleSpawn.h"
 #include "Engine/Particles/Module/UParticleModuleTypeDataBase.h"
 #include "Engine/Component/UParticleSystemComponent.h"
@@ -192,6 +194,7 @@ namespace Engine {
         Batch.mSortMode = Required.GetSortMode();
         Batch.mSubImagesHorizontal = SubUV ? Required.GetSubImagesHorizontal() : 1;
         Batch.mSubImagesVertical = SubUV ? Required.GetSubImagesVertical() : 1;
+        FillUVEffect(Batch.mEffect);
         Batch.mInstances.resize(static_cast<Index_t>(mActiveParticles));
 
         // Freeze는 갱신만 멈추는 상태라 멈춘 자리에 계속 보여야 하므로 건너뛰지 않습니다.
@@ -213,6 +216,25 @@ namespace Engine {
             Instance.mColor[1] = Particle.mColor.y;
             Instance.mColor[2] = Particle.mColor.z;
             Instance.mColor[3] = Particle.mColor.w;
+        }
+    }
+
+    void Engine::FParticleEmitterInstance::FillUVEffect(Engine::FParticleUVEffect& Effect) const {
+        if (mCurrentLODLevel == nullptr || mComponent == nullptr) {
+            return;
+        }
+
+        for (const auto& Module : mCurrentLODLevel->GetModules()) {
+            const auto* Motion{CoreUObject::Cast<Engine::UParticleModuleScrollNoise>(Module.get())};
+
+            if (Motion == nullptr || !Motion->IsEnabled()) {
+                continue;
+            }
+
+            Motion->Apply(Effect, mSecondsSinceCreation);
+            Effect.mNoiseMaterial = mComponent->ResolveMaterial(Motion->GetNoiseMaterialPath());
+
+            return;
         }
     }
 

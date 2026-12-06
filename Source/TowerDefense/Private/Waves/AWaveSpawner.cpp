@@ -24,12 +24,16 @@ namespace TowerDefense {
 
     TowerDefense::AWaveSpawner::~AWaveSpawner() = default;
 
+    const Core::FString& AWaveSpawner::GetUpcomingTemplate(size_t Offset) const {
+        const size_t initialCount{mAlternateTemplateName.empty() ? 1u : 2u};
+        const size_t slot{(mSpawnedCount + Offset) % (initialCount + mFollowingTemplateNames.size())};
+        return slot >= initialCount ? mFollowingTemplateNames[slot - initialCount]
+            : (slot == 0 ? mTemplateName : mAlternateTemplateName);
+    }
+
     TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit(TowerDefense::IMovementProvider* Provider) {
         Engine::UWorld* World{GetWorld()};
-        const size_t initialCount{mAlternateTemplateName.empty() ? 1u : 2u};
-        const size_t slot{mSpawnedCount % (initialCount + mFollowingTemplateNames.size())};
-        const auto& templateName = slot >= initialCount ? mFollowingTemplateNames[slot - initialCount]
-            : (slot == 0 ? mTemplateName : mAlternateTemplateName);
+        const auto& templateName = GetUpcomingTemplate(0);
         const TowerDefense::ATDUnit* Template{FindTemplate(templateName)};
 
         if (World == nullptr || Template == nullptr) {
@@ -60,7 +64,7 @@ namespace TowerDefense {
 
         const auto* health = Combat::FindHealth(Unit);
         if (health && health->GetTeam() == ETeam::Enemy) {
-            Core::FString name = slot == 0 ? mFighterDisplayName : templateName;
+            Core::FString name = templateName == mTemplateName ? mFighterDisplayName : templateName;
             if (name.empty()) name = templateName == "EnemyTemplate" ? "적 보병" : templateName;
             Unit->SetFighterName(name);
             if (auto* mode = ATDGameMode::Get(this)) {

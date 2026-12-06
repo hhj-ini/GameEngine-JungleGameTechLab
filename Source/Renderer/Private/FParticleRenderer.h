@@ -50,6 +50,26 @@ namespace Renderer {
              * @brief 머티리얼 기본 색이며 파티클 색에 곱합니다.
              */
             FVector4 mTint{1.0f, 1.0f, 1.0f, 1.0f};
+
+            /**
+             * @brief 텍스처 타일 U·V, 이동량 U·V입니다.
+             */
+            FVector4 mTextureTransform{1.0f, 1.0f, 0.0f, 0.0f};
+
+            /**
+             * @brief 노이즈 타일 U·V, 이동량 U·V입니다.
+             */
+            FVector4 mNoiseTransform{1.0f, 1.0f, 0.0f, 0.0f};
+
+            /**
+             * @brief 흔들림 폭, 밝기 비율, 잘라 내는 비율, 경계 부드러움입니다.
+             */
+            FVector4 mNoiseEffect{0.0f, 0.0f, 0.0f, 0.2f};
+
+            /**
+             * @brief 사용 여부, 텍스처 반복, 알파로 갉아먹기, 파티클별 시작 위치입니다. 0 또는 1입니다.
+             */
+            FVector4 mNoiseFlags{0.0f, 0.0f, 0.0f, 0.0f};
         };
 
         /**
@@ -120,7 +140,12 @@ namespace Renderer {
          * @brief 머티리얼 텍스처와 색조, 뷰 상수를 정해 공통 상태를 바인딩합니다.
          * @return 텍스처를 준비하지 못하면 false입니다.
          */
-        bool BindCommon(ID3D11DeviceContext* Context, Asset::UMaterial* Material, const Engine::FSceneView& View, const FVector4& SubImageSize, bool Trail);
+        bool BindCommon(ID3D11DeviceContext* Context, Asset::UMaterial* Material, const Engine::FSceneView& View, const FVector4& SubImageSize, const Engine::FParticleUVEffect& Effect, bool Trail);
+
+        /**
+         * @brief BindCommon이 묶은 텍스처를 풉니다.
+         */
+        static void UnbindTextures(ID3D11DeviceContext* Context);
 
         /**
          * @brief 점 목록 하나를 판 수만큼 카메라를 향한 띠로 펼쳐 mTrailScratch에 붙입니다.
@@ -152,6 +177,16 @@ namespace Renderer {
          * @brief U를 감싸는 띠 전용 샘플러입니다.
          */
         Microsoft::WRL::ComPtr<ID3D11SamplerState> mTrailSampler{};
+
+        /**
+         * @brief 노이즈 머티리얼이 없을 때 쓰는, 이어 붙여도 경계가 없는 흑백 노이즈입니다. 값은 0~1에 고르게 퍼져 있습니다.
+         */
+        std::unique_ptr<Asset::UTexture2D> mNoiseTexture{};
+
+        /**
+         * @brief U·V를 모두 반복하는 노이즈·스크롤 전용 샘플러입니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> mWrapSampler{};
 
         Core::TArray<Engine::FParticleSpriteInstance> mScratch{};
 

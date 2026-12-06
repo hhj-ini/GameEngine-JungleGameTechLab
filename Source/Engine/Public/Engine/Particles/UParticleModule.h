@@ -85,6 +85,11 @@ namespace Engine {
 
         bool IsSpawnModule() const;
 
+        /**
+         * @brief true면 목록의 순서와 상관없이 다른 생성 모듈보다 먼저 실행해야 합니다.
+         */
+        bool IsSpawnFirst() const;
+
         bool IsUpdateModule() const;
 
         bool IsEnabled() const;
@@ -106,6 +111,11 @@ namespace Engine {
          * @brief true면 파티클 생성 때 Spawn()을 부릅니다.
          */
         bool mSpawnModule{};
+
+        /**
+         * @brief true면 생성 모듈 가운데 가장 먼저 실행합니다. 생성 위치를 기준으로 삼는 모듈이 있을 때 씁니다.
+         */
+        bool mSpawnFirst{};
 
         /**
          * @brief true면 매 프레임 Update()를 부릅니다.

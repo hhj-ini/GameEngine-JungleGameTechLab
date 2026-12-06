@@ -29,6 +29,8 @@ namespace TowerDefense {
     class UAvoidanceDebugComponent;
     class UHealthComponent;
 
+    enum class ECoachMark : Uint8 { Question, Exclamation };
+
     /**
      * @brief 유닛 상태입니다. 아군·적 모두 같은 이름과 전이를 씁니다.
      */
@@ -85,7 +87,8 @@ namespace TowerDefense {
         virtual void HandleCommand(const TowerDefense::FUnitCommand& Command);
 
         TowerDefense::EUnitState GetState() const;
-        void ApplyQuestionStun();
+        void ApplyQuestionStun(ECoachMark mark = ECoachMark::Question);
+        ECoachMark GetStunMark() const { return mStunMark; }
         float GetBasicAttackRate() const;
         float GetCoachEntryTimeRemaining() const { return mCoachEntryTime; }
         bool IsQuestionStunned() const { return mQuestionStunRemaining > 0.0f; }
@@ -413,6 +416,7 @@ namespace TowerDefense {
         float mShakeRemaining{};   ///< 남은 떨기 시간(초). 공격 동작을 시작할 때 채웁니다.
         FVector mShakeOffset{};    ///< 지금 메시를 원래 자리에서 옮겨 둔 만큼. 다음 프레임에 이만큼 되돌리고 새로 흔듭니다.
         float mQuestionStunRemaining{};
+        ECoachMark mStunMark{ECoachMark::Question};
         bool mInCoachAura{};
         float mCoachEntryTime{};
         void UpdateCoachAura(float DeltaTime);
@@ -704,6 +708,10 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         bool mIsSpawnTemplate{};
+
+        /** @brief 대기 중 적에게 피해를 받으면 공격자를 추격합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Combat")
+        bool mRetaliateWhenAttacked{};
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Core::FString mFighterName{};

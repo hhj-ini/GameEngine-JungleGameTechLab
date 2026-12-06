@@ -7,6 +7,7 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
+#include "TowerDefense/Input/UCommandableComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
 #include "Engine/Audio/FSoundPlayer.h"
@@ -144,6 +145,40 @@ namespace TowerDefense {
         return true;
     }
 
+    void ATDGameMode::RecordDamage(const UHealthComponent& Target, const Engine::AActor* Source, float Damage) {
+        if (mGameOver || Target.GetTeam() != ETeam::Enemy || !Source || Damage <= 0.f) return;
+        const auto* attacker = Combat::FindHealth(Source);
+        if (!attacker || attacker->GetTeam() != ETeam::Ally) return;
+        const auto* victim = CoreUObject::Cast<ATDUnit>(Target.GetOwner());
+        if (victim && victim->IsSpawnTemplate()) return;
+
+        auto add = [&](const char* name, const char* portrait, bool tower) {
+            auto it = std::find_if(mCombatRecords.begin(), mCombatRecords.end(), [&](const auto& row) { return row.Name == name; });
+            if (it == mCombatRecords.end()) {
+                mCombatRecords.push_back({name, portrait, 0.f, 0, tower});
+                it = mCombatRecords.end() - 1;
+            }
+            it->Damage += Damage;
+            if (victim && Target.IsDead()) ++it->Kills;
+        };
+        for (const auto& part : Source->GetComponents()) {
+            const auto* cmd = CoreUObject::Cast<UCommandableComponent>(part.get());
+            if (!cmd) continue;
+            for (const auto& kind : Balance::ProducibleUnits) {
+                if (cmd->GetUnitName() == kind.DisplayName) {
+                    add(kind.DisplayName, kind.Portrait, false);
+                    return;
+                }
+            }
+        }
+        for (const auto& kind : Balance::BuildableTowers) {
+            if (Source->GetClass()->GetName() == kind.ClassName) {
+                add(kind.DisplayName, kind.Icon, true);
+                return;
+            }
+        }
+    }
+
     void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead) 
     {
         if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy)
@@ -270,6 +305,9 @@ namespace TowerDefense {
 
         mGameOver = true;
         mVictory = Victory;
+        std::stable_sort(mCombatRecords.begin(), mCombatRecords.end(), [](const auto& a, const auto& b) {
+            return a.Damage != b.Damage ? a.Damage > b.Damage : a.Kills > b.Kills;
+        });
 
         // 결과 화면이 있으면 승리음은 결과 화면이 냅니다(중복 방지). 없을 때만 알림 종류로 냅니다.
         const auto* Hud{GetWorld() ? CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()) : nullptr};
@@ -279,11 +317,15 @@ namespace TowerDefense {
 
         mOnGameOver.Broadcast(Victory);
 
-        // 엔딩 컷신: 이기면 Cine_Victory, 지면 Cine_Defeat 맵으로 넘어갑니다(요청만 하고 실제 전환은 다음 프레임).
-        const Core::FString& Cinematic{Victory ? mVictoryCinematic : mDefeatCinematic};
-        if (mPlayEndingCinematic && !Cinematic.empty() && GetWorld() != nullptr) {
-            GetWorld()->RequestLevelTransition(Cinematic);
-        }
+        if (!Hud || !Hud->HasResultScreen()) PlayEndingCinematic();
+    }
+
+    bool ATDGameMode::HasEndingCinematic() const {
+        return mGameOver && mPlayEndingCinematic && !(mVictory ? mVictoryCinematic : mDefeatCinematic).empty();
+    }
+
+    bool ATDGameMode::PlayEndingCinematic() {
+        return HasEndingCinematic() && GetWorld() && GetWorld()->RequestLevelTransition(mVictory ? mVictoryCinematic : mDefeatCinematic);
     }
 
     bool ATDGameMode::HasCoachAuraAt(const FVector& Position) const {
@@ -336,6 +378,7 @@ namespace TowerDefense {
         (void)Info;
         const Engine::UWorld* World{GetWorld()};
 
+        if (World && !IsGameOver()) mLastBaseHitTime = World->GetTimeSeconds();
         if (World == nullptr || IsGameOver() || mBaseAlertSound.empty()) {
             return;
         }

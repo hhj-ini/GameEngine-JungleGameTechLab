@@ -359,8 +359,9 @@ namespace TowerDefense {
         if (mOneShotPlaying && mCurrentAnimation == mAttackAnimation) UpdateAttackClipRate();
     }
 
-    void ATDUnit::ApplyQuestionStun() {
+    void ATDUnit::ApplyQuestionStun(ECoachMark mark) {
         if (IsSpawnTemplate() || GetState() == EUnitState::Dead) return;
+        mStunMark = mark;
         mQuestionStunRemaining = 1.0f;
         mCastingSkill = false;
         if (mMovementProvider) mMovementProvider->Stop(*this);
@@ -1513,7 +1514,18 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleDamaged(const TowerDefense::FDamageInfo& Info) {
-        (void)Info;
+        if (mRetaliateWhenAttacked && mState == TowerDefense::EUnitState::Idle) {
+            Engine::AActor* Attacker{Info.Instigator.Get()};
+            const auto* AttackerHealth{TowerDefense::Combat::FindHealth(Attacker)};
+            const auto* Health{mHealth.Get()};
+            if (Health != nullptr && !Health->IsDead() && AttackerHealth != nullptr && !AttackerHealth->IsDead() &&
+                AttackerHealth->GetTeam() != TowerDefense::ETeam::Neutral && AttackerHealth->GetTeam() != Health->GetTeam()) {
+                HandleCommand({TowerDefense::ECommandType::Attack, {}, Info.Instigator});
+                if (mState == TowerDefense::EUnitState::Chase) {
+                    return;
+                }
+            }
+        }
 
         // 맞을 때마다(공격 중이어도) 몸 가운데에서 섬광·불꽃을 튀깁니다. 죽은 뒤 맞는 것은 무시합니다.
         if (mState != TowerDefense::EUnitState::Dead) {
@@ -1781,6 +1793,12 @@ namespace TowerDefense {
     }
 
     void ATDUnit::PlayAttackMotion(UAttackComponent&) {
+        if (mAttackAnimation.empty()) {
+            // 스태틱 메시 유닛도 같은 타격 이벤트로 피해와 이펙트를 재생합니다.
+            Engine::UWorld::FDispatchScope Scope{GetWorld()};
+            GetOnAnimNotify().Broadcast(AttackHitNotify);
+            return;
+        }
         PlayOneShot(mAttackAnimation);
         if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
         BeginAttackFlourish();

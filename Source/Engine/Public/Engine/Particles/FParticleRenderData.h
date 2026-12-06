@@ -10,6 +10,7 @@
 #include "Core/Math/FBox.h"
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FVector.h"
+#include "Core/Math/FVector2.h"
 #include "Core/Math/FVector4.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/Particles/Module/UParticleModuleRequired.h"
@@ -52,6 +53,44 @@ namespace Engine {
     static_assert(sizeof(Engine::FParticleSpriteInstance) == 48, "FParticleSpriteInstance must match ParticleSprite.hlsl");
 
     /**
+     * @brief 스프라이트·띠의 UV 스크롤과 노이즈 설정입니다. 시간에 따른 이동량은 이미 계산해 담습니다.
+     */
+    struct FParticleUVEffect {
+    public:
+        bool mEnabled{};
+
+        /**
+         * @brief true면 기본 색 텍스처를 반복하고, false면 가장자리에서 자릅니다.
+         */
+        bool mWrapTexture{};
+
+        bool mDissolveWithAlpha{};
+
+        bool mRandomOffset{};
+
+        FVector2 mTiling{1.0f, 1.0f};
+
+        FVector2 mOffset{0.0f, 0.0f};
+
+        FVector2 mNoiseTiling{1.0f, 1.0f};
+
+        FVector2 mNoiseOffset{0.0f, 0.0f};
+
+        float mDistortion{};
+
+        float mBrightness{};
+
+        float mErosion{};
+
+        float mSoftness{0.2f};
+
+        /**
+         * @brief 기본 색 텍스처의 R 채널을 노이즈로 쓰며 비어 있으면 렌더러의 내장 노이즈를 씁니다.
+         */
+        CoreUObject::TObjectRef<Asset::UMaterial> mNoiseMaterial{};
+    };
+
+    /**
      * @brief 에미터 하나의 스프라이트 묶음입니다. 정렬은 뷰마다 렌더러가 합니다.
      */
     struct FParticleSpriteBatch {
@@ -68,6 +107,8 @@ namespace Engine {
         Uint32 mSubImagesHorizontal{1};
 
         Uint32 mSubImagesVertical{1};
+
+        Engine::FParticleUVEffect mEffect{};
     };
 
     struct FParticleMeshInstance {
@@ -136,6 +177,8 @@ namespace Engine {
          * @brief 띠 하나를 축 둘레로 나눠 겹쳐 그릴 판 수입니다.
          */
         Uint32 mSheets{1};
+
+        Engine::FParticleUVEffect mEffect{};
     };
 
     /**
