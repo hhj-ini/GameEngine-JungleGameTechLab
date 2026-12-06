@@ -7,6 +7,7 @@
 #pragma once
 
 #include "CoreUObject/TObjectRef.h"
+#include "Core/Math/FVector.h"
 #include "Engine/AActor.h"
 
 #include <memory>
@@ -36,8 +37,22 @@ namespace TowerDefense {
         ~AWaveRunner() override;
 
         void Tick(float DeltaTime) override;
-        Int32 GetPendingWave() const { return mStarted || mFinished ? 0 : mWaveIndex; }
-        float GetDelayRemaining() const { return (mWaveIndex == 1 ? mStartDelay : mWaveBreak) - mElapsed; }
+        /**
+         * @brief 곧 출발할 웨이브 번호입니다. 출발 대기 중이 아니면 0입니다.
+         * @details 강화 모드(mEscalatingWaves)에서는 다음 웨이브까지 카운트다운이 늘 돌므로 끝나기 전까지 항상 다음 웨이브 번호입니다.
+         */
+        Int32 GetPendingWave() const {
+            if (mEscalatingWaves) {
+                return mFinished || mLaunchedLast ? 0 : mWaveIndex;
+            }
+            return mStarted || mFinished ? 0 : mWaveIndex;
+        }
+        float GetDelayRemaining() const {
+            if (mEscalatingWaves) {
+                return mCountdownTarget - mElapsed;
+            }
+            return (mWaveIndex == 1 ? mStartDelay : mWaveBreak) - mElapsed;
+        }
         Core::TArray<Core::FString> GetPendingTemplates() const;
         Int32 GetRemainingEnemies() const;
 
@@ -65,6 +80,38 @@ namespace TowerDefense {
          * @brief 웨이브 시작 때 흐름장(1~3단계)과 흐름장 이동 방식을 한 번 만듭니다. 실패하면 둘 다 비워 두고, 적은 NavMesh로 걷습니다.
          */
         void BuildFlowField();
+
+        /**
+         * @brief 강화 모드의 한 프레임입니다. 카운트다운이 끝나면 다음 웨이브를 한꺼번에 내보냅니다. 이전 웨이브가 남아 있어도 시간이 되면 옵니다.
+         */
+        void TickEscalating(float DeltaTime);
+
+        /**
+         * @brief 강화 모드에서 mWaveIndex번 웨이브를 한 번에 모두 내보내고, 다음 웨이브의 마릿수와 카운트다운을 정합니다.
+         */
+        void LaunchWave();
+
+        /**
+         * @brief 스폰 지점을 정합니다. 0번은 스포너 자리이고, 나머지는 흐름장에서 본진과 먼 트인 칸을 서로 최대한 멀리 떨어지게 고릅니다.
+         */
+        void BuildGates();
+
+        /**
+         * @brief 웨이브 번호의 스폰 방식입니다. 어느 스폰 지점을 쓰는지 돌려줍니다.
+         * @details 6웨이브가 한 바퀴입니다: 한 곳에 몰아서(주 입구) → 두 곳으로 나눠서 → 한 곳에 몰아서(측면) → 세 곳으로 흩어서 →
+         *          한 곳에 몰아서(반대편) → 모든 곳에서 동시에. 바퀴가 돌 때마다 쓰는 지점 번호가 한 칸씩 돌아 같은 웨이브가 같은 길로 오지 않습니다.
+         * @param[in] Wave 웨이브 번호(1부터)입니다.
+         * @return 쓸 스폰 지점 번호 목록입니다. 마릿수는 이 지점들에 나눠 넣습니다.
+         */
+        Core::TArray<Int32> PickWaveGates(Int32 Wave) const;
+
+        /**
+         * @brief 이번 웨이브가 지나가는 동안 새로 늘어날 적 수를 정합니다.
+         * @details 이 웨이브를 다 잡았을 때 플레이어가 받는 골드(처치 보상 총합)로 살 수 있는 유닛 수 × mBountyPressure만큼 다음 웨이브가 늘어납니다.
+         *          예: 보상 총합 105골드, 유닛 한 기 가격 80 → 1.3기 → 올림해서 2마리 늘어납니다.
+         * @param[in] PotentialBounty 이 웨이브 적의 처치 보상 총합입니다.
+         */
+        Int32 GetNextWaveGrowth(Int32 PotentialBounty) const;
 
         /**
          * @brief 게임 시작 후 첫 적이 나오기까지 기다리는 시간(초)입니다.
@@ -115,6 +162,62 @@ namespace TowerDefense {
         bool mShowFlowField{false}; // 기본 꺼짐: V 키로 켭니다.
 
         /**
+         * @brief 켜면 강화 웨이브를 씁니다. 적을 한 번에 모두 내보내고, 마릿수가 처치 보상에 맞춰 늘고, 이전 웨이브를 못 잡아도 시간이 되면 다음 웨이브가 오고,
+         *        웨이브마다 여러 입구로 나뉘어 옵니다. 끄면 예전처럼 Interval 간격으로 한 마리씩 한 입구에서 내보냅니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        bool mEscalatingWaves{false};
+
+        /**
+         * @brief 한 웨이브가 나온 뒤 다음 웨이브가 반드시 오기까지의 시간(초)입니다. 적이 남아 있어도 이 시간이 되면 다음 웨이브가 겹쳐 옵니다.
+         * @details 적을 다 잡으면 이보다 일찍 WaveBreak초 뒤에 옵니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        float mForcedWaveInterval{45.0f};
+
+        /**
+         * @brief 플레이어가 처치 보상으로 사는 유닛 한 기의 평균 가격(골드)으로 가정합니다. 초급 50, 중급 120, 상급 150~250의 사이값입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        float mAssumedUnitPrice{80.0f};
+
+        /**
+         * @brief 보상으로 살 수 있는 유닛 한 기당 다음 웨이브에 더하는 적 수입니다. 클수록 가혹합니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        float mBountyPressure{1.0f};
+
+        /**
+         * @brief 한 웨이브에 나오는 적 수의 상한입니다. 넘으면 체력 배율로만 강해집니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        Int32 mMaxEnemiesPerWave{70};
+
+        /**
+         * @brief 웨이브가 넘어갈 때마다 적 최대 체력에 더하는 비율입니다. 0.05면 2웨이브 105%, 3웨이브 110%.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        float mHealthGrowthPerWave{0.05f};
+
+        /**
+         * @brief 적 체력 배율의 상한입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        float mMaxHealthScale{2.5f};
+
+        /**
+         * @brief 스폰 지점 수입니다. 0번은 스포너 자리이고, 나머지는 흐름장으로 맵에서 골라 줍니다. 1이면 한 곳만 씁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        Int32 mGateCount{4};
+
+        /**
+         * @brief 한 입구에서 한꺼번에 나오는 적을 벌려 세우는 간격(m)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Escalation")
+        float mSpawnSpacing{1.2f};
+
+        /**
          * @brief 웨이브 번호입니다. UI(A)가 "Wave 1"처럼 표시합니다.
          */
         Int32 mWaveIndex{1};
@@ -125,6 +228,32 @@ namespace TowerDefense {
         bool mStarted{};
         bool mFinished{};
         Core::TArray<CoreUObject::TObjectRef<TowerDefense::ATDUnit>> mUnits{};
+
+        /**
+         * @brief 강화 모드에서 이미 나온 웨이브 하나입니다. 웨이브가 겹쳐 올 수 있어서 웨이브마다 적을 따로 들고 있습니다.
+         */
+        struct FActiveWave {
+            Int32 mIndex{};
+            Core::TArray<CoreUObject::TObjectRef<TowerDefense::ATDUnit>> mUnits{};
+        };
+
+        /** @brief 강화 모드에서 아직 다 잡히지 않은 웨이브들입니다. */
+        Core::TArray<FActiveWave> mActiveWaves{};
+
+        /** @brief 강화 모드에서 대기 중인 웨이브(mWaveIndex)의 마릿수입니다. 0이면 아직 정하지 않았습니다. */
+        Int32 mPlannedCount{};
+
+        /** @brief 강화 모드에서 mElapsed가 이 값에 닿으면 다음 웨이브가 나옵니다. */
+        float mCountdownTarget{};
+
+        /** @brief 이번 웨이브를 다 잡아서 카운트다운을 이미 줄였는지입니다. */
+        bool mCountdownShortened{};
+
+        /** @brief 강화 모드에서 마지막 웨이브(mMaxWaves)까지 다 내보냈는지입니다. */
+        bool mLaunchedLast{};
+
+        /** @brief 스폰 지점의 바닥 위치입니다. 0번은 스포너 자리, 나머지는 BuildGates가 고른 칸입니다. */
+        Core::TArray<FVector> mGates{};
 
         /**
          * @brief 이번 웨이브 적이 같이 쓰는 흐름장과 이동 방식입니다. 이동 방식이 흐름장을 참조하므로 흐름장을 먼저 선언합니다(나중에 사라짐).

@@ -119,6 +119,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetControlGroup, Meta = (LuaWritable = "true"))
         FVector4 mControlGroup{};
         std::array<int, 10> mGroupSizes{};
+        std::array<bool, 10> mBuildingGroups{};
         void OnAllyProduced(Engine::AActor* Unit);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
         static const char* FindCombatPortrait(const Engine::AActor& Actor);

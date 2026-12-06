@@ -132,6 +132,38 @@ namespace TowerDefense {
         Int32 GetHeight() const { return mHeight; }
         Int32 CountWalkable() const;
 
+        /**
+         * @brief 목표에서 이어진 칸 중 가장 먼 칸의 "목표까지 칸 수"입니다. 거리장이 없으면 0입니다.
+         */
+        std::uint16_t GetMaxDistance() const;
+
+        /**
+         * @brief 월드 위치가 격자 안이고, 걸을 수 있으며, 목표에서 이어진 칸이면 true입니다. 그때 바닥 높이를 OutGroundZ에 넣습니다.
+         * @details 격자 밖이나 벽, 목표에서 끊긴 칸이면 false입니다. 스폰 자리를 정할 때 씁니다.
+         */
+        bool GetWalkableGround(const FVector& Location, float& OutGroundZ) const;
+
+        /**
+         * @brief 스폰 후보 칸을 모읍니다. 목표까지 MinDistance칸 이상이고, 둘레 Clearance칸이 모두 걸을 수 있으며 목표에서 이어진 칸입니다.
+         * @details 한 무리가 벽에 끼지 않게 둘레가 트인 칸만 씁니다. 예: Clearance 2면 5×5칸이 모두 걸을 수 있어야 합니다.
+         * @param[in] MinDistance 목표까지 최소 칸 수입니다. 아군 본진에서 먼 곳만 고르는 데 씁니다.
+         * @param[in] Clearance 칸 둘레에서 걸을 수 있어야 하는 칸 수입니다.
+         * @param[out] OutCells 칸 중심(XY)과 바닥 높이(Z)입니다.
+         */
+        void CollectOpenCells(std::uint16_t MinDistance, Int32 Clearance, std::vector<FVector>& OutCells) const;
+
+        /**
+         * @brief Center 둘레의 나선(해바라기 씨 배열)을 따라 걸을 수 있는 자리를 하나 찾습니다. 무리를 겹치지 않게 펼칠 때 씁니다.
+         * @details Cursor번째 자리부터 보고, 벽이면 건너뛰어 다음 자리를 봅니다. 쓴 자리 다음 번호를 Cursor에 남깁니다.
+         *          예: 간격 1.2m면 0번 자리는 중심, 1번은 중심에서 약 0.8m, 2번은 약 1.3m...
+         * @param[in] Center 나선 중심 월드 위치입니다.
+         * @param[in,out] Cursor 다음에 볼 자리 번호입니다.
+         * @param[in] Spacing 이웃 자리 사이 간격(m)입니다.
+         * @param[out] OutFoot 찾은 자리의 발 위치입니다(바닥 높이 포함).
+         * @return 200자리 안에서 걸을 수 있는 자리를 못 찾으면 false입니다.
+         */
+        bool FindSpawnSlot(const FVector& Center, Int32& Cursor, float Spacing, FVector& OutFoot) const;
+
     private:
         /**
          * @brief 칸 (X칸, Y칸)의 중심 월드 좌표입니다. 높이(z)는 0입니다.

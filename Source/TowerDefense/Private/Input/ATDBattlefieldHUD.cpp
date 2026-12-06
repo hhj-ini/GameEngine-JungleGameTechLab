@@ -1658,6 +1658,7 @@ namespace TowerDefense {
         const int key = static_cast<int>(Value.x);
         if (key < 0 || key > 9 || Value.y < 0) return false;
         mGroupSizes[key] = static_cast<int>(Value.y);
+        mBuildingGroups[key] = Value.z > 0;
         return true;
     }
 
@@ -1762,7 +1763,8 @@ namespace TowerDefense {
             const Engine::FWidgetRect cap{box.mX + 3, box.mY + 3, 21, 22};
             List.AddSolidRect(cap, HUDPalette::Key, 4);
             List.AddText(cap, std::to_string(key), 15, HUDPalette::Ink, H::Center, V::Center, 5);
-            List.AddText({box.mX + 24, box.mY, box.mWidth - 24, 28}, std::format("{}기", mGroupSizes[key]), 14, HUDPalette::Key, H::Center, V::Center, 4);
+            const auto label = mBuildingGroups[key] ? "건물" : std::format("{}기", mGroupSizes[key]);
+            List.AddText({box.mX + 24, box.mY, box.mWidth - 24, 28}, label, 14, HUDPalette::Key, H::Center, V::Center, 4);
         }
         const auto alert = BattleUpdateRect(10, Size);
         if (alert.mWidth > 0) {

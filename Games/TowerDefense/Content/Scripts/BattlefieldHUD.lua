@@ -125,8 +125,8 @@ local function focusSelection(x, y)
     show("Notice", orderNotice)
 end
 
-local function showOrderResult(action, count, target, sound)
-    if count > 0 then Actor:SetStringProperty("BattleCue", sound or "Confirm") end
+local function showOrderResult(action, count, target, silent)
+    if count > 0 and not silent then Actor:SetStringProperty("BattleCue", "Confirm") end
     orderNotice = string.format("아군 %d기  %s", count, action)
     if target and target:IsValid() then
         orderNotice = orderNotice .. " -> " .. targetName(target)
@@ -678,7 +678,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
                 if attack then controller:SetBoolProperty("AttackTargeting", false) end
                 mapOrder = Vector.new(x, y, map.heightAt(x, y))
                 if next(selected) then
-                    World.BattlefieldOrders.issuePointerOrder(selected, attack, "Move", mapOrder)
+                    World.BattlefieldOrders.issuePointerOrder(selected, attack, "Move", mapOrder, nil, pending == "MinimapRight")
                     return true
                 end
                 if attack or not selectedBuilding or not selectedBuilding:GetProperty("IsBase") then return true end
@@ -839,12 +839,13 @@ function BeginPlay()
         refreshSelectionPanel = refreshSelectionPanel,
         clearBuilding = clearBuilding,
         selectBuilding = selectBuilding,
+        getSelectedBuilding = function() return selectedBuilding end,
         focusSelection = focusSelection,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
-        showOrderFailure = function(message)
+        showOrderFailure = function(message, silent)
             orderNotice, orderTime = message, 1.6
-            Actor:SetStringProperty("BattleCue", "Denied")
+            if not silent then Actor:SetStringProperty("BattleCue", "Denied") end
             show("Notice", orderNotice)
         end,
         selectionTrace = selectionTrace,

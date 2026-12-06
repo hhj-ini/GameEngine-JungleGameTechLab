@@ -290,6 +290,11 @@ namespace TowerDefense {
         float gUnitTickDeltaTime{};
 
         /**
+         * @brief 유닛이 만들어질 때마다 늘리는 번호입니다. 유닛마다 다른 throttle 번호를 줘 탐색·회피 계산 시각을 흩습니다.
+         */
+        Uint32 gUnitThrottleCounter{};
+
+        /**
          * @brief 유닛 프레임 비용 측정 항목입니다. 에디터 뷰포트 통계의 "td" 그룹에 나옵니다.
          * @details 밀리초는 프레임 안에서 모든 유닛이 쓴 시간의 합입니다. NavProbe는 Separation·Yield 안에 포함된 값입니다.
          */
@@ -505,7 +510,7 @@ namespace TowerDefense {
     }
 
     TowerDefense::ATDUnit::ATDUnit()
-        : mMovementProvider{&TowerDefense::FNavMeshMovementProvider::Get()} {
+        : mMovementProvider{&TowerDefense::FNavMeshMovementProvider::Get()}, mThrottleSlot{gUnitThrottleCounter++} {
     }
 
     TowerDefense::ATDUnit::~ATDUnit() {
@@ -708,11 +713,6 @@ namespace TowerDefense {
         if (Inside == mInCoachAura) return;
         mInCoachAura = Inside;
         mCoachEntryTime = Inside ? 0.65f : 0.0f;
-        // 여럿이 한꺼번에 들어와도 한 번만 들리게 쿨다운을 둔다.
-        if (Inside) {
-            if (auto* Hud = CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()))
-                Hud->PlayUnitSound(L"Coach_AuraUp", GetActorLocation(), ETDSoundKind::Combat, 0.4f);
-        }
         if (mOneShotPlaying && mCurrentAnimation == mAttackAnimation) UpdateAttackClipRate();
     }
 
@@ -799,7 +799,7 @@ namespace TowerDefense {
         switch (mState) {
             case TowerDefense::EUnitState::Move:
                 // AttackMove 중이면 걷기 전에 주변 적부터 봅니다. 찾으면 Chase로 바뀌었으니 이번 프레임 걸음은 건너뜁니다.
-                if (mAttackMoving && TryAcquireTarget()) {
+                if (mAttackMoving && TryAcquireTargetThrottled(DeltaTime)) {
                     break;
                 }
 
@@ -844,8 +844,8 @@ namespace TowerDefense {
                 break;
 
             case TowerDefense::EUnitState::Idle:
-                // 서 있는 유닛도 AcquireRadius(12m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다.
-                if (TryAcquireTarget()) {
+                // 서 있는 유닛도 AcquireRadius(12m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다. 탐색은 0.25초마다 한 번입니다.
+                if (TryAcquireTargetThrottled(DeltaTime)) {
                     break;
                 }
 
@@ -880,36 +880,49 @@ namespace TowerDefense {
             return;
         }
 
+        // 회피·비켜 주기·밀어내기는 유닛마다 2프레임에 1번만 계산합니다(짝수 번호는 짝수 프레임, 홀수 번호는 홀수 프레임).
+        // 공격 중(Attack)과 죽은 유닛은 아래 상태 조건에서 이미 빠집니다. 걷다 멈춘 방향은 1프레임 그대로 가도 눈에 띄지 않습니다.
+        ++mThrottleFrame;
+        const bool Evaluate{((mThrottleFrame + mThrottleSlot) & 1u) == 0u};
+        mSeparationRestTimer -= DeltaTime;
+
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
             const Core::FScopedStatTimer Timer{gStatAvoidance};
-            ApplyAvoidance(DeltaTime);
+            ApplyAvoidance(DeltaTime, Evaluate);
         }
 
         // 서 있는 유닛은 자기 쪽으로 걸어오는 같은 편에게 길을 비켜 줍니다.
-        if (mState == TowerDefense::EUnitState::Idle) {
+        if (mState == TowerDefense::EUnitState::Idle && Evaluate) {
             const Core::FScopedStatTimer Timer{gStatYield};
-            ApplyYield();
+            ApplyYield(2.0f);
         }
 
-        if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
+        // 가까운 이웃이 없다고 확인되면 SeparationRestTime 동안 검사를 건너뜁니다.
+        if (Evaluate && mSeparationRestTimer <= 0.0f &&
+            (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle)) {
             const Core::FScopedStatTimer Timer{gStatSeparation};
-            ApplySeparation();
+
+            if (!ApplySeparation()) {
+                mSeparationRestTimer = SeparationRestTime;
+            }
         }
     }
 
-    void TowerDefense::ATDUnit::ApplySeparation() {
+    bool TowerDefense::ATDUnit::ApplySeparation() {
         // 유지하고 싶은 중심 사이 거리(m)와 밀기 세기입니다. 캡슐 반지름 0.35 × 2 = 0.7m에 여유 0.3m.
+        // 2프레임에 1번만 부르므로 세기를 1.5의 2배로 줘 평균 밀기 세기를 같게 합니다.
         constexpr float Spacing{1.0f};
-        constexpr float Weight{1.5f};
+        constexpr float Weight{3.0f};
 
         const Engine::UWorld* World{GetWorld()};
 
         if (World == nullptr || World->GetPersistentLevel() == nullptr) {
-            return;
+            return true;
         }
 
         const FVector Self{GetActorLocation()};
         FVector Push{};
+        bool Crowded{};
 
         // Spacing 안의 상대만 밉니다.
         for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, Spacing, gUnitTickDeltaTime)) {
@@ -925,6 +938,8 @@ namespace TowerDefense {
             if (Gap >= Spacing) {
                 continue;
             }
+
+            Crowded = true;
 
             // 정확히 같은 자리면 방향이 없으므로, 주소 크기로 한쪽은 +X, 다른 쪽은 −X로 정해 갈라섭니다.
             if (Gap < 0.001f) {
@@ -942,6 +957,8 @@ namespace TowerDefense {
                 AddMovementInput(Push, Weight);
             }
         }
+
+        return Crowded;
     }
 
     void TowerDefense::ATDUnit::UpdateTravelSamples(float DeltaTime) {
@@ -1020,7 +1037,7 @@ namespace TowerDefense {
         return mMoveGroup != 0 && Other.mMoveGroup == mMoveGroup;
     }
 
-    void TowerDefense::ATDUnit::ApplyYield() {
+    void TowerDefense::ATDUnit::ApplyYield(float Weight) {
         // 0.5초 앞을 보는 것은 RVO와 같습니다. 걸어오는 유닛 기준으로 "나와 부딪히는지"를 봅니다.
         constexpr float Horizon{0.5f};
         constexpr float MinMovingSpeed{0.5f}; // 이보다 느리면 서 있는 것으로 봅니다(m/s).
@@ -1108,7 +1125,7 @@ namespace TowerDefense {
         if (Step.LengthSquared() > 0.0001f) {
             // 비킬 쪽이 박스(NavMesh 밖)면 비키지 않습니다. 걸어오는 쪽이 RVO로 돌아갑니다.
             if (IsNavigableToward(Step)) {
-                AddMovementInput(Step, 1.0f);
+                AddMovementInput(Step, Weight);
             }
         }
     }
@@ -1162,7 +1179,7 @@ namespace TowerDefense {
         return Soonest;
     }
 
-    void TowerDefense::ATDUnit::ApplyAvoidance(float DeltaTime) {
+    void TowerDefense::ATDUnit::ApplyAvoidance(float DeltaTime, bool Evaluate) {
         // 3단계: 한 번 꺾으면 그 방향을 0.2초 붙잡습니다. 언리얼 LockTimeAfterAvoid와 같은 값입니다.
         constexpr float LockTime{0.2f};
 
@@ -1198,6 +1215,11 @@ namespace TowerDefense {
             if (TowerDefense::UAvoidanceDebugComponent* AvoidanceDebug{mAvoidanceDebug.Get()}) {
                 AvoidanceDebug->SetAvoiding(Direction, mAvoidLockDirection, mAvoidLockHitLocation, true);
             }
+            return;
+        }
+
+        // 새로 부딪힘을 검사하는 것은 유닛마다 2프레임에 1번입니다. 쉬는 프레임은 원래 방향으로 갑니다.
+        if (!Evaluate) {
             return;
         }
 
@@ -2177,6 +2199,7 @@ namespace TowerDefense {
         mKnockVelocity = Direction * Speed + FVector{0.0f, 0.0f, 3.0f + Speed * 0.8f};
         if (!mKnockAirborne) {
             mKnockFloorZ = GetActorLocation().z;
+            mKnockLastValid = GetActorLocation();
             mKnockBaseRotation = GetActorTransform().mRotation;
             mKnockSpinAngle = 0.0f;
         }
@@ -2202,6 +2225,25 @@ namespace TowerDefense {
         mKnockVelocity.z += GravityZ * DeltaTime;
         FVector Next{GetActorLocation() + mKnockVelocity * DeltaTime};
 
+        // 날아가는 중에는 충돌이 없으므로, 가려는 자리의 바닥이 NavMesh 밖(건물·바위·벽)이면 가로 이동만 막고 제자리에서 떨어지게 합니다.
+        // 높이는 뜬 높이와 상관없게 바닥 높이에서 검사합니다. 예: 건물 쪽으로 날아가면 건물 앞에서 멈추고 아래로 떨어집니다.
+        const Engine::UWorld* World{GetWorld()};
+        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+        if (Navigation != nullptr && Capsule != nullptr) {
+            FVector Ground{};
+            if (Navigation->ProjectPointToNavigation(FVector{Next.x, Next.y, mKnockFloorZ - HalfHeight}, 1.0f, 3.0f, Ground)) {
+                mKnockLastValid = FVector{Next.x, Next.y, mKnockLastValid.z};
+            } else {
+                const FVector Current{GetActorLocation()};
+                Next.x = Current.x;
+                Next.y = Current.y;
+                mKnockVelocity.x = 0.0f;
+                mKnockVelocity.y = 0.0f;
+            }
+        }
+
         // 뜬 높이로 다시 내려오면 착지합니다(단순화: 땅 높이는 뜬 자리 높이로 봅니다).
         if (mKnockVelocity.z < 0.0f && Next.z <= mKnockFloorZ) {
             Next.z = mKnockFloorZ;
@@ -2221,13 +2263,14 @@ namespace TowerDefense {
         SetActorTransform(Transform);
 
         // 멀리 날아가 바위 속이나 길 밖에 떨어질 수 있으니, 발 아래 가장 가까운 NavMesh 위 점(가로 5m, 세로 3m 안)으로 내려놓습니다.
-        const Engine::UWorld* World{GetWorld()};
-        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
-        if (const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}; Navigation != nullptr && Capsule != nullptr) {
-            const float HalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+        // 못 찾으면 건물 안에 갇히므로, 날아가며 마지막으로 NavMesh 위였던 자리로 되돌립니다.
+        if (Navigation != nullptr && Capsule != nullptr) {
             FVector Ground{};
             if (Navigation->ProjectPointToNavigation(Next - FVector{0.0f, 0.0f, HalfHeight}, 5.0f, 3.0f, Ground)) {
                 SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
+            } else {
+                UE_LOG(LogTemp, Log, "[Knockback] {}: no NavMesh at landing, back to last valid spot", GetName());
+                SetActorLocation(FVector{mKnockLastValid.x, mKnockLastValid.y, mKnockFloorZ});
             }
         }
 
@@ -3042,6 +3085,23 @@ namespace TowerDefense {
 
     UAttackComponent* ATDUnit::GetAttackComponent() const {
         return mAttack.Get();
+    }
+
+    bool TowerDefense::ATDUnit::TryAcquireTargetThrottled(float DeltaTime) {
+        // 처음에는 유닛마다 다른 시각으로 시작해 탐색이 한 프레임에 몰리지 않게 합니다. 0.618은 황금비라 번호가 이어져도 고르게 흩어집니다.
+        if (mAcquireTimer < 0.0f) {
+            mAcquireTimer = AcquireInterval * std::fmod(static_cast<float>(mThrottleSlot) * 0.618034f, 1.0f);
+        }
+
+        mAcquireTimer -= DeltaTime;
+
+        if (mAcquireTimer > 0.0f) {
+            return false;
+        }
+
+        mAcquireTimer = AcquireInterval;
+
+        return TryAcquireTarget();
     }
 
     bool TowerDefense::ATDUnit::TryAcquireTarget() {

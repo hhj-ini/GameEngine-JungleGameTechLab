@@ -5,6 +5,8 @@
  */
 
 #include "TowerDefense/Waves/AWaveRunner.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/FFlowField.h"
@@ -21,6 +23,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <limits>
 
 namespace TowerDefense {
 
@@ -39,6 +43,12 @@ namespace TowerDefense {
 
     void TowerDefense::AWaveRunner::Tick(float DeltaTime) {
         Engine::AActor::Tick(DeltaTime);
+
+        // 강화 모드는 웨이브가 겹칠 수 있어 아래의 한 웨이브 흐름과 따로 돕니다.
+        if (mEscalatingWaves) {
+            TickEscalating(DeltaTime);
+            return;
+        }
 
         if (mFinished) {
             return;
@@ -109,6 +119,14 @@ namespace TowerDefense {
         for (const CoreUObject::TObjectRef<TowerDefense::ATDUnit>& Handle : mUnits) {
             if (TowerDefense::ATDUnit* Unit{Handle.Get()}) {
                 Unit->SetMovementProvider(&TowerDefense::FNavMeshMovementProvider::Get());
+            }
+        }
+
+        for (const FActiveWave& Wave : mActiveWaves) {
+            for (const CoreUObject::TObjectRef<TowerDefense::ATDUnit>& Handle : Wave.mUnits) {
+                if (TowerDefense::ATDUnit* Unit{Handle.Get()}) {
+                    Unit->SetMovementProvider(&TowerDefense::FNavMeshMovementProvider::Get());
+                }
             }
         }
 
@@ -196,10 +214,32 @@ namespace TowerDefense {
     }
 
     Int32 TowerDefense::AWaveRunner::GetWaveCount() const {
+        // 강화 모드는 마릿수를 이전 웨이브의 처치 보상으로 정해 mPlannedCount에 둡니다. 첫 웨이브는 Count입니다.
+        if (mEscalatingWaves) {
+            return mPlannedCount > 0 ? mPlannedCount : std::max(mCount, 1);
+        }
+
         return std::max(mCount + mCountIncrease * (mWaveIndex - 1), 0);
     }
 
     Int32 TowerDefense::AWaveRunner::GetRemainingEnemies() const {
+        // 강화 모드: 적은 나오는 즉시 모두 필드에 있으므로, 겹쳐 온 웨이브까지 합쳐 살아 있는 적만 셉니다.
+        if (mEscalatingWaves) {
+            Int32 Alive{};
+
+            for (const FActiveWave& Wave : mActiveWaves) {
+                for (const CoreUObject::TObjectRef<TowerDefense::ATDUnit>& Handle : Wave.mUnits) {
+                    const TowerDefense::ATDUnit* Unit{Handle.Get()};
+
+                    if (Unit != nullptr && !Unit->IsPendingDestroy() && Unit->GetState() != TowerDefense::EUnitState::Dead) {
+                        ++Alive;
+                    }
+                }
+            }
+
+            return Alive;
+        }
+
         if (!mStarted || mFinished) return 0;
         // 아직 나오지 않은 적을 포함하되 출격에 실패한 슬롯은 제외한다.
         Int32 remaining = std::max(0, GetWaveCount() - mSpawned);
@@ -212,6 +252,246 @@ namespace TowerDefense {
         }
 
         return remaining;
+    }
+
+    namespace {
+        /** @brief 웨이브 하나에서 아직 살아 있는 적 수입니다. */
+        template <typename TUnits>
+        Int32 CountAlive(const TUnits& Units) {
+            Int32 Alive{};
+
+            for (const auto& Handle : Units) {
+                const TowerDefense::ATDUnit* Unit{Handle.Get()};
+
+                if (Unit != nullptr && !Unit->IsPendingDestroy() && Unit->GetState() != TowerDefense::EUnitState::Dead) {
+                    ++Alive;
+                }
+            }
+
+            return Alive;
+        }
+
+        /** @brief 스폰 지점끼리 최소 이만큼(m) 떨어져야 합니다. 더 가까운 후보밖에 없으면 지점을 더 만들지 않습니다. */
+        constexpr float MinGateSeparation{30.0f};
+
+        /** @brief 스폰 후보 칸 둘레에서 걸을 수 있어야 하는 칸 수입니다. 2면 5×5칸이 트여 있어야 합니다. */
+        constexpr Int32 GateClearance{2};
+    }
+
+    void TowerDefense::AWaveRunner::TickEscalating(float DeltaTime) {
+        // 1) 다 잡힌 웨이브는 끝났다고 알리고 목록에서 뺍니다. 웨이브가 겹쳐 있어도 웨이브마다 따로 끝납니다.
+        for (size_t Index{}; Index < mActiveWaves.size();) {
+            if (CountAlive(mActiveWaves[Index].mUnits) == 0) {
+                if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)}) {
+                    GameMode->NotifyWaveEnded(mActiveWaves[Index].mIndex);
+                }
+
+                UE_LOG(LogTemp, Log, "[Wave] wave {} cleared", mActiveWaves[Index].mIndex);
+                mActiveWaves.erase(mActiveWaves.begin() + static_cast<std::ptrdiff_t>(Index));
+            } else {
+                ++Index;
+            }
+        }
+
+        // 2) 마지막 웨이브까지 내보냈으면 더 이상 카운트다운이 없습니다. 남은 적이 모두 잡히면 끝입니다.
+        if (mLaunchedLast) {
+            mFinished = mActiveWaves.empty();
+            return;
+        }
+
+        // 3) 처음에는 1웨이브 마릿수와 시작 대기 시간을 정합니다.
+        if (mPlannedCount <= 0) {
+            mPlannedCount = std::max(mCount, 1);
+            mCountdownTarget = mStartDelay;
+        }
+
+        mElapsed += DeltaTime;
+
+        // 4) 적을 모두 잡았으면 정해진 시간을 다 기다리지 않고 WaveBreak 뒤에 다음 웨이브가 옵니다(이미 그보다 늦게 잡았으면 바로).
+        if (!mCountdownShortened && mWaveIndex > 1 && GetRemainingEnemies() == 0) {
+            mCountdownShortened = true;
+            mCountdownTarget = std::min(mCountdownTarget, mElapsed + mWaveBreak);
+        }
+
+        // 5) 시간이 되면 이전 웨이브를 다 못 잡았어도 다음 웨이브가 옵니다.
+        if (mElapsed >= mCountdownTarget) {
+            LaunchWave();
+        }
+    }
+
+    void TowerDefense::AWaveRunner::LaunchWave() {
+        TowerDefense::AWaveSpawner* Spawner{FindSpawner()};
+        const Int32 Wave{mWaveIndex};
+        const Int32 Count{std::min(GetWaveCount(), std::max(mMaxEnemiesPerWave, 1))};
+
+        if (Spawner == nullptr) {
+            UE_LOG(LogTemp, Warning, "[Wave] spawner '{}' not found", mSpawnerName);
+        }
+
+        // 흐름장과 스폰 지점은 첫 웨이브에서 한 번 만듭니다(흐름장이 안 만들어졌으면 웨이브마다 다시 시도합니다).
+        if (mFlowField == nullptr) {
+            BuildFlowField();
+        }
+
+        if (mGates.empty()) {
+            BuildGates();
+        }
+
+        if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)}) {
+            GameMode->NotifyWaveStarted(Wave);
+        }
+
+        // 이번 웨이브가 쓸 스폰 지점들에 마릿수를 나눕니다. 예: 10마리, 3곳 → 4, 3, 3마리.
+        const Core::TArray<Int32> Gates{PickWaveGates(Wave)};
+        const Int32 GateUsed{std::max(static_cast<Int32>(Gates.size()), 1)};
+        const float HealthScale{std::min(mMaxHealthScale, 1.0f + mHealthGrowthPerWave * static_cast<float>(Wave - 1))};
+
+        FActiveWave Active{};
+        Active.mIndex = Wave;
+        Int32 BountyPool{};
+
+        if (Spawner != nullptr) {
+            for (Int32 GateOrder{}; GateOrder < static_cast<Int32>(Gates.size()); ++GateOrder) {
+                const Int32 GateIndex{Gates[static_cast<size_t>(GateOrder)]};
+                const Int32 GroupCount{Count / GateUsed + (GateOrder < Count % GateUsed ? 1 : 0)};
+                Int32 Cursor{};
+
+                for (Int32 Slot{}; Slot < GroupCount; ++Slot) {
+                    // 한 입구의 적들은 나선으로 벌려 세웁니다. 자리를 못 찾으면 스포너 자리에 서고 NavMesh/흐름장이 알아서 걷게 합니다.
+                    FVector Foot{};
+                    const FVector* FootPtr{nullptr};
+
+                    if (mFlowField != nullptr && GateIndex < static_cast<Int32>(mGates.size()) &&
+                        mFlowField->FindSpawnSlot(mGates[static_cast<size_t>(GateIndex)], Cursor, mSpawnSpacing, Foot)) {
+                        FootPtr = &Foot;
+                    }
+
+                    TowerDefense::ATDUnit* Unit{Spawner->SpawnUnit(mFlowProvider.get(), FootPtr)};
+
+                    if (Unit == nullptr) {
+                        continue;
+                    }
+
+                    if (TowerDefense::UHealthComponent* Health{TowerDefense::Combat::FindHealth(Unit)}) {
+                        BountyPool += Health->GetBounty();
+
+                        if (HealthScale > 1.001f) {
+                            Health->SetMaxHP(Health->GetMaxHP() * HealthScale);
+                            Health->SetHP(Health->GetMaxHP());
+                        }
+                    }
+
+                    Active.mUnits.push_back(CoreUObject::MakeObjectRef(Unit));
+                }
+            }
+        }
+
+        // 다음 웨이브는 이번 웨이브의 처치 보상으로 플레이어가 살 수 있는 유닛 수만큼 늘어납니다.
+        const Int32 Growth{GetNextWaveGrowth(BountyPool)};
+        const Int32 NextCount{std::min(Count + Growth, std::max(mMaxEnemiesPerWave, 1))};
+
+        UE_LOG(LogTemp, Log, "[Wave] wave {} launched: {} enemies from {} gate(s), bounty pool {}, hp x{:.2f}; next wave {} enemies", Wave, Active.mUnits.size(),
+            GateUsed, BountyPool, HealthScale, NextCount);
+
+        mActiveWaves.push_back(std::move(Active));
+
+        if (mMaxWaves > 0 && Wave >= mMaxWaves) {
+            mLaunchedLast = true;
+            return;
+        }
+
+        // 다음 웨이브를 준비합니다. 적이 남아 있어도 mForcedWaveInterval이 지나면 옵니다.
+        ++mWaveIndex;
+        mPlannedCount = NextCount;
+        mElapsed = 0.0f;
+        mCountdownTarget = mForcedWaveInterval;
+        mCountdownShortened = false;
+    }
+
+    Int32 TowerDefense::AWaveRunner::GetNextWaveGrowth(Int32 PotentialBounty) const {
+        const float Affordable{static_cast<float>(PotentialBounty) / std::max(mAssumedUnitPrice, 1.0f)};
+        return std::max(1, static_cast<Int32>(std::ceil(Affordable * mBountyPressure)));
+    }
+
+    Core::TArray<Int32> TowerDefense::AWaveRunner::PickWaveGates(Int32 Wave) const {
+        const Int32 Total{std::max(static_cast<Int32>(mGates.size()), 1)};
+        const Int32 Step{(Wave - 1) % 6};
+        const Int32 Cycle{(Wave - 1) / 6};
+
+        // 6웨이브 한 바퀴: {쓰는 곳 수, 첫 번째 지점 번호}. 쓰는 곳 수가 1이면 한 곳에 몰아서 한방에, 여럿이면 여러 길로 흩어져서 옵니다.
+        Int32 Used{1};
+        Int32 First{0};
+
+        switch (Step) {
+            case 0: Used = 1; First = 0; break;      // 주 입구에서 한방에
+            case 1: Used = 2; First = 0; break;      // 두 곳으로 나눠서
+            case 2: Used = 1; First = 1; break;      // 측면 한 곳에서 한방에
+            case 3: Used = 3; First = 0; break;      // 세 곳으로 흩어서
+            case 4: Used = 1; First = 2; break;      // 반대편 한 곳에서 한방에
+            default: Used = Total; First = 0; break; // 모든 곳에서 동시에
+        }
+
+        Used = std::min(Used, Total);
+
+        Core::TArray<Int32> Gates{};
+
+        for (Int32 Offset{}; Offset < Used; ++Offset) {
+            Gates.push_back((First + Offset + Cycle) % Total);
+        }
+
+        return Gates;
+    }
+
+    void TowerDefense::AWaveRunner::BuildGates() {
+        mGates.clear();
+
+        const TowerDefense::AWaveSpawner* Spawner{FindSpawner()};
+
+        if (Spawner == nullptr) {
+            return;
+        }
+
+        // 0번은 스포너 자리입니다. 예전 웨이브가 나오던 바로 그 입구입니다.
+        mGates.push_back(Spawner->GetActorLocation());
+
+        if (mFlowField == nullptr || mGateCount <= 1) {
+            return;
+        }
+
+        // 나머지는 본진까지 경로가 긴(= 본진에서 먼) 트인 칸 중에서, 이미 고른 지점들과 가장 먼 칸을 하나씩 더합니다(가장 먼 점 뽑기).
+        // 결정적이라 같은 맵에서는 늘 같은 입구가 나옵니다.
+        std::vector<FVector> Cells{};
+        mFlowField->CollectOpenCells(static_cast<std::uint16_t>(mFlowField->GetMaxDistance() / 2), GateClearance, Cells);
+
+        while (static_cast<Int32>(mGates.size()) < mGateCount && !Cells.empty()) {
+            float BestSeparation{-1.0f};
+            size_t BestIndex{};
+
+            for (size_t Index{}; Index < Cells.size(); ++Index) {
+                float Nearest{std::numeric_limits<float>::max()};
+
+                for (const FVector& Gate : mGates) {
+                    const float DeltaX{Cells[Index].x - Gate.x};
+                    const float DeltaY{Cells[Index].y - Gate.y};
+                    Nearest = std::min(Nearest, DeltaX * DeltaX + DeltaY * DeltaY);
+                }
+
+                if (Nearest > BestSeparation) {
+                    BestSeparation = Nearest;
+                    BestIndex = Index;
+                }
+            }
+
+            if (BestSeparation < MinGateSeparation * MinGateSeparation) {
+                break;
+            }
+
+            mGates.push_back(Cells[BestIndex]);
+        }
+
+        for (size_t Index{}; Index < mGates.size(); ++Index) {
+            UE_LOG(LogTemp, Log, "[Wave] gate {}: ({:.1f}, {:.1f})", Index, mGates[Index].x, mGates[Index].y);
+        }
     }
 
 }

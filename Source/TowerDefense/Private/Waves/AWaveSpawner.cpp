@@ -31,7 +31,7 @@ namespace TowerDefense {
             : (slot == 0 ? mTemplateName : mAlternateTemplateName);
     }
 
-    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit(TowerDefense::IMovementProvider* Provider) {
+    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit(TowerDefense::IMovementProvider* Provider, const FVector* FootLocation) {
         Engine::UWorld* World{GetWorld()};
         const auto& templateName = GetUpcomingTemplate(0);
         const TowerDefense::ATDUnit* Template{FindTemplate(templateName)};
@@ -51,7 +51,16 @@ namespace TowerDefense {
         // 2) 스포너 위치에 세웁니다. 예: 간격 1m면 가운데 → 왼쪽 → 오른쪽 → 가운데... 순서로 x를 0, -1, +1만큼 비킵니다.
         constexpr float Slots[]{0.0f, -1.0f, 1.0f};
         FTransform Transform{Unit->GetActorTransform()};
-        Transform.mLocation = GetActorLocation() + FVector{Slots[mSpawnedCount % 3] * mSpawnSpread, 0.0f, 0.0f};
+
+        if (FootLocation != nullptr) {
+            // 발 위치가 주어졌으면 캡슐 반높이만큼 올려 세웁니다. 템플릿과 같은 캡슐이라 바닥에 파묻히지 않습니다.
+            const Engine::UCapsuleComponent* TemplateCapsule{Template->GetCapsuleComponent()};
+            const float HalfHeight{TemplateCapsule != nullptr ? TemplateCapsule->GetScaledCapsuleHalfHeight().GetBase() : 0.9f};
+            Transform.mLocation = *FootLocation + FVector{0.0f, 0.0f, HalfHeight + 0.05f};
+        } else {
+            Transform.mLocation = GetActorLocation() + FVector{Slots[mSpawnedCount % 3] * mSpawnSpread, 0.0f, 0.0f};
+        }
+
         Transform.mRotation = GetActorTransform().mRotation;
         Unit->SetActorTransform(Transform);
         ++mSpawnedCount;
@@ -114,9 +123,10 @@ namespace TowerDefense {
             return false;
         }
 
-        // NavMesh는 요청 지점 위아래 0.45m 안의 바닥만 찾으므로 목표를 유닛 발 높이로 내립니다.
+        // NavMesh는 요청 지점 위아래 0.45m 안의 바닥만 찾으므로 목표를 발 높이로 내립니다.
+        // 높이는 유닛이 아니라 이 스포너 자리 기준입니다. 다른 지대의 스폰 지점에서 나온 유닛의 높이로 내리면 본진 앞 바닥에서 벗어납니다.
         const Engine::UCapsuleComponent* Capsule{Unit.GetCapsuleComponent()};
-        OutGoal.z = Unit.GetActorLocation().z - (Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f);
+        OutGoal.z = GetActorLocation().z - (Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f);
         return true;
     }
 
