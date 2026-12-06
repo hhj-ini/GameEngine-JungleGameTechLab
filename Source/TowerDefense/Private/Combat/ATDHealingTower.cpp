@@ -29,7 +29,7 @@ namespace {
     } };
 
     // 빨대까지 포함한 높이를 3.0~4.0m로 맞춥니다.
-    constexpr std::array<float, 3> CupScales{ 12.5f, 14.5f, 16.5f };
+    constexpr std::array<float, 3> CupScales{ 18.75f, 21.75f, 24.75f };
 
     static_assert(HealingLevelPieces.size() == TowerDefense::Balance::HealingTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
     static_assert(CupScales.size() == TowerDefense::Balance::HealingTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");

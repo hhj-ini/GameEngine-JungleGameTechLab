@@ -84,14 +84,20 @@ namespace TowerDefense {
         /** @brief 개발자 모드에서 월드 진행 배속을 바꿉니다. 개발자 모드가 꺼져 있으면 1배속만 허용합니다. */
         bool SetDevSpeed(float Speed);
 
+        /** @brief 개발자 모드에서 승리(true)·패배(false) 컷신으로 바로 넘어갑니다. 판 결과와 상관없이 컷신만 확인할 때 씁니다. */
+        bool DevPlayEndingCinematic(bool Victory);
+
         /** @brief 전장의 안개를 켜거나 끕니다. Lua의 FogOfWarEnabled로 호출됩니다. */
         bool SetFogOfWarEnabled(bool Enabled);
         bool IsFogOfWarEnabled() const { return mFogOfWarEnabled; }
 
         void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
 
-        // 타워가 놓아질 수 있는지 검사하는 함수
-        bool CanPlaceTowerAt(const FVector& Location) const;
+        /**
+         * @brief 한 변 FootprintSize(m) 바닥을 차지하는 타워를 Location에 놓을 수 있는지 봅니다.
+         * @details 살아 있는 다른 타워의 바닥(ATDTower::GetFootprintSize)과 겹치거나, 중심이 mTowerSpacing보다 가까우면 false입니다.
+         */
+        bool CanPlaceTowerAt(const FVector& Location, float FootprintSize) const;
 
         /**
          * @brief Team이 지금 갖고 있는(살아 있는) TowerClass 타워 수입니다. 파생 클래스는 세지 않습니다.

@@ -127,7 +127,7 @@
 - **몸빵탑 Lv1**: TowerDefenseBalance.h 단계표. 체력만 높음(1단계 배율 6배). 선행 조건 없음(Tier1).
 - **몸빵탑 Lv2**: TowerDefenseBalance.h 단계표. 체력만 높음(1단계 배율 9배).
 - **몸빵탑 Lv3**: TowerDefenseBalance.h 단계표. 체력만 높음(1단계 배율 13배).
-- **버프탑 Lv1**: TowerDefenseBalance.h 단계표. 공격 안 함. 오라 반경 안 아군 타워·유닛의 피해를 키움. 0.5초마다 다시 걸고, 벗어나면 1초 뒤 풀림. 선행: 치유탑과 장판탑 각 1개(Tier3 합류 테크).
+- **버프탑 Lv1**: TowerDefenseBalance.h 단계표. 공격 안 함. 오라 반경 안 아군 타워·유닛의 피해를 키움. 0.5초마다 다시 걸고, 벗어나면 1초 뒤 풀림. 선행: 장판탑 1개.
 - **버프탑 Lv2**: TowerDefenseBalance.h 단계표. 공격 안 함. 오라 반경 안 아군 타워·유닛의 피해를 키움. 0.5초마다 다시 걸고, 벗어나면 1초 뒤 풀림.
 - **버프탑 Lv3**: TowerDefenseBalance.h 단계표. 공격 안 함. 오라 반경 안 아군 타워·유닛의 피해를 키움. 0.5초마다 다시 걸고, 벗어나면 1초 뒤 풀림.
 - **본진**: ATDBase.cpp의 BaseMaxHP 2000(맵의 Health 값 100은 코드가 덮어씀). 아군/적군 같은 값.
