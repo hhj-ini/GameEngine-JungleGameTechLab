@@ -25,6 +25,7 @@
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace TowerDefense {
 
@@ -218,9 +219,10 @@ namespace TowerDefense {
             ++mKills;
         }
         if (Dead->GetBounty() > 0) {
-            mRecentBounty = GetRecentBounty() + Dead->GetBounty();
+            const Int32 Reward{ std::max<Int32>(1, static_cast<Int32>(std::lround(static_cast<double>(Dead->GetBounty()) * TowerDefense::Balance::KillGoldMultiplier))) };
+            mRecentBounty = GetRecentBounty() + Reward;
             mBountyUntil = GetWorld()->GetTimeSeconds() + 1.5f;
-            AddGold(Dead->GetBounty());
+            AddGold(Reward);
         }
     }
 

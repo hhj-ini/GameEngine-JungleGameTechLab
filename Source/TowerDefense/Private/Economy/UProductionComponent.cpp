@@ -97,7 +97,7 @@ namespace TowerDefense {
 
     bool UProductionComponent::TryQueueUnit(Int32 UnitIndex) {
         const auto* Stats{Balance::FindProducibleUnit(UnitIndex)};
-        if (!Stats || static_cast<Int32>(mQueue.size()) >= mMaxQueueSize) {
+        if (!Stats) {
             return false;
         }
 
@@ -134,10 +134,6 @@ namespace TowerDefense {
 
     const Core::TArray<TowerDefense::FProductionOrder>& TowerDefense::UProductionComponent::GetQueue() const {
         return mQueue;
-    }
-
-    Int32 TowerDefense::UProductionComponent::GetMaxQueueSize() const {
-        return mMaxQueueSize;
     }
 
     TowerDefense::UProductionComponent::FQueueChangedDelegate& TowerDefense::UProductionComponent::GetOnQueueChanged() {

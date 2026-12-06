@@ -85,7 +85,20 @@ function OnAnimNotify(name)
 end
 
 function Tick(dt)
-    if set == nil or dt <= 0 then return end
+    -- 웨이브 스포너가 템플릿을 본떠 만든 유닛은 액터 이름에 캐릭터 이름이 없습니다. 대신 스포너가 정해 주는 병종 이름(FighterName, 예: "Opus")으로 찾습니다.
+    -- 이름은 스폰한 바로 그 프레임에 정해지므로 첫 1초 안에만 한 번씩 물어봅니다.
+    if set == nil and clock < 1.0 then
+        local fighter = Actor:GetProperty("FighterName")
+        if fighter ~= nil and fighter ~= "" then
+            set = findSet(fighter)
+            clock = 1.0
+        end
+    end
+
+    if set == nil or dt <= 0 then
+        clock = clock + math.max(dt, 0)
+        return
+    end
     clock = clock + dt
 
     if not dead and health ~= nil and health:GetProperty("HP") <= 0 then

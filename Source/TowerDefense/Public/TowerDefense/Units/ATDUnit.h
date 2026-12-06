@@ -240,26 +240,37 @@ namespace TowerDefense {
         bool TryAcquireTarget();
 
         /**
+         * @brief 서 있거나 AttackMove로 걷는 중에 쓰는 적 탐색입니다. AcquireInterval(0.25초)마다 한 번만 TryAcquireTarget을 부릅니다.
+         * @details 유닛마다 첫 탐색 시각이 달라 한 프레임에 탐색이 몰리지 않습니다. 매 프레임 찾던 것과 달리 적을 최대 0.25초 늦게 발견합니다.
+         * @param[in] DeltaTime 이번 프레임 시간(초)입니다.
+         * @return 이번 호출에서 목표를 잡아 Chase로 바꿨으면 true입니다. 아직 탐색할 때가 아니면 false입니다.
+         */
+        bool TryAcquireTargetThrottled(float DeltaTime);
+
+        /**
          * @brief 목표를 잃었을 때 부릅니다. AttackMove 중이었으면 원래 목적지로 다시 걷고, 아니면 Idle로 섭니다.
          */
         void ResumeAttackMoveOrIdle();
+        void StartDebugMove();
 
         /**
          * @brief M6 3단계 밀어내기: 너무 가까운 유닛에게서 멀어지는 방향을 이번 프레임 이동 입력에 더합니다.
+         * @return Spacing 안에 다른 유닛이 하나라도 있었으면 true입니다. false면 호출하는 쪽이 한동안 다시 부르지 않습니다.
          * @details 이동 방식(흐름장·NavMesh)이 넣은 방향과 합쳐지고, 합의 길이가 1을 넘으면 엔진이 1로 줄입니다.
          *          예: 간격 1m, 옆 유닛과 0.6m → 겹침 0.4 → 세기 0.4 × 1.5 = 0.6만큼 옆 유닛 반대쪽으로.
          *          Move·Chase·Idle에서만 씁니다. 공격 중에는 자리를 지키고, 대신 다른 유닛이 비켜 갑니다.
          *          단순화: 언리얼 RVO처럼 상대 속도를 보지 않고 지금 위치만 봅니다. 주변 유닛 찾기도 격자 없이 전체를 훑습니다(수십 명 기준).
          */
-        void ApplySeparation();
+        bool ApplySeparation();
 
         /**
          * @brief 비켜 주기: 서 있는(Idle) 유닛이, 0.5초 안에 자기와 부딪힐 길로 걸어오는 같은 편 유닛의 진행선 옆으로 물러납니다.
          * @details RVO는 움직이는 쪽만 피하므로, 서 있는 유닛이 길 한가운데 있으면 걸어오는 쪽이 좌우로 흔들리며 돌아가야 합니다.
          *          여기서는 서 있는 쪽이 진행선에서 먼 쪽(내가 이미 있는 쪽)으로 한 걸음씩 비켜 길을 엽니다.
          *          언리얼 RVO에는 없는 기능입니다. 비킨 뒤 원래 자리로 돌아가지는 않습니다(단순화).
+         * @param[in] Weight 비키는 입력의 세기입니다. 2프레임에 1번만 부르므로 2배로 줍니다.
          */
-        void ApplyYield();
+        void ApplyYield(float Weight);
 
         /**
          * @brief RVO 6단계: 같은 이동 명령을 받은 동료인지입니다. 이동 그룹 번호가 같으면 true입니다(먼저 도착해 서 있어도).
@@ -301,6 +312,12 @@ namespace TowerDefense {
          */
         static constexpr Int32 MaxMoveRetries{5};
 
+        /** @brief 적 탐색 간격(초)입니다. 예: 0.25초면 매 프레임(60fps) 탐색하던 것의 1/15입니다. */
+        static constexpr float AcquireInterval{0.25f};
+
+        /** @brief 이웃이 없다고 확인한 유닛이 밀어내기를 다시 검사하기까지 쉬는 시간(초)입니다. 0.1초 동안 6m/s로 와도 0.6m라 간격(1m) 안에 못 들어옵니다. */
+        static constexpr float SeparationRestTime{0.1f};
+
         /**
          * @brief 속도 Velocity로 걸으면 0.5초 안에 가장 먼저 부딪힐 유닛과 그 시각(초)을 찾습니다. 없으면 −1입니다. (RVO 1단계)
          * @details 언리얼 UAvoidanceManager처럼 0.5초 앞을 봅니다. 언리얼은 충돌 원뿔(평면 두 장)로 검사하지만,
@@ -315,8 +332,9 @@ namespace TowerDefense {
          *          멈추면 흐름장 이동이 1초 뒤 "막힘"으로 끝나 버리기 때문입니다.
          *          3단계: 꺾은 방향은 0.2초 동안 고정하고 그동안 후보 검사를 건너뜁니다(언리얼 AvoidanceLockTimer).
          *          고정이 없으면 매 프레임 +85°와 −85°를 번갈아 골라 제자리에서 떨립니다.
+         * @param[in] Evaluate false면 새로 부딪힘을 검사하지 않고 고정 중인 방향만 이어 갑니다. 유닛마다 2프레임에 1번만 true로 줍니다.
          */
-        void ApplyAvoidance(float DeltaTime);
+        void ApplyAvoidance(float DeltaTime, bool Evaluate);
 
         /**
          * @brief Attack: 목표가 사라지면 Idle, 사거리 밖으로 벗어나면 다시 Chase로 바꿉니다.
@@ -886,6 +904,8 @@ namespace TowerDefense {
 
         FVector mKnockVelocity{};
         float mKnockFloorZ{};
+        /** 날아가는 동안 마지막으로 NavMesh 위였던 자리입니다. 벽·건물에 막히거나 착지할 곳을 못 찾으면 여기로 돌아옵니다. */
+        FVector mKnockLastValid{};
         bool mKnockAirborne{};
         /** 떠오르기 전 회전입니다. 공중에서 데굴데굴 구르다 착지하면 이 회전으로 돌아옵니다. */
         FQuat mKnockBaseRotation{};
@@ -922,6 +942,18 @@ namespace TowerDefense {
          * @brief 머리 위에 현재 상태(Idle/Move/Chase/Attack/Dead)를 띄우는 글자입니다. 디버깅용입니다.
          */
         CoreUObject::TObjectRef<Engine::UBillboardTextComponent> mStateText{};
+
+        /** @brief 다음 탐색까지 남은 시간(초)입니다. 음수면 아직 첫 탐색 시각을 정하지 않은 것입니다. */
+        float mAcquireTimer{-1.0f};
+
+        /** @brief 회피·밀어내기를 2프레임에 1번 하게 하는 프레임 번호입니다. */
+        Uint32 mThrottleFrame{};
+
+        /** @brief 유닛마다 다른 번호입니다. 짝수는 짝수 프레임에, 홀수는 홀수 프레임에 회피를 계산하고, 탐색 시작 시각도 이 번호로 흩습니다. */
+        Uint32 mThrottleSlot{};
+
+        /** @brief 이웃이 없어 밀어내기를 쉬는 남은 시간(초)입니다. */
+        float mSeparationRestTimer{};
 
         /**
          * @brief 켜면 웨이브 스포너가 본뜰 원본으로만 씁니다. 숨겨지고, 움직이지 않고, 전투 대상 목록에서도 빠집니다.
@@ -978,7 +1010,7 @@ namespace TowerDefense {
         bool mDebugAttackMove{};
 
         /**
-         * @brief mDebugMoveOnBeginPlay와 mDebugAttackMove가 켜졌을 때 mDebugMoveGoal로 AttackMove를 다시 찍는 간격(초)입니다. 0 이하이면 시작 시 1회만 찍습니다.
+         * @brief 디버그 AttackMove가 막혔을 때 원래 목적지로 재시도하기까지 기다리는 초입니다. 0 이하이면 막힌 경로를 자동 재시도하지 않습니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Debug")
         float mDebugAttackMoveInterval{3.0f};
@@ -1002,11 +1034,12 @@ namespace TowerDefense {
          */
         bool mAttackMoving{};
 
-        /** @brief AttackMove 중 Idle로 선 뒤 흐른 시간(초)입니다. MarchRetryInterval마다 다시 출발해 봅니다. */
-        float mMarchRetryTimer{};
+        /** @brief 현재 AttackMove의 재시도 간격과 남은 대기 시간(초)입니다. */
+        float mMarchRetryInterval{};
+        float mMarchRetryRemaining{};
 
-        /** @brief mDebugAttackMoveInterval마다 AttackMove를 다시 찍기 위한 누적 타이머(초)입니다. */
-        float mDebugAttackMoveTimer{};
+        /** @brief 배치된 테스트 유닛의 첫 출발까지 남은 시간(초)입니다. */
+        float mDebugMoveDelay{};
 
         /**
          * @brief 메시를 캡슐 기준으로 돌려 붙일 각도(도)입니다. UAL1 모델은 얼굴이 캡슐 앞에서 왼쪽 90도를 보므로 오른쪽으로 90도 돌립니다.

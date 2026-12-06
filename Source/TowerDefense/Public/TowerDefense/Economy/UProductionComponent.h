@@ -72,7 +72,7 @@ namespace TowerDefense {
 
         /**
          * @brief 골드를 내고 대기열 끝에 유닛을 넣습니다.
-         * @return 대기열이 가득 찼거나 골드가 모자라면 false입니다.
+         * @return 생산할 수 없거나 골드가 모자라면 false입니다.
          */
         bool TryQueueUnit(Int32 UnitIndex);
 
@@ -83,7 +83,6 @@ namespace TowerDefense {
         bool CancelOrder(Int32 Index);
 
         const Core::TArray<TowerDefense::FProductionOrder>& GetQueue() const;
-        Int32 GetMaxQueueSize() const;
 
         FQueueChangedDelegate& GetOnQueueChanged();
         FUnitProducedDelegate& GetOnUnitProduced();
@@ -100,12 +99,6 @@ namespace TowerDefense {
         bool mHasRallyPoint{};
         UPROPERTY(Transient, Setter = SetRallyPoint, Meta = (LuaWritable = "true"))
         FVector mRallyPoint{};
-
-        /**
-         * @brief 동시에 줄 세울 수 있는 최대 개수입니다.
-         */
-        UPROPERTY(Edit, Serialize, Category = "Production")
-        Int32 mMaxQueueSize{5};
 
         /**
          * @brief 본진 위치에서 유닛이 나타날 위치까지의 오프셋입니다.
