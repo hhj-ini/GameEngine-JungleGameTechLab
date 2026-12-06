@@ -210,10 +210,13 @@ namespace TowerDefense {
             const FVector4 Clip{FVector4{Feet, 1} * View.mViewProjection};
             if (Clip.w <= 0.00001f || Clip.z < 0 || Clip.z > Clip.w || std::abs(Clip.x) > Clip.w || std::abs(Clip.y) > Clip.w) continue;
             FVector2 Pixel{(1 + Clip.x / Clip.w) * View.mSize.x * 0.5f, (1 - Clip.y / Clip.w) * View.mSize.y * 0.5f};
-            bool Building{}, Selected{};
+            bool Building{};
+            float SelectedRadius{};
             for (const auto& Part : Owner->GetComponents()) {
                 if (CoreUObject::Cast<UTDBuildingComponent>(Part.get())) Building = true;
-                if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}) Selected = Command->IsSelected();
+                if (const auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}; Command && Command->IsSelected()) {
+                    SelectedRadius = Command->GetSelectRadius();
+                }
             }
             const auto* Unit{CoreUObject::Cast<ATDUnit>(Owner)};
             if (const auto* coach = CoreUObject::Cast<ATDCoach>(Owner);
@@ -237,7 +240,14 @@ namespace TowerDefense {
                 }
             }
             const bool Stunned{Unit && Unit->IsQuestionStunned()};
-            if (!Building && !Selected && !Inspected && !Stunned && Owner != mPointerHintTarget.Get() && Health->GetHP() >= Health->GetMaxHP()) continue;
+            if (!Building && SelectedRadius <= 0 && !Inspected && !Stunned && Owner != mPointerHintTarget.Get() && Health->GetHP() >= Health->GetMaxHP()) continue;
+            if (SelectedRadius > 0) {
+                const FVector Facing{View.mForward.x, View.mForward.y, 0};
+                FVector2 Edge;
+                if (Core::Math::Project(Feet - Facing.Normalized() * SelectedRadius, View.mViewProjection, View.mSize, Edge)) {
+                    Pixel.y = std::max(Pixel.y, Edge.y);
+                }
+            }
             if (Building) {
                 // Attach at the front edge of the projected footprint, below the visible model.
                 for (const auto& Part : Owner->GetComponents()) {
@@ -252,8 +262,9 @@ namespace TowerDefense {
                     }
                 }
             }
-            const float Width{Building ? 60.f : 36.f};
-            const Engine::FWidgetRect Bar{Pixel.x - Width * 0.5f, Pixel.y + 3, Width, Building ? 7.f : 5.f};
+            const bool Tower{CoreUObject::Cast<ATDTower>(Owner) != nullptr};
+            const float Width{Tower ? 40.f : (Building ? 60.f : 36.f)};
+            const Engine::FWidgetRect Bar{Pixel.x - Width * 0.5f, Pixel.y + 3, Width, Building && !Tower ? 7.f : 5.f};
             if (!Viewport.Contains(Bar.mX,Bar.mY) || !Viewport.Contains(Bar.mX + Bar.mWidth,Bar.mY + Bar.mHeight)) continue;
             DrawBar(Bar, *Health, -2);
             Occupied.push_back(Bar);
@@ -338,6 +349,11 @@ namespace TowerDefense {
             Center = Target->GetActorLocation();
             Low = Center;
             High = Center;
+            if (const auto* Capsule{CoreUObject::Cast<Engine::UCapsuleComponent>(Target->GetRootComponent())}) {
+                const auto Box{Capsule->GetWorldBounds()};
+                Low = Box.mMinimum;
+                High = Box.mMaximum;
+            }
             for (const auto& Item : Target->GetComponents()) {
                 if (Item->GetName() == "Selection Bounds") {
                     if (const auto* Bounds{CoreUObject::Cast<Engine::UPrimitiveComponent>(Item.get())}) {
@@ -365,7 +381,7 @@ namespace TowerDefense {
 
         const float Width{Attack || Blocked ? 100.0f : 83.0f};
         constexpr float Height{24.0f};
-        const float X{Anchor.x - Width * 0.5f}, Y{Anchor.y + 5.0f};
+        const float X{Anchor.x - Width * 0.5f}, Y{Anchor.y + (Placing ? 5.f : 14.f)};
         if (X < 0 || Y < 0 || X + Width > View.mSize.x || Y + Height > View.mSize.y
             || IsOverInfoPanel({X, Y}, View.mSize) || IsOverInfoPanel({X + Width, Y + Height}, View.mSize)) {
             return;

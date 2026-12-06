@@ -21,16 +21,18 @@ local function showMoveMarker(position)
     end
 end
 
-local function footprintSize(target)
-    local bounds = target:GetComponentByName("Selection Bounds")
-        or target:GetComponentByClass("UPrimitiveComponent")
+local function footprint(target)
+    local pos = target:GetActorLocation()
+    local capsule = target:GetComponentByClass("UCapsuleComponent")
+    local bounds = capsule or target:GetComponentByName("Selection Bounds") or target:GetComponentByClass("UPrimitiveComponent")
     if bounds then
         local low, high = bounds:GetWorldBounds()
         if low then
-            return high.x - low.x, high.y - low.y
+            if capsule then pos = Vector.new(pos.x, pos.y, low.z) end
+            return pos, high.x - low.x, high.y - low.y
         end
     end
-    return 0, 0
+    return pos, 0, 0
 end
 
 local function updateFocusMarkers(selected)
@@ -54,13 +56,13 @@ local function updateFocusMarkers(selected)
     end
     for id, target in pairs(wanted) do
         local marker = visibleMarkers[id]
+        local feet, width, depth = footprint(target)
         if marker then
-            marker:SetActorLocation(target:GetActorLocation())
+            marker:SetActorLocation(feet)
         else
-            local width, depth = footprintSize(target)
             local scale = math.max(1.5, width, depth)
             local pose = Transform.new()
-            pose.Location = target:GetActorLocation()
+            pose.Location = feet
             pose.Scale = Vector.new(scale, scale, 1)
             marker = table.remove(freeMarkers)
             if marker then
@@ -95,16 +97,16 @@ local function updateHoverMarker()
         return
     end
 
+    local feet, width, depth = footprint(target)
     if hoverMarker and hoverMarker:IsValid() and hoverTargetID == target.UUID then
-        hoverMarker:SetActorLocation(target:GetActorLocation())
+        hoverMarker:SetActorLocation(feet)
         return
     end
 
     -- 사각 본진의 모서리까지 드러나도록 원본 링 지름(2.36m)을 피킹 박스의 대각선에 맞춘다.
-    local width, depth = footprintSize(target)
     local scale = math.max(1.5, math.sqrt(width * width + depth * depth)) * 1.12 / 2.36
     local pose = Transform.new()
-    pose.Location = target:GetActorLocation()
+    pose.Location = feet
     pose.Scale = Vector.new(scale, scale, 1)
     if hoverMarker and hoverMarker:IsValid() then
         hoverMarker:SetActorTransform(pose)
@@ -147,12 +149,10 @@ end
 
 -- M6 진형 1단계 (B): 여러 명에게 이동을 내리면 한 점에 몰리지 않게 목적지 주변에 인원수만큼 자리를 만들어 나눠 줍니다.
 -- 언리얼 엔진에는 진형 기능이 없어서 직접 만듭니다. 자리 배정은 2단계(improveAssignment)에서 이동 거리 합이 짧아지게 다듬습니다.
-local FormationSpacing = 1.2 -- 자리 사이 간격(m). 유닛 지름 0.7m + 여유 0.5m.
-
 -- 목적지 target을 가운데로, 무리가 걸어가는 방향(facing)을 앞으로 하는 격자 자리를 count개 만듭니다.
 -- 예: 4명, 앞 = +X → 2열 2줄, 자리 = target + (앞 ±0.6, 옆 ±0.6).
 -- 예: 5명 → 3열 2줄, 앞줄 3명, 뒷줄 2명(가운데 정렬).
-local function makeFormationSlots(target, count, facingX, facingY)
+local function makeFormationSlots(target, count, facingX, facingY, spacing)
     local cols = math.ceil(math.sqrt(count))
     local rows = math.ceil(count / cols)
     -- 옆(오른쪽) 방향 = 앞 방향을 +90° 돌린 것입니다. 예: 앞 (1, 0) → 옆 (0, 1).
@@ -162,8 +162,8 @@ local function makeFormationSlots(target, count, facingX, facingY)
         local row = math.floor(i / cols)
         local col = i % cols
         local inRow = (row == rows - 1) and (count - row * cols) or cols
-        local side = (col - (inRow - 1) / 2) * FormationSpacing     -- 가운데 0, 왼쪽 음수, 오른쪽 양수
-        local ahead = ((rows - 1) / 2 - row) * FormationSpacing     -- 앞줄 양수, 뒷줄 음수
+        local side = (col - (inRow - 1) / 2) * spacing     -- 가운데 0, 왼쪽 음수, 오른쪽 양수
+        local ahead = ((rows - 1) / 2 - row) * spacing     -- 앞줄 양수, 뒷줄 음수
         local x = target.x + facingX * ahead + rightX * side
         local y = target.y + facingY * ahead + rightY * side
         local slot = Vector.new(x, y, target.z)
@@ -206,9 +206,12 @@ local function assignFormationSlots(selected, target)
     local ids = {}
     local positions = {}
     local centerX, centerY = 0, 0
+    local spacing = 1.2
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
-            local pos = unit.command.Owner:GetActorLocation()
+            local pos, width, depth = footprint(unit.command.Owner)
+            -- 회전한 캡슐의 월드 경계가 넓어져도 최대 지름 1.3m에 여유 0.2m면 충분하다.
+            spacing = math.min(1.5, math.max(spacing, width + 0.2, depth + 0.2))
             ids[#ids + 1] = id
             centerX, centerY = centerX + pos.x, centerY + pos.y
         end
@@ -228,7 +231,7 @@ local function assignFormationSlots(selected, target)
     if length < 0.01 then
         dx, dy, length = 1, 0, 1
     end
-    local slots = makeFormationSlots(target, #ids, dx / length, dy / length)
+    local slots = makeFormationSlots(target, #ids, dx / length, dy / length, spacing)
 
     -- order[i] = i번째 유닛이 갈 자리 번호. 처음엔 순서대로 주고 교환으로 다듬습니다.
     local order = {}
