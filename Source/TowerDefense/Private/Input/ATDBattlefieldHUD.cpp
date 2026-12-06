@@ -135,6 +135,7 @@ namespace TowerDefense {
         if (IsGameMenuOpen()) {
             DrawSettingsPreview(OutDrawList, LayoutSize);
             if (mMenu == EMenu::Result) DrawCombatRecords(OutDrawList, LayoutSize);
+            if (mMenu == EMenu::Leaderboard) DrawLeaderboard(OutDrawList, LayoutSize);
             OutDrawList.ScaleCommandsFrom(First, Scale);
             return;
         }

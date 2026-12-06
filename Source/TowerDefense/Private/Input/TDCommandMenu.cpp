@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -365,6 +366,7 @@ namespace TowerDefense {
             body = "빅테크의 공세를 막고 적 본진을 파괴하세요.\n\n타워를 세워 정글 본진을 지키고,\n정글 올스타를 모아 반격하세요.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
+            row(A::Leaderboard, "LEADERBOARD");
             row(A::Settings, "SETTINGS");
             row(A::Credits, "CREDITS");
             break;
@@ -423,6 +425,12 @@ namespace TowerDefense {
             title = "CREDITS";
             row(A::Back, "BACK");
             break;
+        case P::Leaderboard:
+            title = "LEADERBOARD";
+            if (mLeaderboard.GetEntries(GetWorld()->GetScenePath()).empty())
+                body = "아직 이 전장의 기록이 없습니다.\n전투를 끝내면 점수가 상위 10위까지 기록됩니다.";
+            row(A::Back, "BACK");
+            break;
         case P::Result: {
             const auto* mode = ATDGameMode::Get(this);
             const bool victory = mode->IsVictory();
@@ -431,7 +439,15 @@ namespace TowerDefense {
             title = victory ? "VICTORY" : "DEFEAT";
             body = victory ? "적 본진을 파괴했습니다." : "아군 본진이 파괴되었습니다.";
             if (mode->GetCombatRecords().empty()) body += "  기록된 피해가 없습니다.";
-            setText("ResultScore", std::to_string(killScore + waveScore + bonus));
+            if (mLeaderboardSkipped)
+                body += "  개발자 모드를 사용해 순위에 기록하지 않았습니다.";
+            else if (mLeaderboardSaveFailed)
+                body += "  순위를 저장하지 못했습니다.";
+            else if (mLeaderboardRank == 1)
+                body += "  NEW BEST! 리더보드 1위";
+            else if (mLeaderboardRank > 0)
+                body += std::format("  리더보드 {}위", mLeaderboardRank);
+            setText("ResultScore", std::to_string(ComputeMatchScore(kills, waves, victory)));
             setText("ResultKillDetail", std::format("적 {}기 처치   (1기당 10점)", kills));
             setText("ResultWaveDetail", std::format("웨이브 {}회 완료   (1회당 100점)", waves));
             setText("ResultKills", std::format("+{}", killScore));
@@ -505,6 +521,7 @@ namespace TowerDefense {
             break;
         case EMenu::Help:
         case EMenu::Credits:
+        case EMenu::Leaderboard:
             OpenMenu(mReturnMenu);
             break;
         case EMenu::Intro:
@@ -544,6 +561,9 @@ namespace TowerDefense {
             case EMenu::Credits:
                 opener = EMenuAction::Credits;
                 break;
+            case EMenu::Leaderboard:
+                opener = EMenuAction::Leaderboard;
+                break;
             case EMenu::Retry:
                 opener = EMenuAction::Retry;
                 break;
@@ -561,7 +581,74 @@ namespace TowerDefense {
             }
         }
     }
+    void ATDBattlefieldHUD::SubmitMatchRecord(bool victory) {
+        const auto* mode = ATDGameMode::Get(this);
+        auto* world = GetWorld();
+        if (!mode || !world || world->GetScenePath().empty()) return;
+        if (mode->WasDevModeUsed()) {
+            mLeaderboardSkipped = true;
+            return;
+        }
+        FTDLeaderboardEntry entry;
+        entry.Victory = victory;
+        entry.Kills = mode->GetKills();
+        entry.Waves = mode->GetCompletedWaves();
+        entry.Score = ComputeMatchScore(entry.Kills, entry.Waves, victory);
+        entry.RecordedAt = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        entry.Map = world->GetScenePath();
+        bool saved{};
+        mLeaderboardRank = mLeaderboard.Submit(entry, saved);
+        mLeaderboardSaveFailed = !saved;
+        // 다시 연 전장의 타이틀에서 리더보드를 열어도 방금 세운 기록을 강조할 수 있게 남긴다.
+        if (auto* session = world->GetGameInstance(); session && saved && mLeaderboardRank > 0)
+            session->SetSessionValue("TD.LastRecord", std::to_string(entry.RecordedAt));
+    }
+    void ATDBattlefieldHUD::DrawLeaderboard(Engine::FWidgetDrawList& list, const FVector2& size) const {
+        const auto* panel = Child(mMenuPanel.Get(), "MenuPanel");
+        if (!panel) return;
+        const auto rows = mLeaderboard.GetEntries(GetWorld()->GetScenePath());
+        if (rows.empty()) return;
+        Core::FString lastRecord;
+        if (auto* session = GetWorld()->GetGameInstance()) session->TryGetSessionValue("TD.LastRecord", lastRecord);
+        const auto frame = panel->ComputeRect({0, 0, size.x, size.y});
+        // 제목 아래부터 메뉴 구분선 왼쪽까지의 본문 자리를 쓴다.
+        const float x = frame.mX + 36, y = frame.mY + 152, width = 453, rowHeight = 19;
+        int layer = 1;
+        for (const auto& command : list.GetCommands()) layer = std::max(layer, command.mZOrder + 1);
+        using H = Engine::EWidgetHorizontalAlignment;
+        using V = Engine::EWidgetVerticalAlignment;
+        struct FColumn { float Left, Width; const char* Label; H Align; };
+        constexpr std::array<FColumn, 6> columns{{
+            {0, 34, "#", H::Center}, {40, 80, "SCORE", H::Right}, {136, 78, "결과", H::Center},
+            {220, 58, "처치", H::Right}, {284, 58, "웨이브", H::Right}, {356, 97, "날짜", H::Right}}};
+        for (const auto& column : columns)
+            list.AddText({x + column.Left, y, column.Width, 20}, column.Label, 13.f, HUDPalette::Sub, column.Align, V::Center, layer + 2);
+        list.AddSolidRect({x, y + 21, width, 1}, HUDPalette::Line, layer);
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const auto& row = rows[i];
+            const float top = y + 25 + i * rowHeight;
+            const bool latest = !lastRecord.empty() && lastRecord == std::to_string(row.RecordedAt);
+            if (latest) {
+                list.AddSolidRect({x, top, width, rowHeight}, HUDPalette::Slot, layer);
+                list.AddSolidRect({x, top, 3, rowHeight}, HUDPalette::Mint, layer + 1);
+            }
+            const auto& color = i == 0 ? HUDPalette::Gold : HUDPalette::Key;
+            std::tm local{};
+            const std::time_t time{static_cast<std::time_t>(row.RecordedAt)};
+            const bool hasDate = localtime_s(&local, &time) == 0;
+            const std::array<Core::FString, 6> cells{
+                std::to_string(i + 1), std::to_string(row.Score), row.Victory ? "VICTORY" : "DEFEAT", std::to_string(row.Kills),
+                std::to_string(row.Waves),
+                hasDate ? std::format("{:02}/{:02} {:02}:{:02}", local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min) : Core::FString{"-"}};
+            for (size_t c = 0; c < columns.size(); ++c) {
+                const auto& cellColor = c == 2 ? (row.Victory ? HUDPalette::Mint : HUDPalette::Alert) : color;
+                list.AddText({x + columns[c].Left, top, columns[c].Width, rowHeight}, cells[c], c == 1 ? 17.f : 14.f, cellColor,
+                             columns[c].Align, V::Center, layer + 2, c == 1 ? "BebasNeue" : "");
+            }
+        }
+    }
     void ATDBattlefieldHUD::OnMatchEnded(bool victory) {
+        SubmitMatchRecord(victory);
         mResultTitle = victory ? "VICTORY" : "DEFEAT";
         const auto& records = ATDGameMode::Get(this)->GetCombatRecords();
         if (!records.empty() && mResultWidget.IsValid()) {
@@ -707,6 +794,11 @@ namespace TowerDefense {
         case A::Credits:
             mReturnMenu = mMenu;
             OpenMenu(EMenu::Credits);
+            break;
+        case A::Leaderboard:
+            mReturnMenu = mMenu;
+            mLeaderboard.Load();
+            OpenMenu(EMenu::Leaderboard);
             break;
         case A::Settings:
             mReturnMenu = mMenu;
