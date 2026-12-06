@@ -6,6 +6,7 @@
 #include "Core/FAtomicFileWriter.h"
 #include "Core/FilePath.h"
 #include "Core/Input.h"
+#include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/APlayerController.h"
 #include "Engine/UGameInstance.h"
@@ -58,7 +59,7 @@ namespace TowerDefense {
             const auto* assets{world ? world->GetAssets() : nullptr};
             if (!assets)
                 return false;
-            const auto path{assets->GetContentRoot() / "Audio" / file};
+            const auto path{(assets->GetContentRoot() / "Audio" / file).make_preferred()};
             AudioCommand(std::wstring(L"close ") + alias);
             return mciSendStringW((L"open \"" + path.wstring() + L"\" type mpegvideo alias " + alias).c_str(), nullptr, 0,
                                   nullptr) == 0;
@@ -197,13 +198,11 @@ namespace TowerDefense {
             button->GetOnClicked().Add([this] { OpenMenu(EMenu::Pause); });
         }
         InitializeUnitSounds();
-        OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
         if (auto* mode = ATDGameMode::Get(this)) {
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
             mode->GetOnEnemySummoned().AddDynamic(this, &ATDBattlefieldHUD::OnEnemySummoned);
         }
         LoadPreferences();
-        AudioCommand(L"play td_field_music from 0 repeat");
         auto* session{GetWorld()->GetGameInstance()};
         Core::FString entry;
         if (session) {
@@ -212,11 +211,34 @@ namespace TowerDefense {
         }
         OpenMenu(entry == "Retry" ? EMenu::Battle : EMenu::Title);
     }
+    void ATDBattlefieldHUD::PlayMusic(EMusic music) {
+        // 같은 곡이면 처음부터 다시 틀지 않는다. 예: 일시정지를 닫아도 전투 곡이 이어진다.
+        if (mMusic == music)
+            return;
+        mMusic = music;
+        AudioCommand(L"close td_field_music");
+        if (music == EMusic::None)
+            return;
+        const wchar_t* file = music == EMusic::Title ? L"Music/BGM_Title.mp3" : L"Music/BGM_Battle.mp3";
+        if (!OpenSound(GetWorld(), file, L"td_field_music")) {
+            UE_LOG(LogTemp, Warning, "[Music] {} 곡을 열 수 없다", music == EMusic::Title ? "타이틀" : "전투");
+            return;
+        }
+        AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mPreferences.Music * 10));
+        AudioCommand(L"play td_field_music from 0 repeat");
+    }
     void ATDBattlefieldHUD::OpenMenu(EMenu page) {
         if (!mMenuWidget.IsValid())
             return;
         using Engine::ESlateVisibility;
         mMenu = page;
+        // 도움말·설정·일시정지에서는 듣던 곡을 그대로 두고, 결과 화면에서는 승패음이 들리도록 멈춘다.
+        if (page == EMenu::Title)
+            PlayMusic(EMusic::Title);
+        else if (page == EMenu::Battle)
+            PlayMusic(EMusic::Battle);
+        else if (page == EMenu::Result)
+            PlayMusic(EMusic::None);
         for (auto* banner : {mAllyBanner.Widget.Get(), mEnemyBanner.Widget.Get()}) {
             if (banner) banner->SetVisibility(ESlateVisibility::Collapsed);
         }
