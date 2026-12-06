@@ -12,24 +12,40 @@ local groupKeys = {
     Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9
 }
 local controlGroups = {}
-local shownCounts = {}
+local shownGroups = {}
 local groupRefresh = 0
 
--- 단축키로 실제 호출할 수 있는 생존 인원만 표시한다.
+local function liveGroup(slot)
+    local group = controlGroups[slot]
+    if not group then return end
+    if group.building then
+        if group.building:IsValid() and group.building:GetProperty("Selectable") then return group end
+    else
+        local members = group.members
+        for i = #members, 1, -1 do
+            local command = members[i]
+            local hp = command:IsValid() and command.Owner:GetComponentByClass("UHealthComponent")
+            if not hp or hp:GetProperty("HP") <= 0 then table.remove(members, i) end
+        end
+        if #members > 0 then return group end
+    end
+    controlGroups[slot] = nil
+end
+
 local function refreshGroups(dt)
     groupRefresh = groupRefresh - dt
     if groupRefresh > 0 then return end
     groupRefresh = 0.2
     local hud = World.GetHUD()
     if not hud then return end
-    for slot, members in pairs(controlGroups) do
-        for i = #members, 1, -1 do
-            local command = members[i]
-            local hp = command:IsValid() and command.Owner:GetComponentByClass("UHealthComponent")
-            if not hp or hp:GetProperty("HP") <= 0 then table.remove(members, i) end
-        end
-        if shownCounts[slot] ~= #members and hud:SetVector4Property("ControlGroup", slot - 1, #members, 0, 0) then
-            shownCounts[slot] = #members
+    for slot in ipairs(groupKeys) do
+        local group = liveGroup(slot)
+        local building = group and group.building
+        local count = group and (building and 1 or #group.members) or 0
+        -- 유닛 한 기와 건물 한 채를 바꿔 지정할 때도 슬롯 표시를 갱신한다.
+        local display = building and -1 or count
+        if (shownGroups[slot] or 0) ~= display and hud:SetVector4Property("ControlGroup", slot - 1, count, building and 1 or 0, 0) then
+            shownGroups[slot] = display
         end
     end
 end
@@ -144,11 +160,23 @@ local function selectionCenter()
 end
 
 local function recallGroup(slot)
-    local members = controlGroups[slot]
-    if not members or #members == 0 then return end
-    applySelection(members)
-    if slot == lastGroup and groupRemaining > 0 and next(selected) then
-        World.FocusBattlefieldTarget(selectionCenter())
+    local group = liveGroup(slot)
+    if not group then return end
+    local building = group.building
+    if building then
+        if not World.BattlefieldHUD then return end
+        applySelection({})
+        World.BattlefieldHUD.selectBuilding(building.Owner)
+    else
+        applySelection(group.members)
+    end
+    if slot == lastGroup and groupRemaining > 0 and (building or next(selected)) then
+        if building then
+            local pos = building.Owner:GetActorLocation()
+            World.FocusBattlefieldTarget(pos.x, pos.y)
+        else
+            World.FocusBattlefieldTarget(selectionCenter())
+        end
         groupRemaining = 0
     else
         lastGroup, groupRemaining = slot, clickWindow
@@ -185,25 +213,25 @@ local function handleGroupKeys(dt)
             clickRemaining = 0
             local replace = Input.IsDown(Key.Control)
             if replace or Input.IsDown(Key.Shift) then
-                local members, stored = {}, {}
-                if not replace then
-                    for _, command in ipairs(controlGroups[slot] or {}) do
-                        if command:IsValid() then
-                            local owner = command.Owner
-                            local health = owner:GetComponentByClass("UHealthComponent")
-                            if health and health:GetProperty("HP") > 0 then
-                                stored[owner.UUID] = true
-                                table.insert(members, command)
-                            end
+                local previous = not replace and liveGroup(slot)
+                local hud = World.BattlefieldHUD
+                local building = hud and hud.getSelectedBuilding()
+                if building then
+                    if not previous and building:IsValid() and building:GetProperty("Selectable") then
+                        controlGroups[slot] = {building = building}
+                    end
+                elseif not previous or not previous.building then
+                    local members, stored = previous and previous.members or {}, {}
+                    for _, command in ipairs(members) do
+                        stored[command.Owner.UUID] = true
+                    end
+                    for id, unit in pairs(selected) do
+                        if not stored[id] then
+                            table.insert(members, unit.command)
                         end
                     end
+                    controlGroups[slot] = {members = members}
                 end
-                for id, unit in pairs(selected) do
-                    if not stored[id] then
-                        table.insert(members, unit.command)
-                    end
-                end
-                controlGroups[slot] = members
                 groupRefresh = 0
                 groupRemaining = 0
                 return

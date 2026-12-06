@@ -12,9 +12,8 @@ namespace TowerDefense {
         mActionHandler = std::move(Handler);
     }
 
-    void UTDBuildingComponent::SetProductionQueue(Int32 Count, Int32 Capacity, float RemainingSeconds) {
+    void UTDBuildingComponent::SetProductionQueue(Int32 Count, float RemainingSeconds) {
         mQueueCount = std::max(0, Count);
-        mQueueFull = mQueueCount >= Capacity;
         mRemainingSeconds = mQueueCount > 0 ? std::max(0.0f, RemainingSeconds) : 0.0f;
     }
 

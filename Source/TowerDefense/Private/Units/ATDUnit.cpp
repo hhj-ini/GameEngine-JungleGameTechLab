@@ -11,8 +11,10 @@
 #include "TowerDefense/Units/UAvoidanceDebugComponent.h"
 #include "TowerDefense/Units/UFormationDebugComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/ATDTower.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
@@ -36,9 +38,11 @@
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
+#include "Engine/Landscape/ALandscapeProxy.h"
 #include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Engine/Component/UDecalComponent.h"
 #include "PhysicsRuntime/CollisionTypes.h"
+#include "PhysicsRuntime/FBodyInstance.h"
 #include "PhysicsRuntime/UBodySetup.h"
 #include "PhysicsRuntime/UPhysicsAsset.h"
 #include <limits>
@@ -51,6 +55,8 @@
 #include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/AParticleSystemActor.h"
 #include "Engine/Component/UParticleSystemComponent.h"
+#include "Engine/Component/ULuaScriptComponent.h"
+#include <unordered_map>
 #include "Engine/Navigation/NavigationPath.h"
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Core/Log/Log.h"
@@ -295,6 +301,11 @@ namespace TowerDefense {
         constexpr float CollisionHorizon{0.5f};
 
         /**
+         * @brief 유닛이 만들어질 때마다 늘리는 번호입니다. 유닛마다 다른 throttle 번호를 줘 탐색·회피 계산 시각을 흩습니다.
+         */
+        Uint32 gUnitThrottleCounter{};
+
+        /**
          * @brief 유닛 프레임 비용 측정 항목입니다. 에디터 뷰포트 통계의 "td" 그룹에 나옵니다.
          * @details 밀리초는 프레임 안에서 모든 유닛이 쓴 시간의 합입니다. NavProbe는 Separation·Yield 안에 포함된 값입니다.
          */
@@ -342,17 +353,12 @@ namespace TowerDefense {
          * @details 6m였을 때는 가장 긴 사거리(마카우 6m)와 같아 옆을 지나가는 적을 그냥 지나쳤습니다. 12m면 화면 폭의 약 1/5입니다.
          *          언리얼 AI 시야(UAISenseConfig_Sight)도 "발견 반경"과 그보다 큰 "놓침 반경" 두 개를 씁니다.
          */
-        constexpr float AcquireRadius{12.0f};
+        constexpr float AcquireRadius{15.0f};
 
         /**
-         * @brief AttackMove 중 쫓던 목표가 이만큼(m) 멀어지면 포기하고 원래 목적지로 다시 걷습니다. 예: 발견 12m → 16m 넘게 도망가면 포기.
+         * @brief AttackMove 중 쫓던 목표가 이만큼(m) 멀어지면 포기하고 원래 목적지로 다시 걷습니다. 예: 발견 15m → 19m 넘게 도망가면 포기.
          */
-        constexpr float ChaseGiveUpRadius{16.0f};
-
-        /**
-         * @brief AttackMove 중 막혀서 선 유닛이 원래 목적지로 다시 출발해 보는 간격(초)입니다.
-         */
-        constexpr float MarchRetryInterval{1.0f};
+        constexpr float ChaseGiveUpRadius{19.0f};
 
         /**
          * @brief 상태 글자를 머리(캡슐 위끝)보다 이만큼(m) 위에 띄웁니다.
@@ -401,6 +407,84 @@ namespace TowerDefense {
                 case TowerDefense::EUnitState::Dead: return "Dead";
             }
             return "?";
+        }
+
+        /**
+         * @brief 바닥 위치가 실제 NavMesh 내부(수평 오차 0.15m 이내)인지 검사합니다.
+         */
+        bool IsPointStrictlyOnNavMesh(const Engine::UNavigationSystem* Navigation, const FVector& FloorPoint, FVector& OutNavGround) {
+            if (Navigation == nullptr || !Navigation->IsNavigationBuilt()) {
+                OutNavGround = FloorPoint;
+                return true;
+            }
+
+            // ProjectPointToNavigation(1.0f)은 건물 내부 1m까지도 true를 돌려주므로,
+            // 실제 NavMesh 가장자리로부터 수평 오차가 0.15m 이내일 때만 진짜 NavMesh 위로 인정합니다.
+            constexpr float MaxHorizontalOffset{0.15f};
+            if (!Navigation->ProjectPointToNavigation(FloorPoint, 0.25f, 3.0f, OutNavGround)) {
+                return false;
+            }
+
+            FVector Offset{OutNavGround - FloorPoint};
+            Offset.z = 0.0f;
+            return Offset.LengthSquared() <= MaxHorizontalOffset * MaxHorizontalOffset;
+        }
+
+        /**
+         * @brief 지점이 본진·타워의 바닥 점유 영역 안쪽인지 검사합니다.
+         */
+        bool IsPointBlockedByBuilding(const TowerDefense::ATDGameMode* GameMode, const FVector& Point, float UnitRadius) {
+            if (GameMode == nullptr) {
+                return false;
+            }
+
+            for (const TowerDefense::UHealthComponent* Other : GameMode->GetCombatants()) {
+                if (Other == nullptr || Other->IsDead()) {
+                    continue;
+                }
+
+                const Engine::AActor* Owner{Other->GetOwner()};
+                if (Owner == nullptr) {
+                    continue;
+                }
+
+                if (const auto* Base{CoreUObject::Cast<TowerDefense::ATDBase>(Owner)}) {
+                    const FVector BaseLoc{Base->GetActorLocation()};
+                    const float BlockRadius{Other->GetHitRadius() + UnitRadius};
+                    const float DX{Point.x - BaseLoc.x};
+                    const float DY{Point.y - BaseLoc.y};
+                    if (DX * DX + DY * DY <= BlockRadius * BlockRadius) {
+                        return true;
+                    }
+                } else if (const auto* Tower{CoreUObject::Cast<TowerDefense::ATDTower>(Owner)}) {
+                    const FBox Box{Tower->GetObstacleBounds()};
+                    if (Point.x >= Box.mMinimum.x - UnitRadius && Point.x <= Box.mMaximum.x + UnitRadius &&
+                        Point.y >= Box.mMinimum.y - UnitRadius && Point.y <= Box.mMaximum.y + UnitRadius) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /**
+         * @brief 다른 유닛과 지형은 무시하고 건물·절벽 박스·바위 등 정적 장애물을 대상으로 캡슐 스윕을 수행합니다.
+         */
+        bool SweepUnitObstacles(const Engine::AActor& Unit, const Engine::UCapsuleComponent* Capsule, const FVector& Delta, const FVector& StartOffset, PhysicsRuntime::FBodySweepHit& OutHit) {
+            if (Capsule == nullptr || Delta.LengthSquared() <= 1.0e-8f) {
+                return false;
+            }
+
+            const PhysicsRuntime::FIgnoreBodyPredicate IgnoreUnitsAndLandscape{[&Unit](const PhysicsRuntime::FBodyInstance& Body) {
+                const Engine::UPrimitiveComponent* Component{Body.GetOwnerComponent()};
+                const Engine::AActor* Owner{Component != nullptr ? Component->GetOwner() : nullptr};
+                return Owner == nullptr || Owner == &Unit ||
+                       CoreUObject::Cast<TowerDefense::ATDUnit>(Owner) != nullptr ||
+                       CoreUObject::Cast<Engine::ALandscapeProxy>(Owner) != nullptr;
+            }};
+
+            return Capsule->GetBodyInstance().Sweep(Delta, OutHit, IgnoreUnitsAndLandscape, StartOffset);
         }
 
         /**
@@ -510,7 +594,7 @@ namespace TowerDefense {
     }
 
     TowerDefense::ATDUnit::ATDUnit()
-        : mMovementProvider{&TowerDefense::FNavMeshMovementProvider::Get()} {
+        : mMovementProvider{&TowerDefense::FNavMeshMovementProvider::Get()}, mThrottleSlot{gUnitThrottleCounter++} {
     }
 
     TowerDefense::ATDUnit::~ATDUnit() {
@@ -613,17 +697,13 @@ namespace TowerDefense {
         }
 
         // 테스트용: 클릭 입력 대신 mDebugMoveGoal로 이동·AttackMove 명령을 스스로 보냅니다.
-        // 주기(mDebugAttackMoveInterval > 0)가 켜진 AttackMove는 시작 시 유닛마다 텀을 두고 분산 출발한 뒤 수시로 다시 찍습니다.
+        // 재시도가 켜진 테스트 유닛은 첫 출발을 분산합니다. 이후에는 실제로 막혔을 때만 재시도합니다.
         if (mDebugMoveOnBeginPlay) {
             if (mDebugAttackMove && mDebugAttackMoveInterval > 0.0f) {
                 const float Spread{std::max(0.1f, mDebugAttackMoveInterval - 0.1f)};
-                const float Delay{0.1f + std::fmod(static_cast<float>(gActiveUnits.size()) * 0.05f, Spread)};
-                mDebugAttackMoveTimer = mDebugAttackMoveInterval - Delay;
+                mDebugMoveDelay = 0.1f + std::fmod(static_cast<float>(gActiveUnits.size()) * 0.05f, Spread);
             } else {
-                TowerDefense::FUnitCommand Command{};
-                Command.Type = mDebugAttackMove ? TowerDefense::ECommandType::AttackMove : TowerDefense::ECommandType::Move;
-                Command.Location = mDebugMoveGoal;
-                HandleCommand(Command);
+                StartDebugMove();
             }
         }
 
@@ -713,11 +793,6 @@ namespace TowerDefense {
         if (Inside == mInCoachAura) return;
         mInCoachAura = Inside;
         mCoachEntryTime = Inside ? 0.65f : 0.0f;
-        // 여럿이 한꺼번에 들어와도 한 번만 들리게 쿨다운을 둔다.
-        if (Inside) {
-            if (auto* Hud = CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()))
-                Hud->PlayUnitSound(L"Coach_AuraUp", GetActorLocation(), ETDSoundKind::Combat, 0.4f);
-        }
         if (mOneShotPlaying && mCurrentAnimation == mAttackAnimation) UpdateAttackClipRate();
     }
 
@@ -758,7 +833,32 @@ namespace TowerDefense {
         if (mChargeRemaining > 0.0f && mState != EUnitState::Dead) {
             const float Step{std::min(DeltaTime, mChargeRemaining)};
             mChargeRemaining -= Step;
-            SetActorLocation(GetActorLocation() + mChargeVelocity * Step);
+            const FVector Current{GetActorLocation()};
+            FVector ChargeDelta{mChargeVelocity * Step};
+            ChargeDelta.z = 0.0f;
+
+            const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+            PhysicsRuntime::FBodySweepHit Hit{};
+            if (SweepUnitObstacles(*this, Capsule, ChargeDelta, FVector{0.0f, 0.0f, 0.15f}, Hit)) {
+                const float Len{ChargeDelta.Length()};
+                const float SafeDist{Hit.mStartPenetrating ? 0.0f : std::max(0.0f, Hit.mDistance.GetBase() - 0.03f)};
+                ChargeDelta = ChargeDelta * (SafeDist / Len);
+                mChargeRemaining = 0.0f;
+            }
+
+            const FVector Candidate{Current + ChargeDelta};
+            const Engine::UWorld* World{GetWorld()};
+            const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+            const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
+            const float Radius{Capsule != nullptr ? Capsule->GetScaledCapsuleRadius().GetBase() : 0.35f};
+            const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+            FVector NavGround{};
+            if (!IsPointBlockedByBuilding(GameMode, Candidate, Radius) &&
+                IsPointStrictlyOnNavMesh(Navigation, FVector{Candidate.x, Candidate.y, Candidate.z - HalfHeight}, NavGround)) {
+                SetActorLocation(Candidate);
+            } else {
+                mChargeRemaining = 0.0f;
+            }
         }
         UpdateFlightAltitude(DeltaTime);
         UpdateSkillEffects(DeltaTime);
@@ -788,23 +888,14 @@ namespace TowerDefense {
 
         UpdateTravelSamples(DeltaTime);
 
-        if (mDebugMoveOnBeginPlay && mDebugAttackMove && mDebugAttackMoveInterval > 0.0f && mState != TowerDefense::EUnitState::Dead && !IsQuestionStunned()) {
-            mDebugAttackMoveTimer += DeltaTime;
-            if (mDebugAttackMoveTimer >= mDebugAttackMoveInterval) {
-                mDebugAttackMoveTimer = std::fmod(mDebugAttackMoveTimer, mDebugAttackMoveInterval);
-                if (mState == EUnitState::Idle || mState == EUnitState::Move || (!mOneShotPlaying && GetValidTarget() == nullptr)) {
-                    TowerDefense::FUnitCommand Command{};
-                    Command.Type = TowerDefense::ECommandType::AttackMove;
-                    Command.Location = mDebugMoveGoal;
-                    HandleCommand(Command);
-                }
-            }
+        if (mDebugMoveDelay > 0.0f && mState == EUnitState::Idle && !mOneShotPlaying && (mDebugMoveDelay -= DeltaTime) <= 0.0f) {
+            StartDebugMove();
         }
 
         switch (mState) {
             case TowerDefense::EUnitState::Move:
                 // AttackMove 중이면 걷기 전에 주변 적부터 봅니다. 찾으면 Chase로 바뀌었으니 이번 프레임 걸음은 건너뜁니다.
-                if (mAttackMoving && TryAcquireTarget()) {
+                if (mAttackMoving && TryAcquireTargetThrottled(DeltaTime)) {
                     break;
                 }
 
@@ -833,7 +924,6 @@ namespace TowerDefense {
                                 mAttackMoving = false;
                             }
 
-                            mMarchRetryTimer = 0.0f;
                             SetState(TowerDefense::EUnitState::Idle);
                         }
                     }
@@ -849,14 +939,12 @@ namespace TowerDefense {
                 break;
 
             case TowerDefense::EUnitState::Idle:
-                // 서 있는 유닛도 AcquireRadius(12m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다.
-                if (TryAcquireTarget()) {
+                // 서 있는 유닛도 AcquireRadius(12m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다. 탐색은 0.25초마다 한 번입니다.
+                if (TryAcquireTargetThrottled(DeltaTime)) {
                     break;
                 }
 
-                // AttackMove 중 멈춰 선 유닛(예: 진군하는 적이 막힘)은 1초마다 원래 목적지로 다시 출발해 봅니다.
-                if (mAttackMoving && (mMarchRetryTimer += DeltaTime) >= MarchRetryInterval) {
-                    mMarchRetryTimer = 0.0f;
+                if (mAttackMoving && mMarchRetryInterval > 0.0f && !mOneShotPlaying && (mMarchRetryRemaining -= DeltaTime) <= 0.0f) {
                     ResumeAttackMoveOrIdle();
                 }
                 break;
@@ -885,36 +973,49 @@ namespace TowerDefense {
             return;
         }
 
+        // 회피·비켜 주기·밀어내기는 유닛마다 2프레임에 1번만 계산합니다(짝수 번호는 짝수 프레임, 홀수 번호는 홀수 프레임).
+        // 공격 중(Attack)과 죽은 유닛은 아래 상태 조건에서 이미 빠집니다. 걷다 멈춘 방향은 1프레임 그대로 가도 눈에 띄지 않습니다.
+        ++mThrottleFrame;
+        const bool Evaluate{((mThrottleFrame + mThrottleSlot) & 1u) == 0u};
+        mSeparationRestTimer -= DeltaTime;
+
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
             const Core::FScopedStatTimer Timer{gStatAvoidance};
-            ApplyAvoidance(DeltaTime);
+            ApplyAvoidance(DeltaTime, Evaluate);
         }
 
         // 서 있는 유닛은 자기 쪽으로 걸어오는 같은 편에게 길을 비켜 줍니다.
-        if (mState == TowerDefense::EUnitState::Idle) {
+        if (mState == TowerDefense::EUnitState::Idle && Evaluate) {
             const Core::FScopedStatTimer Timer{gStatYield};
-            ApplyYield();
+            ApplyYield(2.0f);
         }
 
-        if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
+        // 가까운 이웃이 없다고 확인되면 SeparationRestTime 동안 검사를 건너뜁니다.
+        if (Evaluate && mSeparationRestTimer <= 0.0f &&
+            (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle)) {
             const Core::FScopedStatTimer Timer{gStatSeparation};
-            ApplySeparation();
+
+            if (!ApplySeparation()) {
+                mSeparationRestTimer = SeparationRestTime;
+            }
         }
     }
 
-    void TowerDefense::ATDUnit::ApplySeparation() {
+    bool TowerDefense::ATDUnit::ApplySeparation() {
         // 유지하고 싶은 중심 사이 거리(m)와 밀기 세기입니다. 캡슐 반지름 0.35 × 2 = 0.7m에 여유 0.3m.
+        // 2프레임에 1번만 부르므로 세기를 1.5의 2배로 줘 평균 밀기 세기를 같게 합니다.
         constexpr float Spacing{1.0f};
-        constexpr float Weight{1.5f};
+        constexpr float Weight{3.0f};
 
         const Engine::UWorld* World{GetWorld()};
 
         if (World == nullptr || World->GetPersistentLevel() == nullptr) {
-            return;
+            return true;
         }
 
         const FVector Self{GetActorLocation()};
         FVector Push{};
+        bool Crowded{};
 
         // Spacing 안의 상대만 밉니다.
         for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, Spacing, gUnitTickDeltaTime)) {
@@ -930,6 +1031,8 @@ namespace TowerDefense {
             if (Gap >= Spacing) {
                 continue;
             }
+
+            Crowded = true;
 
             // 정확히 같은 자리면 방향이 없으므로, 주소 크기로 한쪽은 +X, 다른 쪽은 −X로 정해 갈라섭니다.
             if (Gap < 0.001f) {
@@ -947,6 +1050,8 @@ namespace TowerDefense {
                 AddMovementInput(Push, Weight);
             }
         }
+
+        return Crowded;
     }
 
     void TowerDefense::ATDUnit::UpdateTravelSamples(float DeltaTime) {
@@ -1025,7 +1130,7 @@ namespace TowerDefense {
         return mMoveGroup != 0 && Other.mMoveGroup == mMoveGroup;
     }
 
-    void TowerDefense::ATDUnit::ApplyYield() {
+    void TowerDefense::ATDUnit::ApplyYield(float Weight) {
         // 0.5초 앞을 보는 것은 RVO와 같습니다. 걸어오는 유닛 기준으로 "나와 부딪히는지"를 봅니다.
         constexpr float Horizon{0.5f};
         constexpr float MinMovingSpeed{0.5f}; // 이보다 느리면 서 있는 것으로 봅니다(m/s).
@@ -1113,7 +1218,7 @@ namespace TowerDefense {
         if (Step.LengthSquared() > 0.0001f) {
             // 비킬 쪽이 박스(NavMesh 밖)면 비키지 않습니다. 걸어오는 쪽이 RVO로 돌아갑니다.
             if (IsNavigableToward(Step)) {
-                AddMovementInput(Step, 1.0f);
+                AddMovementInput(Step, Weight);
             }
         }
     }
@@ -1174,7 +1279,7 @@ namespace TowerDefense {
         return Soonest;
     }
 
-    void TowerDefense::ATDUnit::ApplyAvoidance(float DeltaTime) {
+    void TowerDefense::ATDUnit::ApplyAvoidance(float DeltaTime, bool Evaluate) {
         // 3단계: 한 번 꺾으면 그 방향을 0.2초 붙잡습니다. 언리얼 LockTimeAfterAvoid와 같은 값입니다.
         constexpr float LockTime{0.2f};
 
@@ -1210,6 +1315,11 @@ namespace TowerDefense {
             if (TowerDefense::UAvoidanceDebugComponent* AvoidanceDebug{mAvoidanceDebug.Get()}) {
                 AvoidanceDebug->SetAvoiding(Direction, mAvoidLockDirection, mAvoidLockHitLocation, true);
             }
+            return;
+        }
+
+        // 새로 부딪힘을 검사하는 것은 유닛마다 2프레임에 1번입니다. 쉬는 프레임은 원래 방향으로 갑니다.
+        if (!Evaluate) {
             return;
         }
 
@@ -1315,6 +1425,8 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
+        // 웨이브 러너가 먼저 끝나도 공유 NavMesh의 미처리 요청과 부분 경로는 지웁니다.
+        TowerDefense::FNavMeshMovementProvider::Get().Stop(*this);
         UnregisterActiveUnit(this);
         UpdateMoveLoopSound(false);
 
@@ -1349,11 +1461,13 @@ namespace TowerDefense {
         if (IsQuestionStunned()) return;
 
         // 새 명령은 이전 AttackMove를 끝냅니다. AttackMove 자신만 아래에서 다시 켭니다.
+        mDebugMoveDelay = 0.0f;
         mAttackMoving = false;
 
         switch (Command.Type) {
             case TowerDefense::ECommandType::AttackMove:
                 mAttackMoving = true;
+                mMarchRetryInterval = Command.MarchRetryInterval;
                 [[fallthrough]];  // 걷기 시작은 Move와 같습니다. 적 발견은 Tick의 Move 상태에서 합니다.
 
             case TowerDefense::ECommandType::Move:
@@ -1409,13 +1523,21 @@ namespace TowerDefense {
         }
     }
 
+    void TowerDefense::ATDUnit::StartDebugMove() {
+        HandleCommand({mDebugAttackMove ? ECommandType::AttackMove : ECommandType::Move, mDebugMoveGoal, {}, mDebugAttackMoveInterval});
+    }
+
     TowerDefense::EUnitState TowerDefense::ATDUnit::GetState() const {
         return mState;
     }
 
     void TowerDefense::ATDUnit::SetMovementProvider(TowerDefense::IMovementProvider* Provider) {
         // 공중 유닛은 웨이브나 연출이 NavMesh·흐름장 방식을 지정해도 항상 날아서 움직입니다.
-        mMovementProvider = mIsAirUnit ? &TowerDefense::FFlyingMovementProvider::Get() : Provider;
+        auto* Next{mIsAirUnit ? &TowerDefense::FFlyingMovementProvider::Get() : Provider};
+        if (mMovementProvider != nullptr && mMovementProvider != Next) {
+            mMovementProvider->Stop(*this);
+        }
+        mMovementProvider = Next;
     }
 
     void TowerDefense::ATDUnit::UpdateFlightAltitude(float DeltaTime) {
@@ -1627,22 +1749,99 @@ namespace TowerDefense {
         mCorpseLifeSpan = Template.mCorpseLifeSpan;
         mDebugShowState = Template.mDebugShowState;
 
+        // 공중 유닛 설정: BeginPlay가 이동 방식과 이동 모드를 정할 때 읽으므로 지연 스폰의 BeginPlay 전에 복사합니다.
+        mIsAirUnit = Template.mIsAirUnit;
+        mFlightHeight = Template.mFlightHeight;
+        mFlightClimbSpeed = Template.mFlightClimbSpeed;
+
+        // 정적 메시 몸체(Sol·Sonnet)와 그 위에 붙은 입자는 템플릿 자리 기준의 월드 변환으로 저장돼 있습니다.
+        // 그래서 복제본을 잠시 템플릿 자리에 세우고 컴포넌트를 붙인 뒤, 원래 자리로 옮깁니다. 붙은 컴포넌트는 엔진의 부모 따라가기로 함께 옮겨집니다.
+        const FTransform WantedTransform{GetActorTransform()};
+        const bool MovedToTemplate{SetActorTransform(Template.GetActorTransform())};
+
+        // 템플릿 컴포넌트 → 복제본 컴포넌트입니다. 부모를 찾을 때 씁니다(부모가 먼저 목록에 있어야 합니다).
+        std::unordered_map<const Engine::USceneComponent*, Engine::USceneComponent*> Clones{};
+        const auto ResolveParent{[&](const Engine::USceneComponent* SourceParent) -> Engine::USceneComponent* {
+            if (const auto Found{Clones.find(SourceParent)}; Found != Clones.end()) {
+                return Found->second;
+            }
+
+            if (SourceParent != nullptr && SourceParent == Template.GetCapsuleComponent()) {
+                return GetCapsuleComponent();
+            }
+
+            return Mesh;
+        }};
+
         // 체력·공격: 템플릿 것과 같은 값을 채운 새 컴포넌트를 붙입니다. 지연 스폰이면 BeginPlay는 FinishSpawning 때 함께 돕니다.
         for (const auto& Component : Template.GetComponents()) {
-            // 뼈 파티클(오라, 칼 궤적 등)도 복사해 메시에 붙입니다. 없으면 템플릿으로 만든 유닛은 이펙트가 하나도 안 나옵니다.
-            // 파티클 쪽 값(Template, 뼈, 노티파이)만 복사하고, 위치·부모 같은 장면 컴포넌트 값은 새 메시 기준으로 둡니다.
-            if (const auto* Particle{CoreUObject::Cast<Engine::UBoneParticleComponent>(Component.get())}) {
-                auto Copy{CoreUObject::NewObject<Engine::UBoneParticleComponent>()};
-                const CoreUObject::UClass* SceneClass{Engine::USceneComponent::StaticClass()};
-                for (const CoreUObject::FProperty* Property : Particle->GetClass()->GetProperties()) {
-                    if (Property->HasFlag(Core::EPropertyFlags::Edit) && SceneClass->FindProperty(Property->GetName()) == nullptr) {
-                        Property->CopyValue(Copy.get(), Particle);
+            // 정적 메시 몸체: 메시·재질·그림자·충돌 설정을 그대로 옮기고 템플릿과 같은 부모에 붙입니다.
+            if (const auto* Body{CoreUObject::Cast<Engine::UStaticMeshComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::UStaticMeshComponent>()};
+                Copy->SetName(Body->GetName());
+
+                for (const char* Name : {"Mesh", "Material", "SlotMaterials", "CastShadow", "CastFarShadow", "ReceiveShadow", "ReceivesDecals", "HiddenInGame",
+                         "RaycastEnabled", "GenerateOverlapEvents", "BodyInstance", "CollisionEnabled"}) {
+                    if (const CoreUObject::FProperty* Property{Body->GetClass()->FindProperty(Name)}) {
+                        Property->CopyValue(Copy.get(), Body);
                     }
                 }
+
+                Copy->SetTransform(Body->GetTransform());
+                auto* Added{Copy.get()};
+
+                if (AddComponent(std::move(Copy))) {
+                    if (Engine::USceneComponent* Parent{ResolveParent(Body->GetAttachParent())}; Parent != nullptr) {
+                        Added->SetAttachParent(Parent);
+                    }
+
+                    Clones[Body] = Added;
+                }
+                continue;
+            }
+
+            // 본과 노티파이 설정을 복사하고, 부모 클래스의 에셋 경로와 자동 재생·크기 설정도 등록 전에 채웁니다.
+            if (const auto* Particle{CoreUObject::Cast<Engine::UBoneParticleComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::UBoneParticleComponent>()};
+                CopyOwnProperties(*Copy, *Particle);
+                Copy->SetTemplatePath(Particle->GetTemplatePath());
+                Copy->SetAutoActivate(Particle->IsAutoActivate());
                 Copy->SetName(Particle->GetName());
-                Engine::UBoneParticleComponent* Added{Copy.get()};
+                Copy->SetTransform(Particle->GetTransform());
+                auto* Added{Copy.get()};
+                if (AddComponent(std::move(Copy))) {
+                    // 템플릿에서 정적 메시 몸체에 붙어 있었으면 복제한 몸체에, 아니면 스켈레탈 메시에 붙입니다.
+                    if (Engine::USceneComponent* Parent{ResolveParent(Particle->GetAttachParent())}; Parent != nullptr) {
+                        Added->SetAttachParent(Parent);
+                    }
+                }
+                continue;
+            }
+
+            // 본이 없는 일반 입자(예: Sonnet 배기구)입니다. 위치는 템플릿 월드 변환 그대로 두고 템플릿과 같은 부모에 붙입니다.
+            if (const auto* Particle{CoreUObject::Cast<Engine::UParticleSystemComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::UParticleSystemComponent>()};
+                Copy->SetTemplatePath(Particle->GetTemplatePath());
+                Copy->SetAutoActivate(Particle->IsAutoActivate());
+                Copy->SetName(Particle->GetName());
+                Copy->SetTransform(Particle->GetTransform());
+                auto* Added{Copy.get()};
+                if (AddComponent(std::move(Copy))) {
+                    if (Engine::USceneComponent* Parent{ResolveParent(Particle->GetAttachParent())}; Parent != nullptr) {
+                        Added->SetAttachParent(Parent);
+                    }
+
+                    Clones[Particle] = Added;
+                }
+                continue;
+            }
+
+            // 효과음 스크립트(UnitSounds.lua)입니다. 어떤 소리를 낼지는 스크립트가 고릅니다.
+            if (const auto* Script{CoreUObject::Cast<Engine::ULuaScriptComponent>(Component.get())}) {
+                auto Copy{CoreUObject::NewObject<Engine::ULuaScriptComponent>()};
+                Copy->SetName(Script->GetName());
+                Copy->SetScriptPath(Script->GetScriptPath());
                 AddComponent(std::move(Copy));
-                if (Engine::USkeletalMeshComponent* Mesh{GetMesh()}) Added->SetAttachParent(Mesh);
                 continue;
             }
 
@@ -1677,6 +1876,11 @@ namespace TowerDefense {
             }
         }
 
+        // 붙인 컴포넌트가 제자리를 잡았으니 원래 자리로 돌아갑니다.
+        if (MovedToTemplate) {
+            SetActorTransform(WantedTransform);
+        }
+
         // 지연 스폰(FinishSpawning 전)이면 BeginPlay가 RefreshComponents를 부르므로 여기서 할 일이 없습니다.
         // 이미 시작한 유닛에 복사한 경우만 컴포넌트를 다시 찾습니다.
         if (HasBegunPlay()) {
@@ -1689,6 +1893,11 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::SetState(TowerDefense::EUnitState State) {
+        if (State == EUnitState::Idle && mAttackMoving && mMarchRetryInterval > 0.0f) {
+            // 같은 웨이브가 한꺼번에 막혀도 재요청은 서로 다른 프레임에 보냅니다.
+            const float Spread{mMarchRetryInterval >= 3.0f ? 0.5f * std::fmod(static_cast<float>(mThrottleSlot) * 0.618034f, 1.0f) : 0.0f};
+            mMarchRetryRemaining = mMarchRetryInterval + Spread;
+        }
         if (mState == State) {
             return;
         }
@@ -2190,7 +2399,26 @@ namespace TowerDefense {
         // 위로 크게 띄웁니다. 예: 수평 5.4m/s → 위 3 + 4.3 = 7.3m/s → 1.5초 떠서 약 8m 날아갑니다.
         mKnockVelocity = Direction * Speed + FVector{0.0f, 0.0f, 3.0f + Speed * 0.8f};
         if (!mKnockAirborne) {
-            mKnockFloorZ = GetActorLocation().z;
+            const FVector StartLocation{GetActorLocation()};
+            mKnockFloorZ = StartLocation.z;
+            mKnockLastValid = StartLocation;
+
+            // 건물 벽 바로 옆에서 뜬 경우 mKnockLastValid가 건물 안쪽 가장자리로 잡히지 않게 NavMesh 밖이면 가까운 안전 지점으로 보정합니다.
+            const Engine::UWorld* World{GetWorld()};
+            const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+            const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
+            const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+            const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+            const float UnitRadius{Capsule != nullptr ? Capsule->GetScaledCapsuleRadius().GetBase() : 0.35f};
+            FVector NavGround{};
+            if (!IsPointStrictlyOnNavMesh(Navigation, StartLocation - FVector{0.0f, 0.0f, HalfHeight}, NavGround) ||
+                IsPointBlockedByBuilding(GameMode, StartLocation, UnitRadius)) {
+                if (Navigation != nullptr && Navigation->ProjectPointToNavigation(StartLocation - FVector{0.0f, 0.0f, HalfHeight}, 2.0f, 3.0f, NavGround) &&
+                    !IsPointBlockedByBuilding(GameMode, NavGround, UnitRadius)) {
+                    mKnockLastValid = NavGround + FVector{0.0f, 0.0f, HalfHeight};
+                }
+            }
+
             mKnockBaseRotation = GetActorTransform().mRotation;
             mKnockSpinAngle = 0.0f;
         }
@@ -2214,7 +2442,63 @@ namespace TowerDefense {
 
         const float GravityZ{GetWorld() != nullptr ? GetWorld()->GetGravityZ() : -9.8f};
         mKnockVelocity.z += GravityZ * DeltaTime;
-        FVector Next{GetActorLocation() + mKnockVelocity * DeltaTime};
+
+        const FVector Current{GetActorLocation()};
+        FVector StepDelta{mKnockVelocity * DeltaTime};
+        FVector Next{Current + StepDelta};
+
+        const Engine::UWorld* World{GetWorld()};
+        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+        const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+        const float UnitRadius{Capsule != nullptr ? Capsule->GetScaledCapsuleRadius().GetBase() : 0.35f};
+
+        // 1) 물리 스윕으로 건물(ATDBase/ATDTower)·절벽 박스·바위·벽과 충돌 처리합니다(다른 유닛·지형 제외).
+        FVector HorizontalDelta{StepDelta.x, StepDelta.y, 0.0f};
+        if (HorizontalDelta.LengthSquared() > 1.0e-8f) {
+            PhysicsRuntime::FBodySweepHit Hit{};
+            // 지면 미세 단차에 걸리지 않도록 0.15m 위에서 수평 스윕합니다.
+            if (SweepUnitObstacles(*this, Capsule, HorizontalDelta, FVector{0.0f, 0.0f, 0.15f}, Hit)) {
+                const float HorizontalLen{HorizontalDelta.Length()};
+                const float SafeDist{Hit.mStartPenetrating ? 0.0f : std::max(0.0f, Hit.mDistance.GetBase() - 0.03f)};
+                const FVector SafeStep{HorizontalDelta * (SafeDist / HorizontalLen)};
+                Next.x = Current.x + SafeStep.x;
+                Next.y = Current.y + SafeStep.y;
+
+                FVector WallNormal{Hit.mImpactNormal.x, Hit.mImpactNormal.y, 0.0f};
+                if (WallNormal.LengthSquared() > 0.0001f) {
+                    WallNormal = WallNormal.Normalized();
+                    const float IntoWall{mKnockVelocity.x * WallNormal.x + mKnockVelocity.y * WallNormal.y};
+                    if (IntoWall < 0.0f) {
+                        mKnockVelocity.x -= IntoWall * WallNormal.x;
+                        mKnockVelocity.y -= IntoWall * WallNormal.y;
+                    }
+                    mKnockVelocity.x *= 0.5f;
+                    mKnockVelocity.y *= 0.5f;
+                } else {
+                    mKnockVelocity.x = 0.0f;
+                    mKnockVelocity.y = 0.0f;
+                }
+            }
+        }
+
+        // 2) 건물 풋프린트와 엄격한 NavMesh 내부(수평 오차 <= 0.15m) 확인:
+        //    뚫고 들어갈 수 있는 빈 공간이나 NavMesh 구멍(건물·절벽) 안이라면 수평 이동을 막고, 안전할 때만 mKnockLastValid를 갱신합니다.
+        FVector NavGround{};
+        const bool CandidateSafe{
+            !IsPointBlockedByBuilding(GameMode, Next, UnitRadius) &&
+            IsPointStrictlyOnNavMesh(Navigation, FVector{Next.x, Next.y, mKnockFloorZ - HalfHeight}, NavGround)
+        };
+
+        if (CandidateSafe) {
+            mKnockLastValid = FVector{Next.x, Next.y, mKnockFloorZ};
+        } else {
+            Next.x = Current.x;
+            Next.y = Current.y;
+            mKnockVelocity.x = 0.0f;
+            mKnockVelocity.y = 0.0f;
+        }
 
         // 뜬 높이로 다시 내려오면 착지합니다(단순화: 땅 높이는 뜬 자리 높이로 봅니다).
         if (mKnockVelocity.z < 0.0f && Next.z <= mKnockFloorZ) {
@@ -2234,15 +2518,21 @@ namespace TowerDefense {
         Transform.mRotation = mKnockBaseRotation;
         SetActorTransform(Transform);
 
-        // 멀리 날아가 바위 속이나 길 밖에 떨어질 수 있으니, 발 아래 가장 가까운 NavMesh 위 점(가로 5m, 세로 3m 안)으로 내려놓습니다.
-        const Engine::UWorld* World{GetWorld()};
-        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
-        if (const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}; Navigation != nullptr && Capsule != nullptr) {
-            const float HalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+        // 착지 위치가 건물 밖이고 NavMesh 위라면 그 높이에 맞춰 내려놓고, 아니면 가까운 안전 NavMesh 또는 mKnockLastValid로 되돌립니다.
+        if (Navigation != nullptr && Capsule != nullptr) {
+            const FVector LandingFloor{Next.x, Next.y, Next.z - HalfHeight};
             FVector Ground{};
-            if (Navigation->ProjectPointToNavigation(Next - FVector{0.0f, 0.0f, HalfHeight}, 5.0f, 3.0f, Ground)) {
+            if (!IsPointBlockedByBuilding(GameMode, Next, UnitRadius) && IsPointStrictlyOnNavMesh(Navigation, LandingFloor, Ground)) {
                 SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
+            } else if (Navigation->ProjectPointToNavigation(LandingFloor, 2.5f, 3.0f, Ground) &&
+                       !IsPointBlockedByBuilding(GameMode, Ground, UnitRadius + 0.05f)) {
+                SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
+            } else {
+                UE_LOG(LogTemp, Log, "[Knockback] {}: blocked at landing, back to last valid spot", GetName());
+                SetActorLocation(mKnockLastValid);
             }
+        } else if (IsPointBlockedByBuilding(GameMode, Next, UnitRadius)) {
+            SetActorLocation(mKnockLastValid);
         }
 
         if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
@@ -2415,6 +2705,12 @@ namespace TowerDefense {
 
         const Engine::EPathFollowingStatus Status{mMovementProvider->Advance(*this, DeltaTime)};
 
+        if (mAttackMoving && (Status == Engine::EPathFollowingStatus::Blocked || Status == Engine::EPathFollowingStatus::PartialArrival)) {
+            mAcquireTimer = std::max(AcquireInterval, mMarchRetryInterval);
+            ResumeAttackMoveOrIdle();
+            return;
+        }
+
         // 경로는 요청한 순간의 "점"(목표 가장자리)으로 가는 길입니다. 지금 다시 구한 가장자리 점이 그 점에서 멀어졌거나 길이 끝났으면 다시 요청합니다.
         FVector Moved{GetFeetPoint(*Target, *this) - mChaseGoal};
         Moved.z = 0.0f;
@@ -2423,6 +2719,7 @@ namespace TowerDefense {
             mChaseGoal = GetFeetPoint(*Target, *this);
 
             if (!mMovementProvider->RequestMove(*this, mChaseGoal)) {
+                if (mAttackMoving) mAcquireTimer = std::max(AcquireInterval, mMarchRetryInterval);
                 ResumeAttackMoveOrIdle();
             }
         }
@@ -3058,6 +3355,23 @@ namespace TowerDefense {
         return mAttack.Get();
     }
 
+    bool TowerDefense::ATDUnit::TryAcquireTargetThrottled(float DeltaTime) {
+        // 처음에는 유닛마다 다른 시각으로 시작해 탐색이 한 프레임에 몰리지 않게 합니다. 0.618은 황금비라 번호가 이어져도 고르게 흩어집니다.
+        if (mAcquireTimer < 0.0f) {
+            mAcquireTimer = AcquireInterval * std::fmod(static_cast<float>(mThrottleSlot) * 0.618034f, 1.0f);
+        }
+
+        mAcquireTimer -= DeltaTime;
+
+        if (mAcquireTimer > 0.0f) {
+            return false;
+        }
+
+        mAcquireTimer = AcquireInterval;
+
+        return TryAcquireTarget();
+    }
+
     bool TowerDefense::ATDUnit::TryAcquireTarget() {
         if (!CanAcquireTarget()) return false;
         const Core::FScopedStatTimer Timer{gStatAcquire};
@@ -3079,6 +3393,7 @@ namespace TowerDefense {
         mChaseGoal = GetFeetPoint(*Found, *this);
 
         if (!mMovementProvider->RequestMove(*this, mChaseGoal)) {
+            if (mAttackMoving) mAcquireTimer = std::max(AcquireInterval, mMarchRetryInterval);
             return false;
         }
 
@@ -3096,8 +3411,7 @@ namespace TowerDefense {
             return;
         }
 
-        // 길을 못 잡아도 AttackMove는 켜 둡니다. Idle이 1초마다 다시 출발해 봅니다.
-        mMarchRetryTimer = 0.0f;
+        // 길을 못 잡아도 AttackMove를 기억해 둡니다. Idle에서 재시도 간격을 기다립니다.
         SetState(TowerDefense::EUnitState::Idle);
     }
 

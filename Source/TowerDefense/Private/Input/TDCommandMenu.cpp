@@ -950,13 +950,13 @@ namespace TowerDefense {
         // 뷰포트가 HUD 위의 게임 포인터를 차단하기 전에 이번 프레임의 입력만 기억한다.
         mRightPressed = !IsGameMenuOpen() && input.WasPressed(K::MouseRight, Core::EInputRoute::Game)
             && !input.IsDown(K::MouseLeft) && !input.IsDown(K::MouseMiddle);
-        if (!mMenuWidget.IsValid())
-            return false;
-        if (mMenu == EMenu::DisplayConfirm && Seconds() - mMenuOpenedAt >= 10) {
+        mQueueWheel = IsGameMenuOpen() ? 0.f : input.GetMouseWheel(Core::EInputRoute::Game);
+        const bool MenuReady{mMenuWidget.IsValid()};
+        if (MenuReady && mMenu == EMenu::DisplayConfirm && Seconds() - mMenuOpenedAt >= 10) {
             BackFromMenu();
             return true;
         }
-        if (input.WasPressed(K::Escape) && GetWorld()->GetWorldType() == Engine::EWorldType::Game) {
+        if (MenuReady && input.WasPressed(K::Escape) && GetWorld()->GetWorldType() == Engine::EWorldType::Game) {
             if (IsGameMenuOpen()) {
                 const auto previous = mMenu;
                 BackFromMenu();
@@ -969,7 +969,7 @@ namespace TowerDefense {
             return true;
         }
         if (!IsGameMenuOpen())
-            return false;
+            return HandleTrainingHotkey(input);
         const auto mouseDelta = input.GetMouseDelta();
         if (mKeyboardFocus && (mouseDelta.x != 0.f || mouseDelta.y != 0.f)) {
             mKeyboardFocus = false;

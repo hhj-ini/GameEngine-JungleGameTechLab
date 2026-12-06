@@ -19,8 +19,7 @@ local placementMessages = {
     OUTSIDE = "배치 구역 안의 칸을 고르세요.",
     BLOCKED = "이 칸은 막혔습니다. 다른 칸을 고르세요.",
     -- 전장의 안개가 켜져 있으면 타워는 아군 시야가 닿는 칸에만 지을 수 있습니다.
-    ["NO SIGHT"] = "시야가 닿는 곳에만 지을 수 있습니다.",  
-    FULL = "대기열 가득 참 / 주문을 눌러 취소",
+    ["NO SIGHT"] = "시야가 닿는 곳에만 지을 수 있습니다.",
     ["NO GOLD"] = "골드가 부족합니다.",
     -- 설치 도중 선행 타워가 부서지면 나옵니다.
     LOCKED = "선행 타워가 없어 지을 수 없습니다.",
@@ -127,8 +126,8 @@ local function focusSelection(x, y)
     show("Notice", orderNotice)
 end
 
-local function showOrderResult(action, count, target, sound)
-    if count > 0 then Actor:SetStringProperty("BattleCue", sound or "Confirm") end
+local function showOrderResult(action, count, target, silent)
+    if count > 0 and not silent then Actor:SetStringProperty("BattleCue", "Confirm") end
     orderNotice = string.format("아군 %d기  %s", count, action)
     if target and target:IsValid() then
         orderNotice = orderNotice .. " -> " .. targetName(target)
@@ -680,7 +679,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
                 if attack then controller:SetBoolProperty("AttackTargeting", false) end
                 mapOrder = Vector.new(x, y, map.heightAt(x, y))
                 if next(selected) then
-                    World.BattlefieldOrders.issuePointerOrder(selected, attack, "Move", mapOrder)
+                    World.BattlefieldOrders.issuePointerOrder(selected, attack, "Move", mapOrder, nil, pending == "MinimapRight")
                     return true
                 end
                 if attack or not selectedBuilding or not selectedBuilding:GetProperty("IsBase") then return true end
@@ -789,16 +788,14 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
             orderNotice, notice = "", ""
         else
             Actor:SetStringProperty("BattleCue", "Denied")
-            -- 대기열 상태는 다음 프레임에도 다시 확인하므로 일시 알림으로 남기지 않는다.
             local reason = controller:GetProperty("PlacementReason")
-            orderNotice = reason == "FULL" and "" or placementMessages[reason] or "지금은 생산할 수 없습니다."
+            orderNotice = placementMessages[reason] or "지금은 생산할 수 없습니다."
             orderTime = 1.25
         end
         return true
     end
     if trainMenu then
-        local prompt = ordered and "" or "유닛 클릭 시 본진에서 생산"
-        if base and base:GetProperty("QueueFull") then prompt = placementMessages.FULL end
+        local prompt = ordered and "" or "유닛 클릭 또는 표시된 키로 생산"
         show("Notice", orderNotice ~= "" and orderNotice or prompt)
         return true
     end
@@ -841,12 +838,13 @@ function BeginPlay()
         refreshSelectionPanel = refreshSelectionPanel,
         clearBuilding = clearBuilding,
         selectBuilding = selectBuilding,
+        getSelectedBuilding = function() return selectedBuilding end,
         focusSelection = focusSelection,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
-        showOrderFailure = function(message)
+        showOrderFailure = function(message, silent)
             orderNotice, orderTime = message, 1.6
-            Actor:SetStringProperty("BattleCue", "Denied")
+            if not silent then Actor:SetStringProperty("BattleCue", "Denied") end
             show("Notice", orderNotice)
         end,
         selectionTrace = selectionTrace,
