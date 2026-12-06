@@ -265,7 +265,8 @@ namespace TowerDefense {
 
         // 본진에서 막 생산된 유닛만 등장 소리를 냅니다(맵에 처음부터 있던 유닛은 조용히 시작).
         if (mSpawnedFromTemplate && !mIsSpawnTemplate) {
-            PlayUnitSound(mSpawnSound);
+            PlayUnitSound(mSpawnSound, Engine::ESoundKind::Voice);
+            SpawnEffectAt(mSpawnEffect, GetFootLocation(), 1.0f);
         }
 
         // 템플릿은 스포너가 값만 본뜨는 원본입니다. 숨기고, 전투 대상 목록에서 빼고, 아무 행동도 하지 않습니다.
@@ -1115,6 +1116,10 @@ namespace TowerDefense {
         mSkillEffectDuration = Template.mSkillEffectDuration;
         mDeathSound = Template.mDeathSound;
         mSpawnSound = Template.mSpawnSound;
+        mSpawnEffect = Template.mSpawnEffect;
+        mHitEffect = Template.mHitEffect;
+        mDeathEffect = Template.mDeathEffect;
+        mAttackEffect = Template.mAttackEffect;
         mMoveSound = Template.mMoveSound;
         mMoveLoopSound = Template.mMoveLoopSound;
         mSoundVolume = Template.mSoundVolume;
@@ -1236,20 +1241,23 @@ namespace TowerDefense {
         // 한 번 애니는 PlayOneShot으로 틀어 끝나면 Tick이 서기로 돌려놓습니다. 피해는 Attack 상태에서만 들어가서(HandleAnimNotify) 헛스윙입니다.
         if (Action == "Attack") {
             PlayOneShot(mAttackAnimation);
-            PlayUnitSound(mAttackSound);
+            PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
+            // 목표가 없는 헛스윙이라 내 앞(+X) 1.2m, 몸 높이에 공격 이펙트를 띄웁니다.
+            SpawnEffectAt(mAttackEffect, GetActorLocation() + GetActorTransform().mRotation.ForwardVector() * 1.2f, 1.5f);
         } else if (Action == "Hit") {
             PlayOneShot(mHitAnimation);
         } else if (Action == "Death") {
             // 래그돌을 켠 유닛도 죽음 애니 자체를 볼 수 있게 애니만 틉니다. 진짜 죽음은 Kill입니다.
             PlayOneShot(mDeathAnimation);
-            PlayUnitSound(mDeathSound);
+            PlayUnitSound(mDeathSound, Engine::ESoundKind::Death);
         } else if (Action == "Walk") {
             // 반복 애니는 끝나지 않으니 mOneShotPlaying을 켜 두어 Tick이 서기로 덮지 않게 합니다. Idle로 풉니다.
             mOneShotPlaying = PlayAnimationAsset(mMoveAnimation, true);
-            PlayUnitSound(mMoveSound);
+            PlayUnitSound(mMoveSound, Engine::ESoundKind::Voice);
             UpdateMoveLoopSound(true);
         } else if (Action == "Spawn") {
-            PlayUnitSound(mSpawnSound);
+            PlayUnitSound(mSpawnSound, Engine::ESoundKind::Voice);
+            SpawnEffectAt(mSpawnEffect, GetFootLocation(), 1.0f);
         } else if (Action == "Idle") {
             UpdateMoveLoopSound(false);
             mOneShotPlaying = false;
@@ -1348,7 +1356,12 @@ namespace TowerDefense {
 
         if (TowerDefense::UAttackComponent* Attack{mAttack.Get()}) {
             UE_LOG(LogTemp, Log, "[Unit] {}: AttackHit -> Fire", GetName());
-            PlayUnitSound(mAttackSound);
+            PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
+
+            // 캐릭터 공격 이펙트는 맞는 쪽 몸 가운데에 띄웁니다. 피해를 넣기 전에 띄워야 목표가 이번 공격에 죽어도 위치를 압니다.
+            if (const Engine::AActor* Target{GetValidTarget()}) {
+                SpawnEffectAt(mAttackEffect, Target->GetActorLocation(), 1.5f);
+            }
             Attack->Fire();
         }
     }
@@ -1378,27 +1391,35 @@ namespace TowerDefense {
             TowerDefense::Combat::ApplyDamage(Target, Info);
         }
 
-        PlayUnitSound(mSkillImpactSound);
+        PlayUnitSound(mSkillImpactSound, Engine::ESoundKind::Combat);
         SpawnSkillEffect(Info.HitLocation);
         UE_LOG(LogTemp, Log, "[Unit] {}: SkillHit -> {:.0f} damage in {:.1f}m around {}", GetName(), mSkillDamage, mSkillRadius, Target->GetName());
     }
 
-    void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path) const {
+    void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path, Engine::ESoundKind Kind) const {
         if (Path.empty()) return;
+        // 전장 HUD가 있으면 팀 사운드 뱅크(겹침·화면 밖 처리)로 보냅니다. 종류는 뱅크의 종류로 바꿉니다.
         if (Path.starts_with("Audio/") && GetWorld()) {
             if (auto* Hud{CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD())}) {
-                Hud->PlayUnitSound(Core::FilePath::FromUtf8(Path).wstring().c_str(), GetActorLocation(), ETDSoundKind::Combat, 0.f, 1.f, std::clamp(mSoundVolume, 0.f, 2.f));
+                const ETDSoundKind BankKind{Kind == Engine::ESoundKind::Voice ? ETDSoundKind::Voice
+                    : Kind == Engine::ESoundKind::Alert ? ETDSoundKind::Warning
+                    : Kind == Engine::ESoundKind::UI ? ETDSoundKind::UI : ETDSoundKind::Combat};
+                Hud->PlayUnitSound(Core::FilePath::FromUtf8(Path).wstring().c_str(), GetActorLocation(), BankKind, 0.f, 1.f, std::clamp(mSoundVolume, 0.f, 2.f));
                 return;
             }
         }
-        Engine::FSoundPlayer::PlaySound2D(GetWorld(), Path, mSoundVolume);
+        // HUD가 없는 맵(캐릭터 테스트 등): 전투·죽음은 화면에서 먼 곳일수록 작게(40m 넘으면 안 냄), 대답은 그대로 냅니다.
+        Engine::FSoundPlayer::PlaySoundAtLocation(GetWorld(), Path, GetActorLocation(), mSoundVolume, Kind);
     }
 
     void TowerDefense::ATDUnit::UpdateMoveLoopSound(bool Walking) {
         // 걷기 시작: 반복 재생을 켜고 번호를 기억합니다. 걷기 끝(공격·멈춤·죽음): 그 번호로 끊습니다.
         // 같은 소리는 동시에 3개까지라서, 고양이 5마리가 걸어도 3마리 소리만 납니다.
         if (Walking && mMoveLoopSoundId == 0 && !mMoveLoopSound.empty()) {
-            mMoveLoopSoundId = Engine::FSoundPlayer::PlayLoopingSound2D(GetWorld(), mMoveLoopSound, mSoundVolume);
+            // 반복 소리는 시작할 때 거리로 한 번만 볼륨을 정합니다(걷는 동안은 바꾸지 않는 단순화).
+            // 화면에서 너무 멀면(배율 0) 시작하지 않습니다. 걷기 반복은 동시에 하나뿐이라, 안 들리는 고양이가 자리를 차지하면 안 됩니다.
+            const float Gain{Engine::FSoundPlayer::GetDistanceGain(GetWorld(), GetActorLocation())};
+            mMoveLoopSoundId = Gain > 0.0f ? Engine::FSoundPlayer::PlayLoopingSound2D(GetWorld(), mMoveLoopSound, mSoundVolume * Gain) : 0;
         } else if (!Walking && mMoveLoopSoundId != 0) {
             Engine::FSoundPlayer::StopSound(mMoveLoopSoundId);
             mMoveLoopSoundId = 0;
@@ -1412,6 +1433,17 @@ namespace TowerDefense {
             return;
         }
 
+        // 예: 목표가 (10, 4, 0)이면 (10, 4, 8)에 띄우고, 빔은 아래로 8m 뻗어 목표에 닿습니다.
+        SpawnEffectAt(mSkillEffect, TargetLocation + FVector{0.0f, 0.0f, mSkillEffectHeight}, mSkillEffectDuration);
+    }
+
+    void TowerDefense::ATDUnit::SpawnEffectAt(const Core::FString& Path, const FVector& Location, float Duration) {
+        Engine::UWorld* World{GetWorld()};
+
+        if (Path.empty() || World == nullptr || mIsSpawnTemplate) {
+            return;
+        }
+
         // 언리얼 UGameplayStatics::SpawnEmitterAtLocation과 같은 일입니다. 템플릿을 정한 뒤 BeginPlay가 돌게 지연 스폰합니다.
         auto* Effect{CoreUObject::Cast<Engine::AParticleSystemActor>(World->SpawnActorDeferred(Engine::AParticleSystemActor::StaticClass()))};
         Engine::UParticleSystemComponent* Particles{Effect != nullptr ? Effect->GetParticleSystemComponent() : nullptr};
@@ -1420,12 +1452,19 @@ namespace TowerDefense {
             return;
         }
 
-        // 예: 목표가 (10, 4, 0)이면 (10, 4, 8)에 띄우고, 빔은 아래로 8m 뻗어 목표에 닿습니다.
-        Effect->SetActorLocation(TargetLocation + FVector{0.0f, 0.0f, mSkillEffectHeight});
-        Particles->SetTemplatePath(mSkillEffect);
+        Effect->SetActorLocation(Location);
+        Particles->SetTemplatePath(Path);
         Effect->FinishSpawning();
 
-        mSkillEffects.push_back({CoreUObject::MakeObjectRef<Engine::AActor>(Effect), mSkillEffectDuration});
+        // 정해 둔 시간이 지나면 Tick의 UpdateSkillEffects가 지웁니다.
+        mSkillEffects.push_back({CoreUObject::MakeObjectRef<Engine::AActor>(Effect), Duration});
+    }
+
+    FVector TowerDefense::ATDUnit::GetFootLocation() const {
+        const auto* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? static_cast<float>(Capsule->GetScaledCapsuleHalfHeight().GetBase()) : 0.0f};
+
+        return GetActorLocation() - FVector{0.0f, 0.0f, HalfHeight};
     }
 
     void TowerDefense::ATDUnit::UpdateSkillEffects(float DeltaTime, bool Clear) {
@@ -1458,6 +1497,11 @@ namespace TowerDefense {
             }
         }
 
+        // 맞을 때마다(공격 중이어도) 몸 가운데에서 섬광·불꽃을 튀깁니다. 죽은 뒤 맞는 것은 무시합니다.
+        if (mState != TowerDefense::EUnitState::Dead) {
+            SpawnEffectAt(mHitEffect, GetActorLocation(), 0.5f);
+        }
+
         // 공격 동작 중에는 끊지 않습니다. 맞을 때마다 공격이 끊기면 계속 맞는 쪽이 한 번도 못 때립니다.
         if (mState == TowerDefense::EUnitState::Dead || mOneShotPlaying || IsQuestionStunned()) {
             return;
@@ -1474,7 +1518,8 @@ namespace TowerDefense {
 
         mTarget = {};
         SetState(TowerDefense::EUnitState::Dead);
-        PlayUnitSound(mDeathSound);
+        PlayUnitSound(mDeathSound, Engine::ESoundKind::Death);
+        SpawnEffectAt(mDeathEffect, GetFootLocation(), 1.5f);
 
         // M8: 죽는 순간 래그돌로 넘기고, 공격자 반대쪽으로 밉니다. 시뮬레이션하는 뼈는 물리 포즈가 애니 포즈를 덮으므로 죽음 애니는 보이지 않습니다.
         if (EnableRagdoll() && Killer != nullptr) {
@@ -1706,7 +1751,7 @@ namespace TowerDefense {
             mSkillCooldownRemaining = mSkillCooldown;
             mCastingSkill = true;
             UE_LOG(LogTemp, Log, "[Unit] {}: cast skill at {}", GetName(), Target->GetName());
-            PlayUnitSound(mSkillCastSound);
+            PlayUnitSound(mSkillCastSound, Engine::ESoundKind::Combat);
             PlayOneShot(mSkillAnimation);
             return;
         }

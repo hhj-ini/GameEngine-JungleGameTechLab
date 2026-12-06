@@ -271,12 +271,19 @@ namespace TowerDefense {
         mGameOver = true;
         mVictory = Victory;
 
+        // 결과 화면이 있으면 승리음은 결과 화면이 냅니다(중복 방지). 없을 때만 알림 종류로 냅니다.
         const auto* Hud{GetWorld() ? CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()) : nullptr};
         if (Victory && !(Hud && Hud->HasResultScreen())) {
-            Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound);
+            Engine::FSoundPlayer::PlaySound2D(GetWorld(), mVictorySound, 1.0f, Engine::ESoundKind::Alert);
         }
 
         mOnGameOver.Broadcast(Victory);
+
+        // 엔딩 컷신: 이기면 Cine_Victory, 지면 Cine_Defeat 맵으로 넘어갑니다(요청만 하고 실제 전환은 다음 프레임).
+        const Core::FString& Cinematic{Victory ? mVictoryCinematic : mDefeatCinematic};
+        if (mPlayEndingCinematic && !Cinematic.empty() && GetWorld() != nullptr) {
+            GetWorld()->RequestLevelTransition(Cinematic);
+        }
     }
 
     bool ATDGameMode::HasCoachAuraAt(const FVector& Position) const {
@@ -318,10 +325,30 @@ namespace TowerDefense {
         if (Base->GetTeam() == TowerDefense::ETeam::Ally) {
             mAllyBase = Base;
             Base->GetOnDeath().AddDynamic(this, &TowerDefense::ATDGameMode::HandleAllyBaseDeath);
+            Base->GetOnDamaged().AddDynamic(this, &TowerDefense::ATDGameMode::HandleAllyBaseDamaged);
         } else if (Base->GetTeam() == TowerDefense::ETeam::Enemy) {
             mEnemyBase = Base;
             Base->GetOnDeath().AddDynamic(this, &TowerDefense::ATDGameMode::HandleEnemyBaseDeath);
         }
+    }
+
+    void TowerDefense::ATDGameMode::HandleAllyBaseDamaged(const TowerDefense::FDamageInfo& Info) {
+        (void)Info;
+        const Engine::UWorld* World{GetWorld()};
+
+        if (World == nullptr || IsGameOver() || mBaseAlertSound.empty()) {
+            return;
+        }
+
+        // RTS의 "기지가 공격받고 있습니다": 계속 맞아도 쿨다운마다 한 번만 울려야 경고가 소음이 되지 않습니다.
+        const float Now{World->GetTimeSeconds()};
+
+        if (Now - mLastBaseAlertTime < mBaseAlertCooldown) {
+            return;
+        }
+
+        mLastBaseAlertTime = Now;
+        Engine::FSoundPlayer::PlaySound2D(World, mBaseAlertSound, 1.0f, Engine::ESoundKind::Alert);
     }
 
     TowerDefense::UHealthComponent* TowerDefense::ATDGameMode::GetBase(TowerDefense::ETeam Team) const {

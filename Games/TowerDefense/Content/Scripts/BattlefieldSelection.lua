@@ -16,6 +16,7 @@ local lastGroup, groupRemaining = nil, 0
 local lastSelectionInfo
 local openingView = true
 local frontView
+local selectionOrder = 0   -- 고른 순서 번호. 가장 작은 유닛이 대표로 대답한다(BattlefieldOrders.pickLeader).
 
 local function applySelection(candidates, additive)
     if World.BattlefieldHUD then
@@ -25,10 +26,13 @@ local function applySelection(candidates, additive)
     for _, component in ipairs(candidates) do
         if component:IsValid() and component:SetBoolProperty("Selected", true) then
             local owner = component.Owner
+            local previous = nextSelection[owner.UUID]
+            selectionOrder = selectionOrder + 1
             nextSelection[owner.UUID] = {
                 command = component,
                 health = owner:GetComponentByClass("UHealthComponent"),
-                name = component:GetProperty("UnitName")
+                name = component:GetProperty("UnitName"),
+                order = previous and previous.order or selectionOrder
             }
         end
     end
@@ -41,6 +45,9 @@ local function applySelection(candidates, additive)
     selected = nextSelection
     if World.BattlefieldHUD then
         World.BattlefieldHUD.selectionTrace(selected)
+    end
+    if #candidates > 0 and World.BattlefieldOrders and World.BattlefieldOrders.playSelectVoice then
+        World.BattlefieldOrders.playSelectVoice(selected)
     end
 end
 

@@ -139,11 +139,39 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Sound")
         Core::FString mVictorySound{"Audio/Win.wav"};
 
+        /**
+         * @brief 아군 본진이 맞을 때 내는 알림 소리(Alert 종류)입니다. 비어 있으면 내지 않습니다.
+         * @details 계속 맞아도 mBaseAlertCooldown초에 한 번만 냅니다. 예: 0초 첫 피격 → 울림, 5초 → 조용, 20초 → 다시 울림.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mBaseAlertSound{"Audio/BaseAlert.wav"};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        float mBaseAlertCooldown{20.0f};
+
+        /**
+         * @brief 승패가 나면 엔딩 컷신 맵으로 넘어갈지 정합니다. 끄면 지금처럼 결과 화면만 뜹니다.
+         * @details 결과 화면이 열리면 월드가 멈춰서 기다렸다 넘기기가 안 됩니다. 그래서 끝나는 그 순간 바로 넘깁니다.
+         *          컷신이 끝나면 컷신 맵의 감독(ATDCinematicDirector)이 MapGame 제목 화면으로 돌려보냅니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Cinematic")
+        bool mPlayEndingCinematic{true};
+
+        UPROPERTY(Edit, Serialize, Category = "Cinematic")
+        Core::FString mVictoryCinematic{"Maps/Cine_Victory.masset"};
+
+        UPROPERTY(Edit, Serialize, Category = "Cinematic")
+        Core::FString mDefeatCinematic{"Maps/Cine_Defeat.masset"};
+
+        /** @brief 마지막으로 본진 알림을 낸 월드 시간(초)입니다. 처음에는 바로 울리도록 아주 옛날로 둡니다. */
+        float mLastBaseAlertTime{-1000.0f};
+
         // 타워끼리 떨어져야 하는 최소 거리
         UPROPERTY(Edit, Serialize, Category = "Economy")
         float mTowerSpacing{ 1.0f };    
 
         void HandleAllyBaseDeath(Engine::AActor* Killer);
+        void HandleAllyBaseDamaged(const TowerDefense::FDamageInfo& Info);
         void HandleEnemyBaseDeath(Engine::AActor* Killer);
 
         // 전투 대상 배열

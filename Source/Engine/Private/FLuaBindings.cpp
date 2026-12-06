@@ -12,12 +12,14 @@
 #include "Engine/ACharacter.h"
 #include "Engine/AGameMode.h"
 #include "Engine/AHUD.h"
+#include "Engine/AParticleSystemActor.h"
 #include "Engine/APlayerController.h"
 #include "Engine/AStaticMeshActor.h"
 #include "Engine/UGameInstance.h"
 #include "Engine/Component/UActorComponent.h"
 #include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/Component/UCameraComponent.h"
+#include "Engine/Component/UParticleSystemComponent.h"
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "Engine/Component/UPrimitiveComponent.h"
 #include "Engine/Component/UProjectileMovementComponent.h"
@@ -847,6 +849,19 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     World["DestroyActor"] = [this](const FActorRef& Ref) {
         return mWorld.DestroyActor(Ref.mActor);
     };
+    // 파티클(Content 기준 경로)을 Location에 한 번 띄우고 액터를 돌려줍니다. 다 쓰면 World.DestroyActor로 지웁니다.
+    // 언리얼 UGameplayStatics::SpawnEmitterAtLocation과 같습니다. 예: World.SpawnParticle("Particles/PS_UnitHit.masset", Vector(0, 0, 1))
+    World["SpawnParticle"] = [this](const Core::FString& Path, const FVector& Location) -> sol::optional<FActorRef> {
+        auto* Effect{CoreUObject::Cast<Engine::AParticleSystemActor>(mWorld.SpawnActorDeferred(Engine::AParticleSystemActor::StaticClass()))};
+        Engine::UParticleSystemComponent* Particles{Effect != nullptr ? Effect->GetParticleSystemComponent() : nullptr};
+        if (Particles == nullptr) {
+            return sol::nullopt;
+        }
+        Effect->SetActorLocation(Location);
+        Particles->SetTemplatePath(Path);
+        Effect->FinishSpawning();
+        return FActorRef{CoreUObject::MakeObjectRef<Engine::AActor>(Effect)};
+    };
     World["FindReachableNavigationPoint"] = [this](const FVector& Start, const FVector& Goal) -> sol::optional<FVector> {
         const auto* Navigation{mWorld.GetSubsystem<Engine::UNavigationSystem>()};
         if (Navigation == nullptr) {
@@ -983,9 +998,24 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Audio["StopMusic"] = [] {
         StopLuaMusic();
     };
-    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Move.wav", 0.8)
-    Audio["PlaySound"] = [this](const Core::FString& Path, sol::optional<float> Volume) {
-        return Engine::FSoundPlayer::PlaySound2D(&mWorld, Path, Volume.value_or(1.0f));
+    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Move.wav", 0.8, "Voice")
+    // 세 번째 값은 소리 종류(UI·Voice·Combat·Death·Alert)이고, 없으면 UI입니다. 종류마다 우선순위·동시 재생 수가 다릅니다.
+    const auto ToSoundKind = [](const sol::optional<Core::FString>& Kind) {
+        const Core::FString Name{Kind.value_or("UI")};
+        if (Name == "Voice") return Engine::ESoundKind::Voice;
+        if (Name == "Combat") return Engine::ESoundKind::Combat;
+        if (Name == "Death") return Engine::ESoundKind::Death;
+        if (Name == "Alert") return Engine::ESoundKind::Alert;
+        if (Name == "Loop") return Engine::ESoundKind::Loop;
+        return Engine::ESoundKind::UI;
+    };
+    Audio["PlaySound"] = [this, ToSoundKind](const Core::FString& Path, sol::optional<float> Volume, sol::optional<Core::FString> Kind) {
+        return Engine::FSoundPlayer::PlaySound2D(&mWorld, Path, Volume.value_or(1.0f), ToSoundKind(Kind));
+    };
+    // Location에서 난 소리처럼 화면 중앙과의 거리만큼 줄여 냅니다(15m 안 100%, 40m 밖 무음). 종류가 없으면 Combat입니다.
+    // 예: Audio.PlaySoundAt("Audio/Attack_Thunder.wav", Vector(30, 0, 1), 1.0, "Combat") → 화면 중앙에서 27.5m면 50%
+    Audio["PlaySoundAt"] = [this, ToSoundKind](const Core::FString& Path, const FVector& Location, sol::optional<float> Volume, sol::optional<Core::FString> Kind) {
+        return Engine::FSoundPlayer::PlaySoundAtLocation(&mWorld, Path, Location, Volume.value_or(1.0f), ToSoundKind(Kind ? Kind : sol::optional<Core::FString>{"Combat"}));
     };
 
     auto Input{Lua.create_named_table("Input")};
