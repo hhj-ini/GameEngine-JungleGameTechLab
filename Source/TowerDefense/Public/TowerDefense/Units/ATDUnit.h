@@ -438,6 +438,10 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         bool mIsSpawnTemplate{};
 
+        /** @brief 대기 중 적에게 피해를 받으면 공격자를 추격합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Combat")
+        bool mRetaliateWhenAttacked{};
+
         /**
          * @brief 머리 위 상태 글자("Move", "Attack" 등)를 처음부터 보일지 정합니다.
          * @details 글자는 항상 붙이되 기본은 숨깁니다. 게임 중에는 Lua가 H 키로 "StateText" 컴포넌트를 모두 보이거나 숨깁니다.

@@ -84,11 +84,11 @@ namespace TowerDefense {
         void HandleAreaFireNotify(const Core::FString& Name);
         FVector GetBlastCenter() const;
 
-        /** Offset in meters along the owner's local axes for a fixed, close-range blast. */
+        /** 근거리 폭발의 중심입니다. 소유자 로컬 축 기준 미터이며, 영벡터면 조준한 대상 위치를 씁니다. */
         UPROPERTY(Edit, Serialize, Category = "Attack")
         FVector mBlastOffset{};
 
-        /** Optional notify for an untargeted area attack. Targeted units already call Fire at AttackHit. */
+        /** 타깃 없이 범위 공격을 발동할 노티파이입니다. AttackHit에서 Fire를 부르는 유닛은 비워 둡니다. */
         UPROPERTY(Edit, Serialize, Category = "Attack")
         Core::FString mAreaFireNotify{};
 

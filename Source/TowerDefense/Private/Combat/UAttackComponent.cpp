@@ -40,9 +40,11 @@ namespace TowerDefense {
     }
 
     void UAttackComponent::HandleAreaFireNotify(const Core::FString& Name) {
+        if (Name != mAreaFireNotify || mSplashRadius <= 0.0f || !CanAttack()) {
+            return;
+        }
         const auto* Health = Combat::FindHealth(GetOwner());
-        if (Name != mAreaFireNotify || mSplashRadius <= 0.0f || !CanAttack() ||
-            Health == nullptr || Health->IsDead() || Health->GetTeam() == ETeam::Neutral) {
+        if (Health == nullptr || Health->IsDead() || Health->GetTeam() == ETeam::Neutral) {
             return;
         }
         mCooldownRemaining = mCooldown;
