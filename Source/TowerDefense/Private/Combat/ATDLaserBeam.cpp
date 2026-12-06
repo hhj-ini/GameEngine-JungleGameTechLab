@@ -12,11 +12,20 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <utility>
 
 namespace {
     constexpr const char* BeamComponentName{ "LaserBeam" };
     constexpr const char* BeamParticlePath{ "Particles/PS_LaserBeam.masset" };
+    constexpr const char* MuzzleComponentName{ "LaserMuzzle" };
+    constexpr const char* MuzzleParticlePath{ "Particles/PS_LaserMuzzle.masset" };
+    constexpr const char* ImpactComponentName{ "LaserImpact" };
+    constexpr const char* ImpactParticlePath{ "Particles/PS_LaserImpact.masset" };
+
+    // 발사구 섬광은 빔이 굵어져도 덜 커지게 하고, 피격 불꽃은 빔 굵기만큼 커지게 합니다.
+    constexpr float MuzzleBaseScale{ 0.6f };
+    constexpr float MuzzleWidthScale{ 0.4f };
 
     // 파티클 에셋의 빔은 에미터 기준 (0, BeamAssetLength, 0)까지 갑니다.
     // 빔 굵기는 컴포넌트 X 크기를 따르므로, 길이는 Y 크기로 늘여 굵기와 따로 맞춥니다.
@@ -56,16 +65,23 @@ namespace TowerDefense {
             return false;
         }
 
-        // 빔 파티클 하나가 루트입니다. 쏠 때만 켭니다.
-        auto Beam{ CoreUObject::NewObject<Engine::UParticleSystemComponent>() };
-        Beam->SetName(BeamComponentName);
-        Beam->SetAutoActivate(false);
-        Beam->SetTemplatePath(BeamParticlePath);
-        Beam->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
-        Beam->SetRaycastEnabled(false);
-        Beam->SetHiddenInGame(true);
+        // 빔 파티클이 루트이고, 발사구 섬광과 피격 불꽃이 양 끝에 붙습니다. 셋 다 쏠 때만 켭니다.
+        // 빔은 길이에 맞춰 Y로 늘이므로, 사각형 파티클을 쓰는 두 끝 효과는 늘어나지 않게 따로 둡니다.
+        for (const auto& [Name, Path] : { std::pair{ BeamComponentName, BeamParticlePath }, std::pair{ MuzzleComponentName, MuzzleParticlePath }, std::pair{ ImpactComponentName, ImpactParticlePath } }) {
+            auto Effect{ CoreUObject::NewObject<Engine::UParticleSystemComponent>() };
+            Effect->SetName(Name);
+            Effect->SetAutoActivate(false);
+            Effect->SetTemplatePath(Path);
+            Effect->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
+            Effect->SetRaycastEnabled(false);
+            Effect->SetHiddenInGame(true);
 
-        return AddComponent(std::move(Beam));
+            if (!AddComponent(std::move(Effect))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     void ATDLaserBeam::ShowBeam(const FVector& From, const FVector& To, float WidthScale) {
@@ -84,16 +100,27 @@ namespace TowerDefense {
         Transform.mScale = FVector{ WidthScale, Length / BeamAssetLength, 1.0f };
         SetActorTransform(Transform);
 
+        // 루트가 아닌 컴포넌트는 월드 변환을 직접 줍니다. 빔 방향을 그대로 따르되 크기는 고르게 키웁니다.
+        const float MuzzleScale{ MuzzleBaseScale + MuzzleWidthScale * WidthScale };
+        if (Engine::UParticleSystemComponent * Muzzle{ FindEffect(MuzzleComponentName) }) {
+            Muzzle->SetTransform(FTransform{ From, Transform.mRotation, FVector{ MuzzleScale, MuzzleScale, MuzzleScale } });
+        }
+        if (Engine::UParticleSystemComponent * Impact{ FindEffect(ImpactComponentName) }) {
+            Impact->SetTransform(FTransform{ To, FQuat{}, FVector{ WidthScale, WidthScale, WidthScale } });
+        }
+
         if (mVisible) {
             return;
         }
 
-        if (Engine::UParticleSystemComponent * Beam{ FindBeam() }) {
-            // 꺼 둘 때 남은 파티클을 버리고 처음부터 다시 띄웁니다.
-            Beam->ActivateSystem(true);
-            Beam->SetHiddenInGame(false);
-            mVisible = true;
+        // 꺼 둘 때 남은 파티클을 버리고 처음부터 다시 띄웁니다.
+        for (const char* Name : { BeamComponentName, MuzzleComponentName, ImpactComponentName }) {
+            if (Engine::UParticleSystemComponent * Effect{ FindEffect(Name) }) {
+                Effect->ActivateSystem(true);
+                Effect->SetHiddenInGame(false);
+            }
         }
+        mVisible = true;
     }
 
     void ATDLaserBeam::HideBeam() {
@@ -103,15 +130,18 @@ namespace TowerDefense {
 
         // 심 빔은 수명이 없어 생성만 멈추면 남으므로 컴포넌트째 숨깁니다.
         // ResetParticles로 비우면 안 됩니다. 파티클 데이터가 없으면 렌더러가 컴포넌트를 기본 Plane 메시로 그립니다.
-        if (Engine::UParticleSystemComponent * Beam{ FindBeam() }) {
-            Beam->DeactivateSystem();
-            Beam->SetHiddenInGame(true);
+        // 양 끝 효과도 파티클이 다 사라진 컴포넌트가 Plane으로 그려지지 않게 함께 숨깁니다.
+        for (const char* Name : { BeamComponentName, MuzzleComponentName, ImpactComponentName }) {
+            if (Engine::UParticleSystemComponent * Effect{ FindEffect(Name) }) {
+                Effect->DeactivateSystem();
+                Effect->SetHiddenInGame(true);
+            }
         }
         mVisible = false;
     }
 
-    Engine::UParticleSystemComponent* ATDLaserBeam::FindBeam() {
-        return CoreUObject::Cast<Engine::UParticleSystemComponent>(FindDefaultComponent(Engine::UParticleSystemComponent::StaticClass(), Core::FName{ BeamComponentName }));
+    Engine::UParticleSystemComponent* ATDLaserBeam::FindEffect(const char* Name) {
+        return CoreUObject::Cast<Engine::UParticleSystemComponent>(FindDefaultComponent(Engine::UParticleSystemComponent::StaticClass(), Core::FName{ Name }));
     }
 
 }
