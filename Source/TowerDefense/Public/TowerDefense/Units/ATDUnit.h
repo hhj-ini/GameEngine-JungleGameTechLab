@@ -730,12 +730,6 @@ namespace TowerDefense {
         bool mDebugMoveOnBeginPlay{};
 
         /**
-         * @brief mDebugMoveOnBeginPlay와 같이 켜면 Move 대신 AttackMove로 출발합니다. 가다가 적을 만나면 싸웁니다(웨이브 적과 같은 명령).
-         */
-        UPROPERTY(Edit, Serialize, Category = "Debug")
-        bool mDebugAttackMove{};
-
-        /**
          * @brief 시작할 때 걸어갈 테스트 목표 지점(월드 좌표, m)입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Debug")
