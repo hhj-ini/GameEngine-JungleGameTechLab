@@ -565,7 +565,10 @@ namespace TowerDefense {
         mResultTitle = victory ? "VICTORY" : "DEFEAT";
         const auto& records = ATDGameMode::Get(this)->GetCombatRecords();
         if (!records.empty() && mResultWidget.IsValid()) {
-            mMvpPortrait = CoreUObject::MakeObjectRef(LoadPortrait(records.front().Portrait));
+            // 정글러의 기본 초상은 실루엣 아이콘이라, MVP 자리에는 대표로 게임테크랩 교육생 초상을 쓴다.
+            const auto& best = records.front();
+            const bool jungler = !best.Tower && best.Name == "정글러";
+            mMvpPortrait = CoreUObject::MakeObjectRef(LoadPortrait(jungler ? "UI/Portraits/TechLab.png" : best.Portrait));
             // 결과가 확정된 한 번만 점수와 메뉴 사이에 전투 기록을 위한 공간을 만든다.
             auto* root = CoreUObject::Cast<Engine::UPanelWidget>(mResultWidget.Get()->GetRootWidget());
             if (root) for (const auto& child : root->GetChildren()) {
