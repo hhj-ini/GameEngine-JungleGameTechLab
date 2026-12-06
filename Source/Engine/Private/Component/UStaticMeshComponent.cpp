@@ -19,7 +19,10 @@ namespace Engine {
     /**
      * @brief UStaticMeshComponent의 초기 상태와 전달받은 의존성을 구성합니다.
      */
-    Engine::UStaticMeshComponent::UStaticMeshComponent() = default;
+    Engine::UStaticMeshComponent::UStaticMeshComponent() {
+        // 메시 컴포넌트 계열에는 Tick 구현이 없어(UActorComponent::Tick은 빈 함수) 켜 두면 프레임마다 빈 호출만 늘어납니다.
+        GetPrimaryComponentTick().SetCanEverTick(false);
+    }
 
     /**
      * @brief 객체의 수명을 끝내고 소유한 리소스를 정리합니다.
