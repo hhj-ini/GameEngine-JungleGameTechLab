@@ -2,6 +2,8 @@
 local openingDistance = 26
 local panRate, zoomStep, minDistance = 28 / openingDistance, 2.5, 12
 local keepZoom
+local zoomTarget
+local zoomRate = 22 -- 약 0.18초에 남은 거리의 98%를 이동한다.
 -- 렌더러의 단정도 역투영 오차(먼 평면 10km)를 경계 안쪽으로 흡수한다.
 local boundaryMargin = 0.1
 local focusX, focusY, focusZ, targetZ, distance = 0, 0, nil, nil, openingDistance
@@ -281,11 +283,12 @@ function BeginPlay()
     end
     local function center(x, y, zoom, frameTarget)
         grabX, grabY = nil, nil
+        zoomTarget = nil
         local map = World.BattlefieldMap
         if not map then return end
         x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
         targetZ, aimX, aimY = map.heightAt(x, y), x, y
-        applyView(map, x, y, targetZ, zoom or requestedDistance, frameTarget)
+        applyView(map, x, y, targetZ, zoom or (keepZoom and distance or requestedDistance), frameTarget)
     end
     World.CenterBattlefieldCamera = function(x, y, zoom)
         homeAnchorX, homeAnchorY = nil, nil
@@ -298,7 +301,7 @@ function BeginPlay()
     World.FocusBattlefieldTarget = function(x, y)
         homeAnchorX, homeAnchorY = nil, nil
         if not keepZoom and home and x == home.x and y == home.y then homeAnchorX, homeAnchorY = x, y end
-        center(x, y, keepZoom and requestedDistance or distance, true)
+        center(x, y, distance, true)
     end
     World.FocusBattlefieldBase = function(actor)
         if not home or home.id ~= actor.UUID then home = readHome(actor) end
@@ -317,16 +320,35 @@ function EndPlay()
     World.FocusBattlefieldBase = nil
 end
 
+local function smoothZoom(map, wheel, sensitivity, dt)
+    if wheel ~= 0 then
+        -- 연속 입력은 누적하고, 방향을 바꾸면 현재 보이는 거리에서 바로 반전한다.
+        local start = zoomTarget or distance
+        if (start - distance) * wheel > 0 then start = distance end
+        local limit = openingLimit(map, projection)
+        zoomTarget = clamp(start - wheel * zoomStep * sensitivity, minDistance, limit)
+    end
+    if not zoomTarget then return requestedDistance end
+    local nextDistance = zoomTarget + (distance - zoomTarget) * math.exp(-zoomRate * dt)
+    if math.abs(nextDistance - zoomTarget) < 0.01 then
+        nextDistance = zoomTarget
+        zoomTarget = nil
+    end
+    return nextDistance
+end
+
 function Tick(dt)
     local map = World.BattlefieldMap
     if not map or not focusZ then return end
     if not Input.IsWorldInputActive() or (World.BattlefieldHUD and World.BattlefieldHUD.isLocked()) then
         grabX, grabY = nil, nil
+        zoomTarget = nil
         applyView(map, aimX, aimY, focusZ, requestedDistance)
         return
     end
 
     if Input.IsDown(Key.MouseMiddle) then
+        zoomTarget = nil
         local x, y = groundUnderPointer()
         if not x then
             grabX, grabY = nil, nil
@@ -374,10 +396,15 @@ function Tick(dt)
     local speed = hud and hud:GetProperty("CameraSpeed") or 1
     local sensitivity = hud and hud:GetProperty("ZoomSpeed") or 1
     local step = distance * panRate * speed * dt / math.max(1, math.sqrt(x * x + y * y))
-    local notch = zoomStep + math.max(0, distance - 40) * 0.2
     local z = focusZ + (targetZ - focusZ) * math.min(1, dt * 6)
     if math.abs(targetZ - z) < 0.01 then z = targetZ end
-    local zoom = wheel ~= 0 and distance - wheel * notch * sensitivity or requestedDistance
+    local zoom = requestedDistance
+    if keepZoom then
+        zoom = smoothZoom(map, wheel, sensitivity, dt)
+    elseif wheel ~= 0 then
+        local notch = zoomStep + math.max(0, distance - 40) * 0.2
+        zoom = distance - wheel * notch * sensitivity
+    end
     applyView(map, (homeAnchorX or aimX) + (headingX * x - headingY * y) * step, (homeAnchorY or aimY) + (headingY * x + headingX * y) * step,
         z, zoom)
 end
