@@ -159,6 +159,21 @@ namespace TowerDefense {
         /** @brief 매 프레임: 혀 길이를 뻗기→멈춤→돌아오기 순서로 바꾸고, 끝나면 지웁니다. */
         void UpdateLash(float DeltaTime);
 
+        /** @brief 공격 동작 시작: 손뼈(mLashHandBones)가 있으면 손이 가장 멀리 뻗는 순간 혀를 쏘도록 대기합니다. 없으면 false. */
+        bool ArmLash(const FVector& Target);
+
+        /** @brief 매 프레임: 대기 중이면 손이 앞으로 나간 거리를 재다가, 줄어들기 시작하면(= 최대로 뻗은 순간) 혀를 쏩니다. */
+        void UpdateLashArm(float DeltaTime);
+
+        /** @brief 입 위치: 머리뼈(mLashMouthBone)가 있으면 그 앞, 없으면 발에서 mLashHeight 위. */
+        FVector GetLashMouth() const;
+
+        /** @brief 매 프레임: 손에 든 삼지창(정육면체 조각들)을 처음 한 번 만들고, 팔뼈 위치를 따라 옮깁니다. */
+        void UpdateTrident();
+
+        /** @brief 미리보기 공격이 맞는 순간(AttackHit): 소리, 앞 이펙트, 혀, 던지는 유닛은 발사체를 띄웁니다. 피해는 없습니다. */
+        void PlayPreviewAttackHit();
+
         /** @brief 매 프레임: 떨기 시간이 남았으면 메시를 조금씩 흔들고, 끝나면 원래 자리로 돌려놓습니다. */
         void UpdateAttackShake(float DeltaTime);
         /** 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다. */
@@ -608,9 +623,49 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Lash")
         float mLashTime{0.3f};
 
+        /** 혀가 나오는 머리뼈 이름입니다. 비우면 발에서 mLashHeight 위를 입으로 씁니다. 예: 페페 "mixamorig:Head". */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        Core::FString mLashMouthBone{};
+
+        /** 머리뼈에서 입까지: 몸 앞쪽(m), 위쪽(m)입니다. 예: 앞 0.15, 위 0.0. */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        float mLashMouthForward{0.15f};
+
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        float mLashMouthUp{0.0f};
+
+        /** 손뼈 이름들(쉼표로 구분)입니다. 있으면 혀를 AttackHit이 아니라 손이 가장 멀리 뻗은 순간에 쏩니다. */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        Core::FString mLashHandBones{};
+
+        /** 삼지창을 들 뼈 이름입니다. 비우면 삼지창이 없습니다. 예: 치이카와 "arm_R". */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mTridentBone{};
+
+        /** 삼지창 재질입니다. 예: Materials/TridentPink.masset. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mTridentMaterial{};
+
+        /** 뼈에서 손잡이까지 몸 기준 (앞, 오른쪽, 위) 거리(m)입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        FVector mTridentOffset{0.1f, 0.0f, 0.0f};
+
+        /** 삼지창 크기 배율입니다. 1이면 전체 길이 약 1.3m. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mTridentScale{1.0f};
+
+        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mTridentParts{};
+        bool mTridentBuilt{};
+
         CoreUObject::TObjectRef<Engine::AActor> mLash{};
         FVector mLashTarget{};
         float mLashElapsed{};
+        bool mLashArmed{};
+        FVector mLashArmTarget{};
+        float mLashArmElapsed{};
+        float mLashBestReach{-1000.0f};
+        float mLashStartReach{-1000.0f};
+        bool mPreviewAttackPending{};
 
         /**
          * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.
