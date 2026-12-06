@@ -689,11 +689,16 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
         orderNotice, orderTime = "생산 취소로 골드를 돌려받았습니다.", 1.25
         return true
     end
-    if trainMenu and (pending == "Back" or pending == "Build" or Input.WasPressed(Key.MouseRight)) then
-        trainMenu = false
-        orderNotice, notice = "", ""
-        show("Notice", "")
-        return true
+    if trainMenu then
+        local cancel = pending == "Back" or pending == "Build" or Input.WasPressed(Key.MouseRight)
+        local selectField = pending == "" and Input.WasPressed(Key.MouseLeft) and Input.GetPointerPosition() ~= nil
+        if cancel or selectField then
+            trainMenu = false
+            orderNotice, notice = "", ""
+            show("Notice", "")
+            -- 전장 좌클릭은 누른 프레임부터 기존 단일·추가·드래그 선택에 넘긴다.
+            return cancel
+        end
     end
     if not placing and not trainMenu and selectedBuilding and selectedBuilding:GetProperty("IsBase")
         and (mapOrder or Input.WasPressed(Key.MouseRight)) and not controller:GetProperty("AttackTargeting") then
