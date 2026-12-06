@@ -131,6 +131,7 @@ namespace TowerDefense {
         Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, LayoutSize, View);
         if (IsGameMenuOpen()) {
             DrawSettingsPreview(OutDrawList, LayoutSize);
+            if (mMenu == EMenu::Result) DrawCombatRecords(OutDrawList, LayoutSize);
             OutDrawList.ScaleCommandsFrom(First, Scale);
             return;
         }

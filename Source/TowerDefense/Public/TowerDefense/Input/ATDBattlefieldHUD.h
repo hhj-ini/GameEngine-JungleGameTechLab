@@ -132,6 +132,8 @@ namespace TowerDefense {
         double mMenuOpenedAt{};
         bool mDisplayKept{};
         void RefreshMenuFocus();
+        void DrawCombatRecords(Engine::FWidgetDrawList& List, const FVector2& Size) const;
+        CoreUObject::TObjectRef<Asset::UTexture2D> mMvpPortrait{};
         void DrawSettingsPreview(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         float GetHUDScale(const FVector2& Size) const;
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
