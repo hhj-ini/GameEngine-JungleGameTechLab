@@ -23,6 +23,9 @@ namespace TowerDefense::Balance
     inline constexpr float CoachQuestionStunSeconds{2.0f};
     inline constexpr float CoachQuestionCooldown{4.0f};
 
+    // 적 처치 시 기본 현상금(Bounty)에 곱하는 골드 배율입니다.
+    inline constexpr float KillGoldMultiplier{ 1.5f };
+
     inline constexpr Int32 TowerBuildCost{ 100 };
 
     // 설치한 타워가 다 지어지기까지 걸리는 시간(초)입니다. 건설 중에는 공격·강화하지 않고 맞으면 부서질 수 있습니다.

@@ -199,7 +199,7 @@ namespace Engine {
         Payload.mSourcePoint = World.TransformPosition({});
 
         if (mBeamTypeData->GetBeamMethod() == Engine::EBeamMethod::Distance) {
-            Payload.mTargetPoint = Payload.mSourcePoint + World.TransformVector({1.0f, 0.0f, 0.0f}).Normalized() * mBeamTypeData->GetDistance().GetBase();
+            Payload.mTargetPoint = Payload.mSourcePoint + World.TransformVector({1.0f, 0.0f, 0.0f}) * mBeamTypeData->GetDistance().GetBase();
         } else {
             // 에미터 기준 위치라 액터를 옮기거나 돌려도 시작점과의 관계가 유지됩니다.
             Payload.mTargetPoint = World.TransformPosition(mBeamTypeData->GetTargetPoint());

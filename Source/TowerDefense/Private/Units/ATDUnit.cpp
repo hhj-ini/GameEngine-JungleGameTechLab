@@ -11,8 +11,10 @@
 #include "TowerDefense/Units/UAvoidanceDebugComponent.h"
 #include "TowerDefense/Units/UFormationDebugComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/ATDTower.h"
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
@@ -36,9 +38,11 @@
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
+#include "Engine/Landscape/ALandscapeProxy.h"
 #include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Engine/Component/UDecalComponent.h"
 #include "PhysicsRuntime/CollisionTypes.h"
+#include "PhysicsRuntime/FBodyInstance.h"
 #include "PhysicsRuntime/UBodySetup.h"
 #include "PhysicsRuntime/UPhysicsAsset.h"
 #include <limits>
@@ -344,12 +348,12 @@ namespace TowerDefense {
          * @details 6m였을 때는 가장 긴 사거리(마카우 6m)와 같아 옆을 지나가는 적을 그냥 지나쳤습니다. 12m면 화면 폭의 약 1/5입니다.
          *          언리얼 AI 시야(UAISenseConfig_Sight)도 "발견 반경"과 그보다 큰 "놓침 반경" 두 개를 씁니다.
          */
-        constexpr float AcquireRadius{12.0f};
+        constexpr float AcquireRadius{15.0f};
 
         /**
-         * @brief AttackMove 중 쫓던 목표가 이만큼(m) 멀어지면 포기하고 원래 목적지로 다시 걷습니다. 예: 발견 12m → 16m 넘게 도망가면 포기.
+         * @brief AttackMove 중 쫓던 목표가 이만큼(m) 멀어지면 포기하고 원래 목적지로 다시 걷습니다. 예: 발견 15m → 19m 넘게 도망가면 포기.
          */
-        constexpr float ChaseGiveUpRadius{16.0f};
+        constexpr float ChaseGiveUpRadius{19.0f};
 
         /**
          * @brief 상태 글자를 머리(캡슐 위끝)보다 이만큼(m) 위에 띄웁니다.
@@ -398,6 +402,84 @@ namespace TowerDefense {
                 case TowerDefense::EUnitState::Dead: return "Dead";
             }
             return "?";
+        }
+
+        /**
+         * @brief 바닥 위치가 실제 NavMesh 내부(수평 오차 0.15m 이내)인지 검사합니다.
+         */
+        bool IsPointStrictlyOnNavMesh(const Engine::UNavigationSystem* Navigation, const FVector& FloorPoint, FVector& OutNavGround) {
+            if (Navigation == nullptr || !Navigation->IsNavigationBuilt()) {
+                OutNavGround = FloorPoint;
+                return true;
+            }
+
+            // ProjectPointToNavigation(1.0f)은 건물 내부 1m까지도 true를 돌려주므로,
+            // 실제 NavMesh 가장자리로부터 수평 오차가 0.15m 이내일 때만 진짜 NavMesh 위로 인정합니다.
+            constexpr float MaxHorizontalOffset{0.15f};
+            if (!Navigation->ProjectPointToNavigation(FloorPoint, 0.25f, 3.0f, OutNavGround)) {
+                return false;
+            }
+
+            FVector Offset{OutNavGround - FloorPoint};
+            Offset.z = 0.0f;
+            return Offset.LengthSquared() <= MaxHorizontalOffset * MaxHorizontalOffset;
+        }
+
+        /**
+         * @brief 지점이 본진·타워의 바닥 점유 영역 안쪽인지 검사합니다.
+         */
+        bool IsPointBlockedByBuilding(const TowerDefense::ATDGameMode* GameMode, const FVector& Point, float UnitRadius) {
+            if (GameMode == nullptr) {
+                return false;
+            }
+
+            for (const TowerDefense::UHealthComponent* Other : GameMode->GetCombatants()) {
+                if (Other == nullptr || Other->IsDead()) {
+                    continue;
+                }
+
+                const Engine::AActor* Owner{Other->GetOwner()};
+                if (Owner == nullptr) {
+                    continue;
+                }
+
+                if (const auto* Base{CoreUObject::Cast<TowerDefense::ATDBase>(Owner)}) {
+                    const FVector BaseLoc{Base->GetActorLocation()};
+                    const float BlockRadius{Other->GetHitRadius() + UnitRadius};
+                    const float DX{Point.x - BaseLoc.x};
+                    const float DY{Point.y - BaseLoc.y};
+                    if (DX * DX + DY * DY <= BlockRadius * BlockRadius) {
+                        return true;
+                    }
+                } else if (const auto* Tower{CoreUObject::Cast<TowerDefense::ATDTower>(Owner)}) {
+                    const FBox Box{Tower->GetObstacleBounds()};
+                    if (Point.x >= Box.mMinimum.x - UnitRadius && Point.x <= Box.mMaximum.x + UnitRadius &&
+                        Point.y >= Box.mMinimum.y - UnitRadius && Point.y <= Box.mMaximum.y + UnitRadius) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /**
+         * @brief 다른 유닛과 지형은 무시하고 건물·절벽 박스·바위 등 정적 장애물을 대상으로 캡슐 스윕을 수행합니다.
+         */
+        bool SweepUnitObstacles(const Engine::AActor& Unit, const Engine::UCapsuleComponent* Capsule, const FVector& Delta, const FVector& StartOffset, PhysicsRuntime::FBodySweepHit& OutHit) {
+            if (Capsule == nullptr || Delta.LengthSquared() <= 1.0e-8f) {
+                return false;
+            }
+
+            const PhysicsRuntime::FIgnoreBodyPredicate IgnoreUnitsAndLandscape{[&Unit](const PhysicsRuntime::FBodyInstance& Body) {
+                const Engine::UPrimitiveComponent* Component{Body.GetOwnerComponent()};
+                const Engine::AActor* Owner{Component != nullptr ? Component->GetOwner() : nullptr};
+                return Owner == nullptr || Owner == &Unit ||
+                       CoreUObject::Cast<TowerDefense::ATDUnit>(Owner) != nullptr ||
+                       CoreUObject::Cast<Engine::ALandscapeProxy>(Owner) != nullptr;
+            }};
+
+            return Capsule->GetBodyInstance().Sweep(Delta, OutHit, IgnoreUnitsAndLandscape, StartOffset);
         }
 
         /**
@@ -746,7 +828,32 @@ namespace TowerDefense {
         if (mChargeRemaining > 0.0f && mState != EUnitState::Dead) {
             const float Step{std::min(DeltaTime, mChargeRemaining)};
             mChargeRemaining -= Step;
-            SetActorLocation(GetActorLocation() + mChargeVelocity * Step);
+            const FVector Current{GetActorLocation()};
+            FVector ChargeDelta{mChargeVelocity * Step};
+            ChargeDelta.z = 0.0f;
+
+            const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+            PhysicsRuntime::FBodySweepHit Hit{};
+            if (SweepUnitObstacles(*this, Capsule, ChargeDelta, FVector{0.0f, 0.0f, 0.15f}, Hit)) {
+                const float Len{ChargeDelta.Length()};
+                const float SafeDist{Hit.mStartPenetrating ? 0.0f : std::max(0.0f, Hit.mDistance.GetBase() - 0.03f)};
+                ChargeDelta = ChargeDelta * (SafeDist / Len);
+                mChargeRemaining = 0.0f;
+            }
+
+            const FVector Candidate{Current + ChargeDelta};
+            const Engine::UWorld* World{GetWorld()};
+            const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+            const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
+            const float Radius{Capsule != nullptr ? Capsule->GetScaledCapsuleRadius().GetBase() : 0.35f};
+            const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+            FVector NavGround{};
+            if (!IsPointBlockedByBuilding(GameMode, Candidate, Radius) &&
+                IsPointStrictlyOnNavMesh(Navigation, FVector{Candidate.x, Candidate.y, Candidate.z - HalfHeight}, NavGround)) {
+                SetActorLocation(Candidate);
+            } else {
+                mChargeRemaining = 0.0f;
+            }
         }
         UpdateFlightAltitude(DeltaTime);
         UpdateSkillEffects(DeltaTime);
@@ -1679,13 +1786,14 @@ namespace TowerDefense {
                 continue;
             }
 
-            // 본과 노티파이 설정을 복사하고, 부모 클래스의 에셋 경로와 자동 재생 설정도 등록 전에 채웁니다.
+            // 본과 노티파이 설정을 복사하고, 부모 클래스의 에셋 경로와 자동 재생·크기 설정도 등록 전에 채웁니다.
             if (const auto* Particle{CoreUObject::Cast<Engine::UBoneParticleComponent>(Component.get())}) {
                 auto Copy{CoreUObject::NewObject<Engine::UBoneParticleComponent>()};
                 CopyOwnProperties(*Copy, *Particle);
                 Copy->SetTemplatePath(Particle->GetTemplatePath());
                 Copy->SetAutoActivate(Particle->IsAutoActivate());
                 Copy->SetName(Particle->GetName());
+                Copy->SetTransform(Particle->GetTransform());
                 auto* Added{Copy.get()};
                 if (AddComponent(std::move(Copy))) {
                     // 템플릿에서 정적 메시 몸체에 붙어 있었으면 복제한 몸체에, 아니면 스켈레탈 메시에 붙입니다.
@@ -2277,8 +2385,26 @@ namespace TowerDefense {
         // 위로 크게 띄웁니다. 예: 수평 5.4m/s → 위 3 + 4.3 = 7.3m/s → 1.5초 떠서 약 8m 날아갑니다.
         mKnockVelocity = Direction * Speed + FVector{0.0f, 0.0f, 3.0f + Speed * 0.8f};
         if (!mKnockAirborne) {
-            mKnockFloorZ = GetActorLocation().z;
-            mKnockLastValid = GetActorLocation();
+            const FVector StartLocation{GetActorLocation()};
+            mKnockFloorZ = StartLocation.z;
+            mKnockLastValid = StartLocation;
+
+            // 건물 벽 바로 옆에서 뜬 경우 mKnockLastValid가 건물 안쪽 가장자리로 잡히지 않게 NavMesh 밖이면 가까운 안전 지점으로 보정합니다.
+            const Engine::UWorld* World{GetWorld()};
+            const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+            const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
+            const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+            const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+            const float UnitRadius{Capsule != nullptr ? Capsule->GetScaledCapsuleRadius().GetBase() : 0.35f};
+            FVector NavGround{};
+            if (!IsPointStrictlyOnNavMesh(Navigation, StartLocation - FVector{0.0f, 0.0f, HalfHeight}, NavGround) ||
+                IsPointBlockedByBuilding(GameMode, StartLocation, UnitRadius)) {
+                if (Navigation != nullptr && Navigation->ProjectPointToNavigation(StartLocation - FVector{0.0f, 0.0f, HalfHeight}, 2.0f, 3.0f, NavGround) &&
+                    !IsPointBlockedByBuilding(GameMode, NavGround, UnitRadius)) {
+                    mKnockLastValid = NavGround + FVector{0.0f, 0.0f, HalfHeight};
+                }
+            }
+
             mKnockBaseRotation = GetActorTransform().mRotation;
             mKnockSpinAngle = 0.0f;
         }
@@ -2302,25 +2428,62 @@ namespace TowerDefense {
 
         const float GravityZ{GetWorld() != nullptr ? GetWorld()->GetGravityZ() : -9.8f};
         mKnockVelocity.z += GravityZ * DeltaTime;
-        FVector Next{GetActorLocation() + mKnockVelocity * DeltaTime};
 
-        // 날아가는 중에는 충돌이 없으므로, 가려는 자리의 바닥이 NavMesh 밖(건물·바위·벽)이면 가로 이동만 막고 제자리에서 떨어지게 합니다.
-        // 높이는 뜬 높이와 상관없게 바닥 높이에서 검사합니다. 예: 건물 쪽으로 날아가면 건물 앞에서 멈추고 아래로 떨어집니다.
+        const FVector Current{GetActorLocation()};
+        FVector StepDelta{mKnockVelocity * DeltaTime};
+        FVector Next{Current + StepDelta};
+
         const Engine::UWorld* World{GetWorld()};
         const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+        const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
         const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
         const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
-        if (Navigation != nullptr && Capsule != nullptr) {
-            FVector Ground{};
-            if (Navigation->ProjectPointToNavigation(FVector{Next.x, Next.y, mKnockFloorZ - HalfHeight}, 1.0f, 3.0f, Ground)) {
-                mKnockLastValid = FVector{Next.x, Next.y, mKnockLastValid.z};
-            } else {
-                const FVector Current{GetActorLocation()};
-                Next.x = Current.x;
-                Next.y = Current.y;
-                mKnockVelocity.x = 0.0f;
-                mKnockVelocity.y = 0.0f;
+        const float UnitRadius{Capsule != nullptr ? Capsule->GetScaledCapsuleRadius().GetBase() : 0.35f};
+
+        // 1) 물리 스윕으로 건물(ATDBase/ATDTower)·절벽 박스·바위·벽과 충돌 처리합니다(다른 유닛·지형 제외).
+        FVector HorizontalDelta{StepDelta.x, StepDelta.y, 0.0f};
+        if (HorizontalDelta.LengthSquared() > 1.0e-8f) {
+            PhysicsRuntime::FBodySweepHit Hit{};
+            // 지면 미세 단차에 걸리지 않도록 0.15m 위에서 수평 스윕합니다.
+            if (SweepUnitObstacles(*this, Capsule, HorizontalDelta, FVector{0.0f, 0.0f, 0.15f}, Hit)) {
+                const float HorizontalLen{HorizontalDelta.Length()};
+                const float SafeDist{Hit.mStartPenetrating ? 0.0f : std::max(0.0f, Hit.mDistance.GetBase() - 0.03f)};
+                const FVector SafeStep{HorizontalDelta * (SafeDist / HorizontalLen)};
+                Next.x = Current.x + SafeStep.x;
+                Next.y = Current.y + SafeStep.y;
+
+                FVector WallNormal{Hit.mImpactNormal.x, Hit.mImpactNormal.y, 0.0f};
+                if (WallNormal.LengthSquared() > 0.0001f) {
+                    WallNormal = WallNormal.Normalized();
+                    const float IntoWall{mKnockVelocity.x * WallNormal.x + mKnockVelocity.y * WallNormal.y};
+                    if (IntoWall < 0.0f) {
+                        mKnockVelocity.x -= IntoWall * WallNormal.x;
+                        mKnockVelocity.y -= IntoWall * WallNormal.y;
+                    }
+                    mKnockVelocity.x *= 0.5f;
+                    mKnockVelocity.y *= 0.5f;
+                } else {
+                    mKnockVelocity.x = 0.0f;
+                    mKnockVelocity.y = 0.0f;
+                }
             }
+        }
+
+        // 2) 건물 풋프린트와 엄격한 NavMesh 내부(수평 오차 <= 0.15m) 확인:
+        //    뚫고 들어갈 수 있는 빈 공간이나 NavMesh 구멍(건물·절벽) 안이라면 수평 이동을 막고, 안전할 때만 mKnockLastValid를 갱신합니다.
+        FVector NavGround{};
+        const bool CandidateSafe{
+            !IsPointBlockedByBuilding(GameMode, Next, UnitRadius) &&
+            IsPointStrictlyOnNavMesh(Navigation, FVector{Next.x, Next.y, mKnockFloorZ - HalfHeight}, NavGround)
+        };
+
+        if (CandidateSafe) {
+            mKnockLastValid = FVector{Next.x, Next.y, mKnockFloorZ};
+        } else {
+            Next.x = Current.x;
+            Next.y = Current.y;
+            mKnockVelocity.x = 0.0f;
+            mKnockVelocity.y = 0.0f;
         }
 
         // 뜬 높이로 다시 내려오면 착지합니다(단순화: 땅 높이는 뜬 자리 높이로 봅니다).
@@ -2341,16 +2504,21 @@ namespace TowerDefense {
         Transform.mRotation = mKnockBaseRotation;
         SetActorTransform(Transform);
 
-        // 멀리 날아가 바위 속이나 길 밖에 떨어질 수 있으니, 발 아래 가장 가까운 NavMesh 위 점(가로 5m, 세로 3m 안)으로 내려놓습니다.
-        // 못 찾으면 건물 안에 갇히므로, 날아가며 마지막으로 NavMesh 위였던 자리로 되돌립니다.
+        // 착지 위치가 건물 밖이고 NavMesh 위라면 그 높이에 맞춰 내려놓고, 아니면 가까운 안전 NavMesh 또는 mKnockLastValid로 되돌립니다.
         if (Navigation != nullptr && Capsule != nullptr) {
+            const FVector LandingFloor{Next.x, Next.y, Next.z - HalfHeight};
             FVector Ground{};
-            if (Navigation->ProjectPointToNavigation(Next - FVector{0.0f, 0.0f, HalfHeight}, 5.0f, 3.0f, Ground)) {
+            if (!IsPointBlockedByBuilding(GameMode, Next, UnitRadius) && IsPointStrictlyOnNavMesh(Navigation, LandingFloor, Ground)) {
+                SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
+            } else if (Navigation->ProjectPointToNavigation(LandingFloor, 2.5f, 3.0f, Ground) &&
+                       !IsPointBlockedByBuilding(GameMode, Ground, UnitRadius + 0.05f)) {
                 SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
             } else {
-                UE_LOG(LogTemp, Log, "[Knockback] {}: no NavMesh at landing, back to last valid spot", GetName());
-                SetActorLocation(FVector{mKnockLastValid.x, mKnockLastValid.y, mKnockFloorZ});
+                UE_LOG(LogTemp, Log, "[Knockback] {}: blocked at landing, back to last valid spot", GetName());
+                SetActorLocation(mKnockLastValid);
             }
+        } else if (IsPointBlockedByBuilding(GameMode, Next, UnitRadius)) {
+            SetActorLocation(mKnockLastValid);
         }
 
         if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
