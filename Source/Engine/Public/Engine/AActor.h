@@ -93,6 +93,12 @@ namespace Engine {
          */
         const Core::TArray<std::unique_ptr<Engine::UActorComponent>>& GetComponents() const;
 
+        /**
+         * @brief 컴포넌트 목록이 바뀔 때마다 달라지는 번호를 반환합니다.
+         * @details 컴포넌트 검색 결과를 저장한 쪽이 다시 찾아야 하는지 판단할 때 씁니다.
+         */
+        Uint32 GetComponentsRevision() const;
+
         FComponentCollisionDelegate& GetOnComponentCollision();
         FAnimNotifyDelegate& GetOnAnimNotify();
 
@@ -351,6 +357,11 @@ namespace Engine {
          * @brief 액터가 소유한 컴포넌트 목록입니다.
          */
         Core::TArray<std::unique_ptr<Engine::UActorComponent>> mComponents{};
+
+        /**
+         * @brief 컴포넌트 목록이 바뀔 때마다 올리는 번호입니다. 0은 쓰지 않습니다.
+         */
+        Uint32 mComponentsRevision{1};
 
         FComponentCollisionDelegate mOnComponentCollision{};
         FAnimNotifyDelegate mOnAnimNotify{};
