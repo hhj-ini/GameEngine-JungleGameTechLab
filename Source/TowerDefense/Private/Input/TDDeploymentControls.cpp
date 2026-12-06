@@ -26,7 +26,10 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::DrawDeploymentGrid(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
         const auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetWorld()->GetFirstPlayerController())};
         if (!Controller || !Controller->IsPlacementActive()) return;
-        const auto& Zone{Controller->GetDeploymentZone()};
+        // 시야 기준으로 지을 때는 고정 배치 구역이 의미가 없으므로 테두리를 그리지 않고 격자도 구역으로 자르지 않습니다.
+        const bool VisionPlacement{Controller->UsesVisionPlacement()};
+        constexpr float Unbounded{1.0e6f};
+        const FVector4 Zone{VisionPlacement ? FVector4{-Unbounded, -Unbounded, Unbounded, Unbounded} : Controller->GetDeploymentZone()};
         const float Size{Controller->GetGridCellSize()};
         if (Size <= 0 || Zone.x >= Zone.z || Zone.y >= Zone.w) return;
         const auto* Mode{ATDGameMode::Get(this)};
@@ -41,10 +44,12 @@ namespace TowerDefense {
                 DrawList.AddLine(A,B,Width,Clip,Color,-2);
             }
         };
-        Line(Zone.x,Zone.y,Zone.z,Zone.y,Border,2);
-        Line(Zone.z,Zone.y,Zone.z,Zone.w,Border,2);
-        Line(Zone.z,Zone.w,Zone.x,Zone.w,Border,2);
-        Line(Zone.x,Zone.w,Zone.x,Zone.y,Border,2);
+        if (!VisionPlacement) {
+            Line(Zone.x,Zone.y,Zone.z,Zone.y,Border,2);
+            Line(Zone.z,Zone.y,Zone.z,Zone.w,Border,2);
+            Line(Zone.z,Zone.w,Zone.x,Zone.w,Border,2);
+            Line(Zone.x,Zone.w,Zone.x,Zone.y,Border,2);
+        }
         if (mPlacementHint.w == 0) return;
         const float Width{std::abs(mPlacementHint.w)};
         const float Left{mPlacementHint.x - Width * 0.5f}, Bottom{mPlacementHint.y - Width * 0.5f};

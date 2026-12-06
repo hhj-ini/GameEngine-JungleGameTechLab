@@ -78,6 +78,8 @@ namespace TowerDefense {
         /** @brief 개발자 모드를 켜거나 끕니다. Lua의 DevMode로 호출됩니다. */
         bool SetDevMode(bool Enabled);
         bool IsDevMode() const { return mDevMode; }
+        /** @brief 이번 판에 개발자 모드를 한 번이라도 켰는지입니다. 켰던 판은 리더보드에 남기지 않습니다. */
+        bool WasDevModeUsed() const { return mDevModeUsed; }
 
         /** @brief 개발자 모드에서 월드 진행 배속을 바꿉니다. 개발자 모드가 꺼져 있으면 1배속만 허용합니다. */
         bool SetDevSpeed(float Speed);
@@ -241,6 +243,7 @@ namespace TowerDefense {
         /** @brief 개발자 모드입니다. 게임 중 Ctrl+Shift+D로 켜고 끄며, 켜져 있으면 Ctrl+G로 골드를 1000씩 추가합니다. */
         UPROPERTY(Transient, Setter = SetDevMode, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mDevMode{};
+        bool mDevModeUsed{};
 
         /**
          * @brief 전장의 안개를 켜 둘지 정합니다. 개발자 모드에서 Ctrl+N으로 켜고 끕니다. 맵에 AFogOfWar가 없으면 값만 기억합니다.

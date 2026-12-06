@@ -132,6 +132,8 @@ namespace Editor {
         mGameClient.SetMovementPathsShowFlag(ViewportClient->GetShowFlags().mMovementPaths, ViewportClient->GetLineThickness());
         mGameClient.SetPhysicsBodiesView(ViewportClient->GetViewMode() == Engine::EViewMode::PhysicsBodies, ViewportClient->GetLineThickness());
 		mGameClient.SetWorldPartitionCellsView(ViewportClient->GetViewMode() == Engine::EViewMode::WorldPartitionCells);
+        // 볼륨·경계 상자 선은 에디터 PIE에서만 보여 주고 게임 빌드에서는 그리지 않습니다.
+        mGameClient.SetGameShapesView(true);
 
         Engine::UWorld* Source{mContext->GetWorld()};
         Core::FString Error{};

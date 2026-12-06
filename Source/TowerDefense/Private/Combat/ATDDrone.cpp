@@ -9,16 +9,13 @@
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/Component/USceneComponent.h"
-#include "Engine/EPrimitiveType.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <string>
 #include <utility>
 
 namespace {
@@ -39,17 +36,10 @@ namespace {
     // 걷는 동안 몸이 통통 튀는 높이(m)입니다.
     constexpr float BobHeight{ 0.04f };
 
-    Engine::UStaticMeshComponent* AddPrimitive(Engine::AActor& Actor, const char* Name, Engine::EPrimitiveType Type, const char* Material, const FVector& Location, const FVector& Scale) {
-        auto Mesh{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
-        Mesh->SetName(Name);
-        Mesh->SetPrimitiveType(Type);
-        Mesh->SetMaterialPath(Material);
-        Mesh->SetTransform(FTransform{ Location, FQuat{}, Scale });
-        Mesh->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
-        Mesh->SetRaycastEnabled(false);
-        auto* Raw{ Mesh.get() };
-        return Actor.AddComponent(std::move(Mesh)) ? Raw : nullptr;
-    }
+    // 벌레 몸통 메시입니다. 원점이 가운데인 지름 약 2m 구 모양(가시 끝 Z=1.25)이라 줄이고 바닥 위로 올립니다.
+    constexpr const char* BanelingMesh{ "Meshes/tower/Baneling/Baneling.masset" };
+    constexpr float BanelingScale{ 0.22f };
+    constexpr float BanelingLift{ 0.22f };
 }
 
 namespace TowerDefense {
@@ -70,21 +60,14 @@ namespace TowerDefense {
             return false;
         }
 
-        // +X가 앞입니다. 빨간 배(폭약), 노란 머리, 회색 다리 세 쌍인 벌레 모양입니다. 발밑(Z=0)이 액터 위치입니다.
-        using Engine::EPrimitiveType;
-        if (AddPrimitive(*this, "BugAbdomen", EPrimitiveType::Sphere, "Materials/AttackRed.masset", FVector{ -0.12f, 0.0f, 0.16f }, FVector{ 0.5f, 0.34f, 0.24f }) == nullptr
-            || AddPrimitive(*this, "BugHead", EPrimitiveType::Sphere, "Materials/SafetyYellow.masset", FVector{ 0.2f, 0.0f, 0.14f }, FVector{ 0.2f, 0.2f, 0.17f }) == nullptr) {
-            return false;
-        }
-
-        constexpr std::array<float, 3> LegX{ -0.16f, 0.0f, 0.14f };
-        for (std::size_t Index{}; Index < LegX.size(); ++Index) {
-            const Core::FString Name{ "BugLegs" + std::to_string(Index) };
-            if (AddPrimitive(*this, Name.c_str(), EPrimitiveType::Cube, "Materials/Wall.masset", FVector{ LegX[Index], 0.0f, 0.06f }, FVector{ 0.04f, 0.62f, 0.03f }) == nullptr) {
-                return false;
-            }
-        }
-        return true;
+        // 맹독충(Baneling) 메시 하나로 몸통을 그립니다. 발밑(Z=0)이 액터 위치입니다.
+        auto Body{ CoreUObject::NewObject<Engine::UStaticMeshComponent>() };
+        Body->SetName("BugBody");
+        Body->SetMeshPath(BanelingMesh);
+        Body->SetTransform(FTransform{ FVector{ 0.0f, 0.0f, BanelingLift }, FQuat{}, FVector{ BanelingScale, BanelingScale, BanelingScale } });
+        Body->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
+        Body->SetRaycastEnabled(false);
+        return AddComponent(std::move(Body));
     }
 
     void ATDDrone::Launch(Engine::AActor* Target, const TowerDefense::FDamageInfo& Info, float SplashRadius, float SeekRadius, TowerDefense::ETeam HitTeam) {

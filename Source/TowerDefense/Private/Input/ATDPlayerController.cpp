@@ -13,6 +13,7 @@
 #include "TowerDefense/Combat/ATDTowerPreview.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Fog/AFogOfWar.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Core/Math/FRay.h"
 #include "Engine/Landscape/ULandscapeComponent.h"
@@ -88,7 +89,21 @@ namespace TowerDefense {
         const float X{mGridOriginX + std::floor((Anchor.x - mGridOriginX) / Size) * Size};
         const float Y{mGridOriginY + std::floor((Anchor.y - mGridOriginY) / Size) * Size};
         const float Width{Size * Footprint};
-        if (X < mDeploymentZone.x || Y < mDeploymentZone.y || X + Width > mDeploymentZone.z || Y + Width > mDeploymentZone.w) {
+        if (Tower && UsesVisionPlacement()) {
+            // 타워는 지금 아군 시야가 닿는 칸이면 맵 어디든 지을 수 있습니다. 칸 중심과 네 귀퉁이가 모두 보여야 합니다.
+            const auto* Fog{Mode->GetFogOfWar()};
+            for (Int32 Row{}; Row < Footprint; ++Row) {
+                for (Int32 Col{}; Col < Footprint; ++Col) {
+                    const float CX{X + (Col + 0.5f) * Size}, CY{Y + (Row + 0.5f) * Size};
+                    for (const auto& Offset : {FVector2{0, 0}, FVector2{-0.45f, -0.45f}, FVector2{0.45f, -0.45f}, FVector2{-0.45f, 0.45f}, FVector2{0.45f, 0.45f}}) {
+                        if (!Fog->IsPositionVisible({CX + Offset.x * Size, CY + Offset.y * Size, 0})) {
+                            Reason = "NO SIGHT";
+                            return false;
+                        }
+                    }
+                }
+            }
+        } else if (X < mDeploymentZone.x || Y < mDeploymentZone.y || X + Width > mDeploymentZone.z || Y + Width > mDeploymentZone.w) {
             return false;
         }
         Reason = "BLOCKED";
@@ -161,6 +176,12 @@ namespace TowerDefense {
         }
         Reason.clear();
         return true;
+    }
+
+    bool ATDPlayerController::UsesVisionPlacement() const {
+        const auto* Mode{ATDGameMode::Get(this)};
+        const auto* Fog{Mode ? Mode->GetFogOfWar() : nullptr};
+        return Fog != nullptr && Fog->IsActive();
     }
 
     bool ATDPlayerController::FindDeployment(const FVector& Anchor, Int32 Footprint, FVector& Center) const {
