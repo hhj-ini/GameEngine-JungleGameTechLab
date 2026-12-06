@@ -1381,6 +1381,13 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
+        if (const auto* Status = mStatusPanel.Get(); Status && Status->IsRendered()) {
+            const auto box = Status->ComputeRect(Viewport);
+            const auto* mode = ATDGameMode::Get(this);
+            const float extra = mode && mode->GetRecentBounty() > 0 ? 123.f : 0.f;
+            if (Engine::FWidgetRect{box.mX - extra, box.mY + box.mHeight, box.mWidth + extra, 29}.Contains(Position.x, Position.y))
+                return true;
+        }
         for (auto* Panel : {mConsole.Get(), mCommandDeck.Get(), mSelectionPanel.Get(), mArmyPanel.Get(), mMinimapFrame.Get(),
                             mStatusPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
@@ -1599,14 +1606,35 @@ namespace TowerDefense {
         using H = Engine::EWidgetHorizontalAlignment;
         using V = Engine::EWidgetVerticalAlignment;
         const Engine::FWidgetRect viewport{0, 0, Size.x, Size.y};
-        if (const auto* runner = mWaveRunner.Get(); runner && mPreviewWave && mStatusPanel.IsValid()) {
+        const auto* runner = mWaveRunner.Get();
+        if (const auto* mode = ATDGameMode::Get(this); mode && mStatusPanel.IsValid() && !mode->IsGameOver()) {
             const auto status = mStatusPanel.Get()->ComputeRect(viewport);
-            const float left = status.mX - 8.f - 72.f - mWavePortraits.size() * 58.f;
+            const auto* enemy = mode->GetBase(ETeam::Enemy);
+            const int remaining = runner ? runner->GetRemainingEnemies() : 0;
+            Core::FString info;
+            if (remaining > 0) info = std::format("남은 적 {}기    ", remaining);
+            if (enemy) {
+                const bool guide = mode->GetCompletedWaves() == 1 && mPreviewWave == 2 && GetWorld()->GetScenePath() == "Maps/MapGame.masset";
+                info += std::format("{}적 본진 HP {:.0f}/{:.0f}", guide ? "우상단 " : "", std::ceil(enemy->GetHP()), enemy->GetMaxHP());
+            }
+            const float y = status.mY + status.mHeight + 3;
+            if (!info.empty()) {
+                List.AddSolidRect({status.mX, y, status.mWidth, 26}, HUDPalette::Frame, 2);
+                List.AddText({status.mX + 8, y, status.mWidth - 16, 26}, info, 14, HUDPalette::Key, H::Right, V::Center, 3);
+            }
+            if (const int reward = mode->GetRecentBounty(); reward > 0) {
+                List.AddSolidRect({status.mX - 123, y, 120, 26}, HUDPalette::Frame, 2);
+                List.AddText({status.mX - 123, y, 120, 26}, std::format("처치 +{}골드", reward), 14, HUDPalette::Gold, H::Center, V::Center, 3);
+            }
+        }
+        if (runner && mPreviewWave && mStatusPanel.IsValid()) {
+            const auto status = mStatusPanel.Get()->ComputeRect(viewport);
+            const float left = status.mX - 8.f - 100.f - mWavePortraits.size() * 58.f;
             const float y = status.mY;
             List.AddSolidRect({left, y, status.mX - 8.f - left, 38}, HUDPalette::Frame, 2);
             const int seconds = std::max(0, static_cast<int>(std::ceil(runner->GetDelayRemaining())));
-            List.AddText({left, y, 72, 38}, std::format("{}초 후", seconds), 16, HUDPalette::Gold, H::Center, V::Center, 3);
-            float x = left + 72;
+            List.AddText({left, y, 100, 38}, std::format("{}초 후 출발", seconds), 16, HUDPalette::Gold, H::Center, V::Center, 3);
+            float x = left + 100;
             for (const auto& item : mWavePortraits) {
                 List.AddSolidRect({x, y + 3, 32, 32}, HUDPalette::Enemy, 3);
                 if (auto* image = item.Image.Get())
@@ -1950,11 +1978,13 @@ namespace TowerDefense {
         // 잠긴 타워도 효과를 비교할 수 있도록 조건은 설명 아래에 표시합니다.
         const auto BuildTooltip = [&](const Core::FString& Info, const Core::FString& Lock, bool Enabled, const char* Description) {
             Title = Info;
+            Detail = Description;
             if (const auto* Tech{Tech::FindTowerTechByDisplayName(Info)}) {
                 Title += "  " + Tech::GetTierLabel(*Tech);
+                if (Tech->Requires.front().ClassName)
+                    Detail += "\n선행 탑을 잃으면 다시 잠깁니다.";
             }
-            Detail = Description;
-            if (!Lock.empty()) Requirement = Lock;
+            if (!Lock.empty()) Requirement = "건설 잠김 / " + Lock;
             else if (!Enabled) Requirement = "골드가 부족합니다.";
         };
         if (Button == mCommandButtons[0].Get()) {
