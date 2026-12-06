@@ -33,6 +33,7 @@
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "Engine/Component/UDecalComponent.h"
 #include "PhysicsRuntime/CollisionTypes.h"
 #include "PhysicsRuntime/UBodySetup.h"
@@ -730,6 +731,8 @@ namespace TowerDefense {
         }
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
+        // 맞아서 떠 있는 동안은 걷기·공격을 하지 않습니다. 착지하면 하던 이동을 다시 요청합니다.
+        if (UpdateKnockback(DeltaTime)) return;
         if (IsQuestionStunned()) {
             mQuestionStunRemaining -= DeltaTime;
             if (IsQuestionStunned()) return;
@@ -1492,6 +1495,8 @@ namespace TowerDefense {
         mChargeTime = Template.mChargeTime;
         mMeshYawOffset = Template.mMeshYawOffset;
         mDeathPushSpeed = Template.mDeathPushSpeed;
+        mMass = Template.mMass;
+        mKnockbackPerDamage = Template.mKnockbackPerDamage;
         mUseRagdoll = Template.mUseRagdoll;
         mSkillAnimation = Template.mSkillAnimation;
         mSkillCooldown = Template.mSkillCooldown;
@@ -1968,6 +1973,8 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleDamaged(const TowerDefense::FDamageInfo& Info) {
+        ApplyKnockback(Info);
+
         if (mRetaliateWhenAttacked && mState == TowerDefense::EUnitState::Idle) {
             Engine::AActor* Attacker{Info.Instigator.Get()};
             const auto* AttackerHealth{TowerDefense::Combat::FindHealth(Attacker)};
@@ -1996,6 +2003,7 @@ namespace TowerDefense {
 
     void TowerDefense::ATDUnit::HandleDeath(Engine::AActor* Killer) {
         mQuestionStunRemaining = 0;
+        mKnockAirborne = false;
         if (mMovementProvider != nullptr) {
             mMovementProvider->Stop(*this);
         }
@@ -2042,6 +2050,137 @@ namespace TowerDefense {
         }
 
         UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: push ({:.2f},{:.2f}) at {:.1f}m/s, {} bodies", GetName(), Direction.x, Direction.y, mDeathPushSpeed, Pushed);
+    }
+
+    FVector TowerDefense::ATDUnit::GetKnockbackDirection(const Engine::AActor& Target) const {
+        FVector Direction{Target.GetActorLocation() - GetActorLocation()};
+        Direction.z = 0.0f;
+        if (Direction.LengthSquared() < 0.0001f) {
+            Direction = GetActorTransform().mRotation.ForwardVector();
+            Direction.z = 0.0f;
+        }
+        Direction = Direction.Normalized();
+
+        // 휘두르는 무기는 바깥(손 쪽)에서 반대편으로 쓸고 지나갑니다. 맞은 적은 "나 → 적"에 "쓰는 쪽"을 더한 방향으로 날아갑니다.
+        // 예: 적이 정면 (1,0), 손이 왼쪽 (0,1) → 쓰는 쪽 (0,-1) → (1,-0.8)을 정규화 = 앞오른쪽 39도.
+        if (mWeaponSwing > 0.0f && mSwingOutward.LengthSquared() > 0.0001f) {
+            Direction = (Direction - mSwingOutward * 0.8f).Normalized();
+        }
+        return Direction;
+    }
+
+    float TowerDefense::ATDUnit::GetMass() const {
+        if (mMass > 0.0f) return mMass;
+        // 약한 적(로고 3종·공룡)은 몸 캡슐이 큰 적과 같아 크기로는 구분이 안 됩니다. 종류로 보고 피카츄·치이카와만큼 가볍게 둡니다.
+        if (CoreUObject::Cast<TowerDefense::ATDClaude>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDGemini>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDGPT>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDChromeDino>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr) {
+            return 6.5f;
+        }
+        // 단순화: 몸 크기를 반높이 하나로 봅니다. 세제곱(부피)으로는 작은 애와 큰 애 차이가 2.5배뿐이라, 6제곱으로 차이를 크게 벌립니다(반높이 1m = 70kg).
+        // 예: 치이카와 0.66 → 6kg, 피카츄 0.68 → 7kg, 적 0.9 → 37kg, 사람 0.98 → 62kg, 히토리 1.06 → 99kg.
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 1.0f};
+        const float Size3{HalfHeight * HalfHeight * HalfHeight};
+        return std::max(70.0f * Size3 * Size3, 1.0f);
+    }
+
+    void TowerDefense::ATDUnit::ApplyKnockback(const TowerDefense::FDamageInfo& Info) {
+        constexpr float MinLaunchSpeed{3.0f}; // 이보다 느리면 띄우지 않습니다. 예: 37kg 적이 피해 60 × 1.5를 맞으면 2.4m/s라 버팁니다.
+        constexpr float MaxLaunchSpeed{8.0f}; // 예: 6.5kg 약한 적이 히토리(35 × 6)에 맞아도 8m/s, 약 15m까지만 날아갑니다.
+
+        Engine::AActor* Attacker{Info.Instigator.Get()};
+        const TowerDefense::UHealthComponent* Health{mHealth.Get()};
+        if (Attacker == nullptr || Attacker == this || Health == nullptr || Health->IsDead() || mState == TowerDefense::EUnitState::Dead || mIsSpawnTemplate) {
+            return;
+        }
+
+        // 충격량 = 피해 × 공격자 배율. 속도 = 충격량 ÷ 내 질량. 예: 피해 21 × 1.5 → 6kg 치이카와 5.4m/s(약 8m 날아감), 히토리 35 × 6 → 37kg 적 5.7m/s.
+        // 유닛이 아닌 공격자(타워·발사체 주인 없음)는 배율 1입니다.
+        const auto* AttackerUnit{CoreUObject::Cast<TowerDefense::ATDUnit>(Attacker)};
+        const float PerDamage{AttackerUnit != nullptr ? AttackerUnit->mKnockbackPerDamage : 1.0f};
+        const float Mass{GetMass()};
+        float Speed{Info.Amount * PerDamage / Mass};
+        if (Speed < MinLaunchSpeed) {
+            return;
+        }
+        Speed = std::min(Speed, MaxLaunchSpeed);
+
+        FVector Direction{};
+        if (AttackerUnit != nullptr) {
+            Direction = AttackerUnit->GetKnockbackDirection(*this);
+        } else {
+            Direction = GetActorLocation() - Attacker->GetActorLocation();
+            Direction.z = 0.0f;
+            Direction = Direction.LengthSquared() > 0.0001f ? Direction.Normalized() : FVector{1.0f, 0.0f, 0.0f};
+        }
+
+        // 위로 크게 띄웁니다. 예: 수평 5.4m/s → 위 3 + 4.3 = 7.3m/s → 1.5초 떠서 약 8m 날아갑니다.
+        mKnockVelocity = Direction * Speed + FVector{0.0f, 0.0f, 3.0f + Speed * 0.8f};
+        if (!mKnockAirborne) {
+            mKnockFloorZ = GetActorLocation().z;
+            mKnockBaseRotation = GetActorTransform().mRotation;
+            mKnockSpinAngle = 0.0f;
+        }
+        // 날아가는 방향으로 앞구르기하도록, 위 × 방향 축으로 돌립니다.
+        mKnockSpinAxis = FVector{0.0f, 0.0f, 1.0f}.Cross(Direction);
+        mKnockAirborne = true;
+
+        // 이동 컴포넌트가 몸을 NavMesh 높이로 다시 붙이지 않게 잠시 끕니다.
+        if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
+            Movement->StopMovementImmediately();
+            Movement->SetMovementMode(Engine::EMovementMode::None);
+        }
+        UE_LOG(LogTemp, Log, "[Knockback] {}: mass {:.0f}kg, hit {:.0f} x {:.1f} -> {:.1f}m/s dir ({:.2f},{:.2f})", GetName(), Mass, Info.Amount, PerDamage, Speed,
+            Direction.x, Direction.y);
+    }
+
+    bool TowerDefense::ATDUnit::UpdateKnockback(float DeltaTime) {
+        if (!mKnockAirborne) {
+            return false;
+        }
+
+        const float GravityZ{GetWorld() != nullptr ? GetWorld()->GetGravityZ() : -9.8f};
+        mKnockVelocity.z += GravityZ * DeltaTime;
+        FVector Next{GetActorLocation() + mKnockVelocity * DeltaTime};
+
+        // 뜬 높이로 다시 내려오면 착지합니다(단순화: 땅 높이는 뜬 자리 높이로 봅니다).
+        if (mKnockVelocity.z < 0.0f && Next.z <= mKnockFloorZ) {
+            Next.z = mKnockFloorZ;
+            mKnockAirborne = false;
+        }
+
+        // 공중에서는 초당 1.5바퀴 구릅니다. 착지하면 원래 회전으로 돌아옵니다.
+        FTransform Transform{GetActorTransform()};
+        Transform.mLocation = Next;
+        if (mKnockAirborne) {
+            mKnockSpinAngle += 3.0f * 3.14159265f * DeltaTime;
+            Transform.mRotation = mKnockSpinAxis.LengthSquared() > 0.0001f ? FQuat{mKnockSpinAxis.Normalized(), mKnockSpinAngle} * mKnockBaseRotation : mKnockBaseRotation;
+            SetActorTransform(Transform);
+            return true;
+        }
+        Transform.mRotation = mKnockBaseRotation;
+        SetActorTransform(Transform);
+
+        // 멀리 날아가 바위 속이나 길 밖에 떨어질 수 있으니, 발 아래 가장 가까운 NavMesh 위 점(가로 5m, 세로 3m 안)으로 내려놓습니다.
+        const Engine::UWorld* World{GetWorld()};
+        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+        if (const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}; Navigation != nullptr && Capsule != nullptr) {
+            const float HalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+            FVector Ground{};
+            if (Navigation->ProjectPointToNavigation(Next - FVector{0.0f, 0.0f, HalfHeight}, 5.0f, 3.0f, Ground)) {
+                SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
+            }
+        }
+
+        if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
+            Movement->SetMovementMode(Engine::EMovementMode::NavWalking);
+        }
+        if (mMovementProvider && (mState == EUnitState::Move || mState == EUnitState::Chase)) {
+            mMovementProvider->RequestMove(*this, mState == EUnitState::Move ? mMoveGoal : mChaseGoal);
+        }
+        return false;
     }
 
     bool TowerDefense::ATDUnit::EnableRagdoll() {
@@ -2627,12 +2766,19 @@ namespace TowerDefense {
                 Grip = (ArmL.mLocation + ArmR.mLocation) * 0.5f + Forward * ((ArmL.mLocation - ArmR.mLocation).Length() * 0.5f);
             }
             Grip = Grip + Forward * mTridentOffset.x + Right * mTridentOffset.y + Up * mTridentOffset.z;
-            UE_LOG(LogTemp, Log, "[Trident] {}: grip ({:.2f},{:.2f},{:.2f}) shoulder z {:.2f} on {}", GetName(), Grip.x, Grip.y, Grip.z, ArmR.mLocation.z, mTridentBone);
+            // 기타를 든 손이 몸 어느 쪽에 있는지(몸뼈 → 손, 수평). 뼈 이름(Arm_R)이 화면상 어느 쪽인지 모델마다 달라서 방향을 실제 위치로 정합니다.
+            // 예: 몸 (0,0,1.2), 손 (0.1,−0.45,0.5) → 바깥 (0.2,−0.98,0). 기타는 이 바깥쪽으로 뻗어야 몸을 뚫지 않습니다.
+            FVector Outward{Grip - Bone.mLocation};
+            Outward = Outward - Up * Outward.Dot(Up);
+            Outward = Outward.LengthSquared() > 0.0001f ? Outward.Normalized() : Right;
+            UE_LOG(LogTemp, Log, "[Trident] {}: grip ({:.2f},{:.2f},{:.2f}) shoulder z {:.2f} on {}, body ({:.2f},{:.2f},{:.2f}) outward·right {:.2f} outward·forward {:.2f}", GetName(), Grip.x, Grip.y, Grip.z, ArmR.mLocation.z, mTridentBone,
+                Bone.mLocation.x, Bone.mLocation.y, Bone.mLocation.z, Outward.Dot(Right), Outward.Dot(Forward));
             mTridentGripLocal = FTransform{Grip, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneInverse;
 
             // 창은 그림처럼 몸 앞을 가로질러 왼쪽 앞(앞에서 60도)을 향합니다. 앞으로만 뻗으면 위에서 보는 카메라에서 둥근 몸에 가렸습니다.
-            // 기타는 오른쪽 어깨 위로 비스듬히 들어 올린 자세(휘두르기 직전)입니다.
-            const FVector Along{Guitar ? (Forward * 0.2f + Right * 0.9f + Up * 0.4f).Normalized() : (Forward * 0.5f - Right * 0.87f).Normalized()};
+            // 기타는 한 손으로 목(헤드)을 쥐고, 몸 바깥쪽으로 비스듬히 앞·위를 향해 듭니다. 예전에는 늘 "오른쪽(Right)"으로 뻗어서
+            // 손이 몸 왼쪽에 있는 히토리는 기타가 몸을 가로질러 관통했습니다.
+            const FVector Along{Guitar ? (Outward * 0.85f + Forward * 0.35f + Up * 0.25f).Normalized() : (Forward * 0.5f - Right * 0.87f).Normalized()};
             const FQuat SpearRotation{Along.Rotation().Quaternion()};
             const FVector Side{SpearRotation.RightVector()}, SpearUp{SpearRotation.UpVector()};
             const std::span<const FTridentPiece> Pieces{Guitar ? std::span<const FTridentPiece>{GuitarPieces} : std::span<const FTridentPiece>{TridentPieces}};
@@ -2675,12 +2821,16 @@ namespace TowerDefense {
                 else if (T < SweepStart) Degrees = WindUp * Smooth(T / SweepStart);
                 else if (T < SweepEnd) Degrees = WindUp + (-mWeaponSwing - WindUp) * Smooth((T - SweepStart) / (SweepEnd - SweepStart));
                 else Degrees = -mWeaponSwing * (1.0f - Smooth((T - SweepEnd) / std::max(mStabLength - SweepEnd, 0.01f)));
-                // 부호: −90도 돌렸을 때 오른쪽 벡터가 앞을 향하도록 고릅니다.
+                // 부호: −90도 돌렸을 때 "손이 있는 바깥쪽" 벡터가 앞을 향하도록 고릅니다. 그래야 바깥 → 앞 → 반대편으로, 몸 앞을 지나 휘두릅니다.
                 const float Radians{Degrees * 3.14159265f / 180.0f};
-                FQuat Yaw{Up, Radians};
-                if (FQuat{Up, -1.5707963f}.RotateVector(Right).Dot(Forward) < 0.0f) Yaw = FQuat{Up, -Radians};
                 FTransform GripWorld{};
                 (mTridentGripLocal * BoneWorld).TryGetTransform(GripWorld);
+                FVector Outward{GripWorld.mLocation - Bone.mLocation};
+                Outward = Outward - Up * Outward.Dot(Up);
+                Outward = Outward.LengthSquared() > 0.0001f ? Outward.Normalized() : Right;
+                mSwingOutward = Outward;
+                FQuat Yaw{Up, Radians};
+                if (FQuat{Up, -1.5707963f}.RotateVector(Outward).Dot(Forward) < 0.0f) Yaw = FQuat{Up, -Radians};
                 const FVector Pivot{GripWorld.mLocation};
                 Stab = FTransform{FVector{0.0f, 0.0f, 0.0f} - Pivot, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
                      * FTransform{FVector{0.0f, 0.0f, 0.0f}, Yaw, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
