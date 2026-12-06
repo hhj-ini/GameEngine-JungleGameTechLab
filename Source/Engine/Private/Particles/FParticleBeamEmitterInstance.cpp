@@ -25,7 +25,7 @@ namespace Engine {
         /**
          * @brief 노이즈 점을 빔 축에 수직인 평면으로 펼쳐 경로에 붙입니다.
          */
-        void AppendNoisePath(const FVector& Source, const FVector& Target, const Engine::UParticleModuleBeamNoise& Noise, const Engine::FBeamNoisePoint* Points, Core::TArray<FVector>& Path) {
+        void AppendNoisePath(const FVector& Source, const FVector& Target, const Engine::UParticleModuleBeamNoise& Noise, const Engine::FBeamNoisePoint* Points, Core::TArray<FVector>& Path, float Scale) {
             const Uint32 Frequency{Noise.GetFrequency()};
             const FVector Axis{Target - Source};
             const FVector Direction{Axis.Normalized()};
@@ -48,7 +48,7 @@ namespace Engine {
             for (Uint32 Index{}; Index <= Frequency; ++Index) {
                 const FVector Base{Source + Axis * (static_cast<float>(Index) / static_cast<float>(Frequency))};
 
-                Noisy.push_back(Base + Right * Points[Index].mCurrent[0] + Up * Points[Index].mCurrent[1]);
+                Noisy.push_back(Base + (Right * Points[Index].mCurrent[0] + Up * Points[Index].mCurrent[1]) * Scale);
             }
 
             if (!Noise.IsSmooth()) {
@@ -119,7 +119,7 @@ namespace Engine {
             Path.clear();
 
             if (Noise != nullptr && NoiseOffset > 0) {
-                AppendNoisePath(Payload.mSourcePoint, Payload.mTargetPoint, *Noise, Engine::UParticleModuleBeamNoise::GetPoints(Base, NoiseOffset), Path);
+                AppendNoisePath(Payload.mSourcePoint, Payload.mTargetPoint, *Noise, Engine::UParticleModuleBeamNoise::GetPoints(Base, NoiseOffset), Path, std::abs(Scale));
             } else {
                 for (Uint32 Segment{}; Segment <= Segments; ++Segment) {
                     Path.push_back(Payload.mSourcePoint + Axis * (static_cast<float>(Segment) / static_cast<float>(Segments)));
@@ -168,7 +168,7 @@ namespace Engine {
         const float MaximumScale{std::max({Scale.x, Scale.y, Scale.z})};
         // 노이즈 점은 축에서 (Right, Up) 두 방향으로 최대 NoiseRange씩 벗어납니다.
         const Engine::UParticleModuleBeamNoise* Noise{FindNoiseModule()};
-        const float NoiseExtent{Noise != nullptr ? Noise->GetNoiseRange().GetBase() * 1.4143f : 0.0f};
+        const float NoiseExtent{Noise != nullptr ? Noise->GetNoiseRange().GetBase() * MaximumScale * 1.4143f : 0.0f};
         FVector Minimum{FLT_MAX, FLT_MAX, FLT_MAX};
         FVector Maximum{-FLT_MAX, -FLT_MAX, -FLT_MAX};
 
