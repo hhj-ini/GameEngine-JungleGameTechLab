@@ -28,7 +28,7 @@ namespace Engine {
      * @brief 짧은 효과음(.wav)을 겹쳐 재생합니다. 언리얼 UGameplayStatics::PlaySound2D의 아주 작은 버전입니다.
      * @details Windows에 기본으로 있는 XAudio2를 씁니다. 배경 음악(Lua Audio.PlayMusic, MCI)과는 따로 돕니다.
      *          재생 요청은 세 번 거릅니다. 예: 전투 중 요청 30개 → 실제로는 최대 MaxTotalVoices(16)개.
-     *          1) 같은 파일은 MaxInstancesPerSound(3)개까지. 2) 같은 종류는 표의 MaxCount까지(넘치면 새 것 버림 또는 가장 오래된 것 끊기).
+     *          1) 같은 파일은 MaxInstancesPerSound(1)개까지(끊고 들어가는 응답은 예외). 2) 같은 종류는 표의 MaxCount까지(넘치면 새 것 버림 또는 가장 오래된 것 끊기).
      *          3) 전체가 MaxTotalVoices를 넘으면 우선순위가 더 낮은 소리 중 가장 오래된 것을 끊고, 없으면 새 것을 버립니다.
      */
     class FSoundPlayer {
@@ -92,7 +92,8 @@ namespace Engine {
          */
         static void Shutdown();
 
-        static constexpr Int32 MaxInstancesPerSound{3};
+        /** 같은 파일 동시 재생 수. 1이면 오이이아이(2초) 3마리가 동시에 때려도 한 번만 나서 앞뒤가 섞이지 않습니다. */
+        static constexpr Int32 MaxInstancesPerSound{1};
         static constexpr Int32 MaxTotalVoices{16};
         static constexpr float FullVolumeDistance{15.0f};
         static constexpr float SilentDistance{40.0f};

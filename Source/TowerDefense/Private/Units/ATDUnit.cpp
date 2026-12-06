@@ -33,6 +33,10 @@
 #include "PhysicsRuntime/UBodySetup.h"
 #include "PhysicsRuntime/UPhysicsAsset.h"
 #include <limits>
+#include "Engine/AStaticMeshActor.h"
+#include "Engine/Component/UStaticMeshComponent.h"
+#include "TowerDefense/Combat/ATDLobProjectile.h"
+#include <random>
 #include "Engine/ULevel.h"
 #include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/AParticleSystemActor.h"
@@ -263,6 +267,11 @@ namespace TowerDefense {
             Capsule->SetHiddenInGame(true);
         }
 
+        // 던지는 공격이면 공격 컴포넌트가 바로 맞히지 않고 포물선 발사체를 쏘게 합니다. 예: 포도 → 포도알.
+        if (!mProjectileMesh.empty() && !mIsSpawnTemplate) {
+            if (auto* Attack{GetAttackComponent()}) Attack->SetProjectileClass(ATDLobProjectile::StaticClass());
+        }
+
         // 본진에서 막 생산된 유닛만 등장 소리를 냅니다(맵에 처음부터 있던 유닛은 조용히 시작).
         if (mSpawnedFromTemplate && !mIsSpawnTemplate) {
             PlayUnitSound(mSpawnSound, Engine::ESoundKind::Voice);
@@ -372,6 +381,8 @@ namespace TowerDefense {
         }
 
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
+        UpdateAttackShake(DeltaTime);
+        UpdateLash(DeltaTime);
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
         if (IsQuestionStunned()) {
@@ -1122,6 +1133,17 @@ namespace TowerDefense {
         mHitEffect = Template.mHitEffect;
         mDeathEffect = Template.mDeathEffect;
         mAttackEffect = Template.mAttackEffect;
+        mAttackEffectHeight = Template.mAttackEffectHeight;
+        mAttackSelfEffect = Template.mAttackSelfEffect;
+        mAttackShake = Template.mAttackShake;
+        mProjectileMesh = Template.mProjectileMesh;
+        mProjectileMaterial = Template.mProjectileMaterial;
+        mProjectileScale = Template.mProjectileScale;
+        mProjectileArc = Template.mProjectileArc;
+        mLashMaterial = Template.mLashMaterial;
+        mLashWidth = Template.mLashWidth;
+        mLashHeight = Template.mLashHeight;
+        mLashTime = Template.mLashTime;
         mMoveSound = Template.mMoveSound;
         mMoveLoopSound = Template.mMoveLoopSound;
         mSoundVolume = Template.mSoundVolume;
@@ -1243,9 +1265,11 @@ namespace TowerDefense {
         // 한 번 애니는 PlayOneShot으로 틀어 끝나면 Tick이 서기로 돌려놓습니다. 피해는 Attack 상태에서만 들어가서(HandleAnimNotify) 헛스윙입니다.
         if (Action == "Attack") {
             PlayOneShot(mAttackAnimation);
+            BeginAttackFlourish();
             PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
             // 목표가 없는 헛스윙이라 내 앞(+X) 1.2m, 몸 높이에 공격 이펙트를 띄웁니다.
             SpawnEffectAt(mAttackEffect, GetActorLocation() + GetActorTransform().mRotation.ForwardVector() * 1.2f, 1.5f);
+            BeginLash(GetActorLocation() + GetActorTransform().mRotation.ForwardVector() * 2.5f);
         } else if (Action == "Hit") {
             PlayOneShot(mHitAnimation);
         } else if (Action == "Death") {
@@ -1361,8 +1385,10 @@ namespace TowerDefense {
             PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
 
             // 캐릭터 공격 이펙트는 맞는 쪽 몸 가운데에 띄웁니다. 피해를 넣기 전에 띄워야 목표가 이번 공격에 죽어도 위치를 압니다.
-            if (const Engine::AActor* Target{GetValidTarget()}) {
-                SpawnEffectAt(mAttackEffect, Target->GetActorLocation(), 1.5f);
+            // 던지는 유닛(포도)은 날아간 발사체가 떨어진 자리에서 띄웁니다(ATDLobProjectile).
+            if (const Engine::AActor* Target{mProjectileMesh.empty() ? GetValidTarget() : nullptr}) {
+                SpawnEffectAt(mAttackEffect, Target->GetActorLocation() + FVector{0.0f, 0.0f, mAttackEffectHeight}, 1.5f);
+                BeginLash(Target->GetActorLocation());
             }
             Attack->Fire();
         }
@@ -1775,6 +1801,82 @@ namespace TowerDefense {
         }
         PlayOneShot(mAttackAnimation);
         if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
+        BeginAttackFlourish();
+    }
+
+    void ATDUnit::BeginAttackFlourish() {
+        // 발광은 내 몸 가운데(발에서 0.6m 위)에, 떨기는 공격 동작이 끝날 때까지(없으면 0.8초).
+        SpawnEffectAt(mAttackSelfEffect, GetFootLocation() + FVector{0.0f, 0.0f, 0.6f}, 1.0f);
+        if (mAttackShake > 0.0f) {
+            const Asset::UAnimSequence* Clip{mAttackAnimation.empty() ? nullptr : LoadAnimation(mAttackAnimation)};
+            mShakeRemaining = Clip ? Clip->GetPlayLength() : 0.8f;
+        }
+    }
+
+    void ATDUnit::BeginLash(const FVector& Target) {
+        Engine::UWorld* World{GetWorld()};
+        if (mLashMaterial.empty() || World == nullptr || mIsSpawnTemplate) {
+            return;
+        }
+        if (auto* Old{mLash.Get()}; Old && !Old->IsPendingDestroy()) {
+            Old->Destroy();
+        }
+
+        auto* Lash{CoreUObject::Cast<Engine::AStaticMeshActor>(World->SpawnActor(Engine::AStaticMeshActor::StaticClass()))};
+        if (Lash == nullptr) {
+            return;
+        }
+        auto* Mesh{Lash->GetStaticMeshComponent()};
+        Mesh->SetCollisionEnabled(false);
+        Mesh->SetRaycastEnabled(false);
+        Mesh->SetCastShadow(false);
+        Mesh->SetMeshPath("");
+        Mesh->SetPrimitiveType(Engine::EPrimitiveType::Cube);
+        Mesh->SetMaterialPath(mLashMaterial);
+        mLash = CoreUObject::MakeObjectRef<Engine::AActor>(Lash);
+        mLashTarget = Target;
+        mLashElapsed = 0.0f;
+        UpdateLash(0.0f);
+    }
+
+    void ATDUnit::UpdateLash(float DeltaTime) {
+        Engine::AActor* Lash{mLash.Get()};
+        if (Lash == nullptr || Lash->IsPendingDestroy()) {
+            return;
+        }
+
+        mLashElapsed += DeltaTime;
+        const float P{mLashTime > 0.0f ? mLashElapsed / mLashTime : 1.0f};
+        if (P >= 1.0f || mState == EUnitState::Dead) {
+            Lash->Destroy();
+            mLash = {};
+            return;
+        }
+
+        // 뻗은 비율: 0~40% 늘어남 → 40~60% 끝까지 → 60~100% 줄어듦. 예: 목표 2.5m, P 0.2 → 1.25m.
+        const float Reach{P < 0.4f ? P / 0.4f : P < 0.6f ? 1.0f : (1.0f - P) / 0.4f};
+        const FVector Mouth{GetFootLocation() + FVector{0.0f, 0.0f, mLashHeight}};
+        const FVector ToTarget{mLashTarget - Mouth};
+        const float Length{std::max(ToTarget.Length() * Reach, 0.01f)};
+        const FVector Direction{ToTarget.Normalized()};
+
+        // 정육면체(1m)는 가운데가 기준이라, 길이 L이면 입에서 L/2 앞에 두고 X로 L배 늘립니다.
+        Lash->SetActorTransform({Mouth + Direction * (Length * 0.5f), Direction.Rotation().Quaternion(), {Length, mLashWidth, mLashWidth}});
+    }
+
+    void ATDUnit::UpdateAttackShake(float DeltaTime) {
+        // 예: 세기 0.04 → 이번 프레임 (+0.03, -0.01) 옮김 → 다음 프레임 그만큼 되돌리고 (-0.02, +0.04)로. 끝나면 0으로 돌아옵니다.
+        static std::mt19937 Random{std::random_device{}()};
+        mShakeRemaining = std::max(mShakeRemaining - DeltaTime, 0.0f);
+        FVector Next{};
+        if (mShakeRemaining > 0.0f && mState != EUnitState::Dead) {
+            std::uniform_real_distribution<float> Jitter{-mAttackShake, mAttackShake};
+            Next = FVector{Jitter(Random), Jitter(Random), 0.0f};
+        }
+        if (Engine::USkeletalMeshComponent* Mesh{GetMesh()}; Mesh && (Next.x != mShakeOffset.x || Next.y != mShakeOffset.y)) {
+            Mesh->MoveComponent(Next - mShakeOffset, false);
+            mShakeOffset = Next;
+        }
     }
 
     UAttackComponent* ATDUnit::GetAttackComponent() const {

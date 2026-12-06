@@ -135,6 +135,32 @@ namespace TowerDefense {
          */
         void FaceTarget(const Engine::AActor& Target);
         virtual void PlayAttackMotion(TowerDefense::UAttackComponent& Attack);
+
+    public:
+        /** @brief 던지는 공격의 겉모습입니다. ATDLobProjectile이 날아갈 때 읽습니다. */
+        struct FProjectileLook {
+            Core::FString Mesh{};
+            Core::FString Material{};
+            float Scale{};
+            float Arc{};
+            Core::FString ImpactEffect{};
+        };
+
+        FProjectileLook GetProjectileLook() const { return {mProjectileMesh, mProjectileMaterial, mProjectileScale, mProjectileArc, mAttackEffect}; }
+
+    protected:
+
+        /** @brief 공격 동작을 시작할 때 한 번: 내 몸 이펙트(mAttackSelfEffect)를 띄우고 떨기(mAttackShake)를 켭니다. */
+        void BeginAttackFlourish();
+
+        /** @brief 공격이 맞는 순간: 입에서 Target까지 혀 막대를 띄웁니다(mLashMaterial이 있을 때만). */
+        void BeginLash(const FVector& Target);
+
+        /** @brief 매 프레임: 혀 길이를 뻗기→멈춤→돌아오기 순서로 바꾸고, 끝나면 지웁니다. */
+        void UpdateLash(float DeltaTime);
+
+        /** @brief 매 프레임: 떨기 시간이 남았으면 메시를 조금씩 흔들고, 끝나면 원래 자리로 돌려놓습니다. */
+        void UpdateAttackShake(float DeltaTime);
         /** 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다. */
         virtual void HandleDeath(Engine::AActor* Killer);
         virtual bool EnableRagdoll();
@@ -386,6 +412,9 @@ namespace TowerDefense {
          * @brief 공격·피격처럼 한 번만 도는 애니가 재생 중이면 true입니다. 끝나면 상태 애니로 돌아갑니다.
          */
         bool mOneShotPlaying{};
+
+        float mShakeRemaining{};   ///< 남은 떨기 시간(초). 공격 동작을 시작할 때 채웁니다.
+        FVector mShakeOffset{};    ///< 지금 메시를 원래 자리에서 옮겨 둔 만큼. 다음 프레임에 이만큼 되돌리고 새로 흔듭니다.
         float mQuestionStunRemaining{};
         ECoachMark mStunMark{ECoachMark::Question};
         bool mInCoachAura{};
@@ -525,6 +554,63 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Effect")
         Core::FString mAttackEffect{};
+
+        /** 공격 이펙트를 목표 몸에서 몇 m 위에 띄울지입니다. 예: 피카츄 백만볼트(Thunderbolt)는 8m 위에서 내리꽂힙니다. */
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        float mAttackEffectHeight{};
+
+        /** 공격 동작을 시작할 때 내 몸에 띄우는 이펙트입니다. 예: 피카츄는 노란 전기로 발광합니다. 비어 있으면 없습니다. */
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        Core::FString mAttackSelfEffect{};
+
+        /**
+         * @brief 공격 동작 동안 몸을 떠는 세기(m)입니다. 0이면 떨지 않습니다.
+         * @details 예: 0.04면 메시가 매 프레임 앞뒤·좌우로 최대 4cm씩 흔들려 "부들부들" 힘을 모으는 것처럼 보입니다. 캡슐(충돌)은 그대로입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        float mAttackShake{};
+
+        /**
+         * @brief 이 값이 있으면 공격이 바로 맞지 않고, 이 메시를 포물선으로 던집니다(ATDLobProjectile). 비어 있으면 근접처럼 바로 맞습니다.
+         * @details 예: 포도는 포도알 하나를 던지고, 떨어진 자리에서 공격 이펙트(보라 즙)가 터지며 범위 피해가 들어갑니다.
+         *          "Sphere"라고 쓰면 엔진 기본 구를 씁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Projectile")
+        Core::FString mProjectileMesh{};
+
+        /** 던지는 메시에 입힐 재질입니다. 비어 있으면 메시 자기 재질입니다. 예: 포도 열매 재질. */
+        UPROPERTY(Edit, Serialize, Category = "Projectile")
+        Core::FString mProjectileMaterial{};
+
+        UPROPERTY(Edit, Serialize, Category = "Projectile")
+        float mProjectileScale{0.25f};
+
+        /** 포물선 꼭대기 높이(m)입니다. 예: 1.5면 가운데에서 1.5m 위로 떠오릅니다. */
+        UPROPERTY(Edit, Serialize, Category = "Projectile")
+        float mProjectileArc{1.5f};
+
+        /**
+         * @brief 이 값이 있으면 공격이 맞는 순간 입에서 목표까지 이 재질의 막대(혀)가 뻗었다 돌아옵니다. 예: 페페 혀 채찍.
+         * @details 엔진 기본 정육면체(1m)를 길이 방향으로 늘려 씁니다. 0~40% 뻗기 → 40~60% 멈춤 → 60~100% 돌아오기.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        Core::FString mLashMaterial{};
+
+        /** 혀 굵기(m)입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        float mLashWidth{0.08f};
+
+        /** 입 높이(발에서 m)입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        float mLashHeight{1.0f};
+
+        /** 뻗었다 돌아오는 데 걸리는 전체 시간(초)입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        float mLashTime{0.3f};
+
+        CoreUObject::TObjectRef<Engine::AActor> mLash{};
+        FVector mLashTarget{};
+        float mLashElapsed{};
 
         /**
          * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.

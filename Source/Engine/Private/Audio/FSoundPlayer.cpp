@@ -221,9 +221,10 @@ namespace Engine {
             ReleaseFinishedVoices(State);
 
             // 같은 소리가 이미 MaxInstancesPerSound개 나고 있으면 이번 것은 버립니다(언리얼 Concurrency의 "새 소리 막기"와 같음).
+            // 예: 고양이 3마리가 0.1초 차이로 공격 → 오이이아이는 첫 번째 하나만. 끊고 들어가는 종류(응답)는 무리 규칙이 앞 것을 끊으니 여기서 막지 않습니다.
             const auto Playing{std::count_if(State.Voices.begin(), State.Voices.end(), [&](const FVoice& Item) { return Item.Path == Path; })};
 
-            if (Playing >= FSoundPlayer::MaxInstancesPerSound) {
+            if (Playing >= FSoundPlayer::MaxInstancesPerSound && !FSoundPlayer::GetKindRule(Kind).StopOldest) {
                 MACAW_LOG(LogSound, Log, "Skip '{}': already {} playing.", Path, Playing);
                 return 0;
             }

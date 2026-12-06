@@ -1,7 +1,7 @@
 -- 파티클·사운드 시험 맵(Maps/Test_FXSound.masset) 전용: 키를 눌러 이펙트와 소리 규칙을 직접 확인한다. (B)
 --   1~9   받침대 이펙트 + 그 소리 (1 등장, 2 피격, 3 죽음, 4~9 캐릭터 공격)
 --   0     공격 이펙트 6개 한꺼번에
---   Q     같은 소리 파일 10번 요청 → 3겹만 (같은 파일 상한 3)
+--   Q     같은 소리 파일 10번 요청 → 1번만 (같은 파일 상한 1)
 --   W     서로 다른 전투 소리 9개 → 6개만 (전투 종류 상한 6)
 --   E     클릭 응답(Reply) 3개를 0.4초 간격으로 → 앞 응답이 끊기고 마지막만 남음 (대사·응답 합쳐 1개, 응답은 끊고 들어감)
 --   R     전투 소리를 가득 채운 뒤 본진 경보 → 경보는 우선순위가 가장 높아 들림
@@ -93,7 +93,7 @@ function Tick(dt)
             Audio.PlaySound("Audio/Attack_Normal.wav", 1.0, "Combat")
         end
         firePedestal(2, false)
-        print("[FXSoundTest] 같은 소리 10번 요청 → 3겹만 나야 함")
+        print("[FXSoundTest] 같은 소리 10번 요청 → 1번만 나야 함")
     end
 
     if Input.WasPressed(Key.W) then
