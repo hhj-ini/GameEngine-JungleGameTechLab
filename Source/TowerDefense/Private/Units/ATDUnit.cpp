@@ -311,6 +311,12 @@ namespace TowerDefense {
         if (!HasLateTick) {
             AddComponent(CoreUObject::NewObject<TowerDefense::UTDUnitLateTickComponent>());
         }
+
+        // 유닛은 지형과 부딪히지 않고 NavMesh 위를 걷습니다. 길찾기 지도(NavMesh)와 실제 걷기가 같은 땅을 보므로,
+        // 지도는 "0.3m 턱을 넘을 수 있다"는데 몸은 벽으로 막혀 경사로 옆에서 끼던 문제가 없어집니다(RTS 방식).
+        if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
+            Movement->SetMovementMode(Engine::EMovementMode::NavWalking);
+        }
         CreateStateText(); // 머리 위 상태 글자는 기본으로 숨겨 두고 H 키로 켭니다.
 
         // 메시가 애니 노티파이(예: "AttackHit")를 보내면 HandleAnimNotify가 받습니다.
