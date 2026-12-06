@@ -84,6 +84,9 @@ namespace TowerDefense {
         /** @brief 개발자 모드에서 월드 진행 배속을 바꿉니다. 개발자 모드가 꺼져 있으면 1배속만 허용합니다. */
         bool SetDevSpeed(float Speed);
 
+        /** @brief 개발자 모드에서 승리(true)·패배(false) 컷신으로 바로 넘어갑니다. 판 결과와 상관없이 컷신만 확인할 때 씁니다. */
+        bool DevPlayEndingCinematic(bool Victory);
+
         /** @brief 전장의 안개를 켜거나 끕니다. Lua의 FogOfWarEnabled로 호출됩니다. */
         bool SetFogOfWarEnabled(bool Enabled);
         bool IsFogOfWarEnabled() const { return mFogOfWarEnabled; }

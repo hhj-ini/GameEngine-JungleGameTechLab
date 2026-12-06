@@ -373,6 +373,15 @@ namespace TowerDefense {
         return mGameOver && mPlayEndingCinematic && !(mVictory ? mVictoryCinematic : mDefeatCinematic).empty();
     }
 
+    bool ATDGameMode::DevPlayEndingCinematic(bool Victory) {
+        const Core::FString& Path{Victory ? mVictoryCinematic : mDefeatCinematic};
+        if (!mDevMode || Path.empty() || GetWorld() == nullptr) {
+            return false;
+        }
+        UE_LOG(LogTemp, Log, "[Dev] {} 컷신으로 이동", Victory ? "승리" : "패배");
+        return GetWorld()->RequestLevelTransition(Path);
+    }
+
     bool ATDGameMode::PlayEndingCinematic() {
         return HasEndingCinematic() && GetWorld() && GetWorld()->RequestLevelTransition(mVictory ? mVictoryCinematic : mDefeatCinematic);
     }

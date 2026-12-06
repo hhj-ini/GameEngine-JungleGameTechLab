@@ -55,6 +55,8 @@ namespace TowerDefense {
         ~ATDPlayerController() override;
 
         bool CancelPendingInput() override;
+        /** @brief 개발자 모드 단축키: Ctrl+Shift+V 승리 컷신, Ctrl+Shift+L 패배 컷신으로 바로 이동합니다. */
+        void Input(const Core::FInput& Input, float DeltaTime) override;
         void Tick(float DeltaTime) override;
         TowerDefense::EInputState GetInputState() const;
 
