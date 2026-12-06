@@ -27,7 +27,10 @@ namespace Engine {
         constexpr float FullTurn{2.0f * std::numbers::pi_v<float>};
 
         const float Radius{mRadius.GetValue(Owner.mEmitterTime, Owner.mRandomStream)};
-        const float Angle{Owner.mRandomStream.GetFraction() * FullTurn};
+        const float Fraction{Owner.mRandomStream.GetFraction()};
+        // 고리는 정면(각도 90도)을 가운데로 둔 부채꼴만 쓸 수 있습니다. 360도면 예전처럼 온 고리입니다.
+        const float Arc{std::clamp(mArcDegrees, 0.0f, 360.0f) * std::numbers::pi_v<float> / 180.0f};
+        const float Angle{mShape == Engine::EParticleLocationShape::Ring ? std::numbers::pi_v<float> * 0.5f + (Fraction - 0.5f) * Arc : Fraction * FullTurn};
         const float Cosine{std::cos(Angle)};
         const float Sine{std::sin(Angle)};
         FVector Direction{};
@@ -71,6 +74,14 @@ namespace Engine {
 
     void Engine::UParticleModuleLocationShape::SetRingAxis(const FVector& Axis) {
         mRingAxis = Axis;
+    }
+
+    float Engine::UParticleModuleLocationShape::GetArcDegrees() const {
+        return mArcDegrees;
+    }
+
+    void Engine::UParticleModuleLocationShape::SetArcDegrees(float Degrees) {
+        mArcDegrees = Degrees;
     }
 
 }
