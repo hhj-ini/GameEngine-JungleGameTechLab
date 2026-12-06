@@ -87,6 +87,15 @@ namespace TowerDefense {
             virtual const FTowerPieces* FindLevelPieces(Int32 Level) const;
             /** @brief 단계별 조각 크기 배율입니다. 조각 높이 간격도 이 배율을 따릅니다. 기본은 옛 키트 1m 조각을 1.6배로 키웁니다. */
             virtual float GetPieceScale(Int32 Level) const;
+            /**
+             * @brief 적 팀 타워가 조각표 대신 쓰는 SF 메시 한 덩어리입니다. nullptr이면 아군과 같은 조각표를 씁니다.
+             * @details 메시는 아군 메시와 같은 크기로 만들었으므로 크기는 GetEnemyPieceScale을 따릅니다.
+             */
+            virtual const char* GetEnemyMeshPath() const;
+            /** @brief 적 팀 SF 메시의 단계별 크기 배율입니다. 기본은 GetPieceScale과 같습니다. */
+            virtual float GetEnemyPieceScale(Int32 Level) const;
+            /** @brief Health 컴포넌트의 팀이 적이면 true입니다. 컴포넌트가 없는 임시 인스턴스(설치 미리보기)는 false입니다. */
+            bool IsEnemyTower() const;
             /** @brief HUD 강화 비교에서 Damage 값을 부를 이름입니다. */
             virtual const char* GetPowerLabel() const;
             /** @brief 살아 있고 게임이 끝나지 않았을 때 매 Tick 부릅니다. 기본은 가장 가까운 적을 공격합니다. */

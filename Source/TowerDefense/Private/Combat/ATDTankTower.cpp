@@ -58,6 +58,11 @@ namespace TowerDefense {
         return TowerDefense::Balance::FindTankTowerLevel(Level);
     }
 
+    const char* ATDTankTower::GetEnemyMeshPath() const {
+        // 적 팀은 같은 크기로 만든 SF 메시를 씁니다. Tools/generate_scifi_towers.ps1로 만듭니다.
+        return "Meshes/SciFi/SM_SciFi_Tank.masset";
+    }
+
     const ATDTower::FTowerPieces* ATDTankTower::FindLevelPieces(Int32 Level) const {
         if (Level < 1 || Level > static_cast<Int32>(TankLevelPieces.size())) {
             return nullptr;
