@@ -111,6 +111,8 @@ local function updateProjection(map, z)
     appliedFocal = lens:GetFocalLength()
     fit.map, fit.aspect, fit.sensor, fit.preferred = map, aspect, sensor, preferredFocal
     fit.tanY = sensor / (2 * appliedFocal)
+    fit.leftRay = rotation:RotateVector(Vector.new(1, -aspect * fit.tanY, 0))
+    fit.rightRay = rotation:RotateVector(Vector.new(1, aspect * fit.tanY, 0))
     fit.narrowed, fit.atHeight = focal ~= viewFocal, z
     projection = fit
     return fit
@@ -187,6 +189,58 @@ local function groundedFocus(map, fit, x, y, z, d)
     return cx, cy, z
 end
 
+-- 화면 중앙 가로선 양 끝의 지형 교점을 수평면에 투영한 폭이다.
+local function groundWidth(map, fit, x, y, z, d)
+    local eye = Vector.new(x - forward.x * d, y - forward.y * d, z - forward.z * d)
+    local left = map.raycast(eye, fit.leftRay)
+    local rightHit = map.raycast(eye, fit.rightRay)
+    if not (left and left.IsHit and rightHit and rightHit.IsHit) then return nil end
+    local a, b = left.Position, rightHit.Position
+    return math.sqrt((a.x - b.x)^2 + (a.y - b.y)^2)
+end
+
+local function mapGameView(map, fit, x, y, z, d, snapHeight)
+    if home and not fit.homeWidth then
+        local hx, hy, hz = groundedFocus(map, fit, home.x, home.y, map.heightAt(home.x, home.y), fit.homeDistance)
+        fit.homeWidth = groundWidth(map, fit, hx, hy, hz, fit.homeDistance)
+    end
+
+    local function focusAt(candidate)
+        local ax, ay = x, y
+        if zoomPoint then
+            -- 임시 거리 제한이 걸려도 휠을 돌린 지면이 같은 픽셀에 남게 한다.
+            local t = (zoomPoint.z - (z - forward.z * candidate)) / zoomRay.z
+            ax = clamp(zoomPoint.x - zoomRay.x * t + forward.x * candidate, map.min.x, map.max.x)
+            ay = clamp(zoomPoint.y - zoomRay.y * t + forward.y * candidate, map.min.y, map.max.y)
+        end
+        if snapHeight then return groundedFocus(map, fit, ax, ay, z, candidate) end
+        local cx, cy = constrainedFocus(map, fit, ax, ay, z, candidate)
+        return cx, cy, z
+    end
+
+    local cx, cy, cz = focusAt(d)
+    local width = fit.homeWidth and groundWidth(map, fit, cx, cy, cz, d)
+    if width and width > fit.homeWidth + 0.005 then
+        -- 평지에서의 폭 변화로 첫 후보를 구하고, 양쪽의 지형이 달라질 때만 다시 좁힌다.
+        local low, high = minDistance, d
+        local candidate = math.max(low, d - (width - fit.homeWidth) / (2 * fit.aspect * fit.tanY))
+        for _ = 1, 9 do
+            local tx, ty, tz = focusAt(candidate)
+            local span = groundWidth(map, fit, tx, ty, tz, candidate)
+            if span and span <= fit.homeWidth + 0.005 then
+                low = candidate
+                if fit.homeWidth - span < 0.02 then break end
+            else
+                high = candidate
+            end
+            candidate = (low + high) / 2
+        end
+        d = low
+        cx, cy, cz = focusAt(d)
+    end
+    return cx, cy, cz, d
+end
+
 local function applyView(map, x, y, z, zoom, frameTarget, snapHeight)
     local previousFit = projection
     local fit = updateProjection(map, z)
@@ -247,12 +301,13 @@ local function applyView(map, x, y, z, zoom, frameTarget, snapHeight)
             nextDistance = accepted
         end
     end
-    if keepZoom and (snapHeight or previousFit ~= fit) then
-        x, y, z = groundedFocus(map, fit, x, y, z, nextDistance)
-        targetZ = z
+    if keepZoom then
+        local snap = snapHeight or previousFit ~= fit
+        x, y, z, nextDistance = mapGameView(map, fit, x, y, z, nextDistance, snap)
+        targetZ = snap and z or map.heightAt(x, y)
+        if zoomPoint then aimX, aimY = x, y end
     else
         x, y = constrainedFocus(map, fit, x, y, z, nextDistance)
-        if keepZoom then targetZ = map.heightAt(x, y) end
     end
     local eyeZ = z - forward.z * nextDistance
     if focusX == x and focusY == y and focusZ == z and distance == nextDistance then return end
@@ -319,7 +374,7 @@ function BeginPlay()
         if not map then return end
         x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
         targetZ, aimX, aimY = map.heightAt(x, y), x, y
-        applyView(map, x, y, targetZ, zoom or (keepZoom and distance or requestedDistance), frameTarget, true)
+        applyView(map, x, y, targetZ, zoom or requestedDistance, frameTarget, true)
     end
     World.CenterBattlefieldCamera = function(x, y, zoom)
         homeAnchorX, homeAnchorY = nil, nil
@@ -332,7 +387,7 @@ function BeginPlay()
     World.FocusBattlefieldTarget = function(x, y)
         homeAnchorX, homeAnchorY = nil, nil
         if not keepZoom and home and x == home.x and y == home.y then homeAnchorX, homeAnchorY = x, y end
-        center(x, y, distance, true)
+        center(x, y, keepZoom and requestedDistance or distance, true)
     end
     World.FocusBattlefieldBase = function(actor)
         if not home or home.id ~= actor.UUID then home = readHome(actor) end
@@ -354,7 +409,7 @@ end
 local function smoothZoom(map, wheel, sensitivity, dt)
     if wheel ~= 0 then
         -- 연속 입력은 누적하고, 방향을 바꾸면 현재 보이는 거리에서 바로 반전한다.
-        local start = zoomTarget or distance
+        local start = zoomTarget or (wheel < 0 and requestedDistance or distance)
         if (start - distance) * wheel > 0 then start = distance end
         local limit = openingLimit(map, projection)
         zoomTarget = clamp(start - wheel * zoomStep * sensitivity, minDistance, limit)
@@ -364,7 +419,8 @@ local function smoothZoom(map, wheel, sensitivity, dt)
         zoomRay = zoomPoint and ray or nil
     end
     if not zoomTarget then return requestedDistance end
-    local nextDistance = zoomTarget + (distance - zoomTarget) * math.exp(-zoomRate * dt)
+    local current = zoomTarget > distance and requestedDistance or distance
+    local nextDistance = zoomTarget + (current - zoomTarget) * math.exp(-zoomRate * dt)
     if math.abs(nextDistance - zoomTarget) < 0.01 then
         nextDistance = zoomTarget
         zoomTarget = nil
@@ -445,12 +501,6 @@ function Tick(dt)
         zoomPoint, zoomRay = nil, nil
         cx = cx + (headingX * x - headingY * y) * step
         cy = cy + (headingY * x + headingX * y) * step
-    elseif zoomPoint then
-        -- 휠 입력 때의 지형 교점과 광선으로 새 눈높이에서 같은 픽셀을 바라볼 초점을 구한다.
-        local eyeZ = z - forward.z * zoom
-        local t = (zoomPoint.z - eyeZ) / zoomRay.z
-        cx = zoomPoint.x - zoomRay.x * t + forward.x * zoom
-        cy = zoomPoint.y - zoomRay.y * t + forward.y * zoom
     end
     applyView(map, cx, cy, z, zoom)
     if zoomPoint and not zoomTarget and focusZ == targetZ then
