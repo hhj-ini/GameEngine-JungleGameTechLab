@@ -55,6 +55,7 @@ namespace TowerDefense {
         void RecordDamage(const UHealthComponent& Target, const Engine::AActor* Source, float Damage);
         const Core::TArray<FCombatRecord>& GetCombatRecords() const { return mCombatRecords; }
         float GetLastBaseHitTime() const { return mLastBaseHitTime; }
+        Int32 GetRecentBounty() const;
 
         Int32 GetKills() const { return mKills; }
         Int32 GetCompletedWaves() const { return mCompletedWaves; }
@@ -202,6 +203,8 @@ namespace TowerDefense {
         bool mGameOver{};
         Core::TArray<FCombatRecord> mCombatRecords{};
         float mLastBaseHitTime{-1000.f};
+        Int32 mRecentBounty{};
+        float mBountyUntil{};
         Int32 mKills{}, mCompletedWaves{};
 
         // 테크 트리의 건설 단계 조건(MinTowersBuilt)에 씁니다.

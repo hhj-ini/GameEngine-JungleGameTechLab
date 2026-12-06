@@ -179,7 +179,11 @@ namespace TowerDefense {
         }
     }
 
-    void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead) 
+    Int32 ATDGameMode::GetRecentBounty() const {
+        return GetWorld()->GetTimeSeconds() < mBountyUntil ? mRecentBounty : 0;
+    }
+
+    void TowerDefense::ATDGameMode::NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead)
     {
         if (mGameOver || Dead == nullptr || Dead->GetTeam() != TowerDefense::ETeam::Enemy)
         {
@@ -191,6 +195,8 @@ namespace TowerDefense {
             ++mKills;
         }
         if (Dead->GetBounty() > 0) {
+            mRecentBounty = GetRecentBounty() + Dead->GetBounty();
+            mBountyUntil = GetWorld()->GetTimeSeconds() + 1.5f;
             AddGold(Dead->GetBounty());
         }
     }

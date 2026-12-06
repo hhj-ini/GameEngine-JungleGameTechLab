@@ -185,6 +185,8 @@ namespace TowerDefense {
             const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
             for (const auto& Part : Unit->GetComponents()) {
                 if (auto* Command{CoreUObject::Cast<UCommandableComponent>(Part.get())}; Command && Stats) {
+                    // 병력판 등급, 같은 병종 선택, 전적은 생산 목록의 이름으로 분류한다.
+                    Command->SetUnitName(Stats->DisplayName);
                     Command->SetHudIconPath(Stats->Portrait);
                 }
             }

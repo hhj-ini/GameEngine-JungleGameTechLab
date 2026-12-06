@@ -83,7 +83,7 @@ namespace TowerDefense {
         }
 
         // 3) 다 내보낸 뒤 모두 죽으면 웨이브 종료 알림. 승패와는 무관합니다.
-        if (mSpawned >= GetWaveCount() && AreAllSpawnedDead()) {
+        if (mSpawned >= GetWaveCount() && GetRemainingEnemies() == 0) {
             UE_LOG(LogTemp, Log, "[Wave] wave {} ended", mWaveIndex);
 
             if (TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)}) {
@@ -184,16 +184,19 @@ namespace TowerDefense {
         return std::max(mCount + mCountIncrease * (mWaveIndex - 1), 0);
     }
 
-    bool TowerDefense::AWaveRunner::AreAllSpawnedDead() const {
+    Int32 TowerDefense::AWaveRunner::GetRemainingEnemies() const {
+        if (!mStarted || mFinished) return 0;
+        // 아직 나오지 않은 적을 포함하되 출격에 실패한 슬롯은 제외한다.
+        Int32 remaining = std::max(0, GetWaveCount() - mSpawned);
         for (const CoreUObject::TObjectRef<TowerDefense::ATDUnit>& Handle : mUnits) {
             const TowerDefense::ATDUnit* Unit{Handle.Get()};
 
             if (Unit != nullptr && !Unit->IsPendingDestroy() && Unit->GetState() != TowerDefense::EUnitState::Dead) {
-                return false;
+                ++remaining;
             }
         }
 
-        return true;
+        return remaining;
     }
 
 }

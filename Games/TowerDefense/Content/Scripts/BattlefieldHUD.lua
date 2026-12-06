@@ -13,7 +13,7 @@ local orderNotice, orderTime = "", 0
 local traceEnabled = false
 local minimapMap
 local placementHint
-local trainMenu = false
+local trainMenu, ordered = false, false
 local deploymentMap
 local placementMessages = {
     OUTSIDE = "배치 구역 안의 칸을 고르세요.",
@@ -370,7 +370,17 @@ local function refreshSelectionPanel(selected)
             title = inspectedName
         end
         show("BuildingInfo", title)
-        show("UpgradeInfo", remaining and healthTarget and "주변 아군 공격 속도 +25%" or "")
+        local detail = ""
+        if friendlyUnits and healthTarget then
+            local command = healthTarget:GetComponentByClass("UCommandableComponent")
+            local attack = healthTarget:GetComponentByClass("UAttackComponent")
+            if command and command:GetProperty("HasQuestionCommand") then
+                detail = "기본 공격 없음\n5m 안 아군 공격 속도 +25%\nQ  적 유닛 기절 / 사거리 7m"
+            elseif attack then
+                detail = string.format("기본 사거리 %gm\n공격 피해 %g", attack:GetProperty("Range"), attack:GetProperty("Damage"))
+            end
+        end
+        show("UpgradeInfo", detail)
         if friendlyUnits and not locked then
             building = getProductionBuilding()
         end
@@ -506,6 +516,8 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     end
 
     local pending = Actor:GetProperty("PendingAction")
+    local u = Actor:GetProperty("MinimapU")
+    if u >= 0 then Actor:SetFloatProperty("MinimapU", -1) end
     if pending ~= "" then
         Actor:SetStringProperty("PendingAction", "")
     end
@@ -622,6 +634,51 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     end
 
     local placing = controller:GetProperty("PlacementActive")
+    local mapOrder
+    if u >= 0 and map then
+        local v = Actor:GetProperty("MinimapV")
+        local q = Actor:GetProperty("MinimapQuarterTurns") or 0
+        local x, y
+        if q == 1 then
+            x = map.min.x + u * (map.max.x - map.min.x)
+            y = map.min.y + v * (map.max.y - map.min.y)
+        elseif q == 2 then
+            x = map.min.x + v * (map.max.x - map.min.x)
+            y = map.max.y - u * (map.max.y - map.min.y)
+        elseif q == 3 then
+            x = map.max.x - u * (map.max.x - map.min.x)
+            y = map.max.y - v * (map.max.y - map.min.y)
+        else
+            x = map.max.x - v * (map.max.x - map.min.x)
+            y = map.min.y + u * (map.max.y - map.min.y)
+        end
+        if pending == "MinimapRight" or pending == "MinimapAttack" then
+            if trainMenu then
+                trainMenu = false
+            elseif placing then
+                controller:SetBoolProperty("PlacementActive", false)
+                hideMarks()
+            elseif pending == "MinimapRight" and controller:GetProperty("AttackTargeting") then
+                controller:SetBoolProperty("AttackTargeting", false)
+            else
+                local attack = pending == "MinimapAttack"
+                if attack then controller:SetBoolProperty("AttackTargeting", false) end
+                mapOrder = Vector.new(x, y, map.heightAt(x, y))
+                if next(selected) then
+                    World.BattlefieldOrders.issuePointerOrder(selected, attack, "Move", mapOrder)
+                    return true
+                end
+                if attack or not selectedBuilding or not selectedBuilding:GetProperty("IsBase") then return true end
+            end
+            if not mapOrder then
+                notice, orderNotice = "", ""
+                show("Notice", "")
+                return true
+            end
+        elseif World.CenterBattlefieldCamera then
+            World.CenterBattlefieldCamera(x, y)
+        end
+    end
     if inspectedHealth then
         if inspectedHealth:IsValid() and inspectedHealth:GetProperty("LivingEnemy") then
             show("Notice", orderNotice)
@@ -646,22 +703,28 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
         orderNotice, orderTime = "생산 취소로 골드를 돌려받았습니다.", 1.25
         return true
     end
-    if trainMenu and (pending == "Back" or pending == "Build" or Input.WasPressed(Key.MouseRight)) then
-        trainMenu = false
-        orderNotice, notice = "", ""
-        show("Notice", "")
-        return true
+    if trainMenu then
+        local cancel = pending == "Back" or pending == "Build" or Input.WasPressed(Key.MouseRight)
+        local selectField = pending == "" and Input.WasPressed(Key.MouseLeft) and Input.GetPointerPosition() ~= nil
+        if cancel or selectField then
+            trainMenu = false
+            orderNotice, notice = "", ""
+            show("Notice", "")
+            -- 전장 좌클릭은 누른 프레임부터 기존 단일·추가·드래그 선택에 넘긴다.
+            return cancel
+        end
     end
     if not placing and not trainMenu and selectedBuilding and selectedBuilding:GetProperty("IsBase")
-        and Input.WasPressed(Key.MouseRight) and not controller:GetProperty("AttackTargeting") then
+        and (mapOrder or Input.WasPressed(Key.MouseRight)) and not controller:GetProperty("AttackTargeting") then
         local production = selectedBuilding.Owner:GetComponentByClass("UProductionComponent")
         local origin, direction = Input.GetPointerRay()
-        if production and origin then
-            local hit = hitGround(map, origin, direction)
+        if production and (mapOrder or origin) then
+            local hit = not mapOrder and hitGround(map, origin, direction)
+            local point = mapOrder or (hit and hit.IsHit and hit.Position)
             if Input.IsDown(Key.Shift) then
                 production:SetBoolProperty("ClearRally", true)
                 orderNotice = "집결지 해제"
-            elseif hit and hit.IsHit and production:SetVectorProperty("RallyPoint", hit.Position) then
+            elseif point and production:SetVectorProperty("RallyPoint", point) then
                 orderNotice = "집결지 지정"
             else
                 orderNotice = "이동할 수 있는 땅을 고르세요."
@@ -706,6 +769,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     elseif trainMenu and pending:match("^Train/%d+$") then
         local index = tonumber(pending:match("%d+$"))
         if controller:SetFloatProperty("TrainingRequest", index) then
+            ordered = true
             Actor:SetStringProperty("BattleCue", "Confirm")
             orderNotice, notice = "", ""
         else
@@ -718,7 +782,8 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
         return true
     end
     if trainMenu then
-        local prompt = base and base:GetProperty("QueueFull") and placementMessages.FULL or "유닛 클릭 시 본진에서 생산"
+        local prompt = ordered and "" or "유닛 클릭 시 본진에서 생산"
+        if base and base:GetProperty("QueueFull") then prompt = placementMessages.FULL end
         show("Notice", orderNotice ~= "" and orderNotice or prompt)
         return true
     end
@@ -764,7 +829,7 @@ function BeginPlay()
         focusSelection = focusSelection,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
-        showQuestionFailure = function(message)
+        showOrderFailure = function(message)
             orderNotice, orderTime = message, 1.6
             Actor:SetStringProperty("BattleCue", "Denied")
             show("Notice", orderNotice)
@@ -823,16 +888,6 @@ function Tick(dt)
         else
             Actor:SetVector4Property("MinimapBounds", 0, 0, 0, 0)
         end
-    end
-
-    local u = Actor:GetProperty("MinimapU")
-    if u >= 0 then
-        if map and World.CenterBattlefieldCamera and not isLocked() then
-            local v = Actor:GetProperty("MinimapV")
-            World.CenterBattlefieldCamera(map.max.x - v * (map.max.x - map.min.x),
-                map.min.y + u * (map.max.y - map.min.y))
-        end
-        Actor:SetFloatProperty("MinimapU", -1)
     end
 
     if orderNotice ~= "" then

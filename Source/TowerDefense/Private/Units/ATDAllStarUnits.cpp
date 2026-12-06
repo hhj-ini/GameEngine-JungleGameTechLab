@@ -351,12 +351,16 @@ namespace TowerDefense {
         if (auto* Ring = mAuraRange.Get()) Ring->SetHiddenInGame(!Selected || GetState() == EUnitState::Dead);
     }
 
-    bool ATDCoach::TryAsk(ATDUnit* target) {
+    bool ATDCoach::CanAsk(const ATDUnit* target) const {
         if (!target || target->IsPendingDestroy() || target->GetWorld() != GetWorld() ||
             IsSpawnTemplate() || GetState() == EUnitState::Dead || IsQuestionStunned() || mQuestionCooldown > 0) return false;
         auto* health = Combat::FindHealth(target);
-        if (!health || !health->IsLivingEnemy() || target->IsSpawnTemplate() ||
-            (target->GetActorLocation() - GetActorLocation()).LengthSquared() > 7.0f * 7.0f) return false;
+        return health && health->IsLivingEnemy() && !target->IsSpawnTemplate() &&
+            (target->GetActorLocation() - GetActorLocation()).LengthSquared() <= QuestionRange * QuestionRange;
+    }
+
+    bool ATDCoach::TryAsk(ATDUnit* target) {
+        if (!CanAsk(target)) return false;
         ATDUnit::HandleCommand({ECommandType::Stop, {}, {}});
         FaceTarget(*target);
         mQuestionTarget = target;

@@ -1,4 +1,5 @@
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
+#include "TowerDefense/Input/ATDPlayerController.h"
 #include "TowerDefense/Input/TDHUDPalette.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/ATDAllStarUnits.h"
@@ -13,6 +14,7 @@
 #include "Core/Math/MathUtility.h"
 #include "Engine/FSceneView.h"
 #include "Engine/AStaticMeshActor.h"
+#include "Engine/Component/UCameraComponent.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
 #include "Engine/ACharacter.h"
@@ -28,6 +30,7 @@
 #include "Engine/UI/UPanelWidget.h"
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
+#include "Engine/UGameInstance.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/ATDTower.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
@@ -233,6 +236,23 @@ namespace TowerDefense {
                 }
             }
             const auto* Unit{CoreUObject::Cast<ATDUnit>(Owner)};
+            if (mQuestionTargeting && SelectedRadius > 0) {
+                const auto* Coach{CoreUObject::Cast<ATDCoach>(Owner)};
+                if (Coach && Coach->GetQuestionCooldown() <= 0 && !Coach->IsQuestionStunned()) {
+                    // 오라의 민트색 점선 바깥에 조준 중인 코치의 사거리를 그린다.
+                    FVector2 previous{};
+                    bool visible{};
+                    for (int i = 0; i <= 64; ++i) {
+                        const float angle = i * (6.2831853f / 64);
+                        const auto point = Feet + FVector{std::cos(angle), std::sin(angle), 0} * ATDCoach::QuestionRange;
+                        FVector2 pixel{};
+                        const bool projected = Core::Math::Project(point, View.mViewProjection, View.mSize, pixel);
+                        if (visible && projected) DrawList.AddLine(previous, pixel, 2, Viewport, HUDPalette::Gold, -2);
+                        previous = pixel;
+                        visible = projected;
+                    }
+                }
+            }
             if (Unit && Unit->GetCoachEntryTimeRemaining() > 0) {
                 FVector2 Head;
                 if (Core::Math::Project(Owner->GetActorLocation() + FVector{0, 0, 1.2f}, View.mViewProjection, View.mSize, Head)) {
@@ -754,6 +774,34 @@ namespace TowerDefense {
         return true;
     }
 
+    void ATDBattlefieldHUD::QueueBattleTip(const char* Key, const char* Text) {
+        if (!mSeenTips.insert(Key).second) return;
+        if (auto* Session{GetWorld()->GetGameInstance()}) {
+            Core::FString Seen;
+            if (Session->TryGetSessionValue(Key, Seen)) return;
+            Session->SetSessionValue(Key, "1");
+        }
+        mBattleTips.emplace_back(Text);
+    }
+
+    void ATDBattlefieldHUD::UpdateBattleTip(float DeltaTime) {
+        const auto* Mode{ATDGameMode::Get(this)};
+        if (!Mode || Mode->IsGameOver() || IsGameMenuOpen()) return;
+        const bool blocked = !mNotice.empty() || GetWorld()->GetTimeSeconds() - Mode->GetLastBaseHitTime() < 4.f;
+        if (mTipRemaining > 0) {
+            mTipRemaining -= DeltaTime;
+            if (mTipRemaining <= 0 || blocked) {
+                mTipRemaining = 0;
+                SetNotice(mNotice);
+            }
+        } else if (!blocked && !mBattleTips.empty()) {
+            SetWidgetText("ActionNotice", mBattleTips.front());
+            if (auto* Panel{mNoticePanel.Get()}) Panel->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
+            mBattleTips.pop_front();
+            mTipRemaining = 3.5f;
+        }
+    }
+
     bool ATDBattlefieldHUD::SetNotice(const Core::FString& Text) {
         mNotice = Text;
         SetWidgetText("ActionNotice", Text);
@@ -1141,6 +1189,7 @@ namespace TowerDefense {
             Slot.HealthBar.Get()->SetVisibility(ESlateVisibility::Collapsed);
         }
         if (mArmyCount != Count || mSelectedArmyCount != SelectedCount) {
+            if (SelectedCount > 1) QueueBattleTip("TD.Hint.Group", "Ctrl+숫자 지정 / 두 번 눌러 보기");
             mArmyCount = Count;
             mSelectedArmyCount = SelectedCount;
             RefreshSelection();
@@ -1333,6 +1382,13 @@ namespace TowerDefense {
         }
 
         const Engine::FWidgetRect Viewport{0, 0, ViewportSize.x, ViewportSize.y};
+        if (const auto* Status = mStatusPanel.Get(); Status && Status->IsRendered()) {
+            const auto box = Status->ComputeRect(Viewport);
+            const auto* mode = ATDGameMode::Get(this);
+            const float extra = mode && mode->GetRecentBounty() > 0 ? 123.f : 0.f;
+            if (Engine::FWidgetRect{box.mX - extra, box.mY + box.mHeight, box.mWidth + extra, 29}.Contains(Position.x, Position.y))
+                return true;
+        }
         for (auto* Panel : {mConsole.Get(), mCommandDeck.Get(), mSelectionPanel.Get(), mArmyPanel.Get(), mMinimapFrame.Get(),
                             mStatusPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
             if (Panel != nullptr && Panel->IsRendered() && Panel->ComputeRect(Viewport).Contains(Position.x, Position.y)) {
@@ -1353,14 +1409,21 @@ namespace TowerDefense {
     }
 
     FVector2 ATDBattlefieldHUD::WorldToMap(const FVector2& WorldXY) const {
-        return {(WorldXY.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y),
-                (mMinimapBounds.z - WorldXY.x) / (mMinimapBounds.z - mMinimapBounds.x)};
+        const float U{(WorldXY.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y)};
+        const float V{(mMinimapBounds.z - WorldXY.x) / (mMinimapBounds.z - mMinimapBounds.x)};
+        switch (mMinimapQuarterTurns & 3) {
+            case 1: return {1.0f - V, U};
+            case 2: return {1.0f - U, 1.0f - V};
+            case 3: return {V, 1.0f - U};
+            default: return {U, V};
+        }
     }
 
     bool ATDBattlefieldHUD::SetMinimapBounds(const FVector4& Bounds) {
         mMinimapBounds = Bounds;
         mMinimapTerrain.reset();
         mMinimapImage = nullptr;
+        mMinimapQuarterTurns = 0;
         mFootprintView.reset();
         mMapTiles.clear();
         const float SpanX{Bounds.z - Bounds.x}, SpanY{Bounds.w - Bounds.y};
@@ -1368,7 +1431,7 @@ namespace TowerDefense {
             return true;
         }
 
-        // 모든 미니맵의 위는 전방(+X), 오른쪽은 +Y입니다. 클릭과 시야 윤곽도 이 축을 씁니다.
+        // 미리 구운 PNG 미니맵의 위는 전방(+X), 오른쪽은 +Y입니다.
         const auto Scene{Core::FilePath::FromUtf8(GetWorld()->GetScenePath())};
         if (auto* Assets{GetWorld()->GetAssets()}; Assets && !Scene.empty()) {
             auto Name{Scene.filename()};
@@ -1393,11 +1456,17 @@ namespace TowerDefense {
             return true;
         }
 
-        // 별도 배경이 없는 전장은 기존 방식으로 표시합니다.
-        // 미니맵의 긴 변을 기준으로 지형을 한 번 굽고, 프레임마다 같은 텍스처를 사용합니다.
+        // 별도 PNG가 없는 전장은 카메라 Yaw 방향에 맞춰 지형을 굽고 클릭·윤곽 축도 함께 맞춥니다.
+        const auto* Camera{GetWorld()->GetActiveCamera()};
+        const auto* CameraOwner{Camera ? Camera->GetOwner() : GetWorld()->FindActor("Command Camera")};
+        if (CameraOwner) {
+            const int Steps{static_cast<int>(std::llround(-CameraOwner->GetActorTransform().GetRotator().yaw / 90.0f))};
+            mMinimapQuarterTurns = ((Steps % 4) + 4) % 4;
+        }
+        const bool SwapAxes{(mMinimapQuarterTurns & 1) != 0};
         const float Scale{128.0f / std::max(SpanX, SpanY)};
-        const int Width{std::max(1, static_cast<int>(std::round(SpanY * Scale)))};
-        const int Height{std::max(1, static_cast<int>(std::round(SpanX * Scale)))};
+        const int Width{std::max(1, static_cast<int>(std::round((SwapAxes ? SpanX : SpanY) * Scale)))};
+        const int Height{std::max(1, static_cast<int>(std::round((SwapAxes ? SpanY : SpanX) * Scale)))};
         Core::TArray<float> Heights(Width * Height, -std::numeric_limits<float>::max());
         Core::TArray<Uint8> Pixels(Width * Height * 4, 0);
         auto Paint = [&](int X, int Y, float Z, const FVector4& Color) {
@@ -1413,7 +1482,17 @@ namespace TowerDefense {
             Pixels[Index * 4 + 3] = 255;
         };
         auto Project = [&](const FVector& P) {
-            return FVector{(P.y - Bounds.y) * Width / SpanY, (Bounds.z - P.x) * Height / SpanX, P.z};
+            const auto UV{WorldToMap({P.x, P.y})};
+            return FVector{UV.x * Width, UV.y * Height, P.z};
+        };
+        auto PixelToWorld = [&](int X, int Y) -> FVector2 {
+            const float U{(X + 0.5f) / Width}, V{(Y + 0.5f) / Height};
+            switch (mMinimapQuarterTurns & 3) {
+                case 1: return {Bounds.x + U * SpanX, Bounds.y + V * SpanY};
+                case 2: return {Bounds.x + V * SpanX, Bounds.w - U * SpanY};
+                case 3: return {Bounds.z - U * SpanX, Bounds.w - V * SpanY};
+                default: return {Bounds.z - V * SpanX, Bounds.y + U * SpanY};
+            }
         };
         auto Rasterize = [&](const FVector& A, const FVector& B, const FVector& C, const FVector4& Color) {
             const float Area{(B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x)};
@@ -1446,11 +1525,17 @@ namespace TowerDefense {
                         if (Tile->IsHiddenInGame()) {
                             continue;
                         }
+                        mMapTiles.push_back(CoreUObject::MakeObjectRef(const_cast<Engine::ULandscapeComponent*>(Tile)));
                         const auto Box{Tile->GetWorldBounds()};
                         const auto Low{Project(Box.mMinimum)}, High{Project(Box.mMaximum)};
-                        for (int Y = static_cast<int>(std::max(0.0f, High.y)); Y < std::min(float(Height), Low.y); ++Y) {
-                            for (int X = static_cast<int>(std::max(0.0f, Low.x)); X < std::min(float(Width), High.x); ++X) {
-                                const FVector Origin{Bounds.z - (Y + 0.5f) * SpanX / Height, Bounds.y + (X + 0.5f) * SpanY / Width, Box.mMaximum.z + 1};
+                        const int Y0{std::max(0, static_cast<int>(std::floor(std::min(Low.y, High.y))))};
+                        const int Y1{std::min(Height, static_cast<int>(std::ceil(std::max(Low.y, High.y))))};
+                        const int X0{std::max(0, static_cast<int>(std::floor(std::min(Low.x, High.x))))};
+                        const int X1{std::min(Width, static_cast<int>(std::ceil(std::max(Low.x, High.x))))};
+                        for (int Y = Y0; Y < Y1; ++Y) {
+                            for (int X = X0; X < X1; ++X) {
+                                const auto XY{PixelToWorld(X, Y)};
+                                const FVector Origin{XY.x, XY.y, Box.mMaximum.z + 1};
                                 float Distance{std::numeric_limits<float>::max()};
                                 if (Tile->Raycast({Origin, {0, 0, -1}}, Distance)) {
                                     const float Z{Origin.z - Distance};
@@ -1551,14 +1636,35 @@ namespace TowerDefense {
         using H = Engine::EWidgetHorizontalAlignment;
         using V = Engine::EWidgetVerticalAlignment;
         const Engine::FWidgetRect viewport{0, 0, Size.x, Size.y};
-        if (const auto* runner = mWaveRunner.Get(); runner && mPreviewWave && mStatusPanel.IsValid()) {
+        const auto* runner = mWaveRunner.Get();
+        if (const auto* mode = ATDGameMode::Get(this); mode && mStatusPanel.IsValid() && !mode->IsGameOver()) {
             const auto status = mStatusPanel.Get()->ComputeRect(viewport);
-            const float left = status.mX - 8.f - 72.f - mWavePortraits.size() * 58.f;
+            const auto* enemy = mode->GetBase(ETeam::Enemy);
+            const int remaining = runner ? runner->GetRemainingEnemies() : 0;
+            Core::FString info;
+            if (remaining > 0) info = std::format("남은 적 {}기    ", remaining);
+            if (enemy) {
+                const bool guide = mode->GetCompletedWaves() == 1 && mPreviewWave == 2 && GetWorld()->GetScenePath() == "Maps/MapGame.masset";
+                info += std::format("{}적 본진 HP {:.0f}/{:.0f}", guide ? "우상단 " : "", std::ceil(enemy->GetHP()), enemy->GetMaxHP());
+            }
+            const float y = status.mY + status.mHeight + 3;
+            if (!info.empty()) {
+                List.AddSolidRect({status.mX, y, status.mWidth, 26}, HUDPalette::Frame, 2);
+                List.AddText({status.mX + 8, y, status.mWidth - 16, 26}, info, 14, HUDPalette::Key, H::Right, V::Center, 3);
+            }
+            if (const int reward = mode->GetRecentBounty(); reward > 0) {
+                List.AddSolidRect({status.mX - 123, y, 120, 26}, HUDPalette::Frame, 2);
+                List.AddText({status.mX - 123, y, 120, 26}, std::format("처치 +{}골드", reward), 14, HUDPalette::Gold, H::Center, V::Center, 3);
+            }
+        }
+        if (runner && mPreviewWave && mStatusPanel.IsValid()) {
+            const auto status = mStatusPanel.Get()->ComputeRect(viewport);
+            const float left = status.mX - 8.f - 100.f - mWavePortraits.size() * 58.f;
             const float y = status.mY;
             List.AddSolidRect({left, y, status.mX - 8.f - left, 38}, HUDPalette::Frame, 2);
             const int seconds = std::max(0, static_cast<int>(std::ceil(runner->GetDelayRemaining())));
-            List.AddText({left, y, 72, 38}, std::format("{}초 후", seconds), 16, HUDPalette::Gold, H::Center, V::Center, 3);
-            float x = left + 72;
+            List.AddText({left, y, 100, 38}, std::format("{}초 후 출발", seconds), 16, HUDPalette::Gold, H::Center, V::Center, 3);
+            float x = left + 100;
             for (const auto& item : mWavePortraits) {
                 List.AddSolidRect({x, y + 3, 32, 32}, HUDPalette::Enemy, 3);
                 if (auto* image = item.Image.Get())
@@ -1840,6 +1946,7 @@ namespace TowerDefense {
             std::erase_if(mNewArrivals, [now](const auto& entry) { return !entry.Unit.IsValid() || entry.Until <= now; });
         }
         RefreshArmyGrid();
+        UpdateBattleTip(DeltaTime);
         const auto* Deck{mCommandDeck.Get()};
         float Top{Deck ? Deck->ComputeRect({}).mY : -8.0f};
         if (const auto* Army{mArmyPanel.Get()}) Top = std::min(Top, Army->ComputeRect({}).mY);
@@ -1901,11 +2008,13 @@ namespace TowerDefense {
         // 잠긴 타워도 효과를 비교할 수 있도록 조건은 설명 아래에 표시합니다.
         const auto BuildTooltip = [&](const Core::FString& Info, const Core::FString& Lock, bool Enabled, const char* Description) {
             Title = Info;
+            Detail = Description;
             if (const auto* Tech{Tech::FindTowerTechByDisplayName(Info)}) {
                 Title += "  " + Tech::GetTierLabel(*Tech);
+                if (Tech->Requires.front().ClassName)
+                    Detail += "\n선행 탑을 잃으면 다시 잠깁니다.";
             }
-            Detail = Description;
-            if (!Lock.empty()) Requirement = Lock;
+            if (!Lock.empty()) Requirement = "건설 잠김 / " + Lock;
             else if (!Enabled) Requirement = "골드가 부족합니다.";
         };
         if (Button == mCommandButtons[0].Get()) {
@@ -1941,7 +2050,7 @@ namespace TowerDefense {
             BuildTooltip(mBuffBuildInfo, mBuffBuildLock, mBuffBuildEnabled, "주변 아군 유닛과 타워의 공격력을 높입니다.\n강화하면 효과와 범위가 커집니다.");
         } else if (Button == mCommandButtons[QuestionButtonIndex].Get()) {
             Title = CoachSkillName;
-            Detail = "물음표와 느낌표를 번갈아 발사합니다.\n맞은 적은 1초간 기절합니다.\n사거리 7m / 재사용 4초";
+            Detail = "7m 안의 적 유닛을 1초간 기절시킵니다.\n적 우클릭으로도 시전 / 건물 제외\n재사용 4초 / 조준 중 우클릭 취소";
             Key = "Q";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
@@ -2003,6 +2112,14 @@ namespace TowerDefense {
             }
             return true;
         }
+        if (mRightPressed && mResultTitle.empty()) {
+            const auto Rect{GetMinimapRect(ViewportSize)};
+            if (Rect.mWidth > 0 && Rect.Contains(Position.x, Position.y)) {
+                SetMinimapTarget(Position, Rect);
+                mPendingAction = "MinimapRight";
+                return true;
+            }
+        }
         const bool Handled{Engine::AGameHUD::HandlePointerMove(Position, ViewportSize)};
         Engine::UButton* Hovered{};
         for (const auto& Ref : mCommandButtons) {
@@ -2053,7 +2170,14 @@ namespace TowerDefense {
         }
         const auto Rect{GetMinimapRect(ViewportSize)};
         if (mResultTitle.empty() && Rect.mWidth > 0 && Rect.mHeight > 0 && Rect.Contains(Position.x, Position.y)) {
-            mDraggingMinimap = true;
+            const auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetOwningPlayerController())};
+            if (Controller && Controller->IsPlacementActive()) return true;
+            if (Controller && Controller->IsAttackTargeting()) {
+                if (mQuestionTargeting) return true;
+                mPendingAction = "MinimapAttack";
+            } else {
+                mDraggingMinimap = true;
+            }
             SetMinimapTarget(Position, Rect);
             return true;
         }
