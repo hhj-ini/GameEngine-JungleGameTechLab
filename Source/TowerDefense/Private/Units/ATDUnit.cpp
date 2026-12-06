@@ -311,7 +311,7 @@ namespace TowerDefense {
         // 테스트용: 클릭 입력 대신 시작하자마자 Move 명령을 스스로 보냅니다.
         if (mDebugMoveOnBeginPlay) {
             TowerDefense::FUnitCommand Command{};
-            Command.Type = TowerDefense::ECommandType::Move;
+            Command.Type = mDebugAttackMove ? TowerDefense::ECommandType::AttackMove : TowerDefense::ECommandType::Move;
             Command.Location = mDebugMoveGoal;
             HandleCommand(Command);
         }
