@@ -3,7 +3,10 @@
 #include "Core/Math/FQuat.h"
 #include "Core/Math/FRotator.h"
 #include "Engine/Collision/FHitResult.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Engine/Component/UCapsuleComponent.h"
 #include "Engine/Component/USceneComponent.h"
+#include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorld.h"
 
 #include <algorithm>
@@ -68,6 +71,9 @@ namespace Engine {
 			case Engine::EMovementMode::Flying:
 				SimulateFlying(DeltaTime, InputVector);
 				break;
+			case Engine::EMovementMode::NavWalking:
+				SimulateNavWalking(DeltaTime, InputVector);
+				break;
 			case Engine::EMovementMode::None:
 			default:
 				break;
@@ -99,7 +105,7 @@ namespace Engine {
 	}
 
 	bool UCharacterMovementComponent::IsMovingOnGround() const {
-		return mMovementMode == Engine::EMovementMode::Walking;
+		return mMovementMode == Engine::EMovementMode::Walking || mMovementMode == Engine::EMovementMode::NavWalking;
 	}
 
 	bool UCharacterMovementComponent::IsFalling() const {
@@ -263,13 +269,8 @@ namespace Engine {
 		return FQuat{FRotator{CurrentRotator.pitch, CurrentRotator.yaw + AppliedYaw, CurrentRotator.roll}};
 	}
 
-	void UCharacterMovementComponent::SimulateWalking(float DeltaTime, const FVector& InputVector) {
-		Engine::USceneComponent* Updated{GetUpdatedComponent()};
-
-		if (Updated == nullptr) {
-			return;
-		}
-
+	// 입력 방향으로 가속하고, 입력이 없으면 감속한 수평 속도입니다(높이 속도는 0). 걷기와 NavMesh 걷기가 함께 씁니다.
+	FVector UCharacterMovementComponent::ComputeWalkingVelocity(float DeltaTime, const FVector& InputVector) const {
 		FVector HorizontalInput{InputVector.x, InputVector.y, 0.0f};
 		const float InputLength{HorizontalInput.Length()};
 
@@ -295,6 +296,61 @@ namespace Engine {
 		Velocity.x = HorizontalVelocity.x;
 		Velocity.y = HorizontalVelocity.y;
 		Velocity.z = 0.0f;
+
+		return Velocity;
+	}
+
+	// NavMesh 위 걷기: 언리얼 PhysNavWalking을 단순화했습니다.
+	// 1) 걷기와 같은 수평 속도로 옮길 점을 정하고 2) 그 점을 가장 가까운 NavMesh 위로 옮겨 높이를 맞춘 뒤 3) 지형 충돌 검사 없이 옮깁니다.
+	// 예: 발 (3, 4, 1.0)에서 앞으로 0.1m → (3.1, 4, 1.0) → NavMesh 위 (3.1, 4, 1.3): 0.3m 턱도 걸리지 않고 올라섭니다.
+	// NavMesh 밖으로 나가려 하면 가장 가까운 가장자리 점으로 붙으므로 가장자리를 따라 미끄러집니다(언리얼 bSlideAlongNavMeshEdge).
+	// 단순화: 언리얼은 다른 폰과는 계속 부딪히지만(쓸기 이동), 여기서는 아무것과도 부딪히지 않고 유닛끼리 겹침은 밀어내기가 맡습니다.
+	void UCharacterMovementComponent::SimulateNavWalking(float DeltaTime, const FVector& InputVector) {
+		Engine::USceneComponent* Updated{GetUpdatedComponent()};
+		const Engine::UWorld* World{GetWorld()};
+
+		if (Updated == nullptr || World == nullptr || DeltaTime <= 0.0f) {
+			return;
+		}
+
+		FVector Velocity{ComputeWalkingVelocity(DeltaTime, InputVector)};
+		const FVector HorizontalVelocity{Velocity.x, Velocity.y, 0.0f};
+		const FQuat NextRotation{ComputeNextRotation(Updated->GetTransform().mRotation, HorizontalVelocity, DeltaTime)};
+		const FVector Start{Updated->GetTransform().mLocation};
+		FVector Destination{Start + HorizontalVelocity * DeltaTime};
+
+		// 캡슐 가운데가 액터 위치라, 발은 반 높이만큼 아래입니다. 예: 가운데 z 1.0, 반 높이 0.9 → 발 0.1.
+		const auto* Capsule{CoreUObject::Cast<Engine::UCapsuleComponent>(Updated)};
+		const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+
+		if (const auto* Navigation{World->GetSubsystem<Engine::UNavigationSystem>()}) {
+			// 가로 0.5m 안에서 먼저 찾고, 밀려서 더 멀리 나가 있으면 2m까지 넓혀 NavMesh로 돌아옵니다. 둘 다 없으면 높이는 그대로 수평으로만 옮깁니다.
+			const FVector Feet{Destination - FVector{0.0f, 0.0f, HalfHeight}};
+			const float VerticalExtent{std::max(1.5f, HalfHeight * 2.0f)};
+			FVector OnNavMesh{};
+			if (Navigation->ProjectPointToNavigation(Feet, 0.5f, VerticalExtent, OnNavMesh) || Navigation->ProjectPointToNavigation(Feet, 2.0f, VerticalExtent, OnNavMesh)) {
+				Destination = OnNavMesh + FVector{0.0f, 0.0f, HalfHeight};
+			}
+		}
+
+		Engine::FHitResult Hit{};
+		SafeMoveUpdatedComponent(Destination - Start, NextRotation, false, Hit);
+
+		// 실제로 움직인 수평 거리로 속도를 다시 적습니다. 가장자리에 막혀 덜 갔으면 그만큼 느린 속도가 되어 회피·애니가 실제 움직임을 봅니다.
+		const FVector Moved{Updated->GetTransform().mLocation - Start};
+		Velocity = FVector{Moved.x / DeltaTime, Moved.y / DeltaTime, 0.0f}.ClampedLength(mMaxWalkSpeed);
+		SetVelocity(Velocity);
+	}
+
+	void UCharacterMovementComponent::SimulateWalking(float DeltaTime, const FVector& InputVector) {
+		Engine::USceneComponent* Updated{GetUpdatedComponent()};
+
+		if (Updated == nullptr) {
+			return;
+		}
+
+		FVector Velocity{ComputeWalkingVelocity(DeltaTime, InputVector)};
+		const FVector HorizontalVelocity{Velocity.x, Velocity.y, 0.0f};
 
 		const FQuat NextRotation{ComputeNextRotation(Updated->GetTransform().mRotation, HorizontalVelocity, DeltaTime)};
 		const FVector HorizontalDelta{HorizontalVelocity * DeltaTime};

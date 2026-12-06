@@ -180,15 +180,25 @@ end
 -- 예: A (0,0)→자리 (10,1) 10.05m, B (0,1)→자리 (10,0) 10.05m, 합 20.1m (길이 엇갈림)
 --     바꾸면 A→(10,0) 10m, B→(10,1) 10m, 합 20m → 바꿈. 거리 합이 가장 짧으면 두 길이 엇갈리지 않습니다.
 -- 단순화: 가장 좋은 배정(헝가리안 알고리즘)은 아니고, 두 명씩 바꿔 보는 개선입니다. 10~20명이면 거의 같은 결과입니다.
-local function improveAssignment(positions, slots, order)
+-- 많을 때 끊김 방지: 예전엔 모든 쌍(258명 → 3.3만 쌍)을 최대 20번 훑어 명령 한 번에 약 0.2초 멈췄습니다.
+--   그래서 ① 좌표를 숫자 표(px, py, sx, sy)로 한 번만 꺼내 두고(엔진 벡터 필드 읽기는 느림)
+--   ② 40명이 넘으면 자리 번호가 가까운 쌍(옆 자리 ~ 바로 뒷줄)만 비교합니다. 258명, 16열 → 쌍 4천 개.
+--   처음 배정을 줄·열 정렬(assignFormationSlots)로 이미 거의 맞춰 두므로 가까운 쌍만 봐도 충분합니다.
+-- unitOf[s] = s번 자리에 가는 유닛 번호(제자리 수정).
+local function improveAssignment(px, py, sx, sy, unitOf, window)
+    local sqrt = math.sqrt
+    local function cost(u, s)
+        local dx, dy = px[u] - sx[s], py[u] - sy[s]
+        return sqrt(dx * dx + dy * dy)
+    end
+    local count = #unitOf
     for _ = 1, 20 do -- 보통 2~3번이면 더 바꿀 쌍이 없습니다. 무한 반복을 막는 상한입니다.
         local swapped = false
-        for i = 1, #order - 1 do
-            for k = i + 1, #order do
-                local current = distance2D(positions[i], slots[order[i]]) + distance2D(positions[k], slots[order[k]])
-                local exchanged = distance2D(positions[i], slots[order[k]]) + distance2D(positions[k], slots[order[i]])
-                if exchanged < current - 0.01 then
-                    order[i], order[k] = order[k], order[i]
+        for s = 1, count - 1 do
+            for t = s + 1, math.min(count, s + window) do
+                local a, b = unitOf[s], unitOf[t]
+                if cost(a, t) + cost(b, s) < cost(a, s) + cost(b, t) - 0.01 then
+                    unitOf[s], unitOf[t] = b, a
                     swapped = true
                 end
             end
@@ -229,14 +239,40 @@ local function assignFormationSlots(selected, target)
     if length < 0.01 then
         dx, dy, length = 1, 0, 1
     end
-    local slots = makeFormationSlots(target, #ids, dx / length, dy / length, spacing)
+    local facingX, facingY = dx / length, dy / length
+    local count = #ids
+    local slots = makeFormationSlots(target, count, facingX, facingY, spacing)
 
-    -- order[i] = i번째 유닛이 갈 자리 번호. 처음엔 순서대로 주고 교환으로 다듬습니다.
-    local order = {}
-    for i = 1, #ids do
-        order[i] = i
+    -- 처음 배정: 앞쪽에 선 유닛이 앞줄, 그 줄 안에서는 왼쪽부터. 자리도 같은 순서(앞줄 → 뒷줄, 왼 → 오)로 만들어져 있습니다.
+    -- 예: 4명, 앞 = +X → x가 큰 2명이 앞줄(자리 1, 2), 그중 y가 작은 쪽(왼쪽)이 자리 1.
+    local px, py, sx, sy, ahead, side, byAhead = {}, {}, {}, {}, {}, {}, {}
+    for i = 1, count do
+        px[i], py[i] = positions[i].x, positions[i].y
+        sx[i], sy[i] = slots[i].x, slots[i].y
+        ahead[i] = px[i] * facingX + py[i] * facingY
+        side[i] = -px[i] * facingY + py[i] * facingX
+        byAhead[i] = i
     end
-    improveAssignment(positions, slots, order)
+    table.sort(byAhead, function(a, b) return ahead[a] > ahead[b] end)
+    local cols = math.ceil(math.sqrt(count))
+    local unitOf = {}
+    for first = 1, count, cols do
+        local row = {}
+        for k = first, math.min(count, first + cols - 1) do
+            row[#row + 1] = byAhead[k]
+        end
+        table.sort(row, function(a, b) return side[a] < side[b] end)
+        for c, unit in ipairs(row) do
+            unitOf[first + c - 1] = unit
+        end
+    end
+    improveAssignment(px, py, sx, sy, unitOf, count <= 40 and count or cols + 1)
+
+    -- order[i] = i번째 유닛이 갈 자리 번호
+    local order = {}
+    for s, unit in ipairs(unitOf) do
+        order[unit] = s
+    end
 
     -- before: 교환 전 자리(디버그 비교용), result: 교환 후 자리(실제 목적지)
     local result, before = {}, {}
@@ -300,15 +336,15 @@ local selectVoiceCooldown = 0.5   -- 같은 대표를 연달아 클릭하면 이
 local selectVoiceRemaining, lastSelectLeader = 0, nil
 
 local function pickLeader(selected)
-    local leader, leaderOrder
+    local leader, leaderOrder, leaderCommand
     for _, unit in pairs(selected) do
         local owner = unit.command:IsValid() and unit.command.Owner
         local order = unit.order or math.huge
         if owner and owner:IsValid() and (not leaderOrder or order < leaderOrder) then
-            leader, leaderOrder = owner, order
+            leader, leaderOrder, leaderCommand = owner, order, unit.command
         end
     end
-    return leader
+    return leader, leaderCommand
 end
 
 local function nonEmpty(text)
@@ -317,7 +353,7 @@ end
 
 -- 선택이 바뀌면 대표가 클릭 소리(없으면 등장 소리)로 대답합니다(스타의 "What" 대사를 등장 소리로 대신 씀). 응답 종류(Reply)라 나는 중인 대사·응답을 끊습니다.
 local function playSelectVoice(selected)
-    local leader = pickLeader(selected)
+    local leader, leaderCommand = pickLeader(selected)
     if not leader then
         lastSelectLeader = nil
         return
@@ -329,6 +365,10 @@ local function playSelectVoice(selected)
     local sound = nonEmpty(leader:GetProperty("SelectSound")) or nonEmpty(leader:GetProperty("SpawnSound"))
     if sound then
         Audio.PlaySound(sound, selectVoiceVolume, "Reply")
+    else
+        -- 교육생처럼 소리를 C++에서 정하는 유닛(SetSelectionVoice)은 클릭할 때와 같은 선택 음성을 요청합니다.
+        -- 예전엔 이 경우 드래그 선택이 무음이었습니다(클릭 때만 요청).
+        leaderCommand:SetBoolProperty("SelectionVoiceRequested", true)
     end
     lastSelectLeader, selectVoiceRemaining = leader.UUID, selectVoiceCooldown
 end
