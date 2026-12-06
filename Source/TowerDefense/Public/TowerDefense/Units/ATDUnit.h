@@ -9,6 +9,7 @@
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/ACharacter.h"
+#include "Engine/Component/UActorComponent.h"
 #include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "TowerDefense/Core/TowerDefenseTypes.h"
@@ -79,6 +80,15 @@ namespace TowerDefense {
 
         void BeginPlay() override;
         void Tick(float DeltaTime) override;
+
+        /**
+         * @brief 애니가 이번 프레임 뼈 포즈를 다 정한 뒤(PostUpdateWork) 한 번: 혀·삼지창·말처럼 뼈를 따라가는 것을 옮깁니다.
+         * @details 유닛 Tick은 메시 애니보다 먼저 돌아서, 거기서 뼈 위치를 읽으면 지난 프레임 포즈라 한 박자 늦게 따라옵니다.
+         */
+        void LateTick(float DeltaTime);
+
+        /** @brief 방금 튼 공격 애니를 mAttackStartTime부터 재생하도록 건너뜁니다. */
+        void SkipAttackStart();
         void EndPlay() override;
 
         /**
@@ -507,6 +517,10 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Animation")
         float mAttackHitRatio{0.4f};
 
+        /** 공격 애니를 이 시각(초)부터 틉니다. 앞쪽 준비 동작이 길 때 잘라 공격 주기를 줄입니다. 예: 페페 3.37초 중 1.5초부터 → 1.87초. */
+        UPROPERTY(Edit, Serialize, Category = "Animation")
+        float mAttackStartTime{0.0f};
+
         /**
          * @brief 스킬 애니입니다. 비어 있으면 스킬이 없는 유닛입니다. 예: 피카츄 백만볼트 = Spell_Simple_Shoot.
          * @details 언리얼 GAS의 어빌리티처럼 기본 공격과 따로 쿨다운을 가지며, 준비되면 기본 공격보다 먼저 자동으로 씁니다.
@@ -866,6 +880,16 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Mesh")
         float mMeshYawOffset{90.0f};
+    };
+
+
+    /** @brief 유닛의 LateTick을 PostUpdateWork 단계에 불러 주는 작은 컴포넌트입니다(언리얼 AddTickPrerequisite 대신 틱 그룹만 늦춤). */
+    UCLASS()
+    class UTDUnitLateTickComponent : public Engine::UActorComponent {
+        GENERATED_BODY()
+    public:
+        UTDUnitLateTickComponent();
+        void Tick(float DeltaTime) override;
     };
 
 }

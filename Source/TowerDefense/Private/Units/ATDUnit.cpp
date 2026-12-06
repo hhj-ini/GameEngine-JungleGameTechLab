@@ -300,6 +300,15 @@ namespace TowerDefense {
 
         RefreshComponents();
         ApplyMeshYawOffset();
+
+        // 뼈를 따라가는 혀·삼지창·말은 애니 포즈가 정해진 뒤 옮겨야 한 프레임 늦지 않습니다.
+        bool HasLateTick{};
+        for (const auto& Component : GetComponents()) {
+            HasLateTick = HasLateTick || CoreUObject::Cast<TowerDefense::UTDUnitLateTickComponent>(Component.get()) != nullptr;
+        }
+        if (!HasLateTick) {
+            AddComponent(CoreUObject::NewObject<TowerDefense::UTDUnitLateTickComponent>());
+        }
         CreateStateText(); // 머리 위 상태 글자는 기본으로 숨겨 두고 H 키로 켭니다.
 
         // 메시가 애니 노티파이(예: "AttackHit")를 보내면 HandleAnimNotify가 받습니다.
@@ -388,9 +397,6 @@ namespace TowerDefense {
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
         UpdateAttackShake(DeltaTime);
         UpdateLashArm(DeltaTime);
-        UpdateLash(DeltaTime);
-        UpdateTrident(DeltaTime);
-        UpdateMount();
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
         if (IsQuestionStunned()) {
@@ -1125,6 +1131,7 @@ namespace TowerDefense {
         mHitAnimation = Template.mHitAnimation;
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
+        mAttackStartTime = Template.mAttackStartTime;
         mMeshYawOffset = Template.mMeshYawOffset;
         mDeathPushSpeed = Template.mDeathPushSpeed;
         mUseRagdoll = Template.mUseRagdoll;
@@ -1315,6 +1322,7 @@ namespace TowerDefense {
         if (Action == "Attack") {
             // 소리·이펙트·혀·발사체는 진짜 공격처럼 애니의 AttackHit 순간에 냅니다(PlayPreviewAttackHit). 애니가 없으면 바로.
             PlayOneShot(mAttackAnimation);
+            SkipAttackStart();
             BeginAttackFlourish();
             BeginTridentStab();
             ArmLash(GetActorLocation() + GetActorTransform().mRotation.ForwardVector() * 2.5f);
@@ -1884,6 +1892,7 @@ namespace TowerDefense {
             return;
         }
         PlayOneShot(mAttackAnimation);
+        SkipAttackStart();
         if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
         BeginAttackFlourish();
         BeginTridentStab();
@@ -1895,7 +1904,7 @@ namespace TowerDefense {
         SpawnEffectAt(mAttackSelfEffect, GetFootLocation() + FVector{0.0f, 0.0f, 0.6f}, 1.0f);
         if (mAttackShake > 0.0f) {
             const Asset::UAnimSequence* Clip{mAttackAnimation.empty() ? nullptr : LoadAnimation(mAttackAnimation)};
-            mShakeRemaining = Clip ? Clip->GetPlayLength() : 0.8f;
+            mShakeRemaining = Clip ? std::max(static_cast<float>(Clip->GetPlayLength()) - mAttackStartTime, 0.1f) : 0.8f;
         }
     }
 
@@ -1943,7 +1952,15 @@ namespace TowerDefense {
         const float Reach{P < 0.4f ? P / 0.4f : P < 0.6f ? 1.0f : (1.0f - P) / 0.4f};
         // 입은 매 프레임 머리뼈를 따라갑니다. 고개를 숙이거나 몸이 앞으로 나가도 혀 뿌리가 입에 붙어 있습니다.
         const FVector Mouth{GetLashMouth()};
-        const FVector ToTarget{mLashTarget - Mouth};
+
+        // 목표가 살아 있으면 지금 위치로 갱신합니다(쏠 때 저장한 위치는 그새 움직였거나 다른 적일 수 있음).
+        if (const Engine::AActor* Target{GetValidTarget()}) mLashTarget = Target->GetActorLocation();
+
+        // 목표 점이 입보다 뒤에 있으면(가까이 붙은 적의 몸 중심을 머리가 지나침) 혀가 뒤통수로 나갑니다.
+        // 앞방향 성분이 0.3m보다 작으면 0.3m 앞으로 밀어 냅니다. 예: 앞 −0.2m → 0.3m.
+        const FVector Forward{GetActorTransform().mRotation.ForwardVector()};
+        FVector ToTarget{mLashTarget - Mouth};
+        if (const float Along{ToTarget.Dot(Forward)}; Along < 0.3f) ToTarget = ToTarget + Forward * (0.3f - Along);
         const float Length{std::max(ToTarget.Length() * Reach, 0.01f)};
         const FVector Direction{ToTarget.Normalized()};
 
@@ -1968,6 +1985,33 @@ namespace TowerDefense {
             {{0, -0.115f, 0.74f}, {0.03f, 0.03f, 0.03f}}, {{0, -0.115f, 0.82f}, {0.03f, 0.03f, 0.03f}}, // 왼쪽 갈래 안쪽 톱니
             {{0, 0.115f, 0.74f}, {0.03f, 0.03f, 0.03f}},  {{0, 0.115f, 0.82f}, {0.03f, 0.03f, 0.03f}},  // 오른쪽 갈래 안쪽 톱니
         };
+    }
+
+    TowerDefense::UTDUnitLateTickComponent::UTDUnitLateTickComponent() {
+        SetTickGroup(Engine::ETickingGroup::PostUpdateWork);
+    }
+
+    void TowerDefense::UTDUnitLateTickComponent::Tick(float DeltaTime) {
+        Engine::UActorComponent::Tick(DeltaTime);
+        if (auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(GetOwner())}) {
+            Unit->LateTick(DeltaTime);
+        }
+    }
+
+    void ATDUnit::SkipAttackStart() {
+        Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+        if (mAttackStartTime <= 0.0f || !mOneShotPlaying || Mesh == nullptr) {
+            return;
+        }
+        if (auto* Player{CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance())}) {
+            Player->SetPosition(mAttackStartTime);
+        }
+    }
+
+    void ATDUnit::LateTick(float DeltaTime) {
+        UpdateLash(DeltaTime);
+        UpdateTrident(DeltaTime);
+        UpdateMount();
     }
 
     void ATDUnit::UpdateMount() {
@@ -2203,7 +2247,8 @@ namespace TowerDefense {
         if (mLashPeakTime < -1.5f) {
             mLashPeakTime = FindHandPeakTime();
         }
-        const float FireTime{mLashPeakTime >= 0.0f ? mLashPeakTime : 0.5f};
+        // 앞을 잘라 틀었으면 그만큼 빨리 옵니다. 예: 손 최대 2.37초, 1.5초부터 재생 → 시작 0.87초 뒤.
+        const float FireTime{mLashPeakTime >= 0.0f ? std::max(mLashPeakTime - mAttackStartTime, 0.0f) : 0.5f};
         if (mLashArmElapsed >= FireTime) {
             mLashArmed = false;
             PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
