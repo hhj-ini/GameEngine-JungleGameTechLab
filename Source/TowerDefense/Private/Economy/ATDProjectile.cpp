@@ -13,11 +13,11 @@
 
 namespace {
     constexpr const char* MeshComponentName{ "ProjectileMesh" };
-    constexpr const char* MeshPath{ "Meshes/Gizmo/SM_Gizmo.masset" };
-    // 화살표 하나가 1m인 메시라 0.5배면 축마다 0.5m입니다.
-    constexpr float MeshScale{ 0.5f };
+    constexpr const char* MeshPath{ "Meshes/Gizmo/SM_GizmoRotate.masset" };
+    // 회전 기즈모(고리 셋)는 바깥 반지름 1m라 0.3배면 지름 0.6m입니다.
+    constexpr float MeshScale{ 0.3f };
 
-    // 초당 2.5바퀴, 비스듬한 축으로 돌아 세 화살표가 번갈아 앞으로 나오며 굴러가듯 보입니다.
+    // 초당 2.5바퀴, 비스듬한 축으로 돌아 세 고리가 번갈아 앞으로 나오며 굴러가듯 보입니다.
     constexpr float SpinSpeed{ 2.5f * 2.0f * std::numbers::pi_v<float> };
     const FVector SpinAxis{ FVector{ 0.3f, 0.5f, 1.0f }.Normalized() };
 }
