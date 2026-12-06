@@ -143,7 +143,7 @@ local function reportOrder(action, count, target, sound)
     if World.BattlefieldHUD then
         World.BattlefieldHUD.showOrderResult(action, count, target, sound)
     elseif sound then
-        Audio.PlaySound(sound, 0.8)
+        Audio.PlaySound(sound, 0.8, "Voice")
     end
 end
 
@@ -295,26 +295,59 @@ local function toggleStateText()
 end
 
 -- 우클릭 이동 명령 소리입니다. 유닛마다가 아니라 명령 한 번에 한 번만 냅니다(RTS의 "명령 확인" 소리). (B)
--- 고른 유닛 중 MoveSound가 있는 한 마리 것을 냅니다. 예: 포도 3 + 고양이 2 → 그중 한 마리 소리. 아무도 없으면 공용 Move.wav.
+-- 대답 소리 (스타크래프트처럼 "부대 하나에 목소리 하나")
+-- 대표 = 선택 목록에서 가장 먼저 고른 유닛(BattlefieldSelection이 매긴 order가 가장 작은 유닛). 늘 같은 유닛이 대답합니다.
+-- 예: 페페 3을 고른 뒤 Shift로 포도 2를 더함 → 대표는 계속 먼저 고른 페페 → 이동하면 페페 소리 하나.
 local moveOrderSound = "Audio/Move.wav"
+local selectVoiceVolume = 0.7
+local selectVoiceCooldown = 0.5   -- 같은 대표를 연달아 클릭하면 이 시간(초) 안에는 다시 내지 않습니다.
+local selectVoiceRemaining, lastSelectLeader = 0, nil
 
--- 걷는 동안 스스로 소리를 내는 유닛(MoveLoopSound, 예: 고양이)만 골랐으면 명령 소리는 내지 않습니다(nil).
-local function pickMoveSound(selected)
-    local hasLoopOnly = true
+local function pickLeader(selected)
+    local leader, leaderOrder
     for _, unit in pairs(selected) do
         local owner = unit.command:IsValid() and unit.command.Owner
-        if owner and owner:IsValid() then
-            local sound = owner:GetProperty("MoveSound")
-            if sound and sound ~= "" then
-                return sound
-            end
-            local loop = owner:GetProperty("MoveLoopSound")
-            if not loop or loop == "" then
-                hasLoopOnly = false
-            end
+        local order = unit.order or math.huge
+        if owner and owner:IsValid() and (not leaderOrder or order < leaderOrder) then
+            leader, leaderOrder = owner, order
         end
     end
-    return (not hasLoopOnly) and moveOrderSound or nil
+    return leader
+end
+
+local function nonEmpty(text)
+    return text and text ~= "" and text or nil
+end
+
+-- 대표의 이동 소리를 냅니다. 대표가 걷는 동안 스스로 소리를 내는 유닛(MoveLoopSound, 고양이)이면 명령 소리는 없습니다(nil).
+-- 대표에게 이동 소리가 없으면(피카츄 등) 공용 Move.wav입니다.
+local function pickMoveSound(selected)
+    local leader = pickLeader(selected)
+    if not leader then
+        return nil
+    end
+    local sound = nonEmpty(leader:GetProperty("MoveSound"))
+    if sound then
+        return sound
+    end
+    return not nonEmpty(leader:GetProperty("MoveLoopSound")) and moveOrderSound or nil
+end
+
+-- 선택이 바뀌면 대표가 등장 소리로 대답합니다(스타의 "What" 대사를 등장 소리로 대신 씀). 대답 종류(Voice)라 이전 대답은 끊깁니다.
+local function playSelectVoice(selected)
+    local leader = pickLeader(selected)
+    if not leader then
+        lastSelectLeader = nil
+        return
+    end
+    if leader.UUID == lastSelectLeader and selectVoiceRemaining > 0 then
+        return
+    end
+    local sound = nonEmpty(leader:GetProperty("SpawnSound"))
+    if sound then
+        Audio.PlaySound(sound, selectVoiceVolume, "Voice")
+    end
+    lastSelectLeader, selectVoiceRemaining = leader.UUID, selectVoiceCooldown
 end
 
 local function issuePointerOrder(selected, attackMove, kind, target, health)
@@ -520,11 +553,13 @@ function BeginPlay()
         questionCooldown = questionCooldown,
         questionPrompt = function() return questionTargeting and questionHint end,
         handlePointer = handlePointer, showCursor = showCursor,
-        handleTargeting = handleTargeting, updateFocusMarkers = updateFocusMarkers
+        handleTargeting = handleTargeting, updateFocusMarkers = updateFocusMarkers,
+        playSelectVoice = playSelectVoice
     }
 end
 
 function Tick(dt)
+    selectVoiceRemaining = math.max(0, selectVoiceRemaining - dt)
     if Input.WasPressed(Key.C) then
         toggleFormationDebug()
     end
