@@ -734,6 +734,12 @@ namespace TowerDefense {
         bool mDebugAttackMove{};
 
         /**
+         * @brief mDebugMoveOnBeginPlay와 mDebugAttackMove가 켜졌을 때 mDebugMoveGoal로 AttackMove를 다시 찍는 간격(초)입니다. 0 이하이면 시작 시 1회만 찍습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Debug")
+        float mDebugAttackMoveInterval{3.0f};
+
+        /**
          * @brief 시작할 때 걸어갈 테스트 목표 지점(월드 좌표, m)입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Debug")
@@ -754,6 +760,9 @@ namespace TowerDefense {
 
         /** @brief AttackMove 중 Idle로 선 뒤 흐른 시간(초)입니다. MarchRetryInterval마다 다시 출발해 봅니다. */
         float mMarchRetryTimer{};
+
+        /** @brief mDebugAttackMoveInterval마다 AttackMove를 다시 찍기 위한 누적 타이머(초)입니다. */
+        float mDebugAttackMoveTimer{};
 
         /**
          * @brief 메시를 캡슐 기준으로 돌려 붙일 각도(도)입니다. UAL1 모델은 얼굴이 캡슐 앞에서 왼쪽 90도를 보므로 오른쪽으로 90도 돌립니다.
