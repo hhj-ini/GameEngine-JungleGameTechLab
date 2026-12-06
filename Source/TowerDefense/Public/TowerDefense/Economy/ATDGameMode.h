@@ -37,6 +37,7 @@ namespace TowerDefense {
         ATDGameMode();
         ~ATDGameMode() override;
 
+        void BeginPlay() override;
         void Tick(float DeltaTime) override;
 
         /**
@@ -59,10 +60,29 @@ namespace TowerDefense {
         bool TrySpendGold(Int32 Cost);
         void AddGold(Int32 Amount);
 
+        /** @brief 개발자 모드가 켜져 있고 게임이 끝나지 않았으면 골드를 더합니다. Lua의 DevGoldRequest로 호출됩니다. */
+        bool AddDevGold(float Amount);
+
+        /** @brief 개발자 모드를 켜거나 끕니다. Lua의 DevMode로 호출됩니다. */
+        bool SetDevMode(bool Enabled);
+        bool IsDevMode() const { return mDevMode; }
+
+        /** @brief 개발자 모드에서 월드 진행 배속을 바꿉니다. 개발자 모드가 꺼져 있으면 1배속만 허용합니다. */
+        bool SetDevSpeed(float Speed);
+
         void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
 
         // 타워가 놓아질 수 있는지 검사하는 함수
         bool CanPlaceTowerAt(const FVector& Location) const;
+
+        /**
+         * @brief Team이 지금 갖고 있는(살아 있는) TowerClass 타워 수입니다. 파생 클래스는 세지 않습니다.
+         * @details 테크 트리(TowerDefenseTech.h)의 선행 건물 조건에 씁니다. 부서지면 바로 빠집니다.
+         */
+        Int32 CountTowers(const CoreUObject::UClass* TowerClass, TowerDefense::ETeam Team) const;
+
+        /** @brief 이번 판에 TryPlaceTower로 지은 타워 수입니다. 부서져도 줄지 않습니다. */
+        Int32 GetTowersBuilt() const { return mTowersBuilt; }
 
         /**
          * @brief 비용을 확인하고 타워를 Location에 스폰합니다. 골드가 모자라면 nullptr입니다.
@@ -87,12 +107,16 @@ namespace TowerDefense {
          */
         TowerDefense::UHealthComponent* GetBase(TowerDefense::ETeam Team) const;
 
+        bool HasCoachAuraAt(const FVector& Position) const;
+
         /** @brief 전투 대상 목록입니다. UHealthComponent가 BeginPlay/EndPlay에서 스스로 등록·해제합니다. */
         void RegisterCombatant(TowerDefense::UHealthComponent* Health);
         void UnregisterCombatant(TowerDefense::UHealthComponent* Health);
         const Core::TArray<TowerDefense::UHealthComponent*>& GetCombatants() const;
 
         FGoldChangedDelegate& GetOnGoldChanged();
+        using FEnemySummonDelegate = CoreUObject::TDelegate<const Core::FString&, const Core::FString&>;
+        FEnemySummonDelegate& GetOnEnemySummoned() { return mOnEnemySummoned; }
         FWaveDelegate& GetOnWaveStarted();
         FWaveDelegate& GetOnWaveEnded();
         FGameOverDelegate& GetOnGameOver();
@@ -109,6 +133,12 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Economy", Meta = (LuaReadable = "true"))
         Int32 mGold{200};
 
+        /**
+         * @brief 이겼을 때 내는 효과음(Content 기준 wav)입니다. 비어 있으면 소리를 내지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mVictorySound{"Audio/Win.wav"};
+
         // 타워끼리 떨어져야 하는 최소 거리
         UPROPERTY(Edit, Serialize, Category = "Economy")
         float mTowerSpacing{ 1.0f };    
@@ -118,6 +148,7 @@ namespace TowerDefense {
 
         // 전투 대상 배열
         Core::TArray<TowerDefense::UHealthComponent*> mCombatants{};
+        Core::TArray<TowerDefense::UHealthComponent*> mCoaches{};
 
         TowerDefense::UHealthComponent* mAllyBase{};
         TowerDefense::UHealthComponent* mEnemyBase{};
@@ -132,15 +163,31 @@ namespace TowerDefense {
         bool mGameOver{};
         Int32 mKills{}, mCompletedWaves{};
 
+        // 테크 트리의 건설 단계 조건(MinTowersBuilt)에 씁니다.
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mTowersBuilt{};
+
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mVictory{};
         FGoldChangedDelegate mOnGoldChanged{};
+        FEnemySummonDelegate mOnEnemySummoned{};
         FWaveDelegate mOnWaveStarted{};
         FWaveDelegate mOnWaveEnded{};
         FGameOverDelegate mOnGameOver{};
 
         UPROPERTY(Edit, Serialize, Category = "Debug")
         bool mLogTargetQueryStats{ true };
+
+        /** @brief 개발자 모드입니다. 게임 중 Ctrl+Shift+D로 켜고 끄며, 켜져 있으면 Ctrl+G로 골드를 1000씩 추가합니다. */
+        UPROPERTY(Transient, Setter = SetDevMode, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        bool mDevMode{};
+
+        UPROPERTY(Transient, Setter = AddDevGold, Meta = (LuaWritable = "true"))
+        float mDevGoldRequest{};
+
+        /** @brief 개발자 모드 배속입니다. 월드 설정의 TimeDilation에 그대로 적용됩니다. */
+        UPROPERTY(Transient, Setter = SetDevSpeed, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        float mDevSpeed{ 1.0f };
         // 단순 성능 측정용
 
         float mStatsTimer{};

@@ -31,6 +31,7 @@
 #include "Engine/Navigation/UNavigationSystem.h"
 #include "Engine/UWorld.h"
 #include "Engine/Component/UParticleSystemComponent.h"
+#include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/ULevel.h"
 #include "PhysicsRuntime/FPhysicsRuntime.h"
 #include "PhysicsRuntime/FVehicleManager.h"
@@ -80,7 +81,7 @@ namespace {
     }
 
     sol::object ReadLuaProperty(const CoreUObject::UObject& Target, const Core::FString& Name, sol::this_state State) {
-        const auto* Property{Target.GetClass()->FindProperty(Name)};
+        const auto* Property{Target.GetClass()->FindClassProperty(Name)};
         if (Property != nullptr && Property->GetMetaData("LuaReadable") == "true") {
             const auto Value{Property->ReadValue(&Target)};
             if (const auto* Flag{std::get_if<bool>(&Value)}) {
@@ -943,7 +944,7 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         {"D", Core::EKey::D}, {"C", Core::EKey::C}, {"V", Core::EKey::V},
         {"F", Core::EKey::F}, {"Q", Core::EKey::Q}, {"R", Core::EKey::R},
         {"E", Core::EKey::E}, {"X", Core::EKey::X}, {"K", Core::EKey::K},
-        {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"Space", Core::EKey::Space},
+        {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"G", Core::EKey::G}, {"T", Core::EKey::T}, {"Space", Core::EKey::Space},
         {"F2", Core::EKey::F2}, {"Backspace", Core::EKey::Backspace}, {"Delete", Core::EKey::Delete}, {"Shift", Core::EKey::Shift},
         {"LeftShift", Core::EKey::LeftShift}, {"RightShift", Core::EKey::RightShift}, {"MouseLeft", Core::EKey::MouseLeft},
         {"MouseRight", Core::EKey::MouseRight}, {"MouseMiddle", Core::EKey::MouseMiddle}, {"Left", Core::EKey::Left},
@@ -981,6 +982,10 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     };
     Audio["StopMusic"] = [] {
         StopLuaMusic();
+    };
+    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Move.wav", 0.8)
+    Audio["PlaySound"] = [this](const Core::FString& Path, sol::optional<float> Volume) {
+        return Engine::FSoundPlayer::PlaySound2D(&mWorld, Path, Volume.value_or(1.0f));
     };
 
     auto Input{Lua.create_named_table("Input")};

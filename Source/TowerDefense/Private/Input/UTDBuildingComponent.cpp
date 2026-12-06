@@ -42,11 +42,12 @@ namespace TowerDefense {
         return true;
     }
 
-    void UTDBuildingComponent::SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange, float NextDamage) {
+    void UTDBuildingComponent::SetUpgradeState(Int32 Level, Int32 NextCost, float NextRange, float NextDamage, float NextMaxHP) {
         mLevel = Level;
         mActionCost = NextCost;
         mNextRange = NextRange;
         mNextDamage = NextDamage;
+        mNextMaxHP = NextMaxHP;
     }
 
     void UTDBuildingComponent::SetPowerLabel(const Core::FString& Label) {

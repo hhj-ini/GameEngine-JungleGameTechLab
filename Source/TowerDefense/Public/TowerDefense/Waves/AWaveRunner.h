@@ -53,6 +53,9 @@ namespace TowerDefense {
          */
         bool AreAllSpawnedDead() const;
 
+        /** @brief 지금 웨이브에 나올 적 수입니다. 예: 3웨이브 = 5 + 2 × 2 = 9마리. */
+        Int32 GetWaveCount() const;
+
         /**
          * @brief 웨이브 시작 때 흐름장(1~3단계)과 흐름장 이동 방식을 한 번 만듭니다. 실패하면 둘 다 비워 두고, 적은 NavMesh로 걷습니다.
          */
@@ -65,10 +68,28 @@ namespace TowerDefense {
         float mStartDelay{3.0f};
 
         /**
-         * @brief 이번 웨이브에 나올 적 수입니다.
+         * @brief 1웨이브에 나올 적 수입니다. 다음 웨이브부터는 mCountIncrease씩 늘어납니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Wave")
         Int32 mCount{5};
+
+        /**
+         * @brief 웨이브마다 늘어나는 적 수입니다. 예: Count 5, 증가 2 → 5, 7, 9마리.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        Int32 mCountIncrease{2};
+
+        /**
+         * @brief 웨이브가 끝나고 다음 웨이브가 시작되기까지 쉬는 시간(초)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        float mWaveBreak{10.0f};
+
+        /**
+         * @brief 마지막 웨이브 번호입니다. 0이면 적 본진이 무너질 때까지 끝없이 이어집니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Wave")
+        Int32 mMaxWaves{0};
 
         /**
          * @brief 적 사이 간격(초)입니다.

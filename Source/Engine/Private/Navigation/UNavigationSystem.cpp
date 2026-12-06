@@ -80,10 +80,31 @@ namespace Engine {
         return NavData->BuildNavigation(GetNavigationBounds(), Error); // < 월드 내에 있는 NavMesh Volume 을 모두 찾아서 전달. 
     }
 
+    bool UNavigationSystem::RebuildNavigationInArea(const FBox& Area, Core::FString& Error) {
+        auto* NavData{GetDefaultNavData()};
+
+        if (NavData == nullptr) {
+            return BuildNavigation(Error);
+        }
+
+        return NavData->RebuildNavigationInArea(GetNavigationBounds(), Area, Error);
+    }
+
+    bool UNavigationSystem::IsNavigationBuilt() const {
+        // NavMesh가 없거나 아직 안 구웠으면 경로 탐색이 NotBuilt를 돌려줍니다. 그 외(성공·실패 무엇이든)는 구운 상태입니다.
+        return FindPath(FVector{}, FVector{}).mStatus != Engine::ENavigationPathStatus::NotBuilt;
+    }
+
     Engine::FNavigationPath UNavigationSystem::FindPath(const FVector& Start, const FVector& Goal) const {
         const auto* NavData{GetDefaultNavData()};
 
         return NavData != nullptr ? NavData->FindPath(Start, Goal) : Engine::FNavigationPath{};
+    }
+
+    bool UNavigationSystem::ProjectPointToNavigation(const FVector& Point, float HorizontalExtent, float VerticalExtent, FVector& OutLocation) const {
+        const auto* NavData{GetDefaultNavData()};
+
+        return NavData != nullptr && NavData->ProjectPoint(Point, HorizontalExtent, VerticalExtent, OutLocation);
     }
 
     void UNavigationSystem::DrawNavigation(Engine::FPrimitiveDrawInterface& DrawInterface) const {

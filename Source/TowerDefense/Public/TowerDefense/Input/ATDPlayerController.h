@@ -55,6 +55,7 @@ namespace TowerDefense {
         ~ATDPlayerController() override;
 
         bool CancelPendingInput() override;
+        void Tick(float DeltaTime) override;
         TowerDefense::EInputState GetInputState() const;
 
         /**
@@ -132,6 +133,63 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Int32 mDroneTowerCost{-1};
+
+        /** @brief 레이저탑 건설 버튼이 쓰는 이름과 비용입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mLaserTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mLaserTowerCost{-1};
+
+        /** @brief 장판탑 건설 버튼이 쓰는 이름과 비용입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mPoolTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mPoolTowerCost{-1};
+
+        /** @brief 몸빵탑 건설 버튼이 쓰는 이름과 비용입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mTankTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mTankTowerCost{-1};
+
+        /** @brief 버프탑 건설 버튼이 쓰는 이름과 비용입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mBuffTowerName{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mBuffTowerCost{-1};
+
+        // 테크 트리(TowerDefenseTech.h) 잠금 이유입니다. 비어 있으면 지을 수 있고, 아니면 "몸빵탑 필요" 같은 문구입니다.
+        // 선행 타워가 부서지면 다시 잠기므로 매 프레임 갱신합니다. mTowerLock은 지금 고른 종류(mTowerName)의 것입니다.
+        void RefreshTechLocks();
+
+        // 설치 중인 타워의 실제 모양 미리보기(ATDTowerPreview)입니다. Feet가 nullptr이면 숨깁니다. Blocked면 빨갛게 보입니다.
+        void UpdateTowerPreview(const FVector* Feet, bool Blocked);
+        CoreUObject::TObjectRef<Engine::AActor> mTowerPreview{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mHealTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mDroneTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mLaserTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mPoolTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mTankTowerLock{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mBuffTowerLock{};
 
         UPROPERTY(Transient, Setter = SetAttackTargeting, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mAttackTargeting{};

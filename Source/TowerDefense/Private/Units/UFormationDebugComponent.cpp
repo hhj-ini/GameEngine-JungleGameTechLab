@@ -6,7 +6,9 @@
 
 #include "TowerDefense/Units/UFormationDebugComponent.h"
 #include "Core/Math/FBox.h"
+#include "CoreUObject/Reflection/Cast.h"
 #include "Engine/AActor.h"
+#include "Engine/Component/UCapsuleComponent.h"
 #include "Engine/FPrimitiveDrawInterface.h"
 #include "PhysicsRuntime/CollisionTypes.h"
 
@@ -25,7 +27,9 @@ namespace TowerDefense {
         mBeforeSlot = Slot;
         mAfterSlot = Slot;
         mStart = GetOwner() != nullptr ? GetOwner()->GetActorLocation() : Slot;
-        mStart.z = Slot.z; // 자리는 바닥 높이라서 시작점도 바닥에 맞춥니다.
+        if (const auto* Capsule{GetOwner() ? CoreUObject::Cast<Engine::UCapsuleComponent>(GetOwner()->GetRootComponent()) : nullptr}) {
+            mStart.z -= Capsule->GetScaledCapsuleHalfHeight().GetBase();
+        }
         mHasLines = true;
         return true;
     }
@@ -70,11 +74,11 @@ namespace TowerDefense {
 
         // 교환으로 자리가 바뀐 유닛만 빨간 선(교환 전 경로)을 같이 그립니다.
         if (Moved.LengthSquared() > 0.0001f) {
-            DrawInterface.DrawLine(mStart + Lift, mBeforeSlot + Lift, Red, true, 1.5f, 0.8f);
+            DrawInterface.DrawLine(mStart + Lift, mBeforeSlot + Lift, Red, true, 1.0f, 0.55f);
             DrawCross(mBeforeSlot, Red);
         }
 
-        DrawInterface.DrawLine(mStart + Lift, mAfterSlot + Lift, Green, true, 2.5f, 1.0f);
+        DrawInterface.DrawLine(mStart + Lift, mAfterSlot + Lift, Green, true, 1.5f, 0.9f);
         DrawCross(mAfterSlot, Green);
     }
 

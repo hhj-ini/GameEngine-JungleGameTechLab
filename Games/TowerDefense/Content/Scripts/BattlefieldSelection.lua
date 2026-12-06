@@ -79,6 +79,7 @@ local function selectArmySlot(target)
     else
         applySelection({command}, Input.IsDown(Key.Shift))
     end
+    if selected[target.UUID] then command:SetBoolProperty("SelectionVoiceRequested", true) end
 end
 
 local function visitBase(rememberFront)
@@ -226,7 +227,7 @@ local function updateSelectionInfo()
 
     local text = ""
     if count == 1 then
-        text = string.format("%s   HP %.0f / %.0f", single.name, math.ceil(singleHP), math.ceil(single.health:GetProperty("MaxHP")))
+        text = string.format("%s   HP %.0f / %.0f", single.command:GetProperty("CardName"), math.ceil(singleHP), math.ceil(single.health:GetProperty("MaxHP")))
     end
     local hud = World.GetHUD()
     if hud and text ~= lastSelectionInfo and hud:SetStringProperty("SelectionInfo", text) then
@@ -276,9 +277,12 @@ local function handleInput(dt)
         return
     end
 
-    if not startX and not Input.IsDown(Key.MouseMiddle) and World.BattlefieldOrders.handleTargeting(selected) then
-        clickRemaining = 0
-        return
+    if not startX and not Input.IsDown(Key.MouseMiddle) then
+        local targeting, kind, x, y, target = World.BattlefieldOrders.handleTargeting(selected)
+        if targeting then
+            clickRemaining = 0
+            return kind, x, y, target
+        end
     end
 
     local x, y = Input.GetPointerPosition()
@@ -338,6 +342,9 @@ local function handleInput(dt)
                     World.BattlefieldHUD.selectBuilding(target)
                 end
             end
+        end
+        if not dragging and pressedTarget and pressedTarget:IsValid() and selected[pressedTarget.Owner.UUID] then
+            pressedTarget:SetBoolProperty("SelectionVoiceRequested", true)
         end
         updateSelectionInfo()
         endGesture()

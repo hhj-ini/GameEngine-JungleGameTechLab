@@ -81,9 +81,13 @@ namespace TowerDefense {
         /**
          * @brief UCommandableComponent::OnCommand에서 불립니다. 명령에 맞게 상태를 바꿉니다.
          */
-        void HandleCommand(const TowerDefense::FUnitCommand& Command);
+        virtual void HandleCommand(const TowerDefense::FUnitCommand& Command);
 
         TowerDefense::EUnitState GetState() const;
+        void ApplyQuestionStun();
+        float GetBasicAttackRate() const;
+        float GetCoachEntryTimeRemaining() const { return mCoachEntryTime; }
+        bool IsQuestionStunned() const { return mQuestionStunRemaining > 0.0f; }
 
         /**
          * @brief 이동 방식을 정합니다. 기본은 NavMesh, 적 웨이브는 플로우 필드로 바꿀 수 있습니다.
@@ -105,18 +109,36 @@ namespace TowerDefense {
          * @brief 템플릿 유닛의 설정(메시, 애니, 체력·공격 수치)을 본떠 이 유닛에 적용합니다. 위치는 바꾸지 않습니다.
          * @details SpawnActorDeferred 뒤, FinishSpawning 전에 부르면 BeginPlay가 처음부터 올바른 값으로 한 번만 돕니다.
          */
-        void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
+        virtual void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
 
         /**
          * @brief 웨이브가 본뜰 원본(템플릿)인지 반환합니다. 템플릿은 숨겨진 채 아무것도 하지 않습니다.
          */
         bool IsSpawnTemplate() const;
+        void SetFighterName(const Core::FString& Name) { mFighterName = Name; }
 
     protected:
         /**
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
          */
         void SetState(TowerDefense::EUnitState State);
+        /**
+         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
+         */
+        void PlayOneShot(const Core::FString& Path);
+        /**
+         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
+         */
+        void FaceTarget(const Engine::AActor& Target);
+        virtual void PlayAttackMotion(TowerDefense::UAttackComponent& Attack);
+        /** 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다. */
+        virtual void HandleDeath(Engine::AActor* Killer);
+        virtual bool EnableRagdoll();
+        void SetCorpseLifeSpan(float Seconds) { mCorpseLifeSpan = Seconds; }
+        TowerDefense::UAttackComponent* GetAttackComponent() const;
+        Engine::AActor* GetValidTarget() const;
+        virtual void OnQuestionStun() {}
+        virtual bool UsesBasicAttack() const { return true; }
 
     private:
         /**
@@ -214,10 +236,6 @@ namespace TowerDefense {
          */
         void UpdateAttack(float DeltaTime);
 
-        /**
-         * @brief 목표가 아직 살아 있는(월드에 남아 있는) 액터인지 확인합니다.
-         */
-        Engine::AActor* GetValidTarget() const;
 
         /**
          * @brief 목표 가장자리까지 수평 거리(m)입니다. 중심 거리에서 목표 반지름(캡슐 또는 상자 반폭)을 뺍니다. 높이 차이는 무시합니다.
@@ -241,10 +259,13 @@ namespace TowerDefense {
          */
         bool PlayAnimationAsset(const Core::FString& Path, bool Looping);
 
+
         /**
-         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
+         * @brief 테스트 맵(CharacterTest)에서 Lua가 애니·소리를 하나씩 틀어 보는 입구입니다. 게임 규칙(피해·상태)은 건드리지 않습니다.
+         * @details Attack/Hit/Death = 그 애니 한 번(+소리), Walk = 걷기 애니 반복(+이동 소리), Spawn = 등장 소리, Idle = 서기로 돌아감,
+         *          Kill = 진짜로 죽임(래그돌 확인용). 모르는 이름이면 false입니다.
          */
-        void PlayOneShot(const Core::FString& Path);
+        bool PlayPreviewAction(const Core::FString& Action);
 
         /**
          * @brief 경로의 애니 시퀀스를 에셋 관리자에서 불러옵니다. 실패하면 nullptr입니다.
@@ -257,26 +278,30 @@ namespace TowerDefense {
          */
         void EnsureAttackHitNotify();
 
+        /** @brief 스킬을 쓸 수 있는지(스킬 애니가 있고 쿨다운이 끝남)입니다. */
+        bool IsSkillReady() const;
+
+        /** @brief 스킬 애니의 "SkillHit" 순간에 목표 주변에 범위 피해를 넣습니다. */
+        void ApplySkill();
+
+        /** @brief 유닛 효과음을 냅니다. 경로가 비었으면 아무것도 하지 않습니다. */
+        void PlayUnitSound(const Core::FString& Path) const;
+
+        /** @brief 목표 머리 위 mSkillEffectHeight(m)에 스킬 파티클을 띄웁니다. 경로가 비었으면 아무것도 하지 않습니다. */
+        void SpawnSkillEffect(const FVector& TargetLocation);
+
+        /** @brief 띄운 스킬 파티클의 남은 시간을 줄이고, 다 된 것은 지웁니다. Clear면 남은 시간과 상관없이 모두 지웁니다. */
+        void UpdateSkillEffects(float DeltaTime, bool Clear = false);
+
         /**
          * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
          */
-        void HandleAnimNotify(const Core::FString& Name);
+        virtual void HandleAnimNotify(const Core::FString& Name);
 
         /**
          * @brief 피해를 받으면 피격 애니를 한 번 재생합니다.
          */
         void HandleDamaged(const TowerDefense::FDamageInfo& Info);
-
-        /**
-         * @brief 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다.
-         */
-        void HandleDeath(Engine::AActor* Killer);
-
-        /**
-         * @brief 죽은 몸을 래그돌로 바꿉니다. 캡슐 충돌과 이동을 끄고, 물리 에셋의 뼈별 바디를 모두 시뮬레이션합니다.
-         * @return 시뮬레이션할 바디가 있어 래그돌이 켜졌으면 true. 물리 에셋이 없으면 false라 죽음 애니로 쓰러집니다.
-         */
-        bool EnableRagdoll();
 
         /**
          * @brief 래그돌을 공격자 반대쪽으로 한 번 밉니다.
@@ -285,10 +310,6 @@ namespace TowerDefense {
          */
         void PushRagdoll(const Engine::AActor& Killer);
 
-        /**
-         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
-         */
-        void FaceTarget(const Engine::AActor& Target);
 
         /**
          * @brief 메시를 캡슐 기준으로 mMeshYawOffset만큼 돌려 붙입니다. 모델의 앞이 엔진의 앞(+X)과 다를 때 맞춥니다.
@@ -355,6 +376,25 @@ namespace TowerDefense {
          * @brief 공격·피격처럼 한 번만 도는 애니가 재생 중이면 true입니다. 끝나면 상태 애니로 돌아갑니다.
          */
         bool mOneShotPlaying{};
+        float mQuestionStunRemaining{};
+        bool mInCoachAura{};
+        float mCoachEntryTime{};
+        void UpdateCoachAura(float DeltaTime);
+        void UpdateAttackClipRate();
+
+        /** @brief 스킬 쿨다운 남은 시간(초)과, 지금 재생 중인 한 번짜리 애니가 스킬인지입니다. */
+        float mSkillCooldownRemaining{};
+        bool mCastingSkill{};
+
+        /** @brief 템플릿에서 생산된 유닛인지입니다. 생산 소리는 이 유닛만 냅니다. */
+        bool mSpawnedFromTemplate{};
+
+        /** @brief 지금 떠 있는 스킬 파티클과 지울 때까지 남은 시간(초)입니다. */
+        struct FSkillEffect {
+            CoreUObject::TObjectRef<Engine::AActor> Actor{};
+            float Remaining{};
+        };
+        Core::TArray<FSkillEffect> mSkillEffects{};
 
         /**
          * @brief 지금 메시에 걸어 둔 애니 경로입니다. 같은 반복 애니를 매번 처음부터 다시 틀지 않으려고 기억합니다.
@@ -404,11 +444,117 @@ namespace TowerDefense {
         float mAttackHitRatio{0.4f};
 
         /**
-         * @brief 죽을 때 맞은 뼈에 주는 충격량(kg·m/s)입니다.
-         * @details 언리얼 UDamageType::DamageImpulse 기본값 800(cm 단위)을 미터로 바꾼 8에서 시작합니다.
+         * @brief 스킬 애니입니다. 비어 있으면 스킬이 없는 유닛입니다. 예: 피카츄 백만볼트 = Spell_Simple_Shoot.
+         * @details 언리얼 GAS의 어빌리티처럼 기본 공격과 따로 쿨다운을 가지며, 준비되면 기본 공격보다 먼저 자동으로 씁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill", Meta = (AssetType = "AnimSequence"))
+        Core::FString mSkillAnimation{};
+
+        /**
+         * @brief 스킬을 다시 쓰기까지 걸리는 시간(초)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillCooldown{8.0f};
+
+        /**
+         * @brief 스킬 사거리(m)입니다. 기본 공격(근접)보다 멀리서 쏠 수 있습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillRange{6.0f};
+
+        /**
+         * @brief 스킬 피해량입니다. 맞은 점에서 mSkillRadius 안의 적 모두에게 들어갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillDamage{25.0f};
+
+        /**
+         * @brief 스킬 범위 반지름(m)입니다. 0이면 목표 하나만 맞습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillRadius{2.5f};
+
+        /**
+         * @brief 스킬 애니에서 피해가 들어가는 순간(애니 길이의 비율 0~1)입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillHitRatio{0.5f};
+
+        /**
+         * @brief 스킬이 맞는 순간 띄울 파티클(Content 기준 경로)입니다. 비어 있으면 띄우지 않습니다.
+         * @details 예: Particles/Thunderbolt.masset은 빔 목표점이 (0,0,-8)이라, 높이 8m에 띄우면 번개 끝이 목표에 닿습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        Core::FString mSkillEffect{};
+
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillEffectHeight{8.0f};
+
+        /** @brief 파티클을 띄워 둘 시간(초)입니다. 지나면 파티클 액터를 지웁니다. */
+        UPROPERTY(Edit, Serialize, Category = "Skill")
+        float mSkillEffectDuration{0.5f};
+
+        /**
+         * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mAttackSound{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mSkillCastSound{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mSkillImpactSound{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mDeathSound{};
+
+        /**
+         * @brief 본진에서 생산되어 나올 때 내는 소리입니다. 맵에 처음부터 놓인 유닛은 내지 않습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        Core::FString mSpawnSound{};
+
+        /**
+         * @brief 우클릭 이동 명령을 받았을 때 내는 대답 소리입니다. 여러 마리를 골랐으면 Lua가 한 마리 것만 냅니다. 비어 있으면 공용 Move.wav입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
+        Core::FString mMoveSound{};
+
+        /**
+         * @brief 걷는 동안(Move·Chase) 반복해서 내고, 멈추면 끊는 소리입니다. 예: 고양이가 3초 걸으면 3초만 납니다. 비어 있으면 안 냅니다.
+         * @details 이 소리가 있는 유닛은 이동 명령 대답 소리(MoveSound/Move.wav) 대신 이 소리로 걷는 것을 알립니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
+        Core::FString mMoveLoopSound{};
+
+        /** @brief 지금 반복 중인 걷기 소리의 번호입니다(FSoundPlayer::StopSound에 넘김). 0이면 안 나는 중입니다. */
+        Uint32 mMoveLoopSoundId{};
+
+        /** @brief 걷는 상태면 걷기 소리를 켜고, 아니면 끕니다. */
+        void UpdateMoveLoopSound(bool Walking);
+
+        /** @brief Lua가 쓰면 PlayPreviewAction이 불립니다. 예: unit:SetStringProperty("PreviewAction", "Attack"). 테스트 맵 전용입니다. */
+        UPROPERTY(Transient, Setter = PlayPreviewAction, Meta = (LuaWritable = "true"))
+        Core::FString mPreviewAction{};
+
+        UPROPERTY(Edit, Serialize, Category = "Sound")
+        float mSoundVolume{0.8f};
+
+        /**
+         * @brief 죽을 때 몸 전체에 주는 속도(m/s)입니다. 공격자 반대쪽으로, 살짝 위로 밉니다.
+         * @details 언리얼 AddImpulse(bVelChange = true)처럼 무게와 상관없이 같은 속도가 붙습니다.
+         *          예전처럼 뼈 하나에 충격량 8을 주면 0.16kg 귀는 8 ÷ 0.16 = 50m/s로 날아갔습니다. 지금은 몸 전체가 2m/s로 넘어갑니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Ragdoll")
-        float mDeathImpulse{8.0f};
+        float mDeathPushSpeed{2.0f};
+
+        /**
+         * @brief 죽을 때 래그돌을 켤지입니다. 끄면 죽음 애니메이션만 재생합니다.
+         * @details 저장된 물리 에셋이 없는 메시(예: 피카츄)는 엔진이 귀·꼬리까지 바디를 자동으로 만들어, 가벼운 귀 바디가 밀리면 날아갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        bool mUseRagdoll{true};
 
         /**
          * @brief 죽은 뒤 시체가 남아 있는 시간(초)입니다. 0 이하면 지우지 않습니다.
@@ -442,6 +588,9 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Combat")
         bool mRetaliateWhenAttacked{};
 
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mFighterName{};
+
         /**
          * @brief 머리 위 상태 글자("Move", "Attack" 등)를 처음부터 보일지 정합니다.
          * @details 글자는 항상 붙이되 기본은 숨깁니다. 게임 중에는 Lua가 H 키로 "StateText" 컴포넌트를 모두 보이거나 숨깁니다.
@@ -473,6 +622,9 @@ namespace TowerDefense {
          * @brief AttackMove 명령으로 걷는 중이면 true입니다. 교전이 끝나면 mMoveGoal로 다시 걷습니다. 다른 명령이 오면 false가 됩니다.
          */
         bool mAttackMoving{};
+
+        /** @brief AttackMove 중 Idle로 선 뒤 흐른 시간(초)입니다. MarchRetryInterval마다 다시 출발해 봅니다. */
+        float mMarchRetryTimer{};
 
         /**
          * @brief 메시를 캡슐 기준으로 돌려 붙일 각도(도)입니다. UAL1 모델은 얼굴이 캡슐 앞에서 왼쪽 90도를 보므로 오른쪽으로 90도 돌립니다.

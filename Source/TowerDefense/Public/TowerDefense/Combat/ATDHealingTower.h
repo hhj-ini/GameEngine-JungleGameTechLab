@@ -25,14 +25,23 @@ namespace TowerDefense {
         ~ATDHealingTower() override;
 
         bool InitializeDefaultComponents() override;
+        void Tick(float DeltaTime) override;
+        void EndPlay() override;
 
     protected:
         const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const override;
         const FTowerPieces* FindLevelPieces(Int32 Level) const override;
+        float GetPieceScale(Int32 Level) const override;
         const char* GetPowerLabel() const override;
         void TickTower(float DeltaTime) override;
 
     private:
+        // 치유 반경만큼 초록 장판(ATDHealField)을 깔고, 없으면 만듭니다.
+        void ShowField(float Radius);
+
+        // 치유 장판 겉모습 액터입니다. 타워가 사라질 때 함께 지웁니다.
+        CoreUObject::TObjectRef<Engine::AActor> mField{};
+
         // 다음 치유까지 남은 시간입니다. 치유할 대상이 없으면 0에 머물러, 누가 다치는 즉시 치유합니다.
         float mHealCooldown{};
     };
