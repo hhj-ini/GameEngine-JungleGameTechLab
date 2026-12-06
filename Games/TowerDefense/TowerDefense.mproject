@@ -1,5 +1,5 @@
 {
     "Version": 4,
     "Name": "TowerDefense",
-    "StartupScene": "Maps/Main.masset"
+    "StartupScene": "Maps/Cine_Splash.masset"
 }
