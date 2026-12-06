@@ -3,7 +3,7 @@
 -- 소리 파일은 Content 기준 16비트 PCM wav만 됩니다(mp3는 안 납니다).
 --
 -- 표 항목
---   notify : 노티파이 이름 -> { 소리, 음량 }.  AttackHit는 공격이 맞는 순간에 엔진이 항상 보냅니다.
+--   notify : 노티파이 이름 -> { 소리, 음량, kind = 종류(선택) }.  AttackHit는 공격이 맞는 순간에 엔진이 항상 보냅니다.
 --   die    : 죽는 순간(체력이 0 이하가 될 때) 한 번.
 --   move   : 걷는 동안 반복하는 소리. length(초)마다 다시 틉니다.
 --   always : 살아 있는 동안 계속 반복하는 소리.
@@ -12,21 +12,21 @@ local DEBUG = false
 local SOUNDS = {
     Opus = {
         notify = {
-            attack_start = { "Audio/Opus/Opus_beforeattack.wav", 0.8 },
+            attack_start = { "Audio/Opus/Opus_beforeattack.wav", 0.8, kind = "AttackCue" },
             slash        = { "Audio/Opus/Opus_attack.wav", 0.8 },
         },
         die = { "Audio/Opus/Opus_die.wav", 0.8 },
     },
     Astra = {
         notify = {
-            beamattack_start = { "Audio/Astra/Astra_beforeattack.wav", 0.8 },
+            beamattack_start = { "Audio/Astra/Astra_beforeattack.wav", 0.8, kind = "AttackCue" },
             beam_start       = { "Audio/Astra/Astra_attack.wav", 0.8 },
         },
         die = { "Audio/Astra/Astra_die.wav", 0.8 },
     },
     Neon = {
         notify = {
-            attack_start = { "Audio/Neon/Neon_beforeattack.wav", 0.8 },
+            attack_start = { "Audio/Neon/Neon_beforeattack.wav", 0.8, kind = "AttackCue" },
             attack       = { "Audio/Neon/Neon_attack.wav", 0.8 },
         },
         die = { "Audio/Neon/Neon_die.wav", 0.8 },
@@ -57,10 +57,10 @@ local dead = false
 
 -- 유닛 위치에서 난 소리로 냅니다. 화면 중앙에서 15m 안은 100%, 40m 밖은 내지 않습니다(다른 유닛 소리와 같은 규칙).
 -- 예전에는 Audio.PlaySound(위치 없음)라 맵 반대편 Opus의 공격도 화면 앞에서 나는 것처럼 들렸습니다.
--- 종류: 죽음은 "Death", 나머지(공격·걷기·떠다니기)는 "Combat". 같은 종류끼리 동시 재생 수를 나눠 씁니다.
+-- 공격 준비는 "AttackCue", 죽음은 "Death", 나머지 소리는 기본으로 "Combat" 무리를 씁니다.
 local function play(entry, kind)
     if entry == nil then return end
-    local ok = Audio.PlaySoundAt(entry[1], Actor:GetActorLocation(), entry[2] or 1.0, kind or "Combat")
+    local ok = Audio.PlaySoundAt(entry[1], Actor:GetActorLocation(), entry[2] or 1.0, kind or entry.kind or "Combat")
     if DEBUG then print(("[UnitSounds] %s %s -> %s"):format(Actor:GetName(), entry[1], tostring(ok))) end
 end
 

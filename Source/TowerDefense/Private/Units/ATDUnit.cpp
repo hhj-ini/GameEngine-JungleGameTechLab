@@ -6,6 +6,8 @@
 
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/FNavMeshMovementProvider.h"
+#include "TowerDefense/Units/FFlyingMovementProvider.h"
+#include "TowerDefense/Fog/AFogOfWar.h"
 #include "TowerDefense/Units/UAvoidanceDebugComponent.h"
 #include "TowerDefense/Units/UFormationDebugComponent.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
@@ -375,8 +377,12 @@ namespace TowerDefense {
 
         // 유닛은 지형과 부딪히지 않고 NavMesh 위를 걷습니다. 길찾기 지도(NavMesh)와 실제 걷기가 같은 땅을 보므로,
         // 지도는 "0.3m 턱을 넘을 수 있다"는데 몸은 벽으로 막혀 경사로 옆에서 끼던 문제가 없어집니다(RTS 방식).
+        // 공중 유닛은 NavMesh에 붙이지 않습니다(NavWalking은 매 프레임 발을 NavMesh로 내립니다). 이동 방식이 위치를 직접 옮기므로 이동 모드는 끕니다.
         if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
-            Movement->SetMovementMode(Engine::EMovementMode::NavWalking);
+            Movement->SetMovementMode(mIsAirUnit ? Engine::EMovementMode::None : Engine::EMovementMode::NavWalking);
+        }
+        if (mIsAirUnit) {
+            mMovementProvider = &TowerDefense::FFlyingMovementProvider::Get();
         }
         CreateStateText(); // 머리 위 상태 글자는 기본으로 숨겨 두고 H 키로 켭니다.
 
@@ -487,6 +493,7 @@ namespace TowerDefense {
             mChargeRemaining -= Step;
             SetActorLocation(GetActorLocation() + mChargeVelocity * Step);
         }
+        UpdateFlightAltitude(DeltaTime);
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
         if (IsQuestionStunned()) {
@@ -516,7 +523,7 @@ namespace TowerDefense {
             mDebugAttackMoveTimer += DeltaTime;
             if (mDebugAttackMoveTimer >= mDebugAttackMoveInterval) {
                 mDebugAttackMoveTimer = std::fmod(mDebugAttackMoveTimer, mDebugAttackMoveInterval);
-                if (mState == TowerDefense::EUnitState::Idle || mState == EUnitState::Move || GetValidTarget() == nullptr) {
+                if (mState == EUnitState::Idle || mState == EUnitState::Move || (!mOneShotPlaying && GetValidTarget() == nullptr)) {
                     TowerDefense::FUnitCommand Command{};
                     Command.Type = TowerDefense::ECommandType::AttackMove;
                     Command.Location = mDebugMoveGoal;
@@ -604,6 +611,11 @@ namespace TowerDefense {
             AvoidanceDebug->ClearAvoiding();
         }
 
+        // 공중 유닛은 지상 유닛과 겹쳐도 비켜 주거나 밀지 않습니다.
+        if (mIsAirUnit) {
+            return;
+        }
+
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
             const Core::FScopedStatTimer Timer{gStatAvoidance};
             ApplyAvoidance(DeltaTime);
@@ -636,7 +648,7 @@ namespace TowerDefense {
         FVector Push{};
 
         for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
-            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
+            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->mIsAirUnit || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
             }
@@ -762,7 +774,7 @@ namespace TowerDefense {
         const TowerDefense::ATDUnit* YieldTo{};
 
         for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
-            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
+            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->mIsAirUnit || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
             }
@@ -849,7 +861,7 @@ namespace TowerDefense {
         float Soonest{-1.0f};
 
         for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
-            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
+            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->mIsAirUnit || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
             }
@@ -1115,7 +1127,32 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::SetMovementProvider(TowerDefense::IMovementProvider* Provider) {
-        mMovementProvider = Provider;
+        // 공중 유닛은 웨이브나 연출이 NavMesh·흐름장 방식을 지정해도 항상 날아서 움직입니다.
+        mMovementProvider = mIsAirUnit ? &TowerDefense::FFlyingMovementProvider::Get() : Provider;
+    }
+
+    void TowerDefense::ATDUnit::UpdateFlightAltitude(float DeltaTime) {
+        if (!mIsAirUnit || mState == TowerDefense::EUnitState::Dead || DeltaTime <= 0.0f) {
+            return;
+        }
+
+        const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
+        const TowerDefense::AFogOfWar* Fog{GameMode != nullptr ? GameMode->GetFogOfWar() : nullptr};
+        const FVector Location{GetActorLocation()};
+        float Ground{};
+
+        if (Fog == nullptr || !Fog->GetGroundHeight(Location.x, Location.y, Ground)) {
+            return;
+        }
+
+        // 액터 위치는 캡슐 중심이라 발 높이에 반 높이를 더합니다. 예: 지면 7.8 + 떠 있는 높이 3.0 + 반 높이 0.9 = 11.7.
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+        const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 0.0f};
+        const float Step{std::clamp(Ground + mFlightHeight + HalfHeight - Location.z, -mFlightClimbSpeed * DeltaTime, mFlightClimbSpeed * DeltaTime)};
+
+        if (std::abs(Step) > 0.0001f) {
+            SetActorLocation(Location + FVector{0.0f, 0.0f, Step});
+        }
     }
 
     Engine::UPathFollowingComponent* TowerDefense::ATDUnit::GetPathFollowing() const {
@@ -1973,7 +2010,11 @@ namespace TowerDefense {
         Engine::AActor* Target{GetValidTarget()};
 
         if (Target == nullptr) {
-            // 목표가 죽으면 근처의 다음 적부터 찾고, 없을 때만 원래 걸음(AttackMove)이나 Idle로 돌아갑니다.
+            // 목표를 잃어도 진행 중인 공격·시전을 끝내고 다음 목표를 찾습니다.
+            if (mOneShotPlaying) {
+                return;
+            }
+
             mTarget = {};
 
             if (!TryAcquireTarget()) {

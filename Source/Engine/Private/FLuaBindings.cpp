@@ -1006,6 +1006,7 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         if (Name == "Reply") return Engine::ESoundKind::Reply;
         if (Name == "Warning") return Engine::ESoundKind::Warning;
         if (Name == "Combat") return Engine::ESoundKind::Combat;
+        if (Name == "AttackCue") return Engine::ESoundKind::AttackCue;
         if (Name == "Death") return Engine::ESoundKind::Death;
         if (Name == "Alert") return Engine::ESoundKind::Alert;
         if (Name == "Loop") return Engine::ESoundKind::Loop;

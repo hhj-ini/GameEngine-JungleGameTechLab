@@ -59,7 +59,7 @@ namespace TowerDefense {
 
         // 첫 화면부터 목표 밝기로 시작해 어둡게 번지는 장면이 보이지 않게 합니다.
         for (Index_t Index{}; Index < mLevels.size(); ++Index) {
-            mLevels[Index] = mVisibleCells[Index] != 0 ? 1.0f : mExploredCells[Index] != 0 ? 0.5f : 0.0f;
+            mLevels[Index] = GetTargetLevel(Index);
         }
 
         BlendMask(0.0f);
@@ -160,6 +160,9 @@ namespace TowerDefense {
 
         mVisibleCells.assign(CellCount, 0);
         mExploredCells.assign(CellCount, 0);
+        mVisibility.assign(CellCount, 0.0f);
+        mExploredAmount.assign(CellCount, mStartExplored ? 0.5f : 0.0f);
+        mBlurScratch.assign(CellCount, 0.0f);
         mLevels.assign(CellCount, 0.0f);
         mPixels.assign(CellCount * 4u, 0);
         mMask = CoreUObject::NewObject<Asset::UTexture2D>();
@@ -204,7 +207,7 @@ namespace TowerDefense {
             UpdateVision();
 
             for (Index_t Index{}; Index < mLevels.size(); ++Index) {
-                mLevels[Index] = mVisibleCells[Index] != 0 ? 1.0f : mExploredCells[Index] != 0 ? 0.5f : 0.0f;
+                mLevels[Index] = GetTargetLevel(Index);
             }
 
             BlendMask(0.0f);
@@ -212,6 +215,22 @@ namespace TowerDefense {
             UpdateEnemyVisibility();
             mTimer = 0.0f;
         }
+    }
+
+    bool TowerDefense::AFogOfWar::GetGroundHeight(float X, float Y, float& Height) const {
+        if (mCellHeights.empty()) {
+            return false;
+        }
+
+        const Int32 Cell{GetCellIndex(X, Y)};
+
+        if (Cell < 0) {
+            return false;
+        }
+
+        Height = mCellHeights[Cell];
+
+        return true;
     }
 
     float TowerDefense::AFogOfWar::GetLevelAt(float X, float Y) const {
@@ -261,7 +280,7 @@ namespace TowerDefense {
         }
     }
 
-    void TowerDefense::AFogOfWar::StampVision(const FVector& Position, float Radius) {
+    void TowerDefense::AFogOfWar::StampVision(const FVector& Position, float Radius, bool IgnoreHeight) {
         const Int32 Center{GetCellIndex(Position.x, Position.y)};
 
         if (Center < 0 || Radius <= 0.0f) {
@@ -279,23 +298,28 @@ namespace TowerDefense {
                 const float DeltaX{static_cast<float>(X - CenterX) * mCellSize};
                 const float DeltaY{static_cast<float>(Y - CenterY) * mCellSize};
                 const Int32 Cell{Y * mWidth + X};
+                const float DistanceSquared{DeltaX * DeltaX + DeltaY * DeltaY};
 
-                if (DeltaX * DeltaX + DeltaY * DeltaY > RadiusSquared) {
+                if (DistanceSquared > RadiusSquared) {
                     continue;
                 }
+
+                // 반경 가장자리 Softness(m) 구간에서 1에서 0으로 부드럽게 줄어듭니다.
+                const float Edge{(Radius - std::sqrt(DistanceSquared)) / std::max(mEdgeSoftness, 0.01f)};
+                const float Coverage{Edge >= 1.0f ? 1.0f : Edge * Edge * (3.0f - 2.0f * Edge)};
 
                 // 자기 발밑과 바로 옆 칸은 언덕 가장자리에서도 항상 보입니다.
                 const bool Adjacent{std::abs(X - CenterX) <= 1 && std::abs(Y - CenterY) <= 1};
 
-                if (Adjacent || mCellHeights[Cell] <= ViewerHeight) {
-                    mVisibleCells[Cell] = 1;
+                if (IgnoreHeight || Adjacent || mCellHeights[Cell] <= ViewerHeight) {
+                    mVisibility[Cell] = std::max(mVisibility[Cell], Adjacent ? 1.0f : Coverage);
                 }
             }
         }
     }
 
     void TowerDefense::AFogOfWar::UpdateVision() {
-        std::fill(mVisibleCells.begin(), mVisibleCells.end(), static_cast<Uint8>(0));
+        std::fill(mVisibility.begin(), mVisibility.end(), 0.0f);
 
         const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(this)};
 
@@ -313,20 +337,31 @@ namespace TowerDefense {
                 }
 
                 float Sight{mUnitSight};
+                bool Air{};
 
                 if (CoreUObject::Cast<TowerDefense::ATDBase>(Owner) != nullptr) {
                     Sight = mBaseSight;
                 } else if (CoreUObject::Cast<TowerDefense::ATDTower>(Owner) != nullptr) {
                     Sight = mTowerSight;
-                } else if (const auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(Owner)}; Unit != nullptr && Unit->IsSpawnTemplate()) {
-                    continue;
+                } else if (const auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(Owner)}; Unit != nullptr) {
+                    if (Unit->IsSpawnTemplate()) {
+                        continue;
+                    }
+
+                    // 공중 유닛은 높은 지대 너머까지 봅니다.
+                    Air = Unit->IsAirUnit();
                 }
 
-                StampVision(Owner->GetActorLocation(), Sight);
+                StampVision(Owner->GetActorLocation(), Sight, Air);
             }
         }
 
-        for (Index_t Index{}; Index < mVisibleCells.size(); ++Index) {
+        // 게임 규칙(적 숨김, 조준)은 가림 정도가 절반을 넘는 셀만 보이는 곳으로 칩니다.
+        for (Index_t Index{}; Index < mVisibility.size(); ++Index) {
+            const float Seen{mVisibility[Index]};
+            mVisibleCells[Index] = Seen >= 0.5f ? 1 : 0;
+            mExploredAmount[Index] = std::max(mExploredAmount[Index], Seen * 0.5f);
+
             if (mVisibleCells[Index] != 0) {
                 mExploredCells[Index] = 1;
             }
@@ -414,12 +449,17 @@ namespace TowerDefense {
         }
     }
 
+    float TowerDefense::AFogOfWar::GetTargetLevel(Index_t Index) const {
+        // 지나간 자리의 기억(최대 0.5)에 지금 보이는 정도의 절반을 더해, 못 본 곳 0, 기억 0.5, 시야 한가운데 1로 이어집니다.
+        return std::min(mExploredAmount[Index] + 0.5f * mVisibility[Index], 1.0f);
+    }
+
     bool TowerDefense::AFogOfWar::BlendMask(float DeltaTime) {
         const float Step{std::max(mFadeSpeed, 0.01f) * DeltaTime};
         bool Changed{DeltaTime <= 0.0f};
 
         for (Index_t Index{}; Index < mLevels.size(); ++Index) {
-            const float Target{mVisibleCells[Index] != 0 ? 1.0f : mExploredCells[Index] != 0 ? 0.5f : 0.0f};
+            const float Target{GetTargetLevel(Index)};
             float& Level{mLevels[Index]};
 
             if (Level == Target) {
@@ -434,9 +474,28 @@ namespace TowerDefense {
             return false;
         }
 
-        for (Index_t Index{}; Index < mLevels.size(); ++Index) {
-            mPixels[Index * 4u] = static_cast<Uint8>(std::clamp(mLevels[Index], 0.0f, 1.0f) * 255.0f + 0.5f);
-            mPixels[Index * 4u + 3u] = 255;
+        // 지형 단차나 시야 경계의 계단을 없애려고 [1 2 1] 필터를 가로·세로로 한 번씩 적용합니다.
+        const Int32 LastX{mWidth - 1};
+        const Int32 LastY{mHeight - 1};
+
+        for (Int32 Y{}; Y < mHeight; ++Y) {
+            const Index_t Row{static_cast<Index_t>(Y) * mWidth};
+
+            for (Int32 X{}; X < mWidth; ++X) {
+                mBlurScratch[Row + X] = (mLevels[Row + std::max(X - 1, 0)] + 2.0f * mLevels[Row + X] + mLevels[Row + std::min(X + 1, LastX)]) * 0.25f;
+            }
+        }
+
+        for (Int32 Y{}; Y < mHeight; ++Y) {
+            const Index_t Row{static_cast<Index_t>(Y) * mWidth};
+            const Index_t Above{static_cast<Index_t>(std::max(Y - 1, 0)) * mWidth};
+            const Index_t Below{static_cast<Index_t>(std::min(Y + 1, LastY)) * mWidth};
+
+            for (Int32 X{}; X < mWidth; ++X) {
+                const float Smooth{(mBlurScratch[Above + X] + 2.0f * mBlurScratch[Row + X] + mBlurScratch[Below + X]) * 0.25f};
+                mPixels[(Row + X) * 4u] = static_cast<Uint8>(std::clamp(Smooth, 0.0f, 1.0f) * 255.0f + 0.5f);
+                mPixels[(Row + X) * 4u + 3u] = 255;
+            }
         }
 
         ++mRevision;

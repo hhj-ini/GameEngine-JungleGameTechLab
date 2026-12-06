@@ -68,6 +68,15 @@ namespace TowerDefense {
         float GetLevelAt(float X, float Y) const;
 
         /**
+         * @brief 월드 XY 아래 지형의 높이(m)를 돌려줍니다. 시작할 때 지형 타일에서 만든 격자 값이며, 안개를 꺼 두어도 읽을 수 있습니다.
+         * @param[in] X 월드 X(m)입니다.
+         * @param[in] Y 월드 Y(m)입니다.
+         * @param[out] Height 지형 높이를 받습니다.
+         * @return 격자 안이면 true, 격자가 없거나 밖이면 false입니다.
+         */
+        bool GetGroundHeight(float X, float Y, float& Height) const;
+
+        /**
          * @brief 월드 위치가 지금 아군의 시야 안인지 반환합니다. 안개가 꺼져 있으면 항상 true입니다.
          */
         bool IsPositionVisible(const FVector& Position) const;
@@ -92,13 +101,17 @@ namespace TowerDefense {
          * @brief 시야 한 곳을 격자에 찍습니다. 같거나 낮은 지대(허용 오차 내)만 보입니다.
          * @param[in] Position 시야의 중심 월드 위치입니다.
          * @param[in] Radius 시야 반경(m)입니다.
+         * @param[in] IgnoreHeight true면 지대 높이와 무관하게 반경 안을 모두 봅니다. 공중 유닛이 씁니다.
          */
-        void StampVision(const FVector& Position, float Radius);
+        void StampVision(const FVector& Position, float Radius, bool IgnoreHeight);
 
         /**
          * @brief 시야 안의 적을 보이게, 밖의 적을 숨깁니다.
          */
         void UpdateEnemyVisibility();
+
+        /** @brief 한 셀의 목표 밝기(0, 0.5, 1 사이의 연속값)입니다. */
+        float GetTargetLevel(Index_t Index) const;
 
         /**
          * @brief 목표 밝기로 마스크를 다가가게 하고 텍스처 픽셀에 씁니다.
@@ -119,9 +132,20 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Fog")
         float mUpdateInterval{0.1f};
 
-        /** @brief 격자 한 칸의 크기(m)입니다. 작을수록 부드럽지만 계산이 늘어납니다. */
+        /** @brief 격자 한 칸의 크기(m)입니다. 작을수록 부드럽지만 계산이 늘어납니다. 1m에서 맵 하나가 약 6만 칸입니다. */
         UPROPERTY(Edit, Serialize, Category = "Fog")
-        float mCellSize{2.0f};
+        float mCellSize{1.0f};
+
+        /**
+         * @brief 켜면 시작부터 모든 곳이 "탐색은 했지만 지금은 안 보임"(반안개)으로 보입니다. 끄면 못 본 곳이 완전히 검습니다.
+         * @details 적 건물과 적 유닛은 이 값과 무관하게 직접 시야에 들어와야 보입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Look")
+        bool mStartExplored{true};
+
+        /** @brief 시야 가장자리가 투명해지는 폭(m)입니다. 클수록 경계가 부드럽습니다. 반경 안쪽으로 이만큼에 걸쳐 흐려집니다. */
+        UPROPERTY(Edit, Serialize, Category = "Look")
+        float mEdgeSoftness{4.0f};
 
         /** @brief 아군 유닛의 시야 반경(m)입니다. */
         UPROPERTY(Edit, Serialize, Category = "Vision")
@@ -185,6 +209,15 @@ namespace TowerDefense {
 
         /** @brief 이번 계산에서 보이는 셀입니다. */
         Core::TArray<Uint8> mVisibleCells{};
+
+        /** @brief 셀마다 시야 가장자리를 부드럽게 만든 가림 정도(0~1)입니다. 1이면 시야 한가운데입니다. */
+        Core::TArray<float> mVisibility{};
+
+        /** @brief 지금까지 본 가장 밝은 정도의 절반입니다(0~0.5). 시야가 지나간 자리의 어두운 기억입니다. */
+        Core::TArray<float> mExploredAmount{};
+
+        /** @brief 화면에 쓰기 전에 가장자리를 한 번 더 흐리는 임시 버퍼입니다. */
+        Core::TArray<float> mBlurScratch{};
 
         /** @brief 한 번이라도 본 셀입니다. */
         Core::TArray<Uint8> mExploredCells{};

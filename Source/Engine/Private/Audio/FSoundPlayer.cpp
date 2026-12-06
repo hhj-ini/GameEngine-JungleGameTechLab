@@ -310,6 +310,7 @@ namespace Engine {
         case ESoundKind::Reply:   return {85,  1, true,  ESoundKind::Voice,   1.0f};
         case ESoundKind::Voice:   return {80,  1, false, ESoundKind::Voice,   1.0f};
         case ESoundKind::UI:      return {70,  4, false, ESoundKind::UI,      1.0f};
+        case ESoundKind::AttackCue: return {55, 3, false, ESoundKind::AttackCue, 0.0f};
         case ESoundKind::Death:   return {50,  4, false, ESoundKind::Death,   0.0f};
         case ESoundKind::Combat:  return {40,  6, false, ESoundKind::Combat,  0.0f};
         case ESoundKind::Loop:    return {20,  1, false, ESoundKind::Loop,    1.0f};
