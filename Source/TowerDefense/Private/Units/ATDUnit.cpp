@@ -2070,6 +2070,37 @@ namespace TowerDefense {
         UpdateMount();
     }
 
+    namespace {
+        // 뼈에 절반 넘게 붙은 정점 중 지금 자세에서 가장 높은 점의 월드 높이. 못 구하면 Fallback.
+        // 정점(바인드 자세) → 역바인드로 뼈 기준 → 지금 뼈 월드로. 예: 말 등 정점 300개 중 최고 1.62m.
+        float GetBoneTopZ(Engine::USkeletalMeshComponent* Mesh, const Core::FString& BoneName, float Fallback) {
+            const Int32 BoneIndex{static_cast<Int32>(Mesh->GetBoneIndex(BoneName))};
+            const Asset::USkeletalMesh* MeshAsset{Mesh->GetSkeletalMesh()};
+            const Asset::USkeleton* Skeleton{Mesh->GetSkeleton()};
+            FTransform Bone{};
+            if (MeshAsset == nullptr || Skeleton == nullptr || BoneIndex < 0 || BoneIndex >= static_cast<Int32>(Skeleton->GetInverseBindPoses().size())
+                || !Mesh->GetBoneWorldTransform(BoneIndex, Bone)) {
+                return Fallback;
+            }
+            const FMatrix BoneWorld{Bone.ToMatrix()};
+            const FMatrix& InverseBind{Skeleton->GetInverseBindPoses()[BoneIndex]};
+            const auto& Positions{MeshAsset->GetMeshData().GetPositions()};
+            const auto& Weights{MeshAsset->GetSkinWeights()};
+            float Top{Fallback};
+            for (size_t Vertex{}; Vertex < Positions.size() && Vertex < Weights.size(); ++Vertex) {
+                for (size_t Slot{}; Slot < Asset::FMeshImportSkinWeight::MaxInfluences; ++Slot) {
+                    if (static_cast<Int32>(Weights[Vertex].GetBoneIndices()[Slot]) == BoneIndex && Weights[Vertex].GetWeights()[Slot] > 0.5f) {
+                        FTransform World{};
+                        if ((FTransform{InverseBind.TransformPosition(Positions[Vertex]), FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneWorld).TryGetTransform(World)) {
+                            Top = std::max(Top, World.mLocation.z);
+                        }
+                    }
+                }
+            }
+            return Top;
+        }
+    }
+
     void ATDUnit::UpdateMount() {
         Engine::UWorld* World{GetWorld()};
         Engine::USkeletalMeshComponent* Rider{GetMesh()};
@@ -2116,9 +2147,13 @@ namespace TowerDefense {
                 && Rider->GetBoneWorldTransform(Rider->GetBoneIndex(mMountRiderBone), Hip)};
             if (Found || ++mMountSeatTries > 30) {
                 mMountSeated = true;
-                const float Lift{Found ? Seat.mLocation.z - Hip.mLocation.z + mMountSeatUp : 1.0f};
+                // 등뼈(torso)는 몸통 한가운데라 그 높이에 맞추면 엉덩이가 몸통 속에 묻힙니다. 등뼈에 붙은 정점 중 가장 높은 점(등 윗면)을 씁니다.
+                // 예: 등뼈 1.1m, 등 윗면 1.6m, 다리뼈 0.7m → 1.6 − 0.7 = 0.9m 올림.
+                const float BackTop{Found ? GetBoneTopZ(MountMesh, mMountSeatBone, Seat.mLocation.z) : 0.0f};
+                const float Lift{Found ? BackTop - Hip.mLocation.z + mMountSeatUp : 1.0f};
                 Rider->MoveComponent(FVector{0.0f, 0.0f, Lift}, false);
-                UE_LOG(LogTemp, Log, "[Mount] {}: seat {}, rider lifted {:.2f}m", GetName(), Found ? "found" : "not found", Lift);
+                UE_LOG(LogTemp, Log, "[Mount] {}: seat {}, torso {:.2f}m back top {:.2f}m hip {:.2f}m foot {:.2f}m, rider lifted {:.2f}m", GetName(), Found ? "found" : "not found",
+                    Seat.mLocation.z, BackTop, Hip.mLocation.z, GetFootLocation().z, Lift);
             }
         }
 
