@@ -88,6 +88,13 @@ namespace TowerDefense {
         };
         FFighterBanner mAllyBanner{}, mEnemyBanner{};
         CoreUObject::TObjectRef<UProductionComponent> mBannerProduction{};
+        std::shared_ptr<Asset::UTexture2D> mCommandRing{};
+        void DrawOrderMarkers(Engine::FWidgetDrawList& List, const Engine::FSceneView& View) const;
+        bool SetOrderFeedback(const FVector4& Value);
+        // XYZ는 클릭한 지면, W는 이동(1), 공격 이동(-1), 취소(0).
+        UPROPERTY(Transient, Setter = SetOrderFeedback, Meta = (LuaWritable = "true"))
+        FVector4 mOrderFeedback{};
+        float mOrderFeedbackStart{};
         void OnAllyProduced(Engine::AActor* Unit);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
         static const char* FindCombatPortrait(const Engine::AActor& Actor);

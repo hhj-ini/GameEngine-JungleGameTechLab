@@ -1,6 +1,4 @@
-local moveMarker, attackMarker
-local markerDuration = 0.30
-local markerRemaining = 0
+local attackMarker
 local focusByUnit = {}
 local visibleMarkers, freeMarkers = {}, {}
 local hoverMarker, hoverTargetID
@@ -10,14 +8,13 @@ local function isLivingEnemy(health)
     return health and health:IsValid() and health:GetProperty("LivingEnemy")
 end
 
-local function showMoveMarker(position)
-    if moveMarker and moveMarker:IsValid() then
-        local pose = moveMarker:GetActorTransform()
-        pose.Location = position
-        pose.Scale = Vector.new(1, 1, 1)
-        moveMarker:SetActorTransform(pose)
-        moveMarker:SetVisible(true)
-        markerRemaining = markerDuration
+local function showOrderFeedback(point, attackMove)
+    local hud = World.GetHUD()
+    if not hud then return end
+    if point then
+        hud:SetVector4Property("OrderFeedback", point.x, point.y, point.z, attackMove and -1 or 1)
+    else
+        hud:SetVector4Property("OrderFeedback", 0, 0, 0, 0)
     end
 end
 
@@ -382,13 +379,10 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
     end
     if issued > 0 then
         if kind == "Attack" then
-            if moveMarker and moveMarker:IsValid() then
-                moveMarker:SetVisible(false)
-            end
-            markerRemaining = 0
+            showOrderFeedback(nil)
             reportOrder("집중 공격", issued, target)
         else
-            showMoveMarker(target)
+            showOrderFeedback(target, attackMove)
             reportOrder(attackMove and "공격 이동" or "이동", issued, nil, not attackMove and pickMoveSound(selected))
         end
     end
@@ -479,10 +473,7 @@ local function handleTargeting(selected, command)
             World.BattlefieldHUD.traceOrder(selected, command == "Stop" and "정지 버튼" or "S 키", "정지", issued)
         end
         if issued > 0 then
-            if moveMarker and moveMarker:IsValid() then
-                moveMarker:SetVisible(false)
-            end
-            markerRemaining = 0
+            showOrderFeedback(nil)
             reportOrder("정지", issued)
         end
         return true
@@ -544,7 +535,6 @@ local function handleTargeting(selected, command)
 end
 
 function BeginPlay()
-    moveMarker = World.FindActor("Move Marker")
     attackMarker = World.FindActor("Attack Marker")
     if attackMarker then
         table.insert(freeMarkers, attackMarker)
@@ -570,23 +560,6 @@ function Tick(dt)
         toggleStateText()
     end
     updateHoverMarker()
-    if markerRemaining <= 0 or not moveMarker or not moveMarker:IsValid() then
-        return
-    end
-    if World.BattlefieldHUD and World.BattlefieldHUD.isLocked() then
-        markerRemaining = 0
-    else
-        markerRemaining = math.max(0, markerRemaining - dt)
-    end
-    if markerRemaining == 0 then
-        moveMarker:SetVisible(false)
-        return
-    end
-
-    local scale = 0.35 + 0.65 * markerRemaining / markerDuration
-    local pose = moveMarker:GetActorTransform()
-    pose.Scale = Vector.new(scale, scale, 1)
-    moveMarker:SetActorTransform(pose)
 end
 
 function EndPlay()
@@ -606,8 +579,5 @@ function EndPlay()
                 World.DestroyActor(marker)
             end
         end
-    end
-    if moveMarker and moveMarker:IsValid() then
-        moveMarker:SetVisible(false)
     end
 end

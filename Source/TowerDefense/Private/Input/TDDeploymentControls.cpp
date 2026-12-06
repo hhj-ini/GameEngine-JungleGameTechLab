@@ -29,7 +29,7 @@ namespace TowerDefense {
         const auto* Base{Mode ? Mode->GetBase(ETeam::Ally) : nullptr};
         const float Z{mPlacementHint.w != 0 ? mPlacementHint.z : (Base ? Base->GetOwner()->GetActorLocation().z : mMinimapGroundZ)};
         const Engine::FWidgetRect Clip{0,0,View.mSize.x,View.mSize.y};
-        const FVector4 Border{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.95f};
+        const FVector4 Border{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.52f};
         const auto Line = [&](float X0, float Y0, float X1, float Y1, const FVector4& Color, float Width) {
             FVector2 A, B;
             if (Core::Math::Project({X0,Y0,Z + 0.06f}, View.mViewProjection, View.mSize, A)
@@ -47,26 +47,36 @@ namespace TowerDefense {
         const float Right{Left + Width}, Top{Bottom + Width};
         const float MinX{std::max(Zone.x,Left - Size * 2)}, MaxX{std::min(Zone.z,Right + Size * 2)};
         const float MinY{std::max(Zone.y,Bottom - Size * 2)}, MaxY{std::min(Zone.w,Top + Size * 2)};
-        const FVector4 Grid{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.50f};
+        const FVector4 Grid{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.27f};
         if (MinX < MaxX && MinY < MaxY) {
             for (float X{MinX}; X <= MaxX; X += Size) Line(X,MinY,X,MaxY,Grid,1);
             for (float Y{MinY}; Y <= MaxY; Y += Size) Line(MinX,Y,MaxX,Y,Grid,1);
         }
-        if (mPlacementHint.w < 0) {
-            Line(Left,Bottom,Right,Top,HUDPalette::Alert,3);
-            Line(Left,Top,Right,Bottom,HUDPalette::Alert,3);
-            for (float T{Size * 0.25f}; T < Width; T += Size * 0.25f) {
-                Line(Left,Bottom + T,Right - T,Top,HUDPalette::Alert,1);
-                Line(Left + T,Bottom,Right,Top - T,HUDPalette::Alert,1);
+        const bool blocked = mPlacementHint.w < 0;
+        const auto& accent = blocked ? HUDPalette::Alert : HUDPalette::MintHover;
+        const float arm = Width * .27f;
+        for (float sx : {-1.f, 1.f}) {
+            for (float sy : {-1.f, 1.f}) {
+                const float x = sx > 0 ? Left : Right, y = sy > 0 ? Bottom : Top;
+                Line(x, y, x + sx * arm, y, accent, 3);
+                Line(x, y, x, y + sy * arm, accent, 3);
             }
-        } else {
-            const float CX{mPlacementHint.x}, CY{mPlacementHint.y};
-            Line(Left,Bottom,Right,Bottom,Border,2);
-            Line(Right,Bottom,Right,Top,Border,2);
-            Line(Right,Top,Left,Top,Border,2);
-            Line(Left,Top,Left,Bottom,Border,2);
-            Line(CX - Width * 0.25f,CY,CX - Width * 0.10f,CY - Width * 0.15f,HUDPalette::Mint,2);
-            Line(CX - Width * 0.10f,CY - Width * 0.15f,CX + Width * 0.25f,CY + Width * 0.18f,HUDPalette::Mint,2);
+        }
+        // 미리보기와 색이 겹쳐도 기호가 읽히도록 화면 좌표에서 외곽선부터 그린다.
+        FVector2 center{};
+        if (!Core::Math::Project({mPlacementHint.x, mPlacementHint.y, Z + .06f}, View.mViewProjection, View.mSize, center))
+            return;
+        for (bool shadow : {true, false}) {
+            const float stroke = shadow ? 4.4f : 2.5f;
+            const auto color = shadow ? FVector4{.035f, .068f, .075f, .86f} : accent;
+            if (blocked) {
+                DrawList.AddLine(center - FVector2{6, 6}, center + FVector2{6, 6}, stroke, Clip, color, -2);
+                DrawList.AddLine(center - FVector2{6, -6}, center + FVector2{6, -6}, stroke, Clip, color, -2);
+            } else {
+                const auto joint = center + FVector2{-2, 5};
+                DrawList.AddLine(center + FVector2{-7, 0}, joint, stroke, Clip, color, -2);
+                DrawList.AddLine(joint, center + FVector2{8, -5}, stroke, Clip, color, -2);
+            }
         }
     }
 
@@ -145,11 +155,13 @@ namespace TowerDefense {
         const Int32 Gold{Mode ? Mode->GetGold() : 0};
         if (ShowRoster != mRosterVisible) {
             // 생산 목록은 오른쪽 3열을 그대로 쓴다.
-            for (const auto* Name : {"CommandSlot10", "CommandSlot11", "CommandSlot12"})
+            for (const auto* Name : {"CommandSlot10", "CommandSlot11", "CommandSlot12", "BuffBuildSlot"})
                 ShowDecoration(Name, !ShowRoster);
+            for (const auto* Name : {"CommandSlot6", "CommandSlot9"})
+                ShowDecoration(Name, ShowRoster);
             if (auto* Deck{mCommandDeck.Get()}) {
                 const auto& Anchor{Deck->GetAnchorData()};
-                Deck->SetOffsets(Anchor.mOffsetLeft, Anchor.mOffsetTop, ShowRoster ? 180.f : 238.f, Anchor.mOffsetBottom);
+                Deck->SetOffsets(Anchor.mOffsetLeft, Anchor.mOffsetTop, ShowRoster ? 214.f : 283.f, Anchor.mOffsetBottom);
                 mArmyLayoutCount = static_cast<size_t>(-1);
             }
         }

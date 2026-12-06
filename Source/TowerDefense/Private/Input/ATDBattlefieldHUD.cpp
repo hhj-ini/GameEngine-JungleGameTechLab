@@ -56,6 +56,32 @@ namespace TowerDefense {
         constexpr float ArmyInset{12.f};
         constexpr float TierLabelWidth{52.f};
 
+        // 한 번 만든 무채색 마스크를 명령과 미니맵이 공유한다. 선분마다 그리기 호출을 내지 않는다.
+        std::shared_ptr<Asset::UTexture2D> MakeCommandRing() {
+            constexpr int side = 96;
+            Core::TArray<Uint8> pixels(side * side * 4);
+            for (int y = 0; y < side; ++y) {
+                for (int x = 0; x < side; ++x) {
+                    const float u = std::abs(x + .5f - side / 2.f);
+                    const float v = std::abs(y + .5f - side / 2.f);
+                    const float radius = std::sqrt(u * u + v * v);
+                    // 대각선 네 곳을 끊고 안쪽에 짧은 눈금을 둔다. 얇은 음영은 밝은 모래에서도 남는다.
+                    const float arc = std::max(std::abs(radius - 40.f) - 2.6f, 3.5f - std::abs(u - v));
+                    const float tick = std::max(std::min(u, v) - 2.3f, std::abs(std::max(u, v) - 33.f) - 5.f);
+                    const float d = std::min(arc, tick);
+                    const auto ink = static_cast<Uint8>(255 * std::clamp(.55f - d * .48f, .045f, 1.f));
+                    const auto alpha = static_cast<Uint8>(255 * std::clamp(1.f - std::max(0.f, d) * .37f, 0.f, 1.f));
+                    const int offset = (y * side + x) * 4;
+                    pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = ink;
+                    pixels[offset + 3] = alpha;
+                }
+            }
+            auto ring = CoreUObject::NewObject<Asset::UTexture2D>();
+            if (!ring || !ring->SetPixels(side, side, Asset::ETextureFormat::RGBA8, std::move(pixels))) return {};
+            ring->SetSRGB(false);
+            return ring;
+        }
+
         void DrawChevron(Engine::FWidgetDrawList& list, const Engine::FWidgetRect& clip, FVector2 tip,
                          float width, const FVector4& color, int layer) {
             // 양수는 지면을, 음수는 상승 효과를 가리킨다.
@@ -112,6 +138,7 @@ namespace TowerDefense {
             LayoutView.mSize = LayoutSize;
             DrawDeploymentGrid(OutDrawList, LayoutView);
             DrawCombatantHUD(OutDrawList, LayoutView);
+            DrawOrderMarkers(OutDrawList, LayoutView);
             DrawMinimap(OutDrawList, LayoutView);
             DrawPointerHint(OutDrawList, LayoutView);
         }
@@ -137,14 +164,20 @@ namespace TowerDefense {
             return;
         }
 
-        constexpr float Thickness{2.0f};
-        const FVector4 Edge{HUDPalette::Mint};
-        OutDrawList.AddSolidRect({X, Y, Width, Height}, {HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.17f}, -1);
-        const float Horizontal{std::min(Thickness, Height)}, Vertical{std::min(Thickness, Width)};
-        OutDrawList.AddSolidRect({X, Y, Width, Horizontal}, Edge, -1);
-        OutDrawList.AddSolidRect({X, Y + Height - Horizontal, Width, Horizontal}, Edge, -1);
-        OutDrawList.AddSolidRect({X, Y, Vertical, Height}, Edge, -1);
-        OutDrawList.AddSolidRect({X + Width - Vertical, Y, Vertical, Height}, Edge, -1);
+        const Engine::FWidgetRect box{X, Y, Width, Height};
+        OutDrawList.AddSolidRect(box, {.02f, .82f, .51f, .09f}, -1);
+        const float length = std::min({12.f, Width * .4f, Height * .4f});
+        for (float sx : {-1.f, 1.f}) {
+            const float x = sx > 0 ? X : X + Width;
+            const float y = sx > 0 ? Y : Y + Height;
+            OutDrawList.AddLine({X, y}, {X + Width, y}, 2, box, HUDPalette::Mint, -1);
+            OutDrawList.AddLine({x, Y}, {x, Y + Height}, 2, box, HUDPalette::Mint, -1);
+            for (float sy : {-1.f, 1.f}) {
+                const FVector2 corner{x, sy > 0 ? Y : Y + Height};
+                OutDrawList.AddLine(corner, corner + FVector2{length * sx, 0}, 5, box, HUDPalette::MintHover, -1);
+                OutDrawList.AddLine(corner, corner + FVector2{0, length * sy}, 5, box, HUDPalette::MintHover, -1);
+            }
+        }
     }
 
     void ATDBattlefieldHUD::DrawCombatantHUD(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
@@ -351,7 +384,7 @@ namespace TowerDefense {
             }
         }
 
-        const float Width{Attack || Blocked ? 100.0f : 83.0f};
+        const float Width{Blocked || Attack ? 93.f : 66.f};
         constexpr float Height{24.0f};
         const float X{Anchor.x - Width * 0.5f}, Y{Anchor.y + (Placing ? 5.f : 14.f)};
         if (X < 0 || Y < 0 || X + Width > View.mSize.x || Y + Height > View.mSize.y
@@ -360,21 +393,23 @@ namespace TowerDefense {
         }
 
         constexpr int Layer{-1};
-        const FVector4 Accent{Blocked ? HUDPalette::Alert : HUDPalette::Mint};
-        DrawList.AddSolidRect({X, Y, Width, Height}, {HUDPalette::Ink.x, HUDPalette::Ink.y, HUDPalette::Ink.z, 0.94f}, Layer);
+        const auto& accent = Blocked || (Attack && !Question) ? HUDPalette::Alert : HUDPalette::MintHover;
+        const Engine::FWidgetRect clip{X, Y, Width, Height};
+        DrawList.AddSolidRect(clip, {.045f, .061f, .078f, .93f}, Layer);
         if (Blocked) {
-            const Engine::FWidgetRect Clip{X, Y, Width, Height};
-            DrawList.AddLine({X + 9, Y + 7}, {X + 19, Y + 17}, 2, Clip, Accent, Layer);
-            DrawList.AddLine({X + 19, Y + 7}, {X + 9, Y + 17}, 2, Clip, Accent, Layer);
+            DrawList.AddLine({X + 9, Y + 7}, {X + 19, Y + 17}, 2, clip, accent, Layer);
+            DrawList.AddLine({X + 19, Y + 7}, {X + 9, Y + 17}, 2, clip, accent, Layer);
         } else {
-            // 마우스 윤곽 안에서 해당 버튼 쪽만 채웁니다.
-            DrawList.AddSolidRect({X + 8, Y + 4, 12, 16}, Accent, Layer);
-            DrawList.AddSolidRect({X + 9, Y + 5, 10, 14}, HUDPalette::Ink, Layer);
-            DrawList.AddSolidRect({X + (Attack && !Question ? 15 : 9), Y + 5, 4, 6}, Accent, Layer);
+            // 마우스에서 눌러야 할 쪽만 강조한다.
+            const float x = X + 14;
+            DrawList.AddLine({x, Y + 9}, {x, Y + 15}, 12, clip, HUDPalette::Key, Layer);
+            DrawList.AddLine({x, Y + 9}, {x, Y + 15}, 9, clip, HUDPalette::Ink, Layer);
+            const float key = x + (Attack && !Question ? 2.5f : -2.5f);
+            DrawList.AddLine({key, Y + 7}, {key, Y + 10}, 4, clip, accent, Layer);
         }
-        const char* Text{Placing ? (Blocked ? "BLOCKED" : "PLACE") : (Question ? CoachSkillName : Attack ? "ATTACK" : "SELECT")};
-        DrawList.AddText({X + 26, Y, Width - 30, Height}, Text, 14,
-            HUDPalette::Key, Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, Layer);
+        const char* text = Placing ? (Blocked ? "건설 불가" : "건설") : (Question ? CoachSkillName : Attack ? "집중 공격" : "선택");
+        DrawList.AddText({X + 26, Y, Width - 30, Height}, text, 14, HUDPalette::Key,
+                         Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, Layer);
     }
 
     bool ATDBattlefieldHUD::DrawsMouseCursor() const {
@@ -430,6 +465,7 @@ namespace TowerDefense {
         }
 
         mRootPanel = CoreUObject::MakeObjectRef(Panel);
+        mCommandRing = MakeCommandRing();
         for (const auto& Child : Panel->GetChildren()) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(Child.get())};
             if (!Button) {
@@ -1425,6 +1461,47 @@ namespace TowerDefense {
             mMinimapTerrain = std::move(Texture);
         }
         return true;
+    }
+
+    bool ATDBattlefieldHUD::SetOrderFeedback(const FVector4& Value) {
+        mOrderFeedback = Value;
+        mOrderFeedbackStart = GetWorld()->GetTimeSeconds();
+        return true;
+    }
+
+    void ATDBattlefieldHUD::DrawOrderMarkers(Engine::FWidgetDrawList& List, const Engine::FSceneView& View) const {
+        if (!mCommandRing) return;
+        const auto now = GetWorld()->GetTimeSeconds();
+        const Engine::FWidgetRect clip{0, 0, View.mSize.x, View.mSize.y};
+        const auto project = [&](const FVector& point, FVector2& pixel) {
+            return Core::Math::Project(point, View.mViewProjection, View.mSize, pixel)
+                && clip.Contains(pixel.x, pixel.y) && !IsOverInfoPanel(pixel, View.mSize);
+        };
+        const float tilt = std::clamp(std::abs(View.mForward.z), .42f, .9f);
+        const auto ring = [&](FVector2 p, float size, const FVector4& tint) {
+            List.AddTexturedRect({p.x - size * .5f, p.y - size * tilt * .5f, size, size * tilt},
+                                 mCommandRing.get(), {0, 0, 1, 1}, tint, -2);
+        };
+        FVector2 p{};
+        const float t = (now - mOrderFeedbackStart) / .52f;
+        if (mOrderFeedback.w == 0 || t < 0 || t >= 1 ||
+            !project({mOrderFeedback.x, mOrderFeedback.y, mOrderFeedback.z}, p)) return;
+        const bool attack = mOrderFeedback.w < 0;
+        auto color = attack ? HUDPalette::Alert : HUDPalette::MintHover;
+        const float ease = mPreferences.Motion ? (1.f - t) * (1.f - t) : .25f;
+        color.w = mPreferences.Motion ? std::min(1.f, (1.f - t) * 3.f) : 1.f;
+        ring(p, 30.f + 31.f * ease, color);
+        if (attack) {
+            for (bool shadow : {true, false}) {
+                const auto tint = shadow ? FVector4{0, 0, 0, color.w * .7f} : color;
+                for (float sign : {-1.f, 1.f}) {
+                    const FVector2 v{sign * 5.f, 5.f};
+                    List.AddLine(p - v, p + v, shadow ? 4.f : 2.5f, clip, tint, -1);
+                }
+            }
+        } else {
+            DrawChevron(List, clip, {p.x, p.y - ease * 7.f + 1.f}, 13, color, -1);
+        }
     }
 
     void ATDBattlefieldHUD::DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
