@@ -10,6 +10,7 @@
 #include "Engine/FGameViewportClient.h"
 #include "Engine/FRenderTarget.h"
 #include "ViewportToolbar.h"
+#include "EditorStyle.h"
 #include "Widget/ActorTransformMenu.h"
 #include "Editor/FViewportCommandInfo.h"
 #include "Editor/FAssetDragDrop.h"
@@ -301,12 +302,8 @@ namespace Editor {
                     }
 
                     // 도킹 창의 이미지 원점을 빼고 렌더 타깃의 픽셀 좌표로 변환합니다.
-                    ImVec2 Mouse{ImGui::GetMousePos()};
-                    if (!ImGui::IsMousePosValid(&Mouse) && Input.IsFocused()) {
-                        const auto Client{Input.GetMousePosition()};
-                        const auto WindowOrigin{ImGui::GetMainViewport()->Pos};
-                        Mouse = {WindowOrigin.x + Client.x, WindowOrigin.y + Client.y};
-                    }
+                    const auto Client{Input.GetMousePosition()};
+                    const ImVec2 Mouse{Editor::EditorStyle::ResolveViewportMousePosition({Client.x, Client.y}, Input.IsFocused(), mPlayInputCaptured)};
                     mPlayImageHovered = Hovered && !Blocked;
                     mPlayPointer = {
                         (Mouse.x - Origin.x) * Target->GetWidth() / Available.x,
@@ -351,7 +348,9 @@ namespace Editor {
                     return;
                 }
 
-                const FVector2 Mouse{Input.GetMousePosition()};
+                const FVector2 ClientMouse{Input.GetMousePosition()};
+                const ImVec2 ScreenMouse{Editor::EditorStyle::ResolveViewportMousePosition({ClientMouse.x, ClientMouse.y}, Input.IsFocused(), mMouseCaptured)};
+                const FVector2 Mouse{ScreenMouse.x, ScreenMouse.y};
                 const FVector2 Delta{Input.GetMouseDelta()};
                 Engine::FViewportInput State{};
                 const float ScaleX{Target->GetWidth() / Available.x};

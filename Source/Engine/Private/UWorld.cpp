@@ -1516,18 +1516,28 @@ namespace Engine {
             mScene->AdvanceVisibilityFrame();
         }
 
-        mTickTaskManager.StartFrame(*this, DeltaTime.GetBase(), EditorTick);
-        mTickTaskManager.RunTickGroup(Engine::ETickingGroup::PrePhysics);
-        mTickTaskManager.RunTickGroup(Engine::ETickingGroup::StartPhysics);
-        mTickTaskManager.RunTickGroup(Engine::ETickingGroup::DuringPhysics);
+        // 프레임 시간이 어디에 쓰이는지 가르는 계측입니다. 그룹 실행은 물리·겹침 사이에 끼어 있어 구간마다 시간을 누적합니다.
+        const auto RunGroup{[this](Engine::ETickingGroup Group) {
+            const Core::FScopedStatTimer GroupTimer{Engine::EngineStats::TickGroups};
+            mTickTaskManager.RunTickGroup(Group);
+        }};
+
+        {
+            const Core::FScopedStatTimer QueueTimer{Engine::EngineStats::TickQueue};
+            mTickTaskManager.StartFrame(*this, DeltaTime.GetBase(), EditorTick);
+        }
+
+        RunGroup(Engine::ETickingGroup::PrePhysics);
+        RunGroup(Engine::ETickingGroup::StartPhysics);
+        RunGroup(Engine::ETickingGroup::DuringPhysics);
 
         // StartPhysics·EndPhysics는 사용자 Tick이 없는 경계 그룹이므로 그 사이에서 물리 장면을 동기로 진행합니다.
         if (!EditorTick && !mEndPlayRequested && !mShutdownRequested) {
             StepPhysics(DeltaTime);
         }
 
-        mTickTaskManager.RunTickGroup(Engine::ETickingGroup::EndPhysics);
-        mTickTaskManager.RunTickGroup(Engine::ETickingGroup::PostPhysics);
+        RunGroup(Engine::ETickingGroup::EndPhysics);
+        RunGroup(Engine::ETickingGroup::PostPhysics);
 
         if (!EditorTick && !mEndPlayRequested && !mShutdownRequested) {
             UpdateOverlaps();
@@ -1538,8 +1548,8 @@ namespace Engine {
             CameraManager->UpdateCamera(DeltaTime);
         }
 
-        mTickTaskManager.RunTickGroup(Engine::ETickingGroup::PostUpdateWork);
-        mTickTaskManager.RunTickGroup(Engine::ETickingGroup::LastDemotable);
+        RunGroup(Engine::ETickingGroup::PostUpdateWork);
+        RunGroup(Engine::ETickingGroup::LastDemotable);
         mTickTaskManager.EndFrame();
 
         if (!EditorTick && mLuaRuntime != nullptr) {

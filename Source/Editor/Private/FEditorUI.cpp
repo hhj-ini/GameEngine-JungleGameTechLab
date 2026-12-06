@@ -54,7 +54,7 @@ bool FEditorUI::Initialize(RenderCore::IRendererModule* Renderer, Platform::FWin
     ImGui::CreateContext();
     mContextCreated = true;
     ImGuiIO& Input{ImGui::GetIO()};
-    Input.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+    Input.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_ViewportsEnable;
     const std::filesystem::path Layout{mContext->GetProject()->GetRootPath() / "Saved/EditorLayout.ini"};
     std::error_code Error{};
     std::filesystem::create_directories(Layout.parent_path(), Error);
@@ -71,9 +71,10 @@ bool FEditorUI::Initialize(RenderCore::IRendererModule* Renderer, Platform::FWin
 
     ImGui::StyleColorsDark();
     ImGuiStyle& Style{ImGui::GetStyle()};
-    Style.WindowRounding = 3.0f;
+    Style.WindowRounding = 0.0f;
     Style.FrameRounding = 3.0f;
     Style.GrabRounding = 3.0f;
+    Style.Colors[ImGuiCol_WindowBg].w = 1.0f;
     mWin32Ready = ImGui_ImplWin32_Init(Platform->GetWindowHandle());
     mDxReady = mWin32Ready && ImGui_ImplDX11_Init(static_cast<ID3D11Device*>(Renderer->GetNativeDevice()), static_cast<ID3D11DeviceContext*>(Renderer->GetNativeContext()));
     if (!mDxReady) {
@@ -131,6 +132,10 @@ void FEditorUI::Shutdown() {
         ImGui::GetIO().IniFilename = nullptr;
     }
 
+    if (mContextCreated && (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0) {
+        ImGui::DestroyPlatformWindows();
+    }
+
     if (mDxReady) {
         TextureImageTools::Shutdown();
         ImGui_ImplDX11_Shutdown();
@@ -181,6 +186,12 @@ bool FEditorUI::EndFrame(float DeltaTime) {
     ImGui::Render();
     mContext->GetRenderer()->BeginUiRender();
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+
+    if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0) {
+        ImGui::UpdatePlatformWindows();
+        ImGui::RenderPlatformWindowsDefault();
+    }
+
     TextureImageTools::EndFrame();
     return true;
 }
