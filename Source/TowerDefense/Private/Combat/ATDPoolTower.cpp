@@ -21,18 +21,18 @@
 #include <array>
 
 namespace {
-    // 칠한 탑 몸통에 옛 키트 높은 지붕을 얹어 치유탑(칠한 몸통 + 뾰족 지붕)과 구분합니다.
-    namespace PoolMesh {
-        constexpr const char* Base{ "Meshes/Castle/Models/FBX format/tower-paint-base/tower-paint-base.masset" };
-        constexpr const char* Mid{ "Meshes/Castle/Models/FBX format/tower-paint/tower-paint.masset" };
-        constexpr const char* Top{ "Meshes/Castle/Ally/SM_TowerRoofHigh.masset" };
-    }
+    // 장판탑은 순대볶음 냄비 하나입니다. 단계가 오를수록 크기만 커집니다.
+    constexpr const char* PotMesh{ "Meshes/tower/SundaeBokkeum_Pot/SundaeBokkeum_Pot.masset" };
 
     constexpr std::array<TowerDefense::ATDTower::FTowerPieces, 3> PoolLevelPieces{ {
-        { PoolMesh::Base, PoolMesh::Top, nullptr, nullptr },
-        { PoolMesh::Base, PoolMesh::Mid, PoolMesh::Top, nullptr },
-        { PoolMesh::Base, PoolMesh::Mid, PoolMesh::Mid, PoolMesh::Top },
+        { PotMesh, nullptr, nullptr, nullptr },
+        { PotMesh, nullptr, nullptr, nullptr },
+        { PotMesh, nullptr, nullptr, nullptr },
     } };
+
+    // 냄비 원본은 폭 0.3m, 높이 0.1m입니다. 단계별 배율입니다(최대 폭 2.4m).
+    constexpr std::array<float, 3> PotScales{ 6.0f, 7.0f, 8.0f };
+    static_assert(PotScales.size() == PoolLevelPieces.size(), "단계 수와 크기표 수가 같아야 합니다.");
 
     constexpr const char* AuraComponentName{ "PoolAura" };
     constexpr const char* AuraParticlePath{ "Particles/PS_PoolTowerAura.masset" };
@@ -91,6 +91,11 @@ namespace TowerDefense {
         }
 
         return &PoolLevelPieces[static_cast<std::size_t>(Level - 1)];
+    }
+
+    float ATDPoolTower::GetPieceScale(Int32 Level) const {
+        const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(PotScales.size())) - 1 };
+        return PotScales[static_cast<std::size_t>(Index)];
     }
 
     const char* ATDPoolTower::GetPowerLabel() const {
