@@ -1988,11 +1988,11 @@ namespace TowerDefense {
             else if (!Enabled) Requirement = "골드가 부족합니다.";
         };
         if (Button == mCommandButtons[0].Get()) {
-            Title = "ATK MOVE";
+            Title = "공격 이동";
             Detail = "땅을 클릭하면 가는 길의 적을 공격합니다.";
             Key = "A";
         } else if (Button == mCommandButtons[1].Get()) {
-            Title = "STOP";
+            Title = "정지";
             Detail = "선택한 부대가 하던 명령을 멈춥니다.";
             Key = "S";
         } else if (Button == mCommandButtons[2].Get()) {

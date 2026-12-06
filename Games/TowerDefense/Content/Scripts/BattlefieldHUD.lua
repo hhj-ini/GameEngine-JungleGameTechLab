@@ -18,7 +18,7 @@ local deploymentMap
 local placementMessages = {
     OUTSIDE = "배치 구역 안의 칸을 고르세요.",
     BLOCKED = "이 칸은 막혔습니다. 다른 칸을 고르세요.",
-    FULL = "대기열 가득 참   주문을 눌러 취소",
+    FULL = "대기열 가득 참 / 주문을 눌러 취소",
     ["NO GOLD"] = "골드가 부족합니다.",
     -- 설치 도중 선행 타워가 부서지면 나옵니다.
     LOCKED = "선행 타워가 없어 지을 수 없습니다.",
@@ -551,7 +551,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
             -- 지금 연 맵을 다시 엽니다. 경로를 모르는 월드(파일에서 열지 않음)면 기본 맵 Main으로 갑니다.
             local scene = World.GetScenePath()
             if scene == "" then scene = "Maps/Main.masset" end
-            restartError = World.OpenScene(scene) and "" or "전장을 다시 열 수 없습니다"
+            restartError = World.OpenScene(scene) and "" or "전장을 다시 열 수 없습니다. 게임을 다시 실행하세요."
         end
         show("Notice", restartError)
         show("ResultTitle", victory and "승리" or "패배")
@@ -789,7 +789,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
             notice = updatePlacement(applySelection)
         end
         if controller:GetProperty("PlacementActive") and notice == "" then
-            notice = controller:GetProperty("TowerName") .. " 배치할 칸 클릭   우클릭으로 취소"
+            notice = controller:GetProperty("TowerName") .. " 배치할 칸 클릭 / 우클릭 취소"
         end
         show("Notice", notice)
         return true, true
@@ -798,7 +798,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     if controller:GetProperty("AttackTargeting") then
         orderNotice = ""
         local prompt = World.BattlefieldOrders and World.BattlefieldOrders.questionPrompt()
-        show("Notice", prompt or "목적지나 적 클릭   우클릭으로 취소")
+        show("Notice", prompt or "목적지나 적 클릭 / 우클릭 취소")
     else
         show("Notice", orderNotice ~= "" and orderNotice or notice)
     end

@@ -674,7 +674,7 @@ namespace TowerDefense {
             if (auto* session = world->GetGameInstance())
                 session->SetSessionValue("TD.Entry", toTitle ? "Title" : "Retry");
         } else {
-            mMenuError = "전장을 다시 열 수 없습니다.";
+            mMenuError = "전장을 다시 열 수 없습니다. 게임을 다시 실행하세요.";
             RefreshMenu();
         }
     }
