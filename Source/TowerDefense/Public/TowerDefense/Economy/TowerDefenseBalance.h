@@ -217,6 +217,7 @@ namespace TowerDefense::Balance
         const char* DisplayName{};
         // 맵에 IsSpawnTemplate을 켜 두고 이 이름을 준 ATDUnit의 체력·공격을 본뜹니다.
         const char* TemplateName{};
+        const char* Role{};
         Int32 Cost{};
         float BuildTime{};
         Int32 Footprint{};
@@ -228,15 +229,15 @@ namespace TowerDefense::Balance
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
     inline constexpr std::array<FUnitStats, 9> ProducibleUnits{ {
-        { "정글러", "AllyTemplate",   50,  5.0f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png" },
-        { "피카츄", "AllyPikachuTemplate",       50,  5.0f, 1, "UI/Icons/Pikachu.png", "UI/Portraits/Pikachu.png" },
-        { "치이카와", "AllyChiikawaTemplate", 50,  5.0f,  1, "UI/Icons/Chiikawa.png", "UI/Portraits/Chiikawa.png" },
-        { "페페",     "AllyPepeTemplate",     120, 8.0f,  1, "UI/Icons/Pepe.png", "UI/Portraits/Pepe.png", EArmyTier::Medium },
-        { "포도",     "AllyGrapeTemplate",    120, 8.0f,  1, "UI/Icons/Grape.png", "UI/Portraits/Grape.png", EArmyTier::Medium },
-        { "오이이아 고양이", "AllyCatTemplate", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Portraits/Cat.png", EArmyTier::Medium, "오이이아" },
-        { "히토리",   "AllyHitoriTemplate",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Portraits/AnimalHitori.png", EArmyTier::Heavy },
-        { "코치",   "CoachTemplate", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
-        { "마카우",   "AllyMacawTemplate", 200, 12.0f, 2, "UI/Portraits/Macaw.png", "UI/Portraits/Macaw.png", EArmyTier::Heavy },
+        { "정글러", "AllyTemplate", "근접 전투 / 출격할 때 랩 결정",   50,  5.0f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png" },
+        { "피카츄", "AllyPikachuTemplate", "뭉친 적에게 자동 광역 공격",       50,  5.0f, 1, "UI/Icons/Pikachu.png", "UI/Portraits/Pikachu.png" },
+        { "치이카와", "AllyChiikawaTemplate", "초급 중 체력이 가장 높음", 50,  5.0f,  1, "UI/Icons/Chiikawa.png", "UI/Portraits/Chiikawa.png" },
+        { "페페",     "AllyPepeTemplate", "한 대상에 집중 공격",     120, 8.0f,  1, "UI/Icons/Pepe.png", "UI/Portraits/Pepe.png", EArmyTier::Medium },
+        { "포도",     "AllyGrapeTemplate", "공격한 대상 주변까지 피해",    120, 8.0f,  1, "UI/Icons/Grape.png", "UI/Portraits/Grape.png", EArmyTier::Medium },
+        { "오이이아 고양이", "AllyCatTemplate", "빠르게 접근해 연속 공격", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Portraits/Cat.png", EArmyTier::Medium, "오이이아" },
+        { "히토리",   "AllyHitoriTemplate", "높은 체력으로 전선 돌파",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Portraits/AnimalHitori.png", EArmyTier::Heavy },
+        { "코치",   "CoachTemplate", "기본 공격 없음 / Q로 적 기절", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy },
+        { "마카우",   "AllyMacawTemplate", "긴 사거리와 강한 광역 공격", 200, 12.0f, 2, "UI/Portraits/Macaw.png", "UI/Portraits/Macaw.png", EArmyTier::Heavy },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };
