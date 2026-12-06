@@ -30,6 +30,7 @@
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
+#include "Engine/Component/UDecalComponent.h"
 #include "PhysicsRuntime/CollisionTypes.h"
 #include "PhysicsRuntime/UBodySetup.h"
 #include "PhysicsRuntime/UPhysicsAsset.h"
@@ -554,6 +555,7 @@ namespace TowerDefense {
         RefreshComponents();
         ApplyMeshYawOffset();
         CreateStateText(); // 머리 위 상태 글자는 기본으로 숨겨 두고 H 키로 켭니다.
+        CreateBlobShadow();
 
         // 메시가 애니 노티파이(예: "AttackHit")를 보내면 HandleAnimNotify가 받습니다.
         GetOnAnimNotify().AddDynamic(this, &TowerDefense::ATDUnit::HandleAnimNotify);
@@ -587,6 +589,45 @@ namespace TowerDefense {
             }
         }
 
+    }
+
+    void TowerDefense::ATDUnit::CreateBlobShadow() {
+        constexpr const char* BlobShadowName{"BlobShadow"};
+        bool HasBlobShadow{};
+
+        // 붙은 메시(본체, 무기 등)는 그림자를 드리우지 않고, 발밑 데칼이 몸에 찍히지 않게 데칼도 받지 않습니다.
+        for (const auto& Component : GetComponents()) {
+            if (auto* Primitive{CoreUObject::Cast<Engine::UPrimitiveComponent>(Component.get())}) {
+                Primitive->SetCastShadow(false);
+                Primitive->SetReceivesDecals(false);
+            }
+
+            HasBlobShadow = HasBlobShadow || (CoreUObject::Cast<Engine::UDecalComponent>(Component.get()) != nullptr && Component->GetName() == BlobShadowName);
+        }
+
+        const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
+
+        if (HasBlobShadow || Capsule == nullptr) {
+            return;
+        }
+
+        const float Radius{Capsule->GetScaledCapsuleRadius().GetBase() * 1.7f};
+        const float HalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+
+        auto Decal{CoreUObject::NewObject<Engine::UDecalComponent>()};
+        Decal->SetName(BlobShadowName);
+        Decal->SetTexturePath("Textures/Effects/BlobShadow.png");
+        // 데칼은 로컬 X축으로 투영합니다. 깊이는 경사진 땅에서도 발밑에 닿을 만큼만 둡니다.
+        Decal->SetExtent({std::max(0.5f, HalfHeight * 0.5f), Radius, Radius});
+        Decal->SetOpacity(0.75f);
+        Engine::UDecalComponent* Added{Decal.get()};
+
+        if (!AddComponent(std::move(Decal))) {
+            return;
+        }
+
+        // 루트(캡슐)를 따라 움직입니다. 원형이라 유닛이 돌아도 모양은 같습니다.
+        Added->SetTransform(FTransform{GetActorLocation() - FVector{0.0f, 0.0f, HalfHeight}, FQuat{FRotator{-90.0f, 0.0f, 0.0f}}, FVector{1.0f, 1.0f, 1.0f}});
     }
 
     float ATDUnit::GetBasicAttackRate() const {
