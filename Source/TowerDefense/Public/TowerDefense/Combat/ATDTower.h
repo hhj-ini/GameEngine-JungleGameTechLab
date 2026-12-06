@@ -43,6 +43,18 @@ namespace TowerDefense {
             bool TryUpgrade(Core::FString& Reason);
             Int32 GetLevel() const;
 
+            /**
+             * @brief 설치 직후 Seconds초 동안 건설을 진행합니다. 0 이하이면 바로 완성합니다.
+             * @details 건설 중에는 공격·강화하지 않지만 실제 전투 대상이라 맞고 부서질 수 있습니다.
+             *          체력은 최대치의 일부에서 시작해 진행도만큼 차오릅니다. 겉모습은 반투명 윤곽 위로 아래부터 실제 메시가 드러납니다.
+             */
+            void BeginConstruction(float Seconds);
+            bool IsUnderConstruction() const;
+            /** @brief 0~1 건설 진행도입니다. 건설하지 않는(맵에 놓인) 타워는 1입니다. */
+            float GetConstructionProgress() const;
+            /** @brief 이 종류의 기본 건설 시간(초)입니다. */
+            virtual float GetConstructionSeconds() const;
+
             Engine::UStaticMeshComponent* GetMeshComponent() const;
             TowerDefense::UHealthComponent* GetHealthComponent() const;
             TowerDefense::UAttackComponent* GetAttackComponent() const;
@@ -107,8 +119,28 @@ namespace TowerDefense {
             void RefreshUpgradeState();
             void HandleDeath(Engine::AActor* Killer);
 
+            void TickConstruction(float DeltaTime);
+            void FinishConstruction();
+            /** @brief 진행도에 맞춰 실제 조각은 기준선 아래만, 반투명 윤곽은 위만 그립니다. Force면 값이 거의 같아도 다시 씁니다. */
+            void ApplyConstructionVisual(bool Force);
+            /** @brief 반투명 윤곽 칸을 실제 조각과 같은 메시·위치로 맞춥니다. 없으면 만듭니다. */
+            void SyncConstructionGhosts();
+            void SetConstructionGhostsVisible(bool Visible);
+
             // 죽으면 켜고, 다음 Tick에 제거합니다.
             bool mPendingRemoval{};
+
+            bool mUnderConstruction{};
+            float mConstructionSeconds{};
+            float mConstructionElapsed{};
+            // 건설 시작 때 잰 외형의 바닥·꼭대기 높이(월드 Z)입니다. 기준선은 이 사이를 진행도만큼 올라갑니다.
+            float mConstructionBottom{};
+            float mConstructionTop{};
+            // 마지막으로 렌더러에 보낸 기준선입니다. 조금씩만 움직일 때 매 프레임 렌더 상태를 다시 만들지 않게 합니다.
+            float mAppliedCutHeight{};
+            // 건설 중에는 아직 안 드러난 부분이 그림자를 드리우지 않게 끄고, 끝나면 원래 값으로 돌립니다.
+            std::array<bool, PieceCount> mPieceCastShadow{};
+            std::array<bool, PieceCount> mPieceCastFarShadow{};
 
             // 맵에 정한 1단계 최대 체력입니다. 단계 배율은 이 값에 곱합니다. 0이면 아직 읽지 않았습니다.
             float mBaseMaxHP{};

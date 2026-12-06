@@ -30,6 +30,9 @@ namespace TowerDefense {
         /** @brief 강화 비교에서 NextDamage를 부를 이름입니다. 치유탑은 "치유량"입니다. */
         void SetPowerLabel(const Core::FString& Label);
         void SetDisplayName(const Core::FString& Name);
+        /** @brief 0~1 건설 진행도와 남은 초입니다. 1 미만이면 HUD가 건설 중으로 보여 줍니다. */
+        void SetConstructionState(float Progress, float RemainingSeconds);
+        bool IsUnderConstruction() const { return mConstructionProgress < 1.0f; }
         bool IsSelectable() const;
         bool TrySelect(bool Selected) { return Selected && IsSelectable(); }
         bool RequestAction(bool Requested);
@@ -100,6 +103,13 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Core::FString mPowerLabel{"공격력"};
+
+        /** @brief 0~1 건설 진행도입니다. 맵에 놓인 건물과 다 지은 건물은 1입니다. */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mConstructionProgress{1.0f};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        float mConstructionRemaining{};
 
         FActionHandler mActionHandler{};
         std::function<void()> mCycleHandler{};

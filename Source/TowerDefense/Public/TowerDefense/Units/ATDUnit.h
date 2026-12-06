@@ -420,6 +420,13 @@ namespace TowerDefense {
         void CreateStateText();
 
         /**
+         * @brief 유닛 메시의 실제 그림자를 끄고 발밑에 원형 그림자 데칼(블롭 섀도)을 붙입니다.
+         * @details 유닛 메시는 삼각형이 많아 그림자 캐스케이드마다 다시 그리는 비용이 큽니다. 데칼은 유닛 수와 관계없이 몇 번의 드로로 끝납니다.
+         *          여러 번 불러도 데칼은 하나만 붙습니다.
+         */
+        void CreateBlobShadow();
+
+        /**
          * @brief 머리 위 글자를 현재 상태 이름과 색으로 바꿉니다.
          */
         void UpdateStateText();
