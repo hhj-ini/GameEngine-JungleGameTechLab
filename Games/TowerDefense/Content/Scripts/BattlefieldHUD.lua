@@ -406,7 +406,7 @@ local function refreshSelectionPanel(selected)
         showBuildingAction(building, not placing and not trainMenu and action, gold)
     end
     show("UnitActionsVisible", unitActions)
-    for _, kind in ipairs({"Heal", "Drone", "Laser", "Pool", "Tank"}) do
+    for _, kind in ipairs({"Heal", "Drone", "Laser", "Pool", "Tank", "Buff"}) do
         local cost = controller:GetProperty(kind .. "TowerCost")
         local visible = not locked and not inspectedHealth and not trainMenu and not placing and cost >= 0
         local prefix = kind .. "Build"
@@ -658,14 +658,14 @@ local function handleInput(selected, selectArmySlot, applySelection)
         show("Notice", "")
         return true
     end
-    if pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" then
+    if pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" or pending == "BuildBuff" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         if trainMenu then
             trainMenu = false
         else
             if not placing then
-                local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower", BuildLaser = "ATDLaserTower", BuildPool = "ATDPoolTower", BuildTank = "ATDTankTower"})[pending] or "ATDTower"
+                local towerClass = ({BuildHeal = "ATDHealingTower", BuildDrone = "ATDDroneTower", BuildLaser = "ATDLaserTower", BuildPool = "ATDPoolTower", BuildTank = "ATDTankTower", BuildBuff = "ATDBuffTower"})[pending] or "ATDTower"
                 controller:SetStringProperty("RequestedTower", towerClass)
             end
             controller:SetBoolProperty("PlacementActive", not placing)

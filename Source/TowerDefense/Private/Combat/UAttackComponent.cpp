@@ -31,6 +31,14 @@ namespace TowerDefense {
             mCooldownRemaining = std::max(mCooldownRemaining - DeltaTime * Rate, 0.0f);
         }
 
+        // 공격력 증가 버프는 범위를 벗어나 다시 걸리지 않으면 끝납니다.
+        if (mDamageBuffRemaining > 0.0f) {
+            mDamageBuffRemaining = std::max(mDamageBuffRemaining - DeltaTime, 0.0f);
+            if (mDamageBuffRemaining <= 0.0f) {
+                mDamageBuff = 1.0f;
+            }
+        }
+
         // 대상 속도 추정: 같은 대상을 연속으로 보고 있으면 (위치 변화 / 시간)입니다.
         Engine::AActor* Target{ mTarget.Get() };
 
@@ -170,6 +178,19 @@ namespace TowerDefense {
 
     float TowerDefense::UAttackComponent::GetDamage() const {
         return mDamage;
+    }
+
+    void TowerDefense::UAttackComponent::ApplyDamageBuff(float Multiplier, float Duration) {
+        if (Multiplier <= 0.0f || Duration <= 0.0f) {
+            return;
+        }
+
+        mDamageBuff = mDamageBuffRemaining > 0.0f ? std::max(mDamageBuff, Multiplier) : Multiplier;
+        mDamageBuffRemaining = std::max(mDamageBuffRemaining, Duration);
+    }
+
+    float TowerDefense::UAttackComponent::GetDamageMultiplier() const {
+        return mDamageBuffRemaining > 0.0f ? mDamageBuff : 1.0f;
     }
 
     float TowerDefense::UAttackComponent::GetCooldown() const {

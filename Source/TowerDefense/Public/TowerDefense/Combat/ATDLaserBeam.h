@@ -36,7 +36,7 @@ namespace TowerDefense {
         void HideBeam();
 
     private:
-        Engine::UParticleSystemComponent* FindBeam();
+        Engine::UParticleSystemComponent* FindEffect(const char* Name);
 
         // 파티클을 켜 두었는지입니다. 켤 때 한 번만 다시 시작합니다.
         bool mVisible{};

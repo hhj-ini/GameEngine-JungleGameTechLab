@@ -264,6 +264,9 @@ namespace TowerDefense {
             } else if (Core::FString{Kind.ClassName} == "ATDTankTower") {
                 mTankTowerName = Kind.DisplayName;
                 mTankTowerCost = Kind.Cost;
+            } else if (Core::FString{Kind.ClassName} == "ATDBuffTower") {
+                mBuffTowerName = Kind.DisplayName;
+                mBuffTowerCost = Kind.Cost;
             }
         }
     }
@@ -345,6 +348,7 @@ namespace TowerDefense {
         mLaserTowerLock = Lock("ATDLaserTower");
         mPoolTowerLock = Lock("ATDPoolTower");
         mTankTowerLock = Lock("ATDTankTower");
+        mBuffTowerLock = Lock("ATDBuffTower");
     }
 
     bool ATDPlayerController::SetAttackTargeting(bool Active) {

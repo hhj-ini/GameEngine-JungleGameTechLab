@@ -11,6 +11,7 @@
 
 namespace TowerDefense {
     class UHealthComponent;
+    class UAttackComponent;
 }
 
 /**
@@ -35,7 +36,12 @@ namespace TowerDefense::Combat {
     TowerDefense::UHealthComponent* FindHealth(const Engine::AActor* Actor);
 
     /**
-     * @brief 대상 하나에 피해를 줍니다.
+     * @brief 액터에 붙은 UAttackComponent를 찾습니다. 없으면 nullptr입니다.
+     */
+    TowerDefense::UAttackComponent* FindAttack(const Engine::AActor* Actor);
+
+    /**
+     * @brief 대상 하나에 피해를 줍니다. Info.Instigator에 공격력 증가 버프가 있으면 그 배율을 곱합니다.
      */
     void ApplyDamage(Engine::AActor* Target, const TowerDefense::FDamageInfo& Info);
 
