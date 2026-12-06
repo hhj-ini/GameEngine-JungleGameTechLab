@@ -73,6 +73,7 @@ local function updateFocusMarkers(selected)
     end
 end
 
+local questionTargeting, questionTargetID = false, nil
 local function updateHoverMarker()
     local controller = World.GetPlayerController()
     local target
@@ -86,7 +87,7 @@ local function updateHoverMarker()
     end
 
     local health = target and target:GetComponentByClass("UHealthComponent")
-    if not isLivingEnemy(health) then
+    if not isLivingEnemy(health) or (questionTargeting and questionTargetID ~= target.UUID) then
         if hoverTargetID and hoverMarker and hoverMarker:IsValid() then
             hoverMarker:SetVisible(false)
         end
@@ -417,8 +418,8 @@ local function showCursor(kind, x, y, target)
     end
 end
 
-local questionTargeting = false
-local questionHint
+local questionPrompt = "7m 안 적 유닛 클릭 / 우클릭 취소"
+local questionHint = questionPrompt
 local function questionCooldown(selected)
     local remaining
     for _, unit in pairs(selected) do
@@ -471,7 +472,7 @@ local function handleTargeting(selected, command)
             if remaining > 0 then
                 World.BattlefieldHUD.showQuestionFailure(string.format("질문 스턴 재사용까지 %d초", math.ceil(remaining)))
             else
-                questionHint = "7m 안의 적 클릭 (우클릭 취소)"
+                questionHint, questionTargetID = questionPrompt, nil
                 questionTargeting = controller:SetBoolProperty("AttackTargeting", true)
             end
             return true
@@ -501,8 +502,8 @@ local function handleTargeting(selected, command)
                 end
                 if issued == 0 then
                     questionHint = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
-                        and "코치를 적에게 더 가까이 옮겨 주세요"
-                        or "적 유닛을 클릭하세요"
+                        and "코치를 적 7m 안으로 옮기세요."
+                        or "건물 제외 / 적 유닛을 클릭하세요."
                     World.BattlefieldHUD.showQuestionFailure(questionHint)
                     return true
                 end
@@ -513,8 +514,22 @@ local function handleTargeting(selected, command)
             controller:SetBoolProperty("AttackTargeting", false)
         elseif questionTargeting then
             local kind, target = pickOrderTarget()
-            local enemy = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
-            return true, "Attack", x, y, enemy and target or nil
+            questionTargetID, questionHint = nil, questionPrompt
+            if kind == "Attack" then
+                if target:GetComponentByClass("UTDBuildingComponent") then
+                    questionHint = "건물 제외 / 적 유닛을 클릭하세요."
+                else
+                    questionHint = "코치를 적 7m 안으로 옮기세요."
+                    for _, unit in pairs(selected) do
+                        if unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand")
+                            and unit.command:SetActorProperty("QuestionPreview", target) then
+                            questionTargetID, questionHint = target.UUID, questionPrompt
+                            break
+                        end
+                    end
+                end
+            end
+            return true, "Attack", x, y, questionTargetID and target or nil
         end
     end
     return true

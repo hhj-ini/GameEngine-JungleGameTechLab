@@ -113,6 +113,11 @@ namespace TowerDefense {
         return CoreUObject::Cast<ATDCoach>(GetOwner()) != nullptr;
     }
 
+    bool UCommandableComponent::PreviewQuestion(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
+        const auto* Coach{CoreUObject::Cast<ATDCoach>(GetOwner())};
+        return Coach && Coach->CanAsk(CoreUObject::Cast<ATDUnit>(Target.Get()));
+    }
+
     bool UCommandableComponent::TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
         const auto* Actor{Target.Get()};
         if (Actor == nullptr || Actor->IsPendingDestroy() || Actor->GetWorld() != GetWorld() || !CanIssueOrder()) {

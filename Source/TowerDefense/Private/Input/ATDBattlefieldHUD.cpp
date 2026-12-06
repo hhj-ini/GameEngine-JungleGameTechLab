@@ -233,6 +233,23 @@ namespace TowerDefense {
                 }
             }
             const auto* Unit{CoreUObject::Cast<ATDUnit>(Owner)};
+            if (mQuestionTargeting && SelectedRadius > 0) {
+                const auto* Coach{CoreUObject::Cast<ATDCoach>(Owner)};
+                if (Coach && Coach->GetQuestionCooldown() <= 0 && !Coach->IsQuestionStunned()) {
+                    // 오라의 민트색 점선 바깥에 조준 중인 코치의 사거리를 그린다.
+                    FVector2 previous{};
+                    bool visible{};
+                    for (int i = 0; i <= 64; ++i) {
+                        const float angle = i * (6.2831853f / 64);
+                        const auto point = Feet + FVector{std::cos(angle), std::sin(angle), 0} * ATDCoach::QuestionRange;
+                        FVector2 pixel{};
+                        const bool projected = Core::Math::Project(point, View.mViewProjection, View.mSize, pixel);
+                        if (visible && projected) DrawList.AddLine(previous, pixel, 2, Viewport, HUDPalette::Gold, -2);
+                        previous = pixel;
+                        visible = projected;
+                    }
+                }
+            }
             if (Unit && Unit->GetCoachEntryTimeRemaining() > 0) {
                 FVector2 Head;
                 if (Core::Math::Project(Owner->GetActorLocation() + FVector{0, 0, 1.2f}, View.mViewProjection, View.mSize, Head)) {
@@ -1941,7 +1958,7 @@ namespace TowerDefense {
             BuildTooltip(mBuffBuildInfo, mBuffBuildLock, mBuffBuildEnabled, "주변 아군 유닛과 타워의 공격력을 높입니다.\n강화하면 효과와 범위가 커집니다.");
         } else if (Button == mCommandButtons[QuestionButtonIndex].Get()) {
             Title = CoachSkillName;
-            Detail = "물음표와 느낌표를 번갈아 발사합니다.\n맞은 적은 1초간 기절합니다.\n사거리 7m / 재사용 4초";
+            Detail = "7m 안의 적 유닛을 1초간 기절시킵니다.\n적 우클릭으로도 시전 / 건물 제외\n재사용 4초 / 조준 중 우클릭 취소";
             Key = "Q";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
