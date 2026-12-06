@@ -1,5 +1,6 @@
 #include "Engine/Component/UBoneParticleComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
+#include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/AActor.h"
 #include "Engine/UWorld.h"
 #include "Asset/USkeleton.h"
@@ -239,8 +240,14 @@ namespace Engine {
     }
 
     Engine::USkeletalMeshComponent* Engine::UBoneParticleComponent::FindTargetMesh() const {
-        if (auto* Parent{CoreUObject::Cast<Engine::USkeletalMeshComponent>(GetAttachParent())}) {
-            return Parent;
+        auto* Parent{GetAttachParent()};
+
+        if (auto* Mesh{CoreUObject::Cast<Engine::USkeletalMeshComponent>(Parent)}) {
+            return Mesh;
+        }
+
+        if (mBoneName.empty() && Parent != nullptr && Parent->IsA<Engine::UStaticMeshComponent>()) {
+            return nullptr;
         }
 
         const Engine::AActor* Owner{GetOwner()};

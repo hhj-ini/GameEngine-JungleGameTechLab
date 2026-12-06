@@ -618,13 +618,18 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     if Input.IsDown(Key.Control) and Input.IsDown(Key.Shift) and Input.WasPressed(Key.D) then
         local enabled = not mode:GetProperty("DevMode")
         if mode:SetBoolProperty("DevMode", enabled) then
-            orderNotice = enabled and "[개발자 모드 켜짐]  Ctrl+G: 골드 +1000   Ctrl+T: 2배속" or "[개발자 모드 꺼짐]"
+            orderNotice = enabled and "[개발자 모드 켜짐]  Ctrl+G: 골드 +1000   Ctrl+T: 2배속   Ctrl+N: 전장의 안개" or "[개발자 모드 꺼짐]"
             orderTime = 2
         end
     elseif mode:GetProperty("DevMode") and Input.IsDown(Key.Control) and Input.WasPressed(Key.T) then
         local speed = mode:GetProperty("DevSpeed") > 1 and 1 or 2
         if mode:SetFloatProperty("DevSpeed", speed) then
             orderNotice, orderTime = string.format("[개발자] %dx 배속", speed), 1.25
+        end
+    elseif mode:GetProperty("DevMode") and Input.IsDown(Key.Control) and Input.WasPressed(Key.N) then
+        local fog = not mode:GetProperty("FogOfWarEnabled")
+        if mode:SetBoolProperty("FogOfWarEnabled", fog) then
+            orderNotice, orderTime = fog and "[개발자] 전장의 안개 켜짐" or "[개발자] 전장의 안개 꺼짐", 1.25
         end
     elseif mode:GetProperty("DevMode") and Input.IsDown(Key.Control) and Input.WasPressed(Key.G)
         and mode:SetFloatProperty("DevGoldRequest", 1000) then

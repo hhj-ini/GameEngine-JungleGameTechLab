@@ -26,6 +26,8 @@ namespace Engine {
 
 namespace TowerDefense {
 
+    class AFogOfWar;
+
     class UProductionComponent;
     class AWaveRunner;
 
@@ -151,6 +153,14 @@ namespace TowerDefense {
         Core::TArray<CoreUObject::TObjectRef<Engine::ULandscapeComponent>> mMapTiles{};
         CoreUObject::TObjectRef<Asset::UTexture2D> mMinimapImage{};
         std::shared_ptr<Asset::UTexture2D> mMinimapTerrain{};
+
+        /**
+         * @brief 전장의 안개를 미니맵 방향으로 옮겨 그린 반투명 검정 덮개입니다. 시야가 바뀔 때만 다시 만듭니다.
+         */
+        void UpdateMinimapFog(const TowerDefense::AFogOfWar& Fog) const;
+        mutable std::shared_ptr<Asset::UTexture2D> mMinimapFog{};
+        mutable Uint32 mMinimapFogRevision{~0u};
+        mutable float mMinimapFogTime{-1.0f};
         mutable std::optional<FMatrix> mFootprintView{};
         mutable std::array<FVector, 4> mFootprintWorld{};
         void SetMinimapTarget(const FVector2& Position, const Engine::FWidgetRect& Rect);

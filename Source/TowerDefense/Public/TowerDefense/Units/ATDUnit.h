@@ -125,6 +125,11 @@ namespace TowerDefense {
         void SetMovementProvider(TowerDefense::IMovementProvider* Provider);
 
         /**
+         * @brief 공중 유닛인지 반환합니다. 공중 유닛은 지형과 NavMesh를 무시하고 목표로 곧장 날며, 지형 위 일정 높이를 유지합니다.
+         */
+        bool IsAirUnit() const { return mIsAirUnit; }
+
+        /**
          * @brief NavMesh 경로를 들고 있는 엔진 컴포넌트입니다. BeginPlay에서 없으면 붙입니다.
          */
         Engine::UPathFollowingComponent* GetPathFollowing() const;
@@ -923,6 +928,28 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         bool mIsSpawnTemplate{};
+
+        /**
+         * @brief 켜면 공중 유닛입니다. 마카우, Sol이 씁니다.
+         * @details NavMesh 대신 목표로 곧장 날고, 절벽·지대와 무관하며, 유닛 밀어내기·회피 대상이 아닙니다.
+         *          전장의 안개에서는 높은 지대에 가려지지 않고 모든 곳을 봅니다. 적도 지상 유닛과 똑같이 공격할 수 있습니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Air")
+        bool mIsAirUnit{};
+
+        /** @brief 공중 유닛의 발이 지형 위로 떠 있는 높이(m)입니다. 예: 지대가 7.8m인 곳 위에서는 발 높이 10.8m. */
+        UPROPERTY(Edit, Serialize, Category = "Air")
+        float mFlightHeight{3.0f};
+
+        /** @brief 공중 유닛이 지형 높이 변화를 따라 오르내리는 속도(m/s)입니다. 절벽 위를 지날 때 부드럽게 오르내리게 합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Air")
+        float mFlightClimbSpeed{4.0f};
+
+        /**
+         * @brief 공중 유닛의 높이를 지형 위 mFlightHeight로 맞춥니다. 전장의 안개가 가진 지형 높이 격자를 읽으며, 격자가 없으면 높이를 그대로 둡니다.
+         * @param[in] DeltaTime 지난 시간(초)입니다.
+         */
+        void UpdateFlightAltitude(float DeltaTime);
 
         /** @brief 대기 중 적에게 피해를 받으면 공격자를 추격합니다. */
         UPROPERTY(Edit, Serialize, Category = "Combat")

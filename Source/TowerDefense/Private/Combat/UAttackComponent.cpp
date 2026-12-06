@@ -218,7 +218,7 @@ namespace TowerDefense {
 
     void TowerDefense::UAttackComponent::FireFrom(const FVector& Muzzle) {
         Engine::AActor* Target{ mTarget.Get() };
-        const TowerDefense::UHealthComponent* TargetHealth{ TowerDefense::Combat::FindHealth(Target) };
+        const auto* TargetHealth{Target != nullptr && !Target->IsPendingDestroy() ? TowerDefense::Combat::FindHealth(Target) : nullptr};
 
         // 애니 도중 대상이 이미 죽었거나 사라졌으면 헛스윙으로 끝냅니다.
         if (TargetHealth == nullptr || TargetHealth->IsDead()) {
