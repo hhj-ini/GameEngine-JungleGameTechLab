@@ -38,6 +38,15 @@ namespace Engine {
     void Engine::FSceneInterface::RemoveHeightFog(const Core::FGuid&) {
     }
 
+    /**
+     * @brief 전장의 안개를 그리지 않는 장면은 할 일이 없습니다.
+     */
+    void Engine::FSceneInterface::SetFogOfWar(const Engine::FFogOfWarSceneProxy&) {
+    }
+
+    void Engine::FSceneInterface::ClearFogOfWar() {
+    }
+
     void Engine::FSceneInterface::AddSkyAtmosphere(const Engine::FSkyAtmosphereSceneProxy&) {
     }
 

@@ -25,6 +25,7 @@ namespace RenderCore {
 namespace Engine {
     struct FSceneViewFamily;
     struct FHeightFogSceneProxy;
+    struct FFogOfWarSceneProxy;
 }
 
 namespace Renderer {
@@ -80,10 +81,11 @@ namespace Renderer {
          * @param[in] Family 카메라·버퍼 모드·ShowFlag를 포함한 현재 뷰의 렌더 요청입니다.
          * @param[in] Fogs 순서대로 합성할 장면의 높이 안개 프록시 목록입니다.
          * @param[in] Bloom 블룸 세기와 문턱값입니다.
+         * @param[in] FogOfWar 시야 마스크이며 없으면 nullptr입니다. 높이 안개 다음, DOF 앞에서 적용합니다.
          * @return 제출한 전체 화면 드로 수이며 역행렬을 구하지 못해 원본을 복사하면 0입니다.
          * @note 버퍼 시각화에는 안개와 FXAA를 적용하지 않습니다. 뷰포트 크기는 호출자가 미리 설정해야 합니다.
          */
-        Uint32 Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs, const RenderCore::FBloomSettings& Bloom);
+        Uint32 Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs, const RenderCore::FBloomSettings& Bloom, const Engine::FFogOfWarSceneProxy* FogOfWar = nullptr);
 
         /**
          * @brief 원본 텍스처를 목적 텍스처의 출력 영역에 샘플링하여 그립니다.

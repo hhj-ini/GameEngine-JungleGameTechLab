@@ -19,6 +19,7 @@ namespace CoreUObject {
 namespace TowerDefense {
 
     class UHealthComponent;
+    class AFogOfWar;
 
     /**
      * @brief 한 판의 규칙을 가진 게임 모드입니다. (소유: C)
@@ -83,6 +84,10 @@ namespace TowerDefense {
         /** @brief 개발자 모드에서 월드 진행 배속을 바꿉니다. 개발자 모드가 꺼져 있으면 1배속만 허용합니다. */
         bool SetDevSpeed(float Speed);
 
+        /** @brief 전장의 안개를 켜거나 끕니다. Lua의 FogOfWarEnabled로 호출됩니다. */
+        bool SetFogOfWarEnabled(bool Enabled);
+        bool IsFogOfWarEnabled() const { return mFogOfWarEnabled; }
+
         void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
 
         // 타워가 놓아질 수 있는지 검사하는 함수
@@ -123,6 +128,15 @@ namespace TowerDefense {
         TowerDefense::UHealthComponent* GetBase(TowerDefense::ETeam Team) const;
 
         bool HasCoachAuraAt(const FVector& Position) const;
+
+        /**
+         * @brief 이 판의 전장의 안개를 등록합니다. AFogOfWar가 BeginPlay/EndPlay에서 스스로 부릅니다.
+         * @param[in] Fog 등록할 안개이며 nullptr이면 해제합니다. 소유권은 이전하지 않습니다.
+         */
+        void SetFogOfWar(TowerDefense::AFogOfWar* Fog);
+
+        /** @brief 등록된 전장의 안개이며 없으면 nullptr입니다. 미니맵이 시야를 그릴 때 씁니다. */
+        TowerDefense::AFogOfWar* GetFogOfWar() const { return mFogOfWar; }
 
         /** @brief 전투 대상 목록입니다. UHealthComponent가 BeginPlay/EndPlay에서 스스로 등록·해제합니다. */
         void RegisterCombatant(TowerDefense::UHealthComponent* Health);
@@ -192,6 +206,8 @@ namespace TowerDefense {
         Core::TArray<TowerDefense::UHealthComponent*> mCombatants{};
         Core::TArray<TowerDefense::UHealthComponent*> mCoaches{};
 
+        TowerDefense::AFogOfWar* mFogOfWar{};
+
         TowerDefense::UHealthComponent* mAllyBase{};
         TowerDefense::UHealthComponent* mEnemyBase{};
 
@@ -228,6 +244,12 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetDevMode, Meta = (LuaReadable = "true", LuaWritable = "true"))
         bool mDevMode{};
         bool mDevModeUsed{};
+
+        /**
+         * @brief 전장의 안개를 켜 둘지 정합니다. 개발자 모드에서 Ctrl+N으로 켜고 끕니다. 맵에 AFogOfWar가 없으면 값만 기억합니다.
+         */
+        UPROPERTY(Transient, Setter = SetFogOfWarEnabled, Meta = (LuaReadable = "true", LuaWritable = "true"))
+        bool mFogOfWarEnabled{true};
 
         UPROPERTY(Transient, Setter = AddDevGold, Meta = (LuaWritable = "true"))
         float mDevGoldRequest{};

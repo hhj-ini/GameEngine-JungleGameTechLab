@@ -183,6 +183,13 @@ namespace TowerDefense {
 
         ApplyLevelStats();
 
+        // 지면 장판 데칼이 타워 메시에 덮이지 않도록 바닥·지형에만 투영되게 합니다.
+        for (const auto& Component : GetComponents()) {
+            if (auto* Mesh{ CoreUObject::Cast<Engine::UStaticMeshComponent>(Component.get()) }) {
+                Mesh->SetReceivesDecals(false);
+            }
+        }
+
         if (TowerDefense::UAttackComponent * Attack{ GetAttackComponent() }) {
             Attack->SetProjectileClass(TowerDefense::ATDProjectile::StaticClass());
         }

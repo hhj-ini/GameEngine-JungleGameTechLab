@@ -69,6 +69,11 @@ Texture2D<float4> SceneColor : register(t0);
 Texture2D<float> SceneDepth : register(t1);
 
 /**
+ * @brief 월드 XY에 깔린 전장의 안개 시야 마스크입니다. R이 0이면 미탐색, 0.5면 탐색했지만 안 보임, 1이면 현재 보입니다.
+ */
+Texture2D<float4> FogOfWarMask : register(t2);
+
+/**
  * @brief 입력 컬러와 FXAA 주변 표본에 사용하는 선형 필터·Clamp 샘플러입니다.
  */
 SamplerState LinearClamp : register(s0);
@@ -248,6 +253,35 @@ float3 LinearToSRGB(float3 Color) {
 }
 
 /**
+ * @brief 전장의 안개 마스크를 읽어 시야 밖 픽셀을 어둡게 합니다.
+ * @details FogParameters는 마스크 원점 XY와 크기 XY, FogDistances는 미탐색 밝기·탐색 밝기·탈색 정도, FogColor는 탐색 지역 색조입니다.
+ *          하늘(깊이 1)은 지면이 아니므로 건드리지 않습니다.
+ * @param[in] UV 화면 UV입니다.
+ * @param[in] Color 합성할 장면 컬러입니다.
+ * @param[in] Depth 장치 깊이입니다.
+ * @return 시야 상태가 반영된 컬러입니다.
+ */
+float4 ApplyFogOfWar(float2 UV, float4 Color, float Depth) {
+    if (Depth >= 0.99999f) {
+        return Color;
+    }
+
+    float3 World = {ReconstructWorld(UV, Depth)};
+    float2 MaskUV = {(World.xy - FogParameters.xy) / max(FogParameters.zw, 0.0001f)};
+    float Level = {FogOfWarMask.SampleLevel(LinearClamp, MaskUV, 0.0f).r};
+
+    float Explored = {saturate(Level * 2.0f)};
+    float Visible = {saturate(Level * 2.0f - 1.0f)};
+    float Brightness = {lerp(lerp(FogDistances.x, FogDistances.y, Explored), 1.0f, Visible)};
+    float Dimmed = {1.0f - Visible};
+
+    float Gray = {Luminance(Color.rgb)};
+    float3 Shaded = {lerp(Color.rgb, float3(Gray, Gray, Gray), FogDistances.z) * FogColor.rgb};
+
+    return float4(lerp(Color.rgb, Shaded, Dimmed) * Brightness, Color.a);
+}
+
+/**
  * @brief Settings.x에 따라 컬러 복사·안개 합성·깊이 또는 DOF 가중치 시각화·FXAA를 실행합니다.
  * Settings.y가 1이면 최종 출력(복사, FXAA)에 sRGB 인코딩을 적용합니다. 안개 패스는 중간 결과이므로 선형으로 둡니다.
  * @param[in] Input 화면 픽셀 위치와 보간된 장면 UV입니다.
@@ -260,6 +294,10 @@ float4 PixelMain(FVertexOutput Input) : SV_TARGET {
 
     if (Settings.x == 1.0f) {
         return ApplyFog(Input.mUV, Color, Depth);
+    }
+
+    if (Settings.x == 6.0f) {
+        return ApplyFogOfWar(Input.mUV, Color, Depth);
     }
 
     if (Settings.x == 2.0f) {
