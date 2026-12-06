@@ -19,6 +19,7 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
 
 #include <algorithm>
 #include <chrono>
@@ -580,6 +581,7 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::OnAllyProduced(Engine::AActor* unit) {
+        QueueBattleTip("TD.Hint.Deploy", "집결지 지정은 본진에서 / A 공격 이동");
         mNewArrivals.push_back({CoreUObject::MakeObjectRef(unit), GetWorld()->GetTimeSeconds() + 2.f});
         // 정글러의 소속은 생산이 끝난 뒤 카드 이름으로 구분할 수 있습니다.
         for (const auto& part : unit->GetComponents()) {
@@ -600,6 +602,8 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::OnEnemySummoned(const Core::FString& templateName, const Core::FString& displayName) {
         if (!mEnemyBanner.Seen.insert(templateName).second) return;
         const auto* actor = GetWorld()->FindActor(templateName);
+        if (CoreUObject::Cast<ATDChromeDino>(actor))
+            QueueBattleTip("TD.Hint.Dino", "돌진 경로 회피 / 코치 Q로 기절");
         const char* portrait = actor ? FindCombatPortrait(*actor) : nullptr;
         mEnemyBanner.Pending.push_back({FighterBannerName(displayName), portrait ? portrait : "UI/Portraits/HeavyInfantry.png"});
     }

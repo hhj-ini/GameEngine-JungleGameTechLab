@@ -29,6 +29,7 @@
 #include "Engine/UI/UPanelWidget.h"
 #include "Engine/UI/UUserWidget.h"
 #include "Engine/UWorld.h"
+#include "Engine/UGameInstance.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
 #include "TowerDefense/Combat/ATDTower.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
@@ -772,6 +773,34 @@ namespace TowerDefense {
         return true;
     }
 
+    void ATDBattlefieldHUD::QueueBattleTip(const char* Key, const char* Text) {
+        if (!mSeenTips.insert(Key).second) return;
+        if (auto* Session{GetWorld()->GetGameInstance()}) {
+            Core::FString Seen;
+            if (Session->TryGetSessionValue(Key, Seen)) return;
+            Session->SetSessionValue(Key, "1");
+        }
+        mBattleTips.emplace_back(Text);
+    }
+
+    void ATDBattlefieldHUD::UpdateBattleTip(float DeltaTime) {
+        const auto* Mode{ATDGameMode::Get(this)};
+        if (!Mode || Mode->IsGameOver() || IsGameMenuOpen()) return;
+        const bool blocked = !mNotice.empty() || GetWorld()->GetTimeSeconds() - Mode->GetLastBaseHitTime() < 4.f;
+        if (mTipRemaining > 0) {
+            mTipRemaining -= DeltaTime;
+            if (mTipRemaining <= 0 || blocked) {
+                mTipRemaining = 0;
+                SetNotice(mNotice);
+            }
+        } else if (!blocked && !mBattleTips.empty()) {
+            SetWidgetText("ActionNotice", mBattleTips.front());
+            if (auto* Panel{mNoticePanel.Get()}) Panel->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
+            mBattleTips.pop_front();
+            mTipRemaining = 3.5f;
+        }
+    }
+
     bool ATDBattlefieldHUD::SetNotice(const Core::FString& Text) {
         mNotice = Text;
         SetWidgetText("ActionNotice", Text);
@@ -1159,6 +1188,7 @@ namespace TowerDefense {
             Slot.HealthBar.Get()->SetVisibility(ESlateVisibility::Collapsed);
         }
         if (mArmyCount != Count || mSelectedArmyCount != SelectedCount) {
+            if (SelectedCount > 1) QueueBattleTip("TD.Hint.Group", "Ctrl+숫자 지정 / 두 번 눌러 보기");
             mArmyCount = Count;
             mSelectedArmyCount = SelectedCount;
             RefreshSelection();
@@ -1858,6 +1888,7 @@ namespace TowerDefense {
             std::erase_if(mNewArrivals, [now](const auto& entry) { return !entry.Unit.IsValid() || entry.Until <= now; });
         }
         RefreshArmyGrid();
+        UpdateBattleTip(DeltaTime);
         const auto* Deck{mCommandDeck.Get()};
         float Top{Deck ? Deck->ComputeRect({}).mY : -8.0f};
         if (const auto* Army{mArmyPanel.Get()}) Top = std::min(Top, Army->ComputeRect({}).mY);

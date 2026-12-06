@@ -225,6 +225,11 @@ namespace TowerDefense {
         bool SetTowerSelected(bool Selected);
         bool SetBaseSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
+        void QueueBattleTip(const char* Key, const char* Text);
+        void UpdateBattleTip(float DeltaTime);
+        std::deque<Core::FString> mBattleTips{};
+        std::set<Core::FString> mSeenTips{};
+        float mTipRemaining{};
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         static constexpr Int32 TrainSlots{9};
         // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑, 4 치유탑, 5 벌레탑, 6 레이저탑, 7 장판탑, 8 몸빵탑, 9 버프탑 건설

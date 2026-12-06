@@ -13,7 +13,7 @@ local orderNotice, orderTime = "", 0
 local traceEnabled = false
 local minimapMap
 local placementHint
-local trainMenu = false
+local trainMenu, ordered = false, false
 local deploymentMap
 local placementMessages = {
     OUTSIDE = "배치 구역 안의 칸을 고르세요.",
@@ -750,6 +750,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     elseif trainMenu and pending:match("^Train/%d+$") then
         local index = tonumber(pending:match("%d+$"))
         if controller:SetFloatProperty("TrainingRequest", index) then
+            ordered = true
             Actor:SetStringProperty("BattleCue", "Confirm")
             orderNotice, notice = "", ""
         else
@@ -762,7 +763,8 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
         return true
     end
     if trainMenu then
-        local prompt = base and base:GetProperty("QueueFull") and placementMessages.FULL or "유닛 클릭 시 본진에서 생산"
+        local prompt = ordered and "" or "유닛 클릭 시 본진에서 생산"
+        if base and base:GetProperty("QueueFull") then prompt = placementMessages.FULL end
         show("Notice", orderNotice ~= "" and orderNotice or prompt)
         return true
     end

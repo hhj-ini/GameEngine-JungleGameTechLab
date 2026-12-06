@@ -170,6 +170,7 @@ namespace TowerDefense {
             }
         }
         if (ShowRoster != mRosterVisible || Gold != mRosterGold || Count != mRosterQueueCount) {
+            if (Count > 0) QueueBattleTip("TD.Hint.Queue", "주문 클릭으로 취소 / 전액 환불");
             mRosterGold = Gold;
             mRosterVisible = ShowRoster;
             mRosterQueueCount = Count;
