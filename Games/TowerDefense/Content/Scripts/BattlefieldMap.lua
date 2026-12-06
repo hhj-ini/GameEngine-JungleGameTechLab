@@ -48,6 +48,14 @@ end
 local function bindSurface(map, ground)
     map.floorZ, map.ceilingZ = map.height, map.height
     local terrain, terrainIds = findTerrain(map)
+    -- View Bounds가 있으면 지형 밖 바위산까지 화면에 담아, 전장 끝을 HUD 위로 끌어올려 볼 수 있게 한다.
+    local view = ground:GetComponentByName("View Bounds")
+    local viewLow, viewHigh
+    if view then viewLow, viewHigh = view:GetWorldBounds() end
+    if viewLow and viewLow.x <= map.min.x and viewLow.y <= map.min.y and viewHigh.x >= map.max.x and viewHigh.y >= map.max.y then
+        map.cameraMin, map.cameraMax = viewLow, viewHigh
+        map.hasTerrainMargin = true
+    end
     if #terrain == 0 then
         map.isGround = function(actor) return actor.UUID == ground.UUID end
         map.raycast = function(origin, direction) return ground:Raycast(origin, direction) end

@@ -104,6 +104,10 @@ namespace Engine {
 		mShowWorldPartitionCells = Enabled;
 	}
 
+    void Engine::FGameViewportClient::SetGameShapesView(bool Enabled) {
+        mShowGameShapes = Enabled;
+    }
+
     /**
      * @brief 게임 뷰포트가 커서를 표시하고 UI 입력을 받는지 확인합니다.
      */
@@ -202,12 +206,13 @@ namespace Engine {
             Routed.SuppressGamePointer(mWorldDragButton);
         }
         if (!WorldActive || (BlockPointer && !ContinueDrag)) {
-            // 포커스가 남아 있는 동안 창 밖에서는 스크롤 방향만 제공하고 클릭과 피킹은 막습니다.
-            if (WorldActive && !PointerInside && !mHUDOwnsPress && !Input.IsDown(Core::EKey::MouseLeft)
+            // 포커스가 남아 있는 동안 창 밖이나 창 끝 픽셀에서는 스크롤 방향만 제공하고 클릭과 피킹은 막습니다.
+            // 커서를 창 안에 가두면 창 밖으로 나갈 수 없으므로, HUD가 덮은 끝 픽셀에 닿은 것도 밖으로 민 것으로 봅니다.
+            if (WorldActive && !mHUDOwnsPress && !Input.IsDown(Core::EKey::MouseLeft)
                 && !Input.IsDown(Core::EKey::MouseMiddle) && !Input.WasReleased(Core::EKey::MouseLeft)
                 && !Input.WasReleased(Core::EKey::MouseMiddle) && Pointer.x > -1.0e8f && Pointer.y > -1.0e8f) {
-                const float X{Pointer.x < 0 ? -1.0f : (Pointer.x >= Size.x ? 1.0f : 0.0f)};
-                const float Y{Pointer.y < 0 ? -1.0f : (Pointer.y >= Size.y ? 1.0f : 0.0f)};
+                const float X{Pointer.x < 1.0f ? -1.0f : (Pointer.x >= Size.x - 1.0f ? 1.0f : 0.0f)};
+                const float Y{Pointer.y < 1.0f ? -1.0f : (Pointer.y >= Size.y - 1.0f ? 1.0f : 0.0f)};
                 Routed.SetOutsideViewportDirection({X, Y});
             }
             World->Input(Routed, DeltaTime, nullptr, nullptr, Size);
@@ -287,24 +292,26 @@ namespace Engine {
 					}
 				}
 
-				// 인게임 표시가 허용된 볼륨 셰이프의 와이어프레임 선을 수집
+				// 인게임 표시가 허용된 볼륨 셰이프의 와이어프레임 선을 수집합니다. 에디터 PIE에서만 켜며 게임 빌드는 건너뜁니다.
 				bool HasVisibleGameShapes{};
 
-				for (const Engine::ULevel* Level : World->GetActiveLevels()) {
-					if (Level == nullptr) {
-						continue;
-					}
-
-					for (const auto& Actor : Level->GetActors()) {
-						if (Actor == nullptr || Actor->IsPendingDestroy() || !Actor->IsVisible()) {
+				if (mShowGameShapes) {
+					for (const Engine::ULevel* Level : World->GetActiveLevels()) {
+						if (Level == nullptr) {
 							continue;
 						}
 
-						for (const auto& Component : Actor->GetComponents()) {
-							if (const Engine::UShapeComponent* Shape{CoreUObject::Cast<Engine::UShapeComponent>(Component.get())}) {
-								if (!Shape->IsHiddenInGame()) {
-									Shape->DrawDebug(DrawInterface);
-									HasVisibleGameShapes = true;
+						for (const auto& Actor : Level->GetActors()) {
+							if (Actor == nullptr || Actor->IsPendingDestroy() || !Actor->IsVisible()) {
+								continue;
+							}
+
+							for (const auto& Component : Actor->GetComponents()) {
+								if (const Engine::UShapeComponent* Shape{CoreUObject::Cast<Engine::UShapeComponent>(Component.get())}) {
+									if (!Shape->IsHiddenInGame()) {
+										Shape->DrawDebug(DrawInterface);
+										HasVisibleGameShapes = true;
+									}
 								}
 							}
 						}

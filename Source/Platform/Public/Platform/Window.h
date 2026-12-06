@@ -81,6 +81,13 @@ namespace Platform {
         void SetClientCursorHidden(bool Hidden);
 
         /**
+         * @brief 창이 활성 상태인 동안 커서 이동 범위를 클라이언트 영역으로 제한합니다.
+         * @param[in] Confined 참이면 현재 클라이언트 영역으로 제한하고, 거짓이면 해제합니다.
+         * @note 매 프레임 호출하면 창 이동·크기 변경을 따라가며, 포커스를 잃거나 최소화되면 제한을 풉니다.
+         */
+        void SetCursorConfined(bool Confined);
+
+        /**
          * @brief 종속 객체를 역순으로 정리하고 여러 번 호출해도 안전한 종료 상태로 만듭니다.
          */
         void Shutdown();
@@ -323,6 +330,9 @@ namespace Platform {
         bool mTrackingMouseLeave{};
         bool mPointerLeftClient{};
         bool mClientCursorHidden{};
+
+        /** @brief SetCursorConfined로 커서를 클라이언트 영역에 가둔 동안 참입니다. */
+        bool mCursorConfined{};
 
         /**
          * @brief 창 끌기로 처리할 클라이언트 좌표의 제목 표시줄 영역입니다.
