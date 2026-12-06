@@ -1,36 +1,28 @@
 #include "TowerDefense/Audio/TDSoundBank.h"
 
 #include "Core/Log/Log.h"
+#include "Core/Math/FRay.h"
 #include "Core/Math/MathUtility.h"
+#include "Engine/Audio/FSoundPlayer.h"
 
 #include <algorithm>
 #include <chrono>
-#include <cstring>
 #include <cwctype>
-#include <format>
 #include <optional>
 #include <random>
 #include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include <windows.h>
-#include <mmsystem.h>
-#include <wrl/client.h>
-#include <xaudio2.h>
 
-#pragma comment(lib, "winmm.lib")
-#pragma comment(lib, "xaudio2.lib")
+// 뱅크는 "무엇을 낼지"만 고르고, 실제 재생과 겹침 규칙(상한·우선순위·거리)은 엔진 FSoundPlayer 하나가 맡는다.
+// 예전에는 뱅크가 XAudio2 장치를 따로 열어서 두 장치가 서로의 소리 수를 몰랐다(전투 12개 + 엔진 16개가 따로 겹침).
 
 namespace TowerDefense {
     namespace {
-        constexpr int VoicesPerClip = 4;
-        constexpr int MaxCombatSounds = 12;
         constexpr double CombatRepeatGap = 0.05;
         constexpr double WarningRepeatGap = 0.1;
         constexpr float CombatPitchSpread = 0.05f;
-        constexpr float OffscreenWarningGain = 0.4f;
-        constexpr float ScreenMargin = 0.1f;
 
         double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -47,108 +39,40 @@ namespace TowerDefense {
             return stem;
         }
 
-        // 16비트 PCM만 받는다. WAVE_FORMAT_EXTENSIBLE로 저장된 16비트 PCM도 받는다.
-        bool ReadPCM(const std::filesystem::path& path, WAVEFORMATEX& format, std::vector<BYTE>& samples, std::string& error) {
-            auto name = path.wstring();
-            HMMIO input = mmioOpenW(name.data(), nullptr, MMIO_READ | MMIO_ALLOCBUF);
-            if (!input) {
-                error = "열 수 없다";
-                return false;
+        // 뱅크 종류 → 엔진 종류. 클릭 응답(SelectionVoice)은 엔진의 Reply(끊고 들어감), 저절로 나는 대사는 Voice(비어 있을 때만).
+        Engine::ESoundKind ToEngineKind(ETDSoundKind kind) {
+            switch (kind) {
+            case ETDSoundKind::UI: return Engine::ESoundKind::UI;
+            case ETDSoundKind::Combat: return Engine::ESoundKind::Combat;
+            case ETDSoundKind::Death: return Engine::ESoundKind::Death;
+            case ETDSoundKind::Warning: return Engine::ESoundKind::Warning;
+            case ETDSoundKind::Voice: return Engine::ESoundKind::Voice;
+            case ETDSoundKind::SelectionVoice: return Engine::ESoundKind::Reply;
             }
-            struct FClose {
-                HMMIO Handle;
-                ~FClose() { mmioClose(Handle, 0); }
-            } close{input};
-
-            MMCKINFO riff{}, chunk{};
-            riff.fccType = mmioFOURCC('W', 'A', 'V', 'E');
-            chunk.ckid = mmioFOURCC('f', 'm', 't', ' ');
-            if (mmioDescend(input, &riff, nullptr, MMIO_FINDRIFF) || mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK) || chunk.cksize < 16) {
-                error = "WAV 형식이 아니다";
-                return false;
-            }
-            std::vector<BYTE> header(chunk.cksize);
-            if (mmioRead(input, reinterpret_cast<char*>(header.data()), static_cast<LONG>(header.size())) != static_cast<LONG>(header.size())
-                || mmioAscend(input, &chunk, 0)) {
-                error = "fmt 청크를 읽지 못했다";
-                return false;
-            }
-            format = {};
-            std::memcpy(&format, header.data(), 16);
-            if (format.wFormatTag == 0xFFFE && header.size() >= 28) {
-                DWORD subFormat{};
-                std::memcpy(&subFormat, header.data() + 24, sizeof(subFormat));
-                if (subFormat == WAVE_FORMAT_PCM) format.wFormatTag = WAVE_FORMAT_PCM;
-            }
-            format.cbSize = 0;
-            if (format.wFormatTag != WAVE_FORMAT_PCM || format.wBitsPerSample != 16) {
-                error = std::format("16비트 PCM이 아니다(형식 {}, {}비트)", format.wFormatTag, format.wBitsPerSample);
-                return false;
-            }
-
-            chunk = {};
-            chunk.ckid = mmioFOURCC('d', 'a', 't', 'a');
-            if (mmioDescend(input, &chunk, &riff, MMIO_FINDCHUNK) || !chunk.cksize || chunk.cksize > XAUDIO2_MAX_BUFFER_BYTES) {
-                error = "data 청크가 없거나 너무 크다";
-                return false;
-            }
-            samples.resize(chunk.cksize);
-            if (mmioRead(input, reinterpret_cast<char*>(samples.data()), static_cast<LONG>(samples.size())) != static_cast<LONG>(samples.size())) {
-                error = "소리 데이터를 다 읽지 못했다";
-                return false;
-            }
-            return true;
+            return Engine::ESoundKind::UI;
         }
     } // namespace
 
     struct FTDSoundBank::FImpl {
-        struct FSlot {
-            IXAudio2SourceVoice* Voice{};
-            double Ends{};
-            ETDSoundKind Kind{};
-        };
-        struct FClip {
-            std::vector<BYTE> Samples{};
-            double Seconds{};
-            std::vector<FSlot> Slots{};
-        };
         struct FEvent {
-            std::vector<FClip> Clips{};
+            std::vector<std::filesystem::path> Clips{};   ///< 변형 파일들. 예: Trainee_KeyHit_01.wav, _02.wav
             double LastPlayed{-1e9};
             int LastClip{-1};
         };
 
-        Microsoft::WRL::ComPtr<IXAudio2> Audio{};
-        IXAudio2MasteringVoice* Output{};
         std::unordered_map<std::wstring, FEvent> Events{};
         std::set<std::wstring> ReportedMissing{};
-        FSlot* ActiveUI{};
-        FSlot* ActiveVoice{};
+        Uint32 ActiveUI{};   ///< 마지막 UI 신호의 엔진 재생 번호. 새 신호가 오면 이것을 끊는다.
         std::optional<FMatrix> View{};
         FVector2 ViewSize{};
         std::mt19937 Random{std::random_device{}()};
 
-        static void Silence(FSlot& slot) {
-            slot.Voice->Stop();
-            slot.Voice->FlushSourceBuffers();
-            slot.Ends = 0;
-        }
-
-        bool IsOnScreen(const FVector& location) const {
-            if (!View || ViewSize.x <= 0 || ViewSize.y <= 0) return true;
-            FVector2 screen{};
-            if (!Core::Math::Project(location, *View, ViewSize, screen)) return false;
-            const float marginX = ViewSize.x * ScreenMargin, marginY = ViewSize.y * ScreenMargin;
-            return screen.x >= -marginX && screen.x <= ViewSize.x + marginX && screen.y >= -marginY && screen.y <= ViewSize.y + marginY;
-        }
-
-        int CountPlaying(ETDSoundKind kind, double now) const {
-            int count = 0;
-            for (const auto& [name, event] : Events)
-                for (const auto& clip : event.Clips)
-                    for (const auto& slot : clip.Slots)
-                        if (slot.Kind == kind && slot.Ends > now) ++count;
-            return count;
+        // 화면 중앙을 지나는 광선으로 엔진과 같은 거리 배율을 구한다(15m 100% → 40m 무음). 카메라를 아직 모르면 1.
+        float DistanceGain(const FVector& location) const {
+            if (!View || ViewSize.x <= 0 || ViewSize.y <= 0) return 1.f;
+            FRay ray{};
+            if (!Core::Math::Deproject(ViewSize * 0.5f, ViewSize, *View, ray)) return 1.f;
+            return Engine::FSoundPlayer::GetDistanceGain(ray.mOrigin, ray.mDirection, location);
         }
 
         int PickClip(FEvent& event) {
@@ -164,12 +88,6 @@ namespace TowerDefense {
 
     FTDSoundBank::FTDSoundBank(const std::filesystem::path& Directory) : mImpl{std::make_unique<FImpl>()} {
         auto& I = *mImpl;
-        if (FAILED(XAudio2Create(I.Audio.GetAddressOf())) || FAILED(I.Audio->CreateMasteringVoice(&I.Output))) {
-            UE_LOG(LogTemp, Warning, "[Sound] XAudio2를 시작하지 못해 효과음을 끈다");
-            I.Output = nullptr;
-            return;
-        }
-
         std::vector<std::filesystem::path> files;
         std::error_code error;
         for (std::filesystem::recursive_directory_iterator it{Directory, std::filesystem::directory_options::skip_permission_denied, error}, end;
@@ -182,30 +100,11 @@ namespace TowerDefense {
         }
         std::sort(files.begin(), files.end());
 
-        for (const auto& path : files) {
-            FImpl::FClip clip;
-            WAVEFORMATEX format{};
-            std::string reason;
-            if (!ReadPCM(path, format, clip.Samples, reason)) {
-                UE_LOG(LogTemp, Warning, "[Sound] {}: {}", Narrow(path), reason);
-                continue;
-            }
-            clip.Seconds = static_cast<double>(clip.Samples.size()) / format.nAvgBytesPerSec;
-            for (int i = 0; i < VoicesPerClip; ++i) {
-                IXAudio2SourceVoice* voice{};
-                if (SUCCEEDED(I.Audio->CreateSourceVoice(&voice, &format))) clip.Slots.push_back({voice});
-            }
-            if (!clip.Slots.empty()) I.Events[EventName(path.stem().wstring())].Clips.push_back(std::move(clip));
-        }
+        // 파일 내용은 엔진이 처음 재생할 때 읽어 둔다(16비트 PCM이 아니면 그때 로그를 남긴다).
+        for (const auto& path : files) I.Events[EventName(path.stem().wstring())].Clips.push_back(path);
     }
 
-    FTDSoundBank::~FTDSoundBank() {
-        auto& I = *mImpl;
-        for (auto& [name, event] : I.Events)
-            for (auto& clip : event.Clips)
-                for (auto& slot : clip.Slots) slot.Voice->DestroyVoice();
-        if (I.Output) I.Output->DestroyVoice();
-    }
+    FTDSoundBank::~FTDSoundBank() = default;
 
     void FTDSoundBank::SetView(const FMatrix& ViewProjection, const FVector2& Size) {
         mImpl->View = ViewProjection;
@@ -214,7 +113,6 @@ namespace TowerDefense {
 
     void FTDSoundBank::Play(std::wstring_view Event, int Volume, ETDSoundKind Kind, const FVector* Location, float Cooldown, float Pitch) {
         auto& I = *mImpl;
-        if (!I.Output) return;
         std::wstring key{Event};
         if (key.ends_with(L".wav")) key = EventName(std::filesystem::path(key).stem().wstring());
         const auto found = I.Events.find(key);
@@ -228,46 +126,28 @@ namespace TowerDefense {
 
         // 새 UI 신호는 소리를 꺼 둔 상태여도 이전 신호를 끊는다.
         if (Kind == ETDSoundKind::UI && I.ActiveUI) {
-            FImpl::Silence(*I.ActiveUI);
-            I.ActiveUI = nullptr;
+            Engine::FSoundPlayer::StopSound(I.ActiveUI);
+            I.ActiveUI = 0;
         }
         if (Volume <= 0) return;
 
-        float gain = 1.f;
-        if (Location && !I.IsOnScreen(*Location)) {
-            if (Kind != ETDSoundKind::Warning) return;
-            gain = OffscreenWarningGain;
-        }
+        // 거리 배율. 종류의 최소 음량보다 작아지지 않는다(대사·응답·UI는 1, 공격 예고는 0.4). 예: 전투 소리 27.5m → 0.5, 45m → 재생 안 함.
+        const Engine::ESoundKind engineKind = ToEngineKind(Kind);
+        const float minGain = Engine::FSoundPlayer::GetKindRule(engineKind).MinGain;
+        const float gain = Location && minGain < 1.f ? std::max(I.DistanceGain(*Location), minGain) : 1.f;
+        if (gain <= 0.f) return;
+
         const double gap = Kind == ETDSoundKind::Combat ? CombatRepeatGap : Kind == ETDSoundKind::Warning ? WarningRepeatGap : 0.0;
         if (now - event.LastPlayed < std::max(gap, static_cast<double>(Cooldown))) return;
-        if ((Kind == ETDSoundKind::Voice || Kind == ETDSoundKind::SelectionVoice) && I.ActiveVoice && I.ActiveVoice->Ends > now) {
-            if (Kind == ETDSoundKind::Voice && I.ActiveVoice->Kind == ETDSoundKind::Voice) return;
-            FImpl::Silence(*I.ActiveVoice);
-        }
-        if (Kind == ETDSoundKind::Combat && I.CountPlaying(ETDSoundKind::Combat, now) >= MaxCombatSounds) return;
-
-        const int index = I.PickClip(event);
-        auto& clip = event.Clips[index];
-        // 쉬고 있는 목소리를 쓰고, 다 바쁘면 가장 먼저 끝날 소리를 끊는다.
-        auto& slot = *std::min_element(clip.Slots.begin(), clip.Slots.end(), [](const auto& a, const auto& b) { return a.Ends < b.Ends; });
-        if (slot.Ends > now) FImpl::Silence(slot);
 
         // 호출한 쪽이 피치를 정했으면(GPT 글자 음계, Gemini 딩→링 5도) 음정이 의미가 있으므로 흔들지 않는다.
         const float variation = Kind == ETDSoundKind::Combat && Pitch == 1.f ? 1.f + std::uniform_real_distribution<float>{-CombatPitchSpread, CombatPitchSpread}(I.Random) : 1.f;
-        const float pitch = std::clamp(Pitch * variation, XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_DEFAULT_FREQ_RATIO);
-        XAUDIO2_BUFFER buffer{};
-        buffer.Flags = XAUDIO2_END_OF_STREAM;
-        buffer.AudioBytes = static_cast<UINT32>(clip.Samples.size());
-        buffer.pAudioData = clip.Samples.data();
-        slot.Voice->SetFrequencyRatio(pitch);
-        slot.Voice->SetVolume(Volume / 100.f * gain);
-        if (FAILED(slot.Voice->SubmitSourceBuffer(&buffer)) || FAILED(slot.Voice->Start())) return;
+        const int index = I.PickClip(event);
+        const Uint32 id = Engine::FSoundPlayer::PlayFile(event.Clips[index], Volume / 100.f * gain, engineKind, Pitch * variation);
+        if (!id) return;   // 엔진 규칙(상한·우선순위)에 걸려 버려졌다.
 
-        slot.Ends = now + clip.Seconds / pitch;
-        slot.Kind = Kind;
         event.LastPlayed = now;
         event.LastClip = index;
-        if (Kind == ETDSoundKind::UI) I.ActiveUI = &slot;
-        if (Kind == ETDSoundKind::Voice || Kind == ETDSoundKind::SelectionVoice) I.ActiveVoice = &slot;
+        if (Kind == ETDSoundKind::UI) I.ActiveUI = id;
     }
 }
