@@ -131,6 +131,11 @@ namespace TowerDefense {
         return TowerDefense::Balance::FindLaserTowerLevel(Level);
     }
 
+    const char* ATDLaserTower::GetEnemyMeshPath() const {
+        // 적 팀은 같은 크기로 만든 SF 메시를 씁니다. Tools/generate_scifi_towers.ps1로 만듭니다.
+        return "Meshes/SciFi/SM_SciFi_Laser.masset";
+    }
+
     const ATDTower::FTowerPieces* ATDLaserTower::FindLevelPieces(Int32 Level) const {
         if (Level < 1 || Level > static_cast<Int32>(LaserLevelPieces.size())) {
             return nullptr;
