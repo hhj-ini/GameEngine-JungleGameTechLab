@@ -5,6 +5,9 @@
  */
 
 #include "TowerDefense/Waves/AWaveSpawner.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -23,15 +26,19 @@ namespace TowerDefense {
 
     TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::SpawnUnit(TowerDefense::IMovementProvider* Provider) {
         Engine::UWorld* World{GetWorld()};
-        const TowerDefense::ATDUnit* Template{FindTemplate()};
+        const size_t initialCount{mAlternateTemplateName.empty() ? 1u : 2u};
+        const size_t slot{mSpawnedCount % (initialCount + mFollowingTemplateNames.size())};
+        const auto& templateName = slot >= initialCount ? mFollowingTemplateNames[slot - initialCount]
+            : (slot == 0 ? mTemplateName : mAlternateTemplateName);
+        const TowerDefense::ATDUnit* Template{FindTemplate(templateName)};
 
         if (World == nullptr || Template == nullptr) {
-            UE_LOG(LogTemp, Warning, "[Wave] {}: template '{}' not found", GetName(), mTemplateName);
+            UE_LOG(LogTemp, Warning, "[Wave] {}: template '{}' not found", GetName(), templateName);
             return nullptr;
         }
 
         // 1) 빈 유닛을 만듭니다. 언리얼 SpawnActorDeferred처럼 BeginPlay는 FinishSpawning까지 미룹니다.
-        auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(TowerDefense::ATDUnit::StaticClass()))};
+        auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(World->SpawnActorDeferred(Template->GetClass()))};
 
         if (Unit == nullptr) {
             return nullptr;
@@ -50,6 +57,16 @@ namespace TowerDefense {
 
         // 4) 값이 다 찼으니 스폰을 마칩니다. 여기서 유닛·체력·공격의 BeginPlay가 올바른 값으로 한 번만 돕니다.
         Unit->FinishSpawning();
+
+        const auto* health = Combat::FindHealth(Unit);
+        if (health && health->GetTeam() == ETeam::Enemy) {
+            Core::FString name = slot == 0 ? mFighterDisplayName : templateName;
+            if (name.empty()) name = templateName == "EnemyTemplate" ? "적 보병" : templateName;
+            Unit->SetFighterName(name);
+            if (auto* mode = ATDGameMode::Get(this)) {
+                mode->GetOnEnemySummoned().Broadcast(templateName, name);
+            }
+        }
 
         // 5) 이동 방식을 정하고 아군 본진 앞으로 진군시킵니다. 명령보다 먼저 바꿔야 진군 요청이 그 방식으로 갑니다.
         if (Provider != nullptr) {
@@ -72,7 +89,7 @@ namespace TowerDefense {
         return Unit;
     }
 
-    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::FindTemplate() const {
+    TowerDefense::ATDUnit* TowerDefense::AWaveSpawner::FindTemplate(const Core::FString& Name) const {
         if (GetWorld() == nullptr || GetWorld()->GetPersistentLevel() == nullptr) {
             return nullptr;
         }
@@ -80,7 +97,7 @@ namespace TowerDefense {
         for (const auto& Actor : GetWorld()->GetPersistentLevel()->GetActors()) {
             auto* Unit{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
 
-            if (Unit != nullptr && Unit->IsSpawnTemplate() && Unit->GetName() == mTemplateName) {
+            if (Unit != nullptr && Unit->IsSpawnTemplate() && Unit->GetName() == Name) {
                 return Unit;
             }
         }

@@ -12,7 +12,9 @@
 #include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
+#include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "Asset/Animation/UAnimSequence.h"
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
@@ -247,6 +249,7 @@ namespace TowerDefense {
 
         // 유닛은 캡슐이 광선을 받습니다. 메시를 레이캐스트 대상에서 빼면 캐릭터별 변형 사본이 만들어지지 않습니다.
         GetMesh()->SetRaycastTarget(false);
+        GetCapsuleComponent()->SetDrawOnlyIfSelected(true);
 
         return true;
     }
@@ -318,6 +321,47 @@ namespace TowerDefense {
 
     }
 
+    float ATDUnit::GetBasicAttackRate() const {
+        return mInCoachAura ? Balance::CoachAuraAttackRate : 1.0f;
+    }
+
+    void ATDUnit::UpdateAttackClipRate() {
+        auto* Mesh{GetMesh()};
+        if (auto* Player{CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance())}) {
+            Player->SetPlayRate(Mesh->GetPlayRate() * GetBasicAttackRate());
+        }
+    }
+
+    void ATDUnit::UpdateCoachAura(float DeltaTime) {
+        const auto* Health{mHealth.Get()};
+        if (!Health || !UsesBasicAttack() || !mAttack.Get()) return;
+        const auto* Mode{Health->GetTeam() == ETeam::Ally && !Health->IsDead() ? ATDGameMode::Get(this) : nullptr};
+        const bool Inside{Mode && Mode->HasCoachAuraAt(GetActorLocation())};
+        mCoachEntryTime = std::max(0.0f, mCoachEntryTime - DeltaTime);
+        if (Inside == mInCoachAura) return;
+        mInCoachAura = Inside;
+        mCoachEntryTime = Inside ? 0.65f : 0.0f;
+        // 여럿이 한꺼번에 들어와도 한 번만 들리게 쿨다운을 둔다.
+        if (Inside) {
+            if (auto* Hud = CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD()))
+                Hud->PlayUnitSound(L"Coach_AuraUp", GetActorLocation(), ETDSoundKind::Combat, 0.4f);
+        }
+        if (mOneShotPlaying && mCurrentAnimation == mAttackAnimation) UpdateAttackClipRate();
+    }
+
+    void ATDUnit::ApplyQuestionStun() {
+        if (IsSpawnTemplate() || GetState() == EUnitState::Dead) return;
+        mQuestionStunRemaining = 1.0f;
+        mCastingSkill = false;
+        if (mMovementProvider) mMovementProvider->Stop(*this);
+        ConsumeMovementInputVector();
+        if (auto* movement = GetCharacterMovement()) movement->StopMovementImmediately();
+        mOneShotPlaying = false;
+        PlayAnimationAsset(mIdleAnimation, true);
+
+        OnQuestionStun();
+    }
+
     void TowerDefense::ATDUnit::Tick(float DeltaTime) {
         Engine::ACharacter::Tick(DeltaTime);
 
@@ -327,6 +371,15 @@ namespace TowerDefense {
 
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
         UpdateSkillEffects(DeltaTime);
+        UpdateCoachAura(DeltaTime);
+        if (IsQuestionStunned()) {
+            mQuestionStunRemaining -= DeltaTime;
+            if (IsQuestionStunned()) return;
+            if (mMovementProvider && (mState == EUnitState::Move || mState == EUnitState::Chase)) {
+                mMovementProvider->RequestMove(*this, mState == EUnitState::Move ? mMoveGoal : mChaseGoal);
+            }
+            PlayStateAnimation();
+        }
 
         // 한 번 재생 애니(공격·피격)가 끝났으면 지금 상태의 반복 애니로 돌아갑니다.
         if (mOneShotPlaying) {
@@ -855,6 +908,8 @@ namespace TowerDefense {
             return;
         }
 
+        if (IsQuestionStunned()) return;
+
         // 새 명령은 이전 AttackMove를 끝냅니다. AttackMove 자신만 아래에서 다시 켭니다.
         mAttackMoving = false;
 
@@ -1017,18 +1072,18 @@ namespace TowerDefense {
             Mesh->SetSkeletonPath(TemplateMesh->GetSkeletonPath());
             Mesh->SetPhysicsAssetOverride(TemplateMesh->GetPhysicsAssetOverride());
 
-            // 병종마다 모델 크기가 달라 메시 배율도 본뜹니다. 예: 키 0.65m 히토리를 3배 → 약 1.9m.
+            // 템플릿의 발 위치 보정을 캡슐 중심 기준으로 복사합니다.
             FTransform Transform{Mesh->GetTransform()};
+            Transform.mLocation.z = GetActorLocation().z + (TemplateMesh->GetTransform().mLocation.z - Template.GetActorLocation().z);
             Transform.mScale = TemplateMesh->GetTransform().mScale;
             Mesh->SetTransform(Transform);
         }
 
         // 몸 크기·방향·속도: 큰 병종(포도 폭 1.4m)은 캡슐도 굵고, 모델마다 얼굴 방향과 걷는 속도가 다릅니다.
-        // 캡슐 높이는 그대로 둡니다. 메시가 캡슐 바닥(발)에 붙어 있어 높이를 바꾸면 발 위치도 옮겨야 하기 때문입니다.
         mMeshYawOffset = Template.mMeshYawOffset;
 
         if (Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}; Capsule != nullptr && Template.GetCapsuleComponent() != nullptr) {
-            Capsule->SetCapsuleRadius(Template.GetCapsuleComponent()->GetCapsuleRadius());
+            Capsule->SetCapsuleSize(Template.GetCapsuleComponent()->GetCapsuleRadius(), Template.GetCapsuleComponent()->GetCapsuleHalfHeight());
         }
 
         if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}; Movement != nullptr && Template.GetCharacterMovement() != nullptr) {
@@ -1043,6 +1098,7 @@ namespace TowerDefense {
         mHitAnimation = Template.mHitAnimation;
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
+        mMeshYawOffset = Template.mMeshYawOffset;
         mDeathPushSpeed = Template.mDeathPushSpeed;
         mUseRagdoll = Template.mUseRagdoll;
         mSkillAnimation = Template.mSkillAnimation;
@@ -1276,7 +1332,7 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleAnimNotify(const Core::FString& Name) {
-        if (mState != TowerDefense::EUnitState::Attack) {
+        if (IsQuestionStunned() || mState != TowerDefense::EUnitState::Attack) {
             return;
         }
 
@@ -1328,6 +1384,13 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path) const {
+        if (Path.empty()) return;
+        if (Path.starts_with("Audio/") && GetWorld()) {
+            if (auto* Hud{CoreUObject::Cast<ATDBattlefieldHUD>(GetWorld()->GetHUD())}) {
+                Hud->PlayUnitSound(Core::FilePath::FromUtf8(Path).wstring().c_str(), GetActorLocation(), ETDSoundKind::Combat, 0.f, 1.f, std::clamp(mSoundVolume, 0.f, 2.f));
+                return;
+            }
+        }
         Engine::FSoundPlayer::PlaySound2D(GetWorld(), Path, mSoundVolume);
     }
 
@@ -1385,7 +1448,7 @@ namespace TowerDefense {
         (void)Info;
 
         // 공격 동작 중에는 끊지 않습니다. 맞을 때마다 공격이 끊기면 계속 맞는 쪽이 한 번도 못 때립니다.
-        if (mState == TowerDefense::EUnitState::Dead || mOneShotPlaying) {
+        if (mState == TowerDefense::EUnitState::Dead || mOneShotPlaying || IsQuestionStunned()) {
             return;
         }
 
@@ -1393,6 +1456,7 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::HandleDeath(Engine::AActor* Killer) {
+        mQuestionStunRemaining = 0;
         if (mMovementProvider != nullptr) {
             mMovementProvider->Stop(*this);
         }
@@ -1472,7 +1536,16 @@ namespace TowerDefense {
 
         // 4) 뼈별 바디를 키네마틱(애니를 따라감) → 시뮬레이션(중력·충돌을 따름)으로 바꿉니다. 바꾸는 순간 지금 애니 포즈에서 시작합니다.
         Mesh->SetAllBodiesSimulatePhysics(true);
-        const bool Simulating{Mesh->IsBodySimulatingPhysics("pelvis")};
+        const auto* Asset = Mesh->GetPhysicsAsset();
+        const bool Simulating = Asset && std::any_of(Asset->mSkeletalBodySetups.begin(), Asset->mSkeletalBodySetups.end(),
+            [Mesh](const auto& Body) { return Body && Mesh->IsBodySimulatingPhysics(Body->GetBoneName()); });
+        if (Simulating) {
+            // 물리 바디가 없는 손가락과 장비도 사망 순간의 로컬 포즈를 유지한다.
+            if (auto* Animation = CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance())) {
+                Animation->Stop();
+            }
+            mOneShotPlaying = false;
+        }
         UE_LOG(LogTemp, Log, "[Ragdoll] {}: {}", GetName(), Simulating ? "on" : "no physics bodies, death animation only");
         return Simulating;
     }
@@ -1629,11 +1702,21 @@ namespace TowerDefense {
 
         if (Attack != nullptr && !mOneShotPlaying && Attack->CanAttack()) {
             Attack->BeginAttack(Target);
-            PlayOneShot(mAttackAnimation);
+            PlayAttackMotion(*Attack);
         }
     }
 
+    void ATDUnit::PlayAttackMotion(UAttackComponent&) {
+        PlayOneShot(mAttackAnimation);
+        if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
+    }
+
+    UAttackComponent* ATDUnit::GetAttackComponent() const {
+        return mAttack.Get();
+    }
+
     bool TowerDefense::ATDUnit::TryAcquireTarget() {
+        if (!UsesBasicAttack()) return false;
         const TowerDefense::UHealthComponent* Health{mHealth.Get()};
 
         if (Health == nullptr || mAttack.Get() == nullptr || mMovementProvider == nullptr) {

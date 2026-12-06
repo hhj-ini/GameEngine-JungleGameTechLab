@@ -21,13 +21,8 @@ namespace {
         { BookMesh, nullptr, nullptr, nullptr },
     } };
 
-    // 책 원본은 실제 크기(폭 0.18m, 두께 0.06m, 높이 0.24m)입니다. 몸빵답게 다른 탑(1.6m)보다 조금 넓게 키우고, 단계마다 더 키웁니다.
-    // 폭/높이(m): 1단계 1.8/2.4, 2단계 2.16/2.88, 3단계 2.52/3.36
-    constexpr std::array<float, 3> BookScales{ 10.0f, 12.0f, 14.0f };
-
-    // 책 앞표지(Cover_Front)는 메시의 +Y를 봅니다. 전장 카메라는 Yaw 0이라 +X를 내려다보므로,
-    // Z축으로 90도 돌려 표지가 -X(카메라 쪽)를 보게 합니다.
-    constexpr float BookYawRadians{ 1.5707963f };
+    // 최고 단계에서도 책 폭이 건설 한 칸(2m) 안에 들어옵니다.
+    constexpr std::array<float, 3> BookScales{ 9.0f, 9.75f, 10.5f };
 
     static_assert(TankLevelPieces.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
     static_assert(BookScales.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");
@@ -38,6 +33,13 @@ namespace TowerDefense {
     ATDTankTower::ATDTankTower() = default;
 
     ATDTankTower::~ATDTankTower() = default;
+
+    bool ATDTankTower::GetLevelLayout(Int32 Level, FLevelLayout& Out) const {
+        if (!ATDTower::GetLevelLayout(Level, Out)) return false;
+        // 전장 카메라에서 책 표지가 보이도록 미리보기와 완성된 탑을 함께 돌립니다.
+        Out[0].Yaw = 90.0f;
+        return true;
+    }
 
     bool ATDTankTower::InitializeDefaultComponents() {
         if (!ATDTower::InitializeDefaultComponents()) {
@@ -67,10 +69,6 @@ namespace TowerDefense {
     float ATDTankTower::GetPieceScale(Int32 Level) const {
         const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(BookScales.size())) - 1 };
         return BookScales[static_cast<std::size_t>(Index)];
-    }
-
-    FQuat ATDTankTower::GetPieceRotation(Int32) const {
-        return FQuat{ FVector{ 0.0f, 0.0f, 1.0f }, BookYawRadians };
     }
 
     const char* ATDTankTower::GetPowerLabel() const {

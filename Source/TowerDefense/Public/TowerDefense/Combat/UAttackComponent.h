@@ -57,6 +57,8 @@ namespace TowerDefense {
          * @brief 현재 대상에게 공격을 내보냅니다. 발사체가 없으면 즉시 피해, 있으면 발사체를 스폰합니다.
          */
         void Fire();
+        /** @brief 지정한 월드 위치에서 발사합니다. 피해와 발사 이벤트는 Fire와 같습니다. */
+        void FireFrom(const FVector& Muzzle);
 
         float GetRange() const;
         float GetDamage() const;
@@ -88,7 +90,7 @@ namespace TowerDefense {
 
 
     private:
-        bool LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info);
+        bool LaunchProjectile(Engine::AActor* Target, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info, const FVector& Muzzle);
 
         UPROPERTY(Edit, Serialize, Category = "Attack")
         float mMuzzleHeight{ 1.5f };

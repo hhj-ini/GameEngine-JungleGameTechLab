@@ -81,9 +81,13 @@ namespace TowerDefense {
         /**
          * @brief UCommandableComponent::OnCommand에서 불립니다. 명령에 맞게 상태를 바꿉니다.
          */
-        void HandleCommand(const TowerDefense::FUnitCommand& Command);
+        virtual void HandleCommand(const TowerDefense::FUnitCommand& Command);
 
         TowerDefense::EUnitState GetState() const;
+        void ApplyQuestionStun();
+        float GetBasicAttackRate() const;
+        float GetCoachEntryTimeRemaining() const { return mCoachEntryTime; }
+        bool IsQuestionStunned() const { return mQuestionStunRemaining > 0.0f; }
 
         /**
          * @brief 이동 방식을 정합니다. 기본은 NavMesh, 적 웨이브는 플로우 필드로 바꿀 수 있습니다.
@@ -105,18 +109,36 @@ namespace TowerDefense {
          * @brief 템플릿 유닛의 설정(메시, 애니, 체력·공격 수치)을 본떠 이 유닛에 적용합니다. 위치는 바꾸지 않습니다.
          * @details SpawnActorDeferred 뒤, FinishSpawning 전에 부르면 BeginPlay가 처음부터 올바른 값으로 한 번만 돕니다.
          */
-        void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
+        virtual void CopySpawnSettingsFrom(const TowerDefense::ATDUnit& Template);
 
         /**
          * @brief 웨이브가 본뜰 원본(템플릿)인지 반환합니다. 템플릿은 숨겨진 채 아무것도 하지 않습니다.
          */
         bool IsSpawnTemplate() const;
+        void SetFighterName(const Core::FString& Name) { mFighterName = Name; }
 
     protected:
         /**
          * @brief 상태를 바꿉니다. 상태별 애니(Idle/Move/Attack/Hit/Death) 전환도 여기서 합니다.
          */
         void SetState(TowerDefense::EUnitState State);
+        /**
+         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
+         */
+        void PlayOneShot(const Core::FString& Path);
+        /**
+         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
+         */
+        void FaceTarget(const Engine::AActor& Target);
+        virtual void PlayAttackMotion(TowerDefense::UAttackComponent& Attack);
+        /** 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다. */
+        virtual void HandleDeath(Engine::AActor* Killer);
+        virtual bool EnableRagdoll();
+        void SetCorpseLifeSpan(float Seconds) { mCorpseLifeSpan = Seconds; }
+        TowerDefense::UAttackComponent* GetAttackComponent() const;
+        Engine::AActor* GetValidTarget() const;
+        virtual void OnQuestionStun() {}
+        virtual bool UsesBasicAttack() const { return true; }
 
     private:
         /**
@@ -214,10 +236,6 @@ namespace TowerDefense {
          */
         void UpdateAttack(float DeltaTime);
 
-        /**
-         * @brief 목표가 아직 살아 있는(월드에 남아 있는) 액터인지 확인합니다.
-         */
-        Engine::AActor* GetValidTarget() const;
 
         /**
          * @brief 목표 가장자리까지 수평 거리(m)입니다. 중심 거리에서 목표 반지름(캡슐 또는 상자 반폭)을 뺍니다. 높이 차이는 무시합니다.
@@ -241,10 +259,6 @@ namespace TowerDefense {
          */
         bool PlayAnimationAsset(const Core::FString& Path, bool Looping);
 
-        /**
-         * @brief 공격·피격 같은 한 번 재생 애니를 틉니다. 끝나면 Tick이 상태 애니로 되돌립니다.
-         */
-        void PlayOneShot(const Core::FString& Path);
 
         /**
          * @brief 테스트 맵(CharacterTest)에서 Lua가 애니·소리를 하나씩 틀어 보는 입구입니다. 게임 규칙(피해·상태)은 건드리지 않습니다.
@@ -282,23 +296,12 @@ namespace TowerDefense {
         /**
          * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
          */
-        void HandleAnimNotify(const Core::FString& Name);
+        virtual void HandleAnimNotify(const Core::FString& Name);
 
         /**
          * @brief 피해를 받으면 피격 애니를 한 번 재생합니다.
          */
         void HandleDamaged(const TowerDefense::FDamageInfo& Info);
-
-        /**
-         * @brief 체력이 0이 되면 이동을 멈추고 Dead로 바꿉니다.
-         */
-        void HandleDeath(Engine::AActor* Killer);
-
-        /**
-         * @brief 죽은 몸을 래그돌로 바꿉니다. 캡슐 충돌과 이동을 끄고, 물리 에셋의 뼈별 바디를 모두 시뮬레이션합니다.
-         * @return 시뮬레이션할 바디가 있어 래그돌이 켜졌으면 true. 물리 에셋이 없으면 false라 죽음 애니로 쓰러집니다.
-         */
-        bool EnableRagdoll();
 
         /**
          * @brief 래그돌을 공격자 반대쪽으로 한 번 밉니다.
@@ -307,10 +310,6 @@ namespace TowerDefense {
          */
         void PushRagdoll(const Engine::AActor& Killer);
 
-        /**
-         * @brief 목표 쪽으로 몸을 돌립니다. 멈춰 서서 공격할 때는 이동 방향 회전이 없어서 직접 돌립니다.
-         */
-        void FaceTarget(const Engine::AActor& Target);
 
         /**
          * @brief 메시를 캡슐 기준으로 mMeshYawOffset만큼 돌려 붙입니다. 모델의 앞이 엔진의 앞(+X)과 다를 때 맞춥니다.
@@ -377,6 +376,11 @@ namespace TowerDefense {
          * @brief 공격·피격처럼 한 번만 도는 애니가 재생 중이면 true입니다. 끝나면 상태 애니로 돌아갑니다.
          */
         bool mOneShotPlaying{};
+        float mQuestionStunRemaining{};
+        bool mInCoachAura{};
+        float mCoachEntryTime{};
+        void UpdateCoachAura(float DeltaTime);
+        void UpdateAttackClipRate();
 
         /** @brief 스킬 쿨다운 남은 시간(초)과, 지금 재생 중인 한 번짜리 애니가 스킬인지입니다. */
         float mSkillCooldownRemaining{};
@@ -579,6 +583,9 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         bool mIsSpawnTemplate{};
+
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Core::FString mFighterName{};
 
         /**
          * @brief 머리 위 상태 글자("Move", "Attack" 등)를 처음부터 보일지 정합니다.

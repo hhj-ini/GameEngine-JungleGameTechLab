@@ -63,17 +63,17 @@ namespace TowerDefense {
             // 단계별로 아래 칸부터 쌓을 메시 경로입니다. nullptr 칸은 숨깁니다.
             using FTowerPieces = std::array<const char*, PieceCount>;
 
-            /** @brief 조각 한 칸의 모양입니다. MeshPath가 nullptr이면 안 쓰는 칸입니다. Height는 발밑에서 잰 높이(m)입니다. Rotation은 조각을 발밑 기준으로 돌리는 값입니다. */
+            /** @brief 조각 한 칸의 모양입니다. MeshPath가 nullptr이면 안 쓰는 칸입니다. Height는 발밑에서 잰 높이(m)입니다. Yaw는 액터 기준으로 조각을 Z축으로 돌리는 각도(도)입니다. */
             struct FPieceLayout {
                 const char* MeshPath{};
                 float Height{};
                 float Scale{};
-                FQuat Rotation{};
+                float Yaw{};
             };
             using FLevelLayout = std::array<FPieceLayout, PieceCount>;
 
             /** @brief Level 단계의 겉모습(칸마다 메시·높이·크기)입니다. 타워 자신과 설치 미리보기가 같은 값을 씁니다. */
-            bool GetLevelLayout(Int32 Level, FLevelLayout& Out) const;
+            virtual bool GetLevelLayout(Int32 Level, FLevelLayout& Out) const;
 
             /**
              * @brief 맵에 없는 TowerClass의 Level 단계 겉모습을 구합니다. 설치 미리보기용입니다.
@@ -87,8 +87,6 @@ namespace TowerDefense {
             virtual const FTowerPieces* FindLevelPieces(Int32 Level) const;
             /** @brief 단계별 조각 크기 배율입니다. 조각 높이 간격도 이 배율을 따릅니다. 기본은 옛 키트 1m 조각을 1.6배로 키웁니다. */
             virtual float GetPieceScale(Int32 Level) const;
-            /** @brief 단계별 조각 회전입니다. 기본은 회전하지 않습니다. 메시 앞면을 카메라 쪽으로 돌릴 때 씁니다. */
-            virtual FQuat GetPieceRotation(Int32 Level) const;
             /** @brief HUD 강화 비교에서 Damage 값을 부를 이름입니다. */
             virtual const char* GetPowerLabel() const;
             /** @brief 살아 있고 게임이 끝나지 않았을 때 매 Tick 부릅니다. 기본은 가장 가까운 적을 공격합니다. */

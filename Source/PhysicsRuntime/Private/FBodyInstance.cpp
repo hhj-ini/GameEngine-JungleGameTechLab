@@ -39,6 +39,10 @@ namespace PhysicsRuntime {
             return std::isfinite(Value) && Value >= 0.0f;
         }
 
+        bool IsSimulationCollisionEnabled(ECollisionEnabled Mode) {
+            return Mode == ECollisionEnabled::PhysicsOnly || Mode == ECollisionEnabled::QueryAndPhysics;
+        }
+
         void UnregisterVehicle(FPhysicsScene* Scene, const FBodyInstance& Body) {
             if (auto* Vehicles{Scene != nullptr ? Scene->GetVehicleManager() : nullptr}) {
                 Vehicles->UnregisterVehicle(Body);
@@ -883,7 +887,7 @@ namespace PhysicsRuntime {
         }
 
         const bool Query{IsQueryCollisionEnabled()};
-        const bool Simulation{mCollisionEnabled == PhysicsRuntime::ECollisionEnabled::PhysicsOnly || mCollisionEnabled == PhysicsRuntime::ECollisionEnabled::QueryAndPhysics};
+        const bool Simulation{IsSimulationCollisionEnabled(mCollisionEnabled)};
 		// 정적 막힘 충돌체(지형과 바닥 포함)는 차량 서스펜션 레이가 기본으로 밟을 수 있게 주행면 플래그를 설정
 		const bool DrivableStatic{mActor->is<physx::PxRigidStatic>() != nullptr && Query && mCollisionResponse == PhysicsRuntime::ECollisionResponse::Block};
         // 시뮬레이션 필터 셰이더와 쿼리 필터가 word0의 응답을 읽어 두 바디 중 약한 응답을 씁니다.
@@ -942,6 +946,12 @@ namespace PhysicsRuntime {
         Dynamic.setLinearDamping(mLinearDamping.GetBase());
         Dynamic.setAngularDamping(mAngularDamping.GetBase());
         Dynamic.setActorFlag(physx::PxActorFlag::eDISABLE_GRAVITY, !mEnableGravity);
+        // 래그돌 전환 시 겹친 뼈가 한 프레임에 튀어나가지 않도록 접촉 보정 속도만 제한합니다.
+        if (mInstanceBoneIndex != InvalidIndex) {
+            constexpr float MaxBoneDepenetrationSpeed{2.0f}; // m/s
+            Dynamic.setMaxDepenetrationVelocity(MaxBoneDepenetrationSpeed);
+        }
+
         // 키네마틱 강체에는 CCD를 켤 수 없으므로 시뮬레이션할 때만 켭니다.
         Dynamic.setRigidBodyFlag(physx::PxRigidBodyFlag::eENABLE_CCD, mUseCCD && mSimulatePhysics);
         UpdateMassProperties(Dynamic);
@@ -951,12 +961,15 @@ namespace PhysicsRuntime {
      * @brief 질량 설정으로 동적 강체의 질량과 관성을 다시 계산합니다.
      */
     void PhysicsRuntime::FBodyInstance::UpdateMassProperties(physx::PxRigidDynamic& Dynamic) const {
+        // 충돌을 꺼 둔 동안에도 같은 형상으로 질량과 관성을 계산합니다.
+        const bool IncludeNonSimShapes{!IsSimulationCollisionEnabled(mCollisionEnabled)};
         bool Updated{};
 
         if (mMassInKg > Core::FMass{}) {
-            Updated = physx::PxRigidBodyExt::setMassAndUpdateInertia(Dynamic, mMassInKg.GetBase());
+            Updated = physx::PxRigidBodyExt::setMassAndUpdateInertia(Dynamic, mMassInKg.GetBase(), nullptr, IncludeNonSimShapes);
         } else if (mScene != nullptr && mScene->GetRuntime() != nullptr) {
-            Updated = physx::PxRigidBodyExt::updateMassAndInertia(Dynamic, mScene->GetRuntime()->GetSettings().mDefaultDensity.GetBase());
+            const float Density{mScene->GetRuntime()->GetSettings().mDefaultDensity.GetBase()};
+            Updated = physx::PxRigidBodyExt::updateMassAndInertia(Dynamic, Density, nullptr, IncludeNonSimShapes);
         }
 
         if (!Updated) {

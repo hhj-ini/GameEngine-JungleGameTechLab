@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>올스타 사운드 미리듣기</title>
+<style>
+  :root {
+    --frame: #1b1e24; --deep: #0f1115; --slot: #30353e; --line: #3a404a;
+    --key: #f4f5f7; --sub: #a3abb7; --mint: #05d182; --mint-hover: #3fe3a0;
+    --gold: #ffc23d; --alert: #ff5c6c; --ink: #121418;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--deep); color: var(--key);
+         font: 14px/1.5 "Pretendard", "Segoe UI", "Malgun Gothic", sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+           padding: 12px 24px; background: var(--frame); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; margin-right: auto; }
+  .control { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 13px; }
+  .control input[type=range] { width: 110px; accent-color: var(--mint); }
+  .control input[type=checkbox] { accent-color: var(--mint); width: 16px; height: 16px; }
+  .key { background: var(--key); color: var(--ink); border: 0; border-radius: 6px; padding: 7px 12px; font-weight: 600; }
+  .key:hover { background: #dce9e3; }
+  .ghost { background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; color: var(--sub); }
+  .ghost:hover { color: var(--key); border-color: var(--sub); }
+  .count { color: var(--mint); font-variant-numeric: tabular-nums; }
+
+  .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; }
+  nav { position: sticky; top: 61px; align-self: start; max-height: calc(100vh - 61px); overflow: auto; padding: 20px 12px 40px 24px; }
+  nav h3 { margin: 16px 0 4px; font-size: 12px; color: var(--sub); font-weight: 600; }
+  nav a { display: flex; justify-content: space-between; gap: 8px; padding: 3px 8px; border-radius: 5px; color: var(--key);
+          text-decoration: none; font-size: 13px; }
+  nav a:hover { background: var(--slot); }
+  nav a .n { color: var(--mint); font-size: 12px; }
+  main { padding: 8px 24px 80px; }
+  main h2 { margin: 28px 0 10px; font-size: 15px; color: var(--sub); font-weight: 600; }
+
+  .event { background: var(--frame); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+  .head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px 10px; }
+  .head h4 { margin: 0; font-size: 15px; }
+  .head .meta { color: var(--sub); font-size: 13px; margin-top: 2px; }
+  .head .note { color: var(--gold); font-size: 12.5px; margin-top: 2px; }
+  .head .demo { margin-left: auto; display: flex; gap: 6px; flex-shrink: 0; }
+  .kind { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; margin-left: 8px;
+          vertical-align: 2px; border: 1px solid var(--line); color: var(--sub); }
+  .kind.warning { color: var(--gold); border-color: #6b5622; }
+  .kind.voice { color: #9ec9ff; border-color: #2e4766; }
+  .kind.event { color: var(--key); }
+
+  .rows { border-top: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+         padding: 7px 16px; border-bottom: 1px solid #262a31; position: relative; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: #20242b; }
+  .row.current { background: #171a1f; }
+  .row.picked { box-shadow: inset 3px 0 0 var(--mint); }
+  .play { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--slot); display: grid; place-items: center; }
+  .play:hover { background: var(--line); }
+  .play.on { background: var(--mint); color: var(--ink); }
+  .play svg { width: 12px; height: 12px; fill: currentColor; }
+  .name { min-width: 0; }
+  .name .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .chip { font-size: 11px; color: var(--sub); }
+  .chip.warn { color: var(--gold); }
+  .chip.now { color: var(--mint); font-weight: 600; }
+  .dur { color: var(--sub); font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+  .pick { border: 1px solid var(--line); background: transparent; border-radius: 6px; padding: 4px 10px; font-size: 12.5px; color: var(--sub); min-width: 64px; }
+  .pick:hover { color: var(--key); border-color: var(--sub); }
+  .pick[aria-pressed=true] { background: var(--mint); border-color: var(--mint); color: var(--ink); font-weight: 600; }
+  .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--mint); width: 0; }
+  .empty { padding: 12px 16px 14px; color: var(--sub); font-size: 13px; border-top: 1px solid var(--line); }
+
+  dialog { background: var(--frame); color: var(--key); border: 1px solid var(--line); border-radius: 10px; width: min(640px, 92vw); padding: 18px; }
+  dialog::backdrop { background: rgb(0 0 0 / .55); }
+  dialog textarea { width: 100%; height: 300px; background: var(--deep); color: var(--key); border: 1px solid var(--line);
+                    border-radius: 6px; padding: 10px; font: 12.5px/1.5 Consolas, monospace; }
+  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--key); color: var(--ink);
+           padding: 8px 14px; border-radius: 6px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } nav { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>올스타 사운드 미리듣기</h1>
+  <label class="control">볼륨 <input id="volume" type="range" min="0" max="100" value="80"></label>
+  <label class="control" title="타격음을 게임처럼 ±5% 피치로 재생"><input id="gamelike" type="checkbox" checked> 게임처럼 피치 흔들기</label>
+  <span class="control">고른 소리 <span class="count" id="pickCount">0</span>개</span>
+  <button class="key" id="export">고른 목록 복사</button>
+  <button class="ghost" id="reset">선택 초기화</button>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="이벤트 목록"></nav>
+  <main id="main"></main>
+</div>
+<dialog id="dialog">
+  <strong>고른 목록</strong>
+  <p class="chip">이 내용을 그대로 붙여 넣으면 게임 폴더에 이름을 맞춰 넣을 수 있다.</p>
+  <textarea id="exportText" readonly></textarea>
+  <div class="actions"><button class="ghost" id="close">닫기</button><button class="key" id="copy">복사</button></div>
+</dialog>
+<div class="toast" id="toast"></div>
+<script>
+const DATA = /*__DATA__*/null;
+// 소리는 페이지 안에 들어 있다(경로 → data URI). 페이지를 어디서 열든 재생된다.
+const AUDIO = /*__AUDIO__*/{};
+const KIND = { combat: "타격", warning: "예고", voice: "대사", event: "이벤트" };
+const STORE = "allstar-sound-picks";
+// 미리보기 창처럼 저장소를 막아 둔 곳에서도 페이지는 돌아가야 한다.
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch {} },
+};
+const picks = new Set(JSON.parse(store.get(STORE) || "[]"));
+const $ = (id) => document.getElementById(id);
+const volume = $("volume"), gamelike = $("gamelike");
+volume.value = store.get(STORE + ":volume") ?? 80;
+volume.oninput = () => store.set(STORE + ":volume", volume.value);
+
+const PLAY = '<svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg>';
+const STOP = '<svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8"/></svg>';
+let solo = null;   // 한 줄 재생은 하나씩
+const playing = new Set();
+
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+function fmt(s) { return s == null || isNaN(s) ? "–" : s.toFixed(2) + "초"; }
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function sound(src, rate = 1) {
+  const a = new Audio(AUDIO[src] || src);
+  a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false;
+  a.playbackRate = rate; a.volume = volume.value / 100;
+  playing.add(a);
+  a.onended = a.onpause = () => playing.delete(a);
+  // 재생 도중 다른 줄이나 Esc로 멈추면 AbortError가 난다. 그건 실패가 아니다.
+  a.play().catch((e) => {
+    if (e.name === "AbortError") return;
+    const reason = a.error ? ["", "중단", "네트워크", "디코딩 실패", "지원하지 않는 형식"][a.error.code] : e.name;
+    toast("재생하지 못했다 (" + reason + "): " + src.split("/").pop());
+  });
+  return a;
+}
+function spread() { return gamelike.checked ? 0.95 + Math.random() * 0.1 : 1; }
+
+function playRow(row, item, kind) {
+  const button = row.querySelector(".play"), bar = row.querySelector(".bar");
+  if (solo && solo.row === row) { solo.audio.pause(); return; }
+  if (solo) solo.audio.pause();
+  const audio = sound(item.src, kind === "combat" ? spread() : 1);
+  solo = { row, audio };
+  button.classList.add("on"); button.innerHTML = STOP;
+  audio.onloadedmetadata = () => { row.querySelector(".dur").textContent = fmt(audio.duration); };
+  const tick = () => {
+    if (audio.duration) bar.style.width = (audio.currentTime / audio.duration * 100) + "%";
+    if (!audio.paused && !audio.ended) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  const done = () => {
+    playing.delete(audio);
+    button.classList.remove("on"); button.innerHTML = PLAY; bar.style.width = "0";
+    if (solo && solo.audio === audio) solo = null;
+  };
+  audio.onended = audio.onpause = done;
+}
+
+// 시연용 후보: 고른 것이 있으면 그것, 없으면 변환된 후보 전부.
+function pool(event) {
+  const all = event.candidates.length ? event.candidates : event.current;
+  const chosen = all.filter((c) => picks.has(c.src));
+  if (chosen.length) return chosen;
+  const converted = all.filter((c) => !c.raw);
+  return converted.length ? converted : all;
+}
+function demo(event, type) {
+  const list = pool(event);
+  if (!list.length) return toast("들을 후보가 없다");
+  if (type === "burst") {
+    // 교육생 여럿이 동시에 칠 때처럼: 직전과 다른 변형, ±5% 피치, 50ms 이상 간격.
+    let last = -1, at = 0;
+    for (let i = 0; i < 8; i++) {
+      let k = Math.floor(Math.random() * list.length);
+      if (list.length > 1 && k === last) k = (k + 1) % list.length;
+      last = k; const item = list[k];
+      setTimeout(() => sound(item.src, 0.95 + Math.random() * 0.1), at);
+      at += 70 + Math.random() * 90;
+    }
+  } else if (type === "letters") {
+    const item = list[0];
+    [0.86, 0.98, 1.12, 1.28].forEach((pitch, i) => setTimeout(() => sound(item.src, pitch), i * 5000 / 30));
+  } else if (type === "interval") {
+    const item = list[0];
+    sound(item.src, 1);
+    setTimeout(() => sound(item.src, 1.498), 280);
+  }
+}
+const DEMO = { burst: "연타 시연", letters: "네 구절", interval: "딩 → 링" };
+
+function rowHTML(item, current) {
+  const chips = [];
+  if (current) chips.push('<span class="chip now">현재 게임</span>');
+  if (item.pack) chips.push(`<span class="chip">${esc(item.pack)} · ${esc(item.license)}</span>`);
+  if (item.raw) chips.push('<span class="chip warn">변환 전 원본</span>');
+  if (item.cut) chips.push('<span class="chip warn">최대 길이에서 잘림</span>');
+  const title = current ? item.name : (item.raw ? item.name : `${esc(item.source)} · 테이크 ${item.take}`);
+  return `<button class="play" aria-label="재생">${PLAY}</button>
+    <div class="name"><div class="title" title="${esc(item.src)}">${esc(title)}</div><div class="chips">${chips.join("")}</div></div>
+    <span class="dur">${fmt(item.seconds)}</span>
+    ${current ? "<span></span>" : `<button class="pick" aria-pressed="${picks.has(item.src)}">${picks.has(item.src) ? "골랐음" : "고르기"}</button>`}
+    <div class="bar"></div>`;
+}
+
+function render() {
+  const nav = $("nav"), main = $("main");
+  for (const group of DATA) {
+    nav.insertAdjacentHTML("beforeend", `<h3>${esc(group.name)}</h3>`);
+    main.insertAdjacentHTML("beforeend", `<h2>${esc(group.name)}</h2>`);
+    for (const event of group.events) {
+      nav.insertAdjacentHTML("beforeend", `<a href="#${event.id}">${esc(event.title)}<span class="n" data-count="${event.id}"></span></a>`);
+      const card = document.createElement("section");
+      card.className = "event"; card.id = event.id;
+      card.innerHTML = `<div class="head"><div>
+          <h4>${esc(event.title)}<span class="kind ${event.kind}">${KIND[event.kind]}</span></h4>
+          <div class="meta">${esc(event.trigger)} · <code>${event.id}</code></div>
+          ${event.note ? `<div class="note">${esc(event.note)}</div>` : ""}
+        </div><div class="demo">${event.demo ? `<button class="ghost" data-demo="${event.demo}">${DEMO[event.demo]}</button>` : ""}</div></div>`;
+      const rows = document.createElement("div"); rows.className = "rows";
+      for (const [item, current] of [...event.current.map((c) => [c, true]), ...event.candidates.map((c) => [c, false])]) {
+        const row = document.createElement("div");
+        row.className = "row" + (current ? " current" : "") + (picks.has(item.src) ? " picked" : "");
+        row.innerHTML = rowHTML(item, current);
+        row.querySelector(".play").onclick = () => playRow(row, item, event.kind);
+        const pick = row.querySelector(".pick");
+        if (pick) pick.onclick = () => {
+          picks.has(item.src) ? picks.delete(item.src) : picks.add(item.src);
+          const on = picks.has(item.src);
+          pick.setAttribute("aria-pressed", on); pick.textContent = on ? "골랐음" : "고르기";
+          row.classList.toggle("picked", on); save();
+        };
+        rows.append(row);
+      }
+      if (!event.current.length && !event.candidates.length) {
+        rows.className = "empty"; rows.textContent = "아직 후보가 없다. " + (event.note || "");
+      }
+      card.append(rows);
+      const button = card.querySelector("[data-demo]");
+      if (button) button.onclick = () => demo(event, event.demo);
+      main.append(card);
+    }
+  }
+  updateCounts();
+}
+
+function save() { store.set(STORE, JSON.stringify([...picks])); updateCounts(); }
+function updateCounts() {
+  $("pickCount").textContent = picks.size;
+  for (const group of DATA) for (const event of group.events) {
+    const n = event.candidates.filter((c) => picks.has(c.src)).length;
+    document.querySelector(`[data-count="${event.id}"]`).textContent = n ? n : "";
+  }
+}
+function exportText() {
+  const lines = ["[올스타 사운드 선택] 경로는 SourceAssets/AllStar/Audio 기준"];
+  for (const group of DATA) for (const event of group.events) {
+    const chosen = event.candidates.filter((c) => picks.has(c.src));
+    if (!chosen.length) continue;
+    lines.push(`${event.id} (${event.title})`);
+    chosen.forEach((c, i) => lines.push(`  ${event.id}_${String(i + 1).padStart(2, "0")}.wav ← ${c.src}${c.raw ? "  (변환 필요)" : ""}`));
+  }
+  return lines.length > 1 ? lines.join("\n") : "아직 고른 소리가 없다.";
+}
+$("export").onclick = () => { $("exportText").value = exportText(); $("dialog").showModal(); };
+$("close").onclick = () => $("dialog").close();
+$("copy").onclick = async () => {
+  const text = $("exportText");
+  try { await navigator.clipboard.writeText(text.value); }
+  catch { text.select(); document.execCommand("copy"); }
+  toast("복사했다");
+};
+$("reset").onclick = () => {
+  if (!picks.size || !confirm("고른 소리 " + picks.size + "개를 모두 해제할까?")) return;
+  picks.clear(); save();
+  document.querySelectorAll(".pick").forEach((b) => { b.setAttribute("aria-pressed", false); b.textContent = "고르기"; });
+  document.querySelectorAll(".row.picked").forEach((r) => r.classList.remove("picked"));
+};
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("dialog").open) playing.forEach((a) => a.pause()); });
+render();
+</script>
+</body>
+</html>

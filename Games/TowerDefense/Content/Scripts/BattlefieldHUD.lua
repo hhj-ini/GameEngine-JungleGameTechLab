@@ -2,6 +2,7 @@ local controller, mode, previewModel
 local outline = {name = "Building Outline", mesh = "BuildingOutline", material = "SelectionGreen"}
 local enemyOutline = {name = "Inspected Building", mesh = "BuildingOutline", material = "AttackRed"}
 local range = {name = "Tower Range", mesh = "TowerRange", material = "SelectionRingGreen"}
+local enemyRange = {name = "Enemy Tower Range", mesh = "TowerRange", material = "AttackRed"}
 local selectedBuilding, selectedAttack
 local inspectedHealth, inspectedName
 local healthCardID
@@ -88,8 +89,10 @@ end
 local function targetName(target)
     local building = target:GetComponentByClass("UTDBuildingComponent")
     local command = target:GetComponentByClass("UCommandableComponent")
-    return building and building:GetProperty("DisplayName")
-        or command and command:GetProperty("UnitName") or target:GetName()
+    if building then return building:GetProperty("DisplayName") end
+    if command then return command:GetProperty("UnitName") end
+    local fighter = target:GetProperty("FighterName")
+    return fighter and fighter ~= "" and fighter or target:GetName()
 end
 
 local function traceOrder(selected, pick, action, issued)
@@ -102,6 +105,7 @@ end
 local function inspectEnemy(target, health)
     inspectedHealth = health
     inspectedName = targetName(target)
+    if not inspectedName:match("^적 ") then inspectedName = "적 " .. inspectedName end
 end
 
 local function focusSelection(x, y)
@@ -121,8 +125,8 @@ local function focusSelection(x, y)
     show("Notice", orderNotice)
 end
 
-local function showOrderResult(action, count, target)
-    if count > 0 then Actor:SetStringProperty("BattleCue", "Confirm") end
+local function showOrderResult(action, count, target, sound)
+    if count > 0 then Actor:SetStringProperty("BattleCue", sound or "Confirm") end
     orderNotice = string.format("아군 %d기  %s", count, action)
     if target and target:IsValid() then
         orderNotice = orderNotice .. " -> " .. targetName(target)
@@ -156,8 +160,8 @@ local function updateBuilding(building, placing)
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
         title = "본진"
-        show("UpgradeInfo", string.format("%s  %dG  %gs  [X]", action, cost, building:GetProperty("ProductionSeconds")))
-        action = "TRAIN"
+        show("UpgradeInfo", not placing and "[X] 생산 목록" or "")
+        action = nil
     else
         local level = building:GetProperty("Level")
         title = string.format("%s   LV.%d", title, level)
@@ -241,11 +245,13 @@ local function showMark(mark, center, width, depth)
     end
 end
 
-local function showRange(center, radius)
+local function showRange(center, radius, hostile)
+    local ring = hostile and enemyRange or range
+    hideMark(hostile and range or enemyRange)
     if radius and radius > 0 then
-        showMark(range, center, 2 * radius, 2 * radius)
+        showMark(ring, center, 2 * radius, 2 * radius)
     else
-        hideMark(range)
+        hideMark(ring)
     end
 end
 
@@ -268,6 +274,7 @@ local function hideMarks()
     hideMark(outline)
     hideMark(enemyOutline)
     hideMark(range)
+    hideMark(enemyRange)
 end
 
 local function showBuildingSelection()
@@ -285,28 +292,27 @@ local function showBuildingSelection()
         or owner:GetComponentByClass("UPrimitiveComponent"))
     if not bounds then
         hideMark(mark)
-        hideMark(range)
+        showRange(nil, 0)
         return
     end
 
     local low, high = bounds:GetWorldBounds()
     if not low or low.x >= high.x or low.y >= high.y then
         hideMark(mark)
-        hideMark(range)
+        showRange(nil, 0)
         return
     end
     local map = World.BattlefieldMap
     local center = Vector.new((low.x + high.x) / 2, (low.y + high.y) / 2, math.max(low.z, map and map.height or low.z))
     -- 외곽선을 피킹 박스 바깥으로 12cm씩 빼서 건물 바닥에 가려지지 않게 한다.
     showMark(mark, center, high.x - low.x + 0.24, high.y - low.y + 0.24)
-    if selectedAttack and selectedAttack:IsValid() then
-        showRange(owner:GetActorLocation(), selectedAttack:GetProperty("Range"))
-    else
-        hideMark(range)
-    end
+    local attack = selectedAttack
+    if mark == enemyOutline then attack = owner:GetComponentByClass("UAttackComponent") end
+    showRange(owner:GetActorLocation(), attack and attack:IsValid() and attack:GetProperty("Range"), mark == enemyOutline)
 end
 
 local function showPreview(center, size, blocked, troop)
+    hideMark(enemyRange)
     local width = blocked and -size or size
     if not placementHint or placementHint.x ~= center.x or placementHint.y ~= center.y
         or placementHint.z ~= center.z or placementHint.width ~= width then
@@ -357,6 +363,10 @@ local function refreshSelectionPanel(selected)
     end
     local friendlyUnits = not inspectedHealth and not selectedBuilding and next(selected) ~= nil
     local unitActions = not locked and not placing and not trainMenu and friendlyUnits
+    local remaining = unitActions and World.BattlefieldOrders and World.BattlefieldOrders.questionCooldown(selected)
+    show("QuestionCooldown", remaining and math.ceil(remaining) or -1)
+    local aiming = remaining and controller:GetProperty("AttackTargeting") and World.BattlefieldOrders.questionPrompt()
+    show("QuestionTargeting", not not aiming)
     local friendly = not locked and (selectedBuilding ~= nil or friendlyUnits)
     local building, action
     if not locked and selectedBuilding then
@@ -368,13 +378,13 @@ local function refreshSelectionPanel(selected)
             title = string.format("%s   HP %.0f / %.0f", inspectedName,
                 math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP")))
         end
+        if remaining then
+            title = "코치   주변 아군 공격 속도 +25%"
+        end
         show("BuildingInfo", title)
         show("UpgradeInfo", "")
         if friendlyUnits and not locked then
             building = getProductionBuilding()
-            if building then
-                action = "TRAIN"
-            end
         end
     end
 
@@ -383,7 +393,7 @@ local function refreshSelectionPanel(selected)
     show("BaseSelected", not locked and selectedBuilding ~= nil and selectedBuilding:GetProperty("IsBase"))
     show("TrainMenu", friendly and trainMenu and not placing)
     if friendly and building and building:GetProperty("IsBase") and not placing and not trainMenu then
-        show("ActionInfo", "TRAIN")
+        show("ActionInfo", "생산 목록")
         show("ActionPrice", "")
         show("ActionIcon", "Train")
         show("ActionEnabled", true)
@@ -398,7 +408,7 @@ local function refreshSelectionPanel(selected)
     show("UnitActionsVisible", unitActions)
     for _, kind in ipairs({"Heal", "Drone", "Laser", "Pool", "Tank", "Buff"}) do
         local cost = controller:GetProperty(kind .. "TowerCost")
-        local visible = friendly and not trainMenu and not placing and cost >= 0
+        local visible = not locked and not inspectedHealth and not trainMenu and not placing and cost >= 0
         local prefix = kind .. "Build"
         -- 테크 트리: 선행 타워가 없으면(부서져도) 잠깁니다. 잠금 이유는 툴팁에 나옵니다.
         local lock = controller:GetProperty(kind .. "TowerLock") or ""
@@ -408,7 +418,7 @@ local function refreshSelectionPanel(selected)
         show(prefix .. "Lock", visible and lock or "")
         show(prefix .. "Enabled", visible and not locked and gold >= cost)
     end
-    if not friendly then
+    if locked or inspectedHealth then
         show("BuildInfo", "")
         show("BuildPrice", "")
     elseif placing then
@@ -642,7 +652,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
         orderNotice, orderTime = "훈련을 취소하고 골드를 돌려받았습니다.", 1.25
         return true
     end
-    if friendly and (pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" or pending == "BuildBuff") then
+    if pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" or pending == "BuildBuff" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
         if trainMenu then
@@ -663,10 +673,8 @@ local function handleInput(selected, selectArmySlot, applySelection)
         return true
     end
     if not placing and friendly and base and (unitActions or selectedBuilding:GetProperty("IsBase")) and Input.WasPressed(Key.X) then
-        base:SetBoolProperty("CycleRequested", true)
-        orderNotice = string.format("%s  %dG  %gs", base:GetProperty("ActionName"), base:GetProperty("ActionCost"), base:GetProperty("ProductionSeconds"))
-        orderTime = 1.5
         trainMenu = true
+        orderNotice, notice = "", "훈련할 병종을 고르세요."
         controller:SetBoolProperty("AttackTargeting", false)
     end
     if pending == "Building" and friendly and not placing then
@@ -697,7 +705,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
         show("Notice", orderNotice ~= "" and orderNotice or notice)
         return true
     end
-    if not placing and unitActions and (pending == "AttackMove" or pending == "Stop") then
+    if not placing and unitActions and (pending == "AttackMove" or pending == "Stop" or pending == "CoachQuestion") then
         World.BattlefieldOrders.handleTargeting(selected, pending)
     end
     if placing then
@@ -721,7 +729,8 @@ local function handleInput(selected, selectArmySlot, applySelection)
 
     if controller:GetProperty("AttackTargeting") then
         orderNotice = ""
-        show("Notice", "목적지나 적 클릭   우클릭으로 취소")
+        local prompt = World.BattlefieldOrders and World.BattlefieldOrders.questionPrompt()
+        show("Notice", prompt or "목적지나 적 클릭   우클릭으로 취소")
     else
         show("Notice", orderNotice ~= "" and orderNotice or notice)
     end
@@ -739,6 +748,11 @@ function BeginPlay()
         focusSelection = focusSelection,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
+        showQuestionFailure = function(message)
+            orderNotice, orderTime = message, 1.6
+            Actor:SetStringProperty("BattleCue", "Denied")
+            show("Notice", orderNotice)
+        end,
         selectionTrace = selectionTrace,
         traceOrder = traceOrder,
         isLocked = isLocked
@@ -815,7 +829,7 @@ end
 
 function EndPlay()
     hideMarks()
-    for _, mark in ipairs({outline, enemyOutline, range}) do
+    for _, mark in ipairs({outline, enemyOutline, range, enemyRange}) do
         if mark.actor and mark.actor:IsValid() then
             World.DestroyActor(mark.actor)
         end

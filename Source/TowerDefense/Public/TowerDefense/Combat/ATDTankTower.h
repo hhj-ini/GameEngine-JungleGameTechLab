@@ -25,12 +25,12 @@ namespace TowerDefense {
         ~ATDTankTower() override;
 
         bool InitializeDefaultComponents() override;
+        bool GetLevelLayout(Int32 Level, FLevelLayout& Out) const override;
 
     protected:
         const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const override;
         const FTowerPieces* FindLevelPieces(Int32 Level) const override;
         float GetPieceScale(Int32 Level) const override;
-        FQuat GetPieceRotation(Int32 Level) const override;
         const char* GetPowerLabel() const override;
         void TickTower(float DeltaTime) override;
     };
