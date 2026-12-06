@@ -51,7 +51,7 @@ python -I Games/TowerDefense/Tools/make_sound_preview.py
 |---|---|---|---|
 | `Trainee/Trainee_KeyHit_01.wav` | `click_002.ogg` | Kenney (CC0) | `ATDTrainee::OnKeyboardHit` |
 | `Trainee/Trainee_KeycapRattle_01.wav` | `CASSETTE_RATTLE_12.wav` | Shapeforms | `ATDTrainee::OnKeyboardHit` |
-| `Coach/Coach_QuestionLaunch_01.wav` | `question_002.ogg` | Kenney (CC0) | `ATDCoach::Tick` 물음표 발사 |
+| `Coach/Coach_QuestionLaunch_01.wav` | `question_002.ogg` | Kenney (CC0) | `ATDCoach::Tick` 질문 스턴 발사 |
 | `Coach/Coach_QuestionHit_01.wav` | `Plonk.wav` | 출처 미상 | `ATDCoachQuestion::Tick` 명중 |
 | `Coach/Coach_AuraUp_01.wav` | `JDSherbert … Select 1 (Sine)` | JDSherbert | `ATDUnit::UpdateCoachAura` 진입, 0.4초 쿨다운 |
 | `GPT/GPT_Letter_01.wav` | `JDSherbert … Cursor 3 (Sine)` | JDSherbert | 네 구절 입력, 순서대로 음높이 상승 |
@@ -92,8 +92,8 @@ UI 소리는 `Content/Audio/UI/`에 둔다. 예전 임시 `Confirm.wav`, `Denied
 | `Trainee_KeyHit` | 정글러 키보드 명중 | 카세트 버튼 3종, 타자기 스페이스, Kenney 클릭 3종 |
 | `Trainee_KeycapRattle` | 키캡이 튀는 꼬리음 | 카세트 덜컹임, Kenney 플라스틱·가벼운 충돌 |
 | `LunchBell` | 점심 종 | 딩동댕 종 2종(출처 미상), 레트로 벨 |
-| `Coach_QuestionLaunch` | 물음표 발사 | Kenney `question` 3종 |
-| `Coach_QuestionHit` | 물음표 명중 "띠용" | Plonk(출처 미상), 레트로 점프 2종 |
+| `Coach_QuestionLaunch` | 질문 스턴 발사 | Kenney `question` 3종 |
+| `Coach_QuestionHit` | 질문 스턴 명중 "띠용" | Plonk(출처 미상), 레트로 점프 2종 |
 | `Coach_CancelFizzle` | 공룡 돌진 취소 | 레트로 충전 꺼짐·전원 꺼짐·하강음 |
 | `Coach_AuraUp` | 오라 ↑ | 레트로 상승음, 픽셀 UI 커서·선택 |
 | `GPT_Letter` | 글자 찍힘 | 픽셀 UI 커서 2종, Kenney 클릭 |
@@ -119,7 +119,7 @@ UI 소리는 `Content/Audio/UI/`에 둔다. 예전 임시 `Confirm.wav`, `Denied
 | `Dino_Death` | 공룡 게임 오버 | 원작 충돌음(원작도 게임 오버 때 이 소리), "Game Over" 음성 2종(FreeSFX·Kenney), 레트로 폭발·부정음 |
 | `Santa_Bonus` | 담당 밖 참고용 | 크리스마스 방울, 썰매 |
 
-예전 임시 소리 `Content/Audio/KeyboardHit.wav`(Kenney `impactWood_light_000`과 `click_002`를 섞은 0.17초 샘플), `CoachQuestionPop.wav`, `GeminiDing.wav`·`GeminiRing.wav`(330Hz·494Hz 사인파), `ClaudeStroke.wav`는 위 표의 소리로 바뀌어 더 이상 재생하지 않는다. 코치의 “왜요?”는 손짓과 물음표로 표시하고 발사 순간에 `Coach_QuestionLaunch`를 낸다.
+예전 임시 소리 `Content/Audio/KeyboardHit.wav`(Kenney `impactWood_light_000`과 `click_002`를 섞은 0.17초 샘플), `CoachQuestionPop.wav`, `GeminiDing.wav`·`GeminiRing.wav`(330Hz·494Hz 사인파), `ClaudeStroke.wav`는 위 표의 소리로 바뀌어 더 이상 재생하지 않는다. 코치는 질문 스턴을 쓸 때 물음표와 느낌표를 번갈아 날리고, 발사 순간에 `Coach_QuestionLaunch`를 낸다.
 
 정글러는 전장 유닛이나 병력판 카드를 직접 클릭하면 자기 랩의 녹음 파일 중 하나를 재생한다. 번호 순으로 대응하는 대사는 다음과 같다.
 

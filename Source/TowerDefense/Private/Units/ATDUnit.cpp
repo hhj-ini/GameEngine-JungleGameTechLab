@@ -350,8 +350,9 @@ namespace TowerDefense {
         if (mOneShotPlaying && mCurrentAnimation == mAttackAnimation) UpdateAttackClipRate();
     }
 
-    void ATDUnit::ApplyQuestionStun() {
+    void ATDUnit::ApplyQuestionStun(ECoachMark mark) {
         if (IsSpawnTemplate() || GetState() == EUnitState::Dead) return;
+        mStunMark = mark;
         mQuestionStunRemaining = 1.0f;
         mCastingSkill = false;
         if (mMovementProvider) mMovementProvider->Stop(*this);

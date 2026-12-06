@@ -492,7 +492,7 @@ local function handleTargeting(selected, command)
         local remaining = questionCooldown(selected)
         if remaining ~= nil then
             if remaining > 0 then
-                World.BattlefieldHUD.showQuestionFailure(string.format("왜요? 재사용까지 %d초", math.ceil(remaining)))
+                World.BattlefieldHUD.showQuestionFailure(string.format("질문 스턴 재사용까지 %d초", math.ceil(remaining)))
             else
                 questionHint = "7m 안의 적 클릭 (우클릭 취소)"
                 questionTargeting = controller:SetBoolProperty("AttackTargeting", true)
@@ -529,7 +529,7 @@ local function handleTargeting(selected, command)
                     World.BattlefieldHUD.showQuestionFailure(questionHint)
                     return true
                 end
-                reportOrder("왜요? 시전", issued)
+                reportOrder("질문 스턴 시전", issued)
             elseif kind then
                 issuePointerOrder(selected, true, kind, target, health)
             end

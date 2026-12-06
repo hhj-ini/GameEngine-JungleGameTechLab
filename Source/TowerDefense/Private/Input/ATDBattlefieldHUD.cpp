@@ -44,52 +44,27 @@
 #include <cmath>
 #include <format>
 #include <limits>
-#include <vector>
 
 namespace TowerDefense {
 
     DEFINE_LOG_CATEGORY_STATIC(LogBattlefieldHUD, Log, All);
 
     namespace {
+        constexpr const char* CoachSkillName{"질문 스턴"};
         constexpr float WarningHealthFraction{0.25f};
         constexpr float ArmyRowPitch{63.f};
         constexpr float ArmyInset{12.f};
         constexpr float TierLabelWidth{52.f};
 
-        void DrawCoachQuestions(Engine::FWidgetDrawList& List, const Engine::FWidgetRect& Viewport,
-                                const std::vector<FVector2>& Heads, std::vector<Engine::FWidgetRect>& Occupied) {
-            using Rect = Engine::FWidgetRect;
-            constexpr float W{65.f}, H{27.f};
-            for (const auto& Head : Heads) {
-                const float Y{Head.y - H - 8.f};
-                if (Y < 2 || Head.y >= Viewport.mHeight || Head.x < 0 || Head.x >= Viewport.mWidth || Viewport.mWidth < W + 4.f) continue;
-                // Slide the body around the speaker while the tail stays at the projected head.
-                for (const float TailPosition : {.30f, .70f, .50f}) {
-                    const float X{std::clamp(Head.x - W * TailPosition, 2.f, Viewport.mWidth - W - 2.f)};
-                    const Rect Bounds{X, Y, W, H + 7};
-                    if (std::any_of(Occupied.begin(), Occupied.end(), [&](const Rect& R) {
-                        return X < R.mX + R.mWidth + 2 && X + W + 2 > R.mX &&
-                               Y < R.mY + R.mHeight + 2 && Y + Bounds.mHeight + 2 > R.mY;
-                    })) continue;
-                    const float TailX{std::clamp(Head.x, X + 6, X + W - 6)};
-                    const auto& Edge{HUDPalette::Mint};
-                    const auto& Face{HUDPalette::FrameDeep};
-                    const auto Box = [&](float Inset, const FVector4& Color) {
-                        List.AddSolidRect({X + Inset + 2, Y + Inset, W - 2 * Inset - 4, H - 2 * Inset}, Color, -1);
-                        List.AddSolidRect({X + Inset, Y + Inset + 2, W - 2 * Inset, H - 2 * Inset - 4}, Color, -1);
-                    };
-                    Box(0, Edge);
-                    Box(2.f, Face);
-                    for (int I{}; I < 3; ++I) {
-                        const float Half{5.f - 1.5f * I};
-                        List.AddSolidRect({TailX - Half, Y + H - 1 + 2 * I, 2 * Half, 2}, Edge, -1);
-                        List.AddSolidRect({TailX - Half + 1, Y + H - 2 + 2 * I, 2 * Half - 2, 2}, Face, -1);
-                    }
-                    List.AddText({X, Y, W, H}, "왜요?", 16.f, HUDPalette::Key,
-                                 Engine::EWidgetHorizontalAlignment::Center, Engine::EWidgetVerticalAlignment::Center, -1);
-                    Occupied.push_back(Bounds);
-                    break;
-                }
+        void DrawChevron(Engine::FWidgetDrawList& list, const Engine::FWidgetRect& clip, FVector2 tip,
+                         float width, const FVector4& color, int layer) {
+            // 양수는 지면을, 음수는 상승 효과를 가리킨다.
+            const float weight = std::max(1.8f, std::abs(width) * .19f);
+            for (bool shadow : {true, false}) {
+                const float stroke = weight + (shadow ? 1.8f : 0.f);
+                const auto tint = shadow ? FVector4{.035f, .068f, .075f, color.w * .86f} : color;
+                for (float side : {-1.f, 1.f})
+                    list.AddLine(tip + FVector2{side * width * .5f, -width * .32f}, tip, stroke, clip, tint, layer);
             }
         }
 
@@ -177,8 +152,6 @@ namespace TowerDefense {
         if (!Mode || Mode->IsGameOver()) return;
 
         const Engine::FWidgetRect Viewport{0, 0, View.mSize.x, View.mSize.y};
-        std::vector<FVector2> coachHeads;
-        std::vector<Engine::FWidgetRect> Occupied;
         const auto DrawBar = [&](const Engine::FWidgetRect& Rect, const UHealthComponent& Health, int Layer) {
             const bool Enemy{Health.GetTeam() == ETeam::Enemy};
             const float Fraction{std::clamp(Health.GetHP() / Health.GetMaxHP(), 0.f, 1.f)};
@@ -223,24 +196,12 @@ namespace TowerDefense {
                 }
             }
             const auto* Unit{CoreUObject::Cast<ATDUnit>(Owner)};
-            if (const auto* coach = CoreUObject::Cast<ATDCoach>(Owner);
-                coach && coach->IsAsking() && coach->GetCapsuleComponent() && Health->GetTeam() == ETeam::Ally) {
-                FVector2 head;
-                if (Core::Math::Project(coach->GetActorLocation() + FVector{0, 0, coach->GetCapsuleComponent()->GetScaledCapsuleHalfHeight().GetBase()},
-                                        View.mViewProjection, View.mSize, head)) coachHeads.push_back(head);
-            }
             if (Unit && Unit->GetCoachEntryTimeRemaining() > 0) {
                 FVector2 Head;
                 if (Core::Math::Project(Owner->GetActorLocation() + FVector{0, 0, 1.2f}, View.mViewProjection, View.mSize, Head)) {
-                    Head.y += 12 * Unit->GetCoachEntryTimeRemaining();
-                    const FVector2 Tip{Head.x, Head.y - 12};
-                    for (const bool Outline : {true, false}) {
-                        const float Width{Outline ? 4.5f : 2.5f};
-                        const auto Color{Outline ? HUDPalette::Ink : HUDPalette::MintHover};
-                        DrawList.AddLine(Head, Tip, Width, Viewport, Color, -1);
-                        DrawList.AddLine(Tip, Tip + FVector2{-4, 4}, Width, Viewport, Color, -1);
-                        DrawList.AddLine(Tip, Tip + FVector2{4, 4}, Width, Viewport, Color, -1);
-                    }
+                    if (mPreferences.Motion) Head.y += 10 * Unit->GetCoachEntryTimeRemaining();
+                    DrawChevron(DrawList, Viewport, Head - FVector2{0, 11}, -12, HUDPalette::MintHover, -1);
+                    DrawChevron(DrawList, Viewport, Head - FVector2{0, 5}, -12, HUDPalette::MintHover, -1);
                 }
             }
             const bool Stunned{Unit && Unit->IsQuestionStunned()};
@@ -271,21 +232,13 @@ namespace TowerDefense {
             const Engine::FWidgetRect Bar{Pixel.x - Width * 0.5f, Pixel.y + 3, Width, Building && !Tower ? 7.f : 5.f};
             if (!Viewport.Contains(Bar.mX,Bar.mY) || !Viewport.Contains(Bar.mX + Bar.mWidth,Bar.mY + Bar.mHeight)) continue;
             DrawBar(Bar, *Health, -2);
-            Occupied.push_back(Bar);
             if (Stunned) {
                 const Engine::FWidgetRect Badge{Bar.mX + Width + 2, Bar.mY - 5, 15, 15};
-                Occupied.push_back(Badge);
                 DrawList.AddSolidRect(Badge, HUDPalette::Slot, -2);
-                DrawList.AddText(Badge, "?", 14, HUDPalette::Mint, Engine::EWidgetHorizontalAlignment::Center,
+                DrawList.AddText(Badge, Unit->GetStunMark() == ECoachMark::Question ? "?" : "!", 14, HUDPalette::Mint, Engine::EWidgetHorizontalAlignment::Center,
                                  Engine::EWidgetVerticalAlignment::Center, -1);
             }
         }
-        if (coachHeads.empty()) return;
-        for (auto* Panel : {mConsole.Get(), mCommandDeck.Get(), mSelectionPanel.Get(), mArmyPanel.Get(), mMinimapFrame.Get(),
-                            mStatusPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
-            if (Panel && Panel->IsRendered()) Occupied.push_back(Panel->ComputeRect(Viewport));
-        }
-        DrawCoachQuestions(DrawList, Viewport, coachHeads, Occupied);
     }
 
     const char* ATDBattlefieldHUD::FindCombatPortrait(const Engine::AActor& Actor) {
@@ -419,7 +372,7 @@ namespace TowerDefense {
             DrawList.AddSolidRect({X + 9, Y + 5, 10, 14}, HUDPalette::Ink, Layer);
             DrawList.AddSolidRect({X + (Attack && !Question ? 15 : 9), Y + 5, 4, 6}, Accent, Layer);
         }
-        const char* Text{Placing ? (Blocked ? "BLOCKED" : "PLACE") : (Question ? "왜요?" : Attack ? "ATTACK" : "SELECT")};
+        const char* Text{Placing ? (Blocked ? "BLOCKED" : "PLACE") : (Question ? CoachSkillName : Attack ? "ATTACK" : "SELECT")};
         DrawList.AddText({X + 26, Y, Width - 30, Height}, Text, 14,
             HUDPalette::Key, Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, Layer);
     }
@@ -943,7 +896,7 @@ namespace TowerDefense {
         auto* Button{mCommandButtons[QuestionButtonIndex].Get()};
         if (!Button) return false;
         const bool Visible{Seconds >= 0};
-        // 기본 명령판 맨 왼쪽 위 칸은 코치의 질문 명령이다.
+        // 기본 명령판 맨 왼쪽 위 칸은 코치의 질문 스턴 명령이다.
         mQuestionCooldown = Seconds;
         Button->SetVisibility(Visible ? Engine::ESlateVisibility::Visible : Engine::ESlateVisibility::Collapsed);
         SetAvailability(Button, Seconds <= 0);
@@ -951,7 +904,7 @@ namespace TowerDefense {
             Button->SetNormalColor(HUDPalette::Mint);
             Button->SetHoveredColor(HUDPalette::MintHover);
         }
-        SetWidgetText("CoachQuestionCaption", !Visible ? "" : Seconds > 0 ? std::format("{}초", static_cast<int>(Seconds)) : "왜요?");
+        SetWidgetText("CoachQuestionCaption", !Visible ? "" : Seconds > 0 ? std::format("{}초", static_cast<int>(Seconds)) : CoachSkillName);
         for (const auto* Name : {"CoachQuestionCaption", "CoachQuestionIcon"})
             TintCommandPart(FindWidget(Name), Seconds > 0 ? HUDPalette::Key : HUDPalette::Ink);
         ShowDecoration("CoachQuestionSlot", Visible);
@@ -1751,8 +1704,8 @@ namespace TowerDefense {
         } else if (Button == mCommandButtons[9].Get()) {
             BuildTooltip(mBuffBuildInfo, mBuffBuildLock, mBuffBuildEnabled, "주변 아군 유닛과 타워의 공격력을 높입니다.\n강화하면 효과와 범위가 커집니다.");
         } else if (Button == mCommandButtons[QuestionButtonIndex].Get()) {
-            Title = "왜요?";
-            Detail = "적 유닛을 클릭해 1초간 기절시킵니다.\n사거리 7m / 재사용 4초";
+            Title = CoachSkillName;
+            Detail = "물음표와 느낌표를 번갈아 발사합니다.\n맞은 적은 1초간 기절합니다.\n사거리 7m / 재사용 4초";
             Key = "Q";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;

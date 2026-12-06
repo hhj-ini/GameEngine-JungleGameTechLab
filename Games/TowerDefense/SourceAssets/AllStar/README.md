@@ -28,7 +28,7 @@
 | 크롬 공룡 | [제자리 달리기](../../Content/Maps/AllStarShowcase/Rigged/ChromeDino/Animations/ChromeDino_Anim_ChromeDinoRig_Stride.masset) | [1초 웅크린 뒤 낮은 도약](../../Content/Maps/AllStarShowcase/Rigged/ChromeDino/Animations/ChromeDino_Anim_ChromeDinoRig_CactusJump.masset) |
 | Gemini | [별 부유](../../Content/Maps/AllStarShowcase/Rigged/Gemini/Animations/Gemini_Anim_GeminiRig_Hover.masset) | [한 꼭짓점의 두 불빛이 차례로 꺼지는 연사 예고](../../Content/Maps/AllStarShowcase/Rigged/Gemini/Animations/Gemini_Anim_GeminiRig_StarPulse.masset) |
 | GPT | [생각 중 흔들림](../../Content/Maps/AllStarShowcase/Rigged/GPT/Animations/GPT_Anim_GPTRig_Thinking.masset) | [칭찬 대사 입력과 발사 반동](../../Content/Maps/AllStarShowcase/Rigged/GPT/Animations/GPT_Anim_GPTRig_KnotSpin.masset) |
-| 코치 | [기존 호흡](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Anim.masset) · [걷기](../../Content/Characters/Trainee/TraineeWalk.masset) · [전투 대기](../../Content/Characters/Trainee/TraineeCombatIdle.masset) | [“왜요?” 질문 시전](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Why.masset) · 기존 대화 제스처를 코치 골격에 맞춤 |
+| 코치 | [기존 호흡](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Anim.masset) · [걷기](../../Content/Characters/Trainee/TraineeWalk.masset) · [전투 대기](../../Content/Characters/Trainee/TraineeCombatIdle.masset) | [질문 스턴 시전](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Why.masset) · 기존 대화 제스처를 코치 골격에 맞춤 |
 
 ## 캐릭터 사용 메모
 

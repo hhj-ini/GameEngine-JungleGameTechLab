@@ -51,7 +51,6 @@ namespace TowerDefense {
         void Tick(float DeltaTime) override;
         void HandleCommand(const TowerDefense::FUnitCommand& Command) override;
         float GetQuestionCooldown() const { return mQuestionCooldown; }
-        bool IsAsking() const { return mQuestionTarget.IsValid() && GetState() == EUnitState::Idle && !IsQuestionStunned(); }
         bool TryAsk(TowerDefense::ATDUnit* Target);
     protected:
         bool UsesBasicAttack() const override { return false; }
@@ -60,8 +59,10 @@ namespace TowerDefense {
         void HandleAnimNotify(const Core::FString& Name) override;
         CoreUObject::TObjectRef<TowerDefense::ATDUnit> mQuestionTarget{};
         float mQuestionCooldown{};
+        ECoachMark mNextMark{ECoachMark::Question};
         void ShowAuraRange(bool Selected);
         CoreUObject::TObjectRef<Engine::UStaticMeshComponent> mAuraRange{};
+        CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mAuraEffect{};
     };
 
     UCLASS()
@@ -69,11 +70,12 @@ namespace TowerDefense {
         GENERATED_BODY()
     public:
         bool InitializeDefaultComponents() override;
-        void Launch(const FVector& Origin, TowerDefense::ATDUnit& Target);
+        void Launch(const FVector& Origin, TowerDefense::ATDUnit& Target, ECoachMark mark);
         void Tick(float DeltaTime) override;
     private:
         CoreUObject::TObjectRef<TowerDefense::ATDUnit> mTarget{};
         CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mGlyph{};
+        ECoachMark mMark{ECoachMark::Question};
         CoreUObject::TObjectRef<Engine::UParticleSystemComponent> mWake{};
         FVector mOrigin{};
         float mDuration{};
