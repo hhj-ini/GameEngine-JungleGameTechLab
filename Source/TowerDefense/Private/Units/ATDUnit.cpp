@@ -680,18 +680,30 @@ namespace TowerDefense {
         return mInCoachAura ? Balance::CoachAuraAttackRate : 1.0f;
     }
 
+    void ATDUnit::FitAttackAnimationToCooldown() {
+        const auto* Attack = mAttack.Get();
+        if (!Attack || Attack->GetCooldown() <= 0.f) return;
+        if (const auto* Clip = LoadAnimation(mAttackAnimation)) {
+            // 공유 동작의 끝을 기다리느라 다음 공격이 늦어지지 않도록 유닛별 재생 속도를 구한다.
+            // 공격 시작부를 건너뛰는 유닛(SkipAttackStart)은 남은 길이만 맞춘다.
+            const float Length{std::max(static_cast<float>(Clip->GetPlayLength()) - std::max(mAttackStartTime, 0.f), 0.1f)};
+            mMinimumAttackClipRate = Length / Attack->GetCooldown();
+        }
+    }
+
     void ATDUnit::UpdateAttackClipRate() {
         auto* Mesh{GetMesh()};
         if (auto* Player{CoreUObject::Cast<Engine::UAnimSingleNodeInstance>(Mesh->GetAnimInstance())}) {
-            Player->SetPlayRate(Mesh->GetPlayRate() * GetBasicAttackRate());
+            const float Rate = std::max(Mesh->GetPlayRate(), mMinimumAttackClipRate);
+            Player->SetPlayRate(Rate * GetBasicAttackRate());
         }
     }
 
     void ATDUnit::UpdateCoachAura(float DeltaTime) {
         const auto* Health{mHealth.Get()};
-        if (!Health || !UsesBasicAttack() || !mAttack.Get()) return;
+        if (!Health || !mAttack.Get()) return;
         const auto* Mode{Health->GetTeam() == ETeam::Ally && !Health->IsDead() ? ATDGameMode::Get(this) : nullptr};
-        const bool Inside{Mode && Mode->HasCoachAuraAt(GetActorLocation())};
+        const bool Inside{Mode && Mode->HasCoachAuraAt(GetActorLocation(), Health)};
         mCoachEntryTime = std::max(0.0f, mCoachEntryTime - DeltaTime);
         if (Inside == mInCoachAura) return;
         mInCoachAura = Inside;
@@ -707,7 +719,7 @@ namespace TowerDefense {
     void ATDUnit::ApplyQuestionStun(ECoachMark mark) {
         if (IsSpawnTemplate() || GetState() == EUnitState::Dead) return;
         mStunMark = mark;
-        mQuestionStunRemaining = 1.0f;
+        mQuestionStunRemaining = Balance::CoachQuestionStunSeconds;
         mCastingSkill = false;
         if (mMovementProvider) mMovementProvider->Stop(*this);
         ConsumeMovementInputVector();
@@ -2463,7 +2475,7 @@ namespace TowerDefense {
         PlayOneShot(mAttackAnimation);
         SkipAttackStart();
         BeginCharge();
-        if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
+        if (mOneShotPlaying && (mInCoachAura || mMinimumAttackClipRate > 0.f)) UpdateAttackClipRate();
         BeginAttackFlourish();
         BeginTridentStab();
         if (const Engine::AActor* Target{GetValidTarget()}) ArmLash(Target->GetActorLocation());
@@ -3033,7 +3045,7 @@ namespace TowerDefense {
     }
 
     bool TowerDefense::ATDUnit::TryAcquireTarget() {
-        if (!UsesBasicAttack()) return false;
+        if (!CanAcquireTarget()) return false;
         const Core::FScopedStatTimer Timer{gStatAcquire};
         const TowerDefense::UHealthComponent* Health{mHealth.Get()};
 

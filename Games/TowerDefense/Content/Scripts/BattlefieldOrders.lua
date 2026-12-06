@@ -409,7 +409,7 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
         local action = kind == "Attack" and "공격" or (attackMove and "공격 이동" or "이동")
         local message = string.format("%s %d/%d기 / %d기 실패", action, issued, total, total - issued)
         if issued == 0 then
-            message = kind == "Attack" and "공격 불가 / 대상과 사거리 확인" or "이동 불가 / 다른 지점을 고르세요."
+            message = kind == "Attack" and "닿을 수 없습니다. 다른 적을 고르세요." or "갈 수 없는 곳입니다. 다시 고르세요."
         end
         hud.showOrderFailure(message)
     elseif issued > 0 then
@@ -547,12 +547,12 @@ local function handleTargeting(selected, command)
                 local issued = 0
                 for _, unit in pairs(selected) do
                     if kind == "Attack" and unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand")
-                        and unit.command:SetActorProperty("AttackTarget", target) then issued = issued + 1 end
+                        and unit.command:SetActorProperty("QuestionTarget", target) then issued = issued + 1 end
                 end
                 if issued == 0 then
                     questionHint = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
                         and "코치를 적 7m 안으로 옮기세요."
-                        or "건물 제외 / 적 유닛을 클릭하세요."
+                        or (kind == "Attack" and "건물 말고 적 유닛을 클릭하세요." or "적 유닛을 클릭하세요.")
                     World.BattlefieldHUD.showOrderFailure(questionHint)
                     return true
                 end
@@ -566,7 +566,7 @@ local function handleTargeting(selected, command)
             questionTargetID, questionHint = nil, questionPrompt
             if kind == "Attack" then
                 if target:GetComponentByClass("UTDBuildingComponent") then
-                    questionHint = "건물 제외 / 적 유닛을 클릭하세요."
+                    questionHint = "건물 말고 적 유닛을 클릭하세요."
                 else
                     questionHint = "코치를 적 7m 안으로 옮기세요."
                     for _, unit in pairs(selected) do

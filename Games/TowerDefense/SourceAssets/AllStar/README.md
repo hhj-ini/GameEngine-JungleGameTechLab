@@ -19,7 +19,7 @@
 
 ## 전시맵 애니메이션
 
-전시맵에서 플레이하면 코치는 호흡, 공룡은 제자리 달리기, Claude는 느린 회전, Gemini와 GPT는 대기 동작을 반복한다. 다른 동작은 해당 캐릭터의 스켈레탈 메시 컴포넌트에서 `Animation`을 바꿔 재생한다.
+전시맵에서 플레이하면 코치는 팔을 내리고 서 있다가 가볍게 손짓하는 동작, 공룡은 제자리 달리기, Claude는 느린 회전, Gemini와 GPT는 대기 동작을 반복한다. 다른 동작은 해당 캐릭터의 스켈레탈 메시 컴포넌트에서 `Animation`을 바꿔 재생한다.
 
 | 캐릭터 | 대기·이동 | 공격·액션 |
 |---|---|---|
@@ -28,7 +28,7 @@
 | 크롬 공룡 | [제자리 달리기](../../Content/Maps/AllStarShowcase/Rigged/ChromeDino/Animations/ChromeDino_Anim_ChromeDinoRig_Stride.masset) | [1초 웅크린 뒤 낮은 도약](../../Content/Maps/AllStarShowcase/Rigged/ChromeDino/Animations/ChromeDino_Anim_ChromeDinoRig_CactusJump.masset) |
 | Gemini | [별 부유](../../Content/Maps/AllStarShowcase/Rigged/Gemini/Animations/Gemini_Anim_GeminiRig_Hover.masset) | [한 꼭짓점의 두 불빛이 차례로 꺼지는 연사 예고](../../Content/Maps/AllStarShowcase/Rigged/Gemini/Animations/Gemini_Anim_GeminiRig_StarPulse.masset) |
 | GPT | [생각 중 흔들림](../../Content/Maps/AllStarShowcase/Rigged/GPT/Animations/GPT_Anim_GPTRig_Thinking.masset) | [칭찬 대사 입력과 발사 반동](../../Content/Maps/AllStarShowcase/Rigged/GPT/Animations/GPT_Anim_GPTRig_KnotSpin.masset) |
-| 코치 | [기존 호흡](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Anim.masset) · [걷기](../../Content/Characters/Trainee/TraineeWalk.masset) · [전투 대기](../../Content/Characters/Trainee/TraineeCombatIdle.masset) | [질문 스턴 시전](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Why.masset) · 기존 대화 제스처를 코치 골격에 맞춤 |
+| 코치 | [코치 대기](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Anim.masset) · [걷기](../../Content/Characters/Trainee/TraineeWalk.masset) · [전투 대기](../../Content/Characters/Trainee/TraineeCombatIdle.masset) | [질문 스턴 시전](../../Content/Maps/AllStarShowcase/Rigged/Coach/Animations/Coach_Why.masset) · 기존 대화 제스처를 코치 골격에 맞춤 |
 
 ## 캐릭터 사용 메모
 
@@ -44,7 +44,7 @@ Claude의 발사 클립을 열면 한 획이 정면으로 빠져나가는 모습
 
 - **애니멀 히토리**는 14주차 `PhysicsProj/Content/Maps/PelicanValley.masset`의 Animal Hitori 컴포넌트에서 가져왔다. 공유용 ZIP에는 원본 Macaw 에셋, 머티리얼과 셰이더, 애니메이션 6종을 포함한 FBX, 사용 안내가 들어 있다. [공유용 ZIP](AnimalHitori/AnimalHitori_Week14.zip) · [모습](AnimalHitori/Preview.jpg)
 - **RTX 타워**는 171,054삼각형이다. 하부는 고정하고 `Turret` 본으로 포탑을 돌릴 수 있다. 3개의 팬 본으로 만든 회전 루프를 포함한다. 전시에는 정지 포즈를 사용했다. [모습](RTXTower/Preview.jpg) · [팬 회전 클립](../../Content/Maps/AllStarShowcase/Rigged/RTXTower/Animations/RTXTower_Anim.masset)
-- **정글러·코치**는 Microsoft Rocketbox 기반이며 각 스켈레탈 에셋 폴더의 `Animations`에 호흡 루프가 있다. SW-AI랩은 초록색, 게임테크랩은 파란색, 게임랩은 하늘색 명찰줄이다. 회색 코치 후드 왼쪽 가슴에는 민트색 나침반 심벌을, 등판에는 크래프톤 정글 로고를 넣었다. 명찰줄은 각 캐릭터의 목과 어깨를 따라 고리에 연결된다. 코치의 머리와 몸은 한 스켈레탈 메시와 80본 골격을 사용한다. 얼굴 텍스처는 기존 UV 배치를 사용한다. 검은 모자를 쓴 모델을 소환 초상화에도 사용한다. 양쪽 눈을 가리는 검은 바 메시가 있고, `Bip01 Head` 본을 따른다. 몸·후드·로고는 `m022_body`에 있다. [적용 얼굴 텍스처](Coach/CoachHead.png) · [코치 앞·뒤](Coach/Hoodie.png) · [로고 출처](https://jungle.krafton.com/) · [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) · [라이선스](Rocketbox-LICENSE.txt)
+- **정글러·코치**는 Microsoft Rocketbox 기반이며 코치의 `Coach_Anim`은 UAL1의 `Idle_Loop`과 `Idle_Talking_Loop`의 상체 동작을 코치 골격에 리타겟한 5초 대기 루프다. SW-AI랩은 초록색, 게임테크랩은 파란색, 게임랩은 하늘색 명찰줄이다. 회색 코치 후드 왼쪽 가슴에는 민트색 나침반 심벌을, 등판에는 크래프톤 정글 로고를 넣었다. 명찰줄은 각 캐릭터의 목과 어깨를 따라 고리에 연결된다. 코치의 머리와 몸은 한 스켈레탈 메시와 80본 골격을 사용한다. 얼굴 텍스처는 기존 UV 배치를 사용한다. 검은 모자를 쓴 모델을 소환 초상화에도 사용한다. 양쪽 눈을 가리는 검은 바 메시가 있고, `Bip01 Head` 본을 따른다. 몸·후드·로고는 `m022_body`에 있다. [적용 얼굴 텍스처](Coach/CoachHead.png) · [코치 앞·뒤](Coach/Hoodie.png) · [로고 출처](https://jungle.krafton.com/) · [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) · [라이선스](Rocketbox-LICENSE.txt)
 - **봇치**는 로컬 `bocchi-the-rock-gotoh-hitori.zip`의 모델과 원본 텍스처 5장을 사용했다. **GPT·Gemini·Claude**는 LobeHub 벡터 로고를 입체 메시로 변환했다. [로고 출처](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons)
 - **크롬 공룡**의 걷기는 원본 GLB에 들어 있다. 제작자는 MayMax이고 원본 표시는 CC BY 4.0이다. [걷기 GLB](ChromeDino/ChromeDino.glb) · [원본](https://sketchfab.com/3d-models/3d-chrome-dino-walking-38aedc02c0b2412babdc4d0eac7c6803) · [라이선스](https://creativecommons.org/licenses/by/4.0/)
 - **산타**는 2002년 PC판의 메시·텍스처를 사용했다. 원작 ANI는 별도 보관했다. [원본 파일](Santa/Original) · [PC판 배포본](https://archive.org/details/santa-claus-in-trouble-2002) · [XPK 포맷](https://github.com/AstralKitsune/Joymania)

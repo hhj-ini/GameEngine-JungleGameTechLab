@@ -365,8 +365,9 @@ namespace TowerDefense {
         return HasEndingCinematic() && GetWorld() && GetWorld()->RequestLevelTransition(mVictory ? mVictoryCinematic : mDefeatCinematic);
     }
 
-    bool ATDGameMode::HasCoachAuraAt(const FVector& Position) const {
+    bool ATDGameMode::HasCoachAuraAt(const FVector& Position, const UHealthComponent* Recipient) const {
         for (const auto* Health : mCoaches) {
+            if (Health == Recipient) continue;
             const auto* Coach{Health->GetOwner()};
             if (Health->IsDead() || Health->GetTeam() != ETeam::Ally || Coach->IsPendingDestroy()) continue;
             const FVector Offset{Coach->GetActorLocation() - Position};

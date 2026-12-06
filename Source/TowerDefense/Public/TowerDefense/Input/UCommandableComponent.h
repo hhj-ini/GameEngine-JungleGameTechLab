@@ -76,7 +76,7 @@ namespace TowerDefense {
 
         /** @brief 선택 카드에 사용할 병종 아이콘입니다. 비우면 이름만 표시합니다. */
         UPROPERTY(Edit, Serialize, Category = "Selection")
-        Core::FString mHudIconPath{"UI/Portraits/Infantry.png"};
+        Core::FString mHudIconPath{"UI/Icons/Unknown.png"};
 
         /** @brief 살아 있는 아군만 Lua에서 선택할 수 있습니다. 선택 해제는 항상 허용합니다. */
         bool TrySetSelected(bool Selected);
@@ -98,6 +98,9 @@ namespace TowerDefense {
         bool PreviewQuestion(const CoreUObject::TObjectRef<Engine::AActor>& Target);
         UPROPERTY(Transient, Setter = PreviewQuestion, Meta = (LuaWritable = "true"))
         CoreUObject::TObjectRef<Engine::AActor> mQuestionPreview{};
+        bool TryIssueQuestion(const CoreUObject::TObjectRef<Engine::AActor>& Target);
+        UPROPERTY(Transient, Setter = TryIssueQuestion, Meta = (LuaWritable = "true"))
+        CoreUObject::TObjectRef<Engine::AActor> mQuestionTarget{};
 
         /** @brief Lua에서 받은 목적지를 Move 명령으로 전달합니다. 같은 지점도 클릭마다 다시 보냅니다. */
         bool TryIssueMove(const FVector& Destination);

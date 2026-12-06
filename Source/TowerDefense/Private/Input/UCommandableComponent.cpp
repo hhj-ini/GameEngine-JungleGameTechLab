@@ -122,6 +122,11 @@ namespace TowerDefense {
         return Coach && Coach->CanAsk(CoreUObject::Cast<ATDUnit>(Target.Get()));
     }
 
+    bool UCommandableComponent::TryIssueQuestion(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
+        auto* Coach{CoreUObject::Cast<ATDCoach>(GetOwner())};
+        return Coach && CanIssueOrder() && Coach->TryAsk(CoreUObject::Cast<ATDUnit>(Target.Get()));
+    }
+
     bool UCommandableComponent::TryIssueAttack(const CoreUObject::TObjectRef<Engine::AActor>& Target) {
         const auto* Actor{Target.Get()};
         if (Actor == nullptr || Actor->IsPendingDestroy() || Actor->GetWorld() != GetWorld() || !CanIssueOrder()) {
@@ -133,9 +138,6 @@ namespace TowerDefense {
             return false;
         }
 
-        if (auto* coach = CoreUObject::Cast<ATDCoach>(GetOwner())) {
-            return coach->TryAsk(CoreUObject::Cast<ATDUnit>(Target.Get()));
-        }
         IssueCommand({ECommandType::Attack, {}, Target});
         const auto* Unit{CoreUObject::Cast<ATDUnit>(GetOwner())};
         return !Unit || Unit->GetState() == EUnitState::Chase;

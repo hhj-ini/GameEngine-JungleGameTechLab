@@ -4,6 +4,11 @@ local panRate, zoomStep, minDistance = 28 / openingDistance, 2.5, 12
 local keepZoom
 local zoomTarget, zoomPoint, zoomRay
 local zoomRate = 22 -- 약 0.18초에 남은 거리의 98%를 이동한다.
+-- 초점 높이는 주변 지면의 평균을 약 0.3초 시간상수로 따라가 언덕을 넘을 때 화면이 출렁이지 않게 한다.
+local heightRate, heightRadius = 3.5, 5
+-- 언덕 때문에 시야 폭을 줄이는 거리 변화도 약 0.25초 시간상수로 따라간다.
+local widthRate = 4
+local widthTarget
 -- 렌더러의 단정도 역투영 오차(먼 평면 10km)를 경계 안쪽으로 흡수한다.
 local boundaryMargin = 0.1
 local focusX, focusY, focusZ, targetZ, distance = 0, 0, nil, nil, openingDistance
@@ -21,13 +26,21 @@ local function axis(positive, negative)
     return (Input.IsDown(positive) and 1 or 0) - (Input.IsDown(negative) and 1 or 0)
 end
 
+-- 가장자리 띠에 닿으면 곧바로 최고 속도로 움직인다.
 local function edgeAxis(pixel, size, band)
     if pixel < band then
-        return -clamp((band - pixel) / band, 0, 1)
+        return -1
     elseif pixel >= size - band then
-        return clamp((pixel - size + band + 1) / band, 0, 1)
+        return 1
     end
     return 0
+end
+
+-- 초점 주변 다섯 점의 평균 높이. 작은 둔덕마다 카메라가 오르내리지 않게 한다.
+local function smoothHeightAt(map, x, y)
+    local r = heightRadius
+    return (map.heightAt(x, y) * 2 + map.heightAt(x + r, y) + map.heightAt(x - r, y)
+        + map.heightAt(x, y + r) + map.heightAt(x, y - r)) / 6
 end
 
 -- 지면까지 높이 1m당 각 화면 모서리가 눈 위치에서 이동하는 XY 거리.
@@ -241,16 +254,17 @@ local function mapGameView(map, fit, x, y, z, d, snapHeight)
     return cx, cy, cz, d
 end
 
-local function applyView(map, x, y, z, zoom, frameTarget, snapHeight)
+local function applyView(map, x, y, z, zoom, frameTarget, snapHeight, dt)
     local previousFit = projection
     local fit = updateProjection(map, z)
     if not fit then return end
     x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
     if keepZoom then
-        if not snapHeight and fit == previousFit and x == aimX and y == aimY
+        local easing = widthTarget and math.abs(distance - widthTarget) > 0.001
+        if not snapHeight and not easing and fit == previousFit and x == aimX and y == aimY
             and z == focusZ and zoom == requestedDistance then return end
     elseif not targetZ or aimX ~= x or aimY ~= y then
-        targetZ = map.heightAt(x, y)
+        targetZ = smoothHeightAt(map, x, y)
     end
     aimX, aimY = x, y
     local maxZoom = (fit.maxHeight - (z - map.floorZ)) / -forward.z
@@ -303,8 +317,16 @@ local function applyView(map, x, y, z, zoom, frameTarget, snapHeight)
     end
     if keepZoom then
         local snap = snapHeight or previousFit ~= fit
+        local wantedX, wantedY = x, y
         x, y, z, nextDistance = mapGameView(map, fit, x, y, z, nextDistance, snap)
-        targetZ = snap and z or map.heightAt(x, y)
+        widthTarget = nextDistance
+        -- 화면을 옮기다 언덕 때문에 바뀐 거리는 한 번에 건너뛰지 않고 따라간다.
+        -- 휠 줌과 위치 이동(미니맵·본진)은 바로 맞춘다.
+        if dt and not snap and not zoomPoint and not zoomTarget and math.abs(nextDistance - distance) > 0.001 then
+            nextDistance = nextDistance + (distance - nextDistance) * math.exp(-widthRate * dt)
+            x, y = constrainedFocus(map, fit, wantedX, wantedY, z, nextDistance)
+        end
+        targetZ = snap and z or smoothHeightAt(map, x, y)
         if zoomPoint then aimX, aimY = x, y end
     else
         x, y = constrainedFocus(map, fit, x, y, z, nextDistance)
@@ -466,7 +488,7 @@ function Tick(dt)
         local edgeX, edgeY
         if px then
             local width, height = Input.GetViewportSize()
-            local band = math.max(1, math.min(width / 1280, height / 720) * 24)
+            local band = math.max(2, math.min(width / 1280, height / 720) * 10)
             edgeX, edgeY = edgeAxis(px, width, band), edgeAxis(py, height, band)
         else
             edgeX, edgeY = Input.GetOutsideViewportDirection()
@@ -487,7 +509,7 @@ function Tick(dt)
     local speed = hud and hud:GetProperty("CameraSpeed") or 1
     local sensitivity = hud and hud:GetProperty("ZoomSpeed") or 1
     local step = distance * panRate * speed * dt / math.max(1, math.sqrt(x * x + y * y))
-    local z = focusZ + (targetZ - focusZ) * math.min(1, dt * 6)
+    local z = targetZ + (focusZ - targetZ) * math.exp(-heightRate * dt)
     if math.abs(targetZ - z) < 0.01 then z = targetZ end
     local zoom = requestedDistance
     if keepZoom then
@@ -502,7 +524,7 @@ function Tick(dt)
         cx = cx + (headingX * x - headingY * y) * step
         cy = cy + (headingY * x + headingX * y) * step
     end
-    applyView(map, cx, cy, z, zoom)
+    applyView(map, cx, cy, z, zoom, nil, nil, dt)
     if zoomPoint and not zoomTarget and focusZ == targetZ then
         zoomPoint, zoomRay = nil, nil
     end

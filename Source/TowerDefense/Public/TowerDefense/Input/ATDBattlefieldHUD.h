@@ -373,7 +373,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetActionEnabled, Meta = (LuaWritable = "true"))
         bool mActionEnabled{true};
 
-        /** @brief 경비탑 건설 왼쪽 칸(8번)의 치유탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        /** @brief 아랫줄 가운데(몸빵탑 오른쪽) 칸의 치유탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
         UPROPERTY(Transient, Setter = SetHealBuildInfo, Meta = (LuaWritable = "true"))
         Core::FString mHealBuildInfo{};
         UPROPERTY(Transient, Setter = SetHealBuildPrice, Meta = (LuaWritable = "true"))
@@ -381,7 +381,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetHealBuildEnabled, Meta = (LuaWritable = "true"))
         bool mHealBuildEnabled{true};
 
-        /** @brief 치유탑 건설 왼쪽 칸(7번)의 벌레탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        /** @brief 아랫줄 오른쪽(치유탑 오른쪽) 칸의 벌레탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
         UPROPERTY(Transient, Setter = SetDroneBuildInfo, Meta = (LuaWritable = "true"))
         Core::FString mDroneBuildInfo{};
         UPROPERTY(Transient, Setter = SetDroneBuildPrice, Meta = (LuaWritable = "true"))
@@ -389,7 +389,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetDroneBuildEnabled, Meta = (LuaWritable = "true"))
         bool mDroneBuildEnabled{true};
 
-        /** @brief 치유탑 건설 바로 위 칸의 레이저탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        /** @brief 가운데 줄 오른쪽(벌레탑 바로 위) 칸의 레이저탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
         UPROPERTY(Transient, Setter = SetLaserBuildInfo, Meta = (LuaWritable = "true"))
         Core::FString mLaserBuildInfo{};
         UPROPERTY(Transient, Setter = SetLaserBuildPrice, Meta = (LuaWritable = "true"))
@@ -397,7 +397,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetLaserBuildEnabled, Meta = (LuaWritable = "true"))
         bool mLaserBuildEnabled{true};
 
-        /** @brief 레이저탑 왼쪽 칸(벌레탑 바로 위)의 장판탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        /** @brief 가운데 줄 가운데(치유탑 바로 위) 칸의 장판탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
         UPROPERTY(Transient, Setter = SetPoolBuildInfo, Meta = (LuaWritable = "true"))
         Core::FString mPoolBuildInfo{};
         UPROPERTY(Transient, Setter = SetPoolBuildPrice, Meta = (LuaWritable = "true"))
@@ -405,7 +405,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetPoolBuildEnabled, Meta = (LuaWritable = "true"))
         bool mPoolBuildEnabled{true};
 
-        /** @brief 오른쪽 위 칸(3번)의 몸빵탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
+        /** @brief 아랫줄 왼쪽(경비탑 바로 아래) 칸의 몸빵탑 건설 버튼입니다. 빈 문자열이면 숨깁니다. */
         UPROPERTY(Transient, Setter = SetTankBuildInfo, Meta = (LuaWritable = "true"))
         Core::FString mTankBuildInfo{};
         UPROPERTY(Transient, Setter = SetTankBuildPrice, Meta = (LuaWritable = "true"))
