@@ -29,6 +29,10 @@ namespace Engine {
         return mSpawnModule;
     }
 
+    bool Engine::UParticleModule::IsSpawnFirst() const {
+        return mSpawnFirst;
+    }
+
     bool Engine::UParticleModule::IsUpdateModule() const {
         return mUpdateModule;
     }

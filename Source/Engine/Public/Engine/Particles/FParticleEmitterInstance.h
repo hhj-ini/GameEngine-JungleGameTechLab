@@ -22,6 +22,7 @@ namespace Engine {
     class UParticleLODLevel;
     class UParticleModuleTypeDataBase;
     class UParticleSystemComponent;
+    struct FParticleUVEffect;
     class UPrimitiveComponent;
 
     /**
@@ -187,6 +188,11 @@ namespace Engine {
         virtual float GetParticleRadius(const Engine::FBaseParticle& Particle) const;
 
         void FreeParticleMemory();
+
+        /**
+         * @brief 현재 LOD에 켜진 Scroll Noise 모듈이 있으면 그 설정을 담습니다.
+         */
+        void FillUVEffect(Engine::FParticleUVEffect& Effect) const;
 
         /**
          * @brief 이벤트 공통 부분(에미터, 시간, 월드 위치·속도·방향)을 파티클로 채웁니다.

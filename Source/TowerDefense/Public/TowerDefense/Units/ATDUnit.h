@@ -623,6 +623,10 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Spawn")
         bool mIsSpawnTemplate{};
 
+        /** @brief 대기 중 적에게 피해를 받으면 공격자를 추격합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Combat")
+        bool mRetaliateWhenAttacked{};
+
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Core::FString mFighterName{};
 

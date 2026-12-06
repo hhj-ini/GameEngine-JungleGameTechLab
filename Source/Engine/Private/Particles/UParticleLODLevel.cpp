@@ -65,6 +65,11 @@ namespace Engine {
                 mEventReceivers.push_back(Receiver);
             }
         }
+
+        // 방사 속도처럼 생성 위치를 읽는 모듈이 있어, 먼저 실행해야 하는 모듈을 앞으로 보냅니다. 나머지 순서는 그대로입니다.
+        std::ranges::stable_partition(mSpawnModules, [](const auto* Module) {
+            return Module->IsSpawnFirst();
+        });
     }
 
     void Engine::UParticleLODLevel::BakeDistributions() {
