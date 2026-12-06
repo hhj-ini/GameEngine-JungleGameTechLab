@@ -98,6 +98,21 @@ namespace Engine {
 		float mRotationRateYaw{540.0f};
 
 		FVector mWalkingFloorNormal{0.0f, 0.0f, 1.0f};
+
+		/**
+		 * @brief 마지막으로 바닥을 찾은 위치입니다. 그 뒤로 움직이지 않았으면 바닥 확인 스윕을 건너뜁니다.
+		 */
+		FVector mFloorProbeLocation{};
+
+		/**
+		 * @brief 마지막 바닥 확인 뒤 지난 시간이며, 일정 시간마다 제자리에서도 다시 확인하는 데 씁니다.
+		 */
+		float mFloorProbeAge{};
+
+		/**
+		 * @brief mFloorProbeLocation에서 걸을 수 있는 바닥을 찾았는지 여부입니다.
+		 */
+		bool mHasFloorProbe{};
 	};
 
 }

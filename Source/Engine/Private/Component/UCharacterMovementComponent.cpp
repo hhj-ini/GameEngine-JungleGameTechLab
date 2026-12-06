@@ -15,6 +15,7 @@ namespace Engine {
 		constexpr float StandardGravityZ = 9.81f;
 		constexpr float FloorProbeDistance = 0.08f;
 		constexpr float FloorRecoveryLift{0.025f};
+		constexpr float FloorRecheckInterval{0.25f}; ///< 제자리에 서 있어도 이 시간(초)마다 바닥을 다시 확인합니다.
 
 		FVector MakeFloorMoveDelta(const FVector& HorizontalDelta, const FVector& FloorNormal) {
 			if (FloorNormal.z <= 0.0001f) {
@@ -90,6 +91,7 @@ namespace Engine {
 	bool UCharacterMovementComponent::SetMovementMode(Engine::EMovementMode Mode) {
 		mMovementMode = Mode;
 		mWalkingFloorNormal = {0.0f, 0.0f, 1.0f};
+		mHasFloorProbe = false;
 
 		if (Mode == Engine::EMovementMode::None) {
 			StopMovementImmediately();
@@ -335,7 +337,11 @@ namespace Engine {
 		}
 
 		// 보행 중 바닥 유지 여부를 하향 스윕으로 확인해 낭떠러지에서 낙하로 전환
-		if (FollowFloor) {
+		// 바닥을 찾은 자리에서 움직이지 않았으면 바닥도 그대로이므로 건너뜁니다. 발밑이 사라지는 경우를 위해 일정 시간마다는 다시 확인합니다.
+		mFloorProbeAge += DeltaTime;
+		const bool FloorStillValid{mHasFloorProbe && mFloorProbeAge < FloorRecheckInterval && Updated->GetTransform().mLocation == mFloorProbeLocation};
+
+		if (FollowFloor && !FloorStillValid) {
 			const float ProbeDistance{std::max(FloorProbeDistance, std::abs(MoveDelta.z) + 0.03f)};
 			Engine::FHitResult FloorHit{};
 			SafeMoveUpdatedComponent(FVector{0.0f, 0.0f, -ProbeDistance}, NextRotation, true, FloorHit);
@@ -344,6 +350,9 @@ namespace Engine {
 				SetMovementMode(Engine::EMovementMode::Falling);
 			} else {
 				mWalkingFloorNormal = FloorHit.mNormal;
+				mFloorProbeLocation = Updated->GetTransform().mLocation;
+				mFloorProbeAge = 0.0f;
+				mHasFloorProbe = true;
 			}
 		}
 
