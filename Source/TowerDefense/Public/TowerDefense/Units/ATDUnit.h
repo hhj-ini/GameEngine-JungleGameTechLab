@@ -87,6 +87,9 @@ namespace TowerDefense {
          */
         void LateTick(float DeltaTime);
 
+        /** @brief 공격 시작: 목표(없으면 앞) 쪽으로 돌진을 켭니다. */
+        void BeginCharge();
+
         /** @brief 방금 튼 공격 애니를 mAttackStartTime부터 재생하도록 건너뜁니다. */
         void SkipAttackStart();
         void EndPlay() override;
@@ -522,6 +525,30 @@ namespace TowerDefense {
         float mAttackStartTime{0.0f};
 
         /**
+         * @brief 0보다 크면 공격할 때 목표 쪽으로 이 거리(m)까지 돌진합니다(목표 뒤 1.5m에서 멈춤). 예: 히토리 말 돌격 5m.
+         * @details 피해는 공격 컴포넌트의 빔 폭(BeamWidth)으로 앞쪽 띠 안의 적 모두에게 들어갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Charge")
+        float mChargeDistance{0.0f};
+
+        /**
+         * @brief 래그돌 뼈 바디의 회전 감쇠(1/s)입니다. 0이면 물리 에셋 값 그대로. 예: 피카츄 꼬리처럼 가벼운 바디가 펄럭이면 6.
+         * @details 언리얼 물리 에셋의 바디별 Angular Damping과 같습니다. 이 이름이 들어간 뼈에만 줄 수도 있습니다(mRagdollDampBones, 쉼표 구분, 비우면 전체).
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        float mRagdollAngularDamping{0.0f};
+
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        Core::FString mRagdollDampBones{};
+
+        /** 돌진에 걸리는 시간(초)입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Charge")
+        float mChargeTime{0.4f};
+
+        FVector mChargeVelocity{};
+        float mChargeRemaining{};
+
+        /**
          * @brief 스킬 애니입니다. 비어 있으면 스킬이 없는 유닛입니다. 예: 피카츄 백만볼트 = Spell_Simple_Shoot.
          * @details 언리얼 GAS의 어빌리티처럼 기본 공격과 따로 쿨다운을 가지며, 준비되면 기본 공격보다 먼저 자동으로 씁니다.
          */
@@ -716,6 +743,8 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::AActor> mMount{};
         bool mMountBuilt{};
         bool mMountRunning{};
+        bool mMountSeated{};
+        Int32 mMountSeatTries{};
 
         Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mTridentParts{};
         Core::TArray<FMatrix> mTridentLocal{};   ///< 조각마다 "팔뼈 기준" 변환. 월드 = 로컬 × 팔뼈 월드.

@@ -398,6 +398,13 @@ namespace TowerDefense {
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
         UpdateAttackShake(DeltaTime);
         UpdateLashArm(DeltaTime);
+
+        // 돌진: 정한 속도로 남은 시간만큼 곧게 밀고 나갑니다. 높이는 그대로 둡니다. 예: 5m를 0.4초 → 초당 12.5m.
+        if (mChargeRemaining > 0.0f && mState != EUnitState::Dead) {
+            const float Step{std::min(DeltaTime, mChargeRemaining)};
+            mChargeRemaining -= Step;
+            SetActorLocation(GetActorLocation() + mChargeVelocity * Step);
+        }
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
         if (IsQuestionStunned()) {
@@ -1133,6 +1140,10 @@ namespace TowerDefense {
         mDeathAnimation = Template.mDeathAnimation;
         mAttackHitRatio = Template.mAttackHitRatio;
         mAttackStartTime = Template.mAttackStartTime;
+        mChargeDistance = Template.mChargeDistance;
+        mRagdollAngularDamping = Template.mRagdollAngularDamping;
+        mRagdollDampBones = Template.mRagdollDampBones;
+        mChargeTime = Template.mChargeTime;
         mMeshYawOffset = Template.mMeshYawOffset;
         mDeathPushSpeed = Template.mDeathPushSpeed;
         mUseRagdoll = Template.mUseRagdoll;
@@ -1324,6 +1335,7 @@ namespace TowerDefense {
             // 소리·이펙트·혀·발사체는 진짜 공격처럼 애니의 AttackHit 순간에 냅니다(PlayPreviewAttackHit). 애니가 없으면 바로.
             PlayOneShot(mAttackAnimation);
             SkipAttackStart();
+            BeginCharge();
             BeginAttackFlourish();
             BeginTridentStab();
             ArmLash(GetActorLocation() + GetActorTransform().mRotation.ForwardVector() * 2.5f);
@@ -1711,6 +1723,25 @@ namespace TowerDefense {
         //    언리얼도 래그돌을 켤 때 메시 충돌을 "Ragdoll" 프로필(QueryAndPhysics)로 바꿉니다. 우리 엔진엔 그 프로필이 없어 BlockAll을 쓰고,
         //    바디가 새 설정을 복사하도록 물리 상태를 다시 만듭니다. 예: 골반 z가 0.5 → -37m로 떨어지던 것이 바닥(0)에서 멈춥니다.
         Mesh->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::BlockAll);
+
+        // 가벼운 바디(꼬리·귀)가 펄럭이지 않게 회전 감쇠를 줍니다. 바디는 다시 만들 때 이 값을 복사합니다.
+        // 같은 메시를 쓰는 유닛은 생성된 물리 에셋을 함께 쓰므로 같은 값이 들어갑니다. 예: 피카츄 꼬리 뼈 6/s.
+        if (mRagdollAngularDamping > 0.0f) {
+            if (PhysicsRuntime::UPhysicsAsset* Shared{const_cast<PhysicsRuntime::UPhysicsAsset*>(Mesh->GetPhysicsAsset())}) {
+                for (const auto& Body : Shared->mSkeletalBodySetups) {
+                    if (Body == nullptr) continue;
+                    const Core::FString& Bone{Body->GetBoneName()};
+                    bool Match{mRagdollDampBones.empty()};
+                    for (size_t Start{}; !Match && Start <= mRagdollDampBones.size();) {
+                        const size_t Comma{std::min(mRagdollDampBones.find(',', Start), mRagdollDampBones.size())};
+                        const Core::FString Key{mRagdollDampBones.substr(Start, Comma - Start)};
+                        Match = !Key.empty() && Bone.find(Key) != Core::FString::npos;
+                        Start = Comma + 1;
+                    }
+                    if (Match) Body->SetAngularDamping(Core::FFrequency::FromBase(mRagdollAngularDamping));
+                }
+            }
+        }
         Mesh->RecreatePhysicsState();
 
         // 4) 뼈별 바디를 키네마틱(애니를 따라감) → 시뮬레이션(중력·충돌을 따름)으로 바꿉니다. 바꾸는 순간 지금 애니 포즈에서 시작합니다.
@@ -1894,6 +1925,7 @@ namespace TowerDefense {
         }
         PlayOneShot(mAttackAnimation);
         SkipAttackStart();
+        BeginCharge();
         if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
         BeginAttackFlourish();
         BeginTridentStab();
@@ -2002,6 +2034,26 @@ namespace TowerDefense {
         }
     }
 
+    void ATDUnit::BeginCharge() {
+        if (mChargeDistance <= 0.0f || mChargeTime <= 0.0f) {
+            return;
+        }
+        // 목표가 있으면 목표를 지나 1.5m 뒤까지(최대 mChargeDistance), 없으면(미리보기) 앞으로 mChargeDistance.
+        FVector Direction{GetActorTransform().mRotation.ForwardVector()};
+        float Distance{mChargeDistance};
+        if (const Engine::AActor* Target{GetValidTarget()}) {
+            FVector ToTarget{Target->GetActorLocation() - GetActorLocation()};
+            ToTarget.z = 0.0f;
+            if (ToTarget.LengthSquared() > 0.0001f) {
+                Direction = ToTarget.Normalized();
+                Distance = std::min(mChargeDistance, ToTarget.Length() + 1.5f);
+            }
+        }
+        Direction.z = 0.0f;
+        mChargeVelocity = Direction.Normalized() * (Distance / mChargeTime);
+        mChargeRemaining = mChargeTime;
+    }
+
     void ATDUnit::SkipAttackStart() {
         Engine::USkeletalMeshComponent* Mesh{GetMesh()};
         if (mAttackStartTime <= 0.0f || !mOneShotPlaying || Mesh == nullptr) {
@@ -2042,14 +2094,6 @@ namespace TowerDefense {
             Mount->SetActorTransform(MountTransform);
             mMount = CoreUObject::MakeObjectRef<Engine::AActor>(Mount);
             if (const Asset::UAnimSequence* Idle{LoadAnimation(mMountIdleAnimation)}) MountMesh->PlayAnimation(Idle, true);
-
-            // 예: 말 등뼈 높이 1.3m, 내 다리뼈 높이 0.5m, 안장 0.1 → 내 메시를 0.9m 올립니다.
-            FTransform Seat{}, Hip{};
-            const bool HasSeat{MountMesh->GetBoneWorldTransform(MountMesh->GetBoneIndex(mMountSeatBone), Seat)};
-            const bool HasHip{Rider->GetBoneWorldTransform(Rider->GetBoneIndex(mMountRiderBone), Hip)};
-            const float Lift{HasSeat && HasHip ? Seat.mLocation.z - Hip.mLocation.z + mMountSeatUp : 1.0f};
-            Rider->MoveComponent(FVector{0.0f, 0.0f, Lift}, false);
-            UE_LOG(LogTemp, Log, "[Mount] {}: seat {}, rider lifted {:.2f}m", GetName(), HasSeat && HasHip ? "found" : "not found", Lift);
         }
 
         auto* Mount{CoreUObject::Cast<Engine::ASkeletalMeshActor>(mMount.Get())};
@@ -2058,11 +2102,26 @@ namespace TowerDefense {
         }
         Mount->SetActorTransform(MountTransform);
 
+        // 말 등(SeatBone) 높이에 내 다리뼈(RiderBone)가 오도록 내 메시를 한 번 올립니다. 막 만든 말은 첫 프레임에 아직 포즈가 없어
+        // 뼈를 못 찾으므로, 찾을 때까지 매 프레임 다시 봅니다(30프레임 넘으면 1m). 예: 말 등 1.3m, 다리뼈 0.5m, 안장 0.1 → 0.9m.
+        if (!mMountSeated) {
+            Engine::USkeletalMeshComponent* MountMesh{Mount->GetSkeletalMeshComponent()};
+            FTransform Seat{}, Hip{};
+            const bool Found{MountMesh->GetBoneWorldTransform(MountMesh->GetBoneIndex(mMountSeatBone), Seat)
+                && Rider->GetBoneWorldTransform(Rider->GetBoneIndex(mMountRiderBone), Hip)};
+            if (Found || ++mMountSeatTries > 30) {
+                mMountSeated = true;
+                const float Lift{Found ? Seat.mLocation.z - Hip.mLocation.z + mMountSeatUp : 1.0f};
+                Rider->MoveComponent(FVector{0.0f, 0.0f, Lift}, false);
+                UE_LOG(LogTemp, Log, "[Mount] {}: seat {}, rider lifted {:.2f}m", GetName(), Found ? "found" : "not found", Lift);
+            }
+        }
+
         // 2) 0.3m/s보다 빠르면 달리기, 아니면 서기. 바뀔 때만 애니를 갈아 끼웁니다. 죽으면 말은 그 자리에 섭니다.
         const Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()};
         FVector Velocity{Movement != nullptr ? Movement->GetVelocity() : FVector{}};
         Velocity.z = 0.0f;
-        const bool Running{mState != EUnitState::Dead && Velocity.LengthSquared() > 0.09f};
+        const bool Running{mState != EUnitState::Dead && (Velocity.LengthSquared() > 0.09f || mChargeRemaining > 0.0f)};
         if (Running != mMountRunning) {
             mMountRunning = Running;
             if (const Asset::UAnimSequence* Clip{LoadAnimation(Running ? mMountRunAnimation : mMountIdleAnimation)}) {
@@ -2170,6 +2229,17 @@ namespace TowerDefense {
             Stab = FTransform{FVector{0.0f, 0.0f, 0.0f} - Pivot, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
                  * FTransform{FVector{0.0f, 0.0f, 0.0f}, Tilt, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
                  * FTransform{Pivot + Forward * (mTridentStabReach * Amount), FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix();
+        }
+
+        // 진단: 1초마다 팔뼈·손잡이·몸 위치를 남겨, 삼지창이 뼈를 제대로 따라가는지 숫자로 봅니다.
+        static float LogTimer{};
+        if ((LogTimer += DeltaTime) > 1.0f) {
+            LogTimer = 0.0f;
+            FTransform GripNow{};
+            (mTridentGripLocal * BoneWorld).TryGetTransform(GripNow);
+            const FVector Actor{GetActorLocation()};
+            UE_LOG(LogTemp, Log, "[Trident] {}: bone ({:.2f},{:.2f},{:.2f}) grip ({:.2f},{:.2f},{:.2f}) actor ({:.2f},{:.2f},{:.2f}) state {}", GetName(),
+                Bone.mLocation.x, Bone.mLocation.y, Bone.mLocation.z, GripNow.mLocation.x, GripNow.mLocation.y, GripNow.mLocation.z, Actor.x, Actor.y, Actor.z, GetStateName(mState));
         }
 
         // 3) 조각 배치: 팔뼈를 따라간 뒤 찌르기를 얹습니다.
