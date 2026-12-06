@@ -78,6 +78,8 @@ namespace TowerDefense {
             return false;
         }
 
+        mProbeMinZ = Minimum.z;
+        mProbeMaxZ = Maximum.z;
         mCost.assign(static_cast<size_t>(mWidth) * mHeight, WallCost);
         mGroundZ.assign(mCost.size(), 0.0f);
 
@@ -95,6 +97,49 @@ namespace TowerDefense {
         }
 
         return true;
+    }
+
+    Int32 TowerDefense::FFlowField::RefreshArea(const Engine::UWorld& World, const FBox& Area) {
+        if (mCost.empty()) {
+            return -1;
+        }
+
+        // 1) 상자에 1m 여유를 둡니다. NavMesh는 장애물 둘레를 몸 반지름만큼 더 깎으므로 상자 바로 바깥 칸도 바뀔 수 있습니다.
+        //    예: 타워 상자 X 10~11.6 → 9~12.6, 칸 크기 1m → X 칸 4개.
+        constexpr float Margin{1.0f};
+        const Int32 MinIndex{WorldToIndex(Area.mMinimum - FVector{Margin, Margin, 0.0f})};
+        const Int32 MaxIndex{WorldToIndex(Area.mMaximum + FVector{Margin, Margin, 0.0f})};
+        const Int32 MinX{MinIndex % mWidth}, MinY{MinIndex / mWidth};
+        const Int32 MaxX{MaxIndex % mWidth}, MaxY{MaxIndex / mWidth};
+
+        // 2) 그 칸들만 다시 검사합니다(BuildGrid와 같은 판정).
+        Int32 Changed{};
+        for (Int32 CellY{MinY}; CellY <= MaxY; ++CellY) {
+            for (Int32 CellX{MinX}; CellX <= MaxX; ++CellX) {
+                const size_t Index{static_cast<size_t>(CellY) * mWidth + CellX};
+                float GroundZ{};
+                const Uint8 Cost{IsWalkable(World, GetCellCenter(CellX, CellY), mProbeMinZ, mProbeMaxZ, GroundZ) ? Uint8{1} : WallCost};
+                if (Cost != mCost[Index]) {
+                    ++Changed;
+                }
+                mCost[Index] = Cost;
+                mGroundZ[Index] = Cost == WallCost ? 0.0f : GroundZ;
+            }
+        }
+
+        // 3) 바뀐 칸이 없으면 거리·방향도 그대로입니다.
+        if (Changed == 0) {
+            return 0;
+        }
+
+        // 4) 거리·방향은 전체를 다시 계산합니다. 목표 상자는 복사해서 넘깁니다(BuildDistance가 같은 멤버에 다시 씁니다).
+        const FVector Goal{mGoal};
+        const bool HasArea{mHasGoalArea};
+        const FBox GoalArea{mGoalArea};
+        if (!BuildDistance(Goal, HasArea ? &GoalArea : nullptr) || !BuildDirection()) {
+            return -1;
+        }
+        return Changed;
     }
 
     bool TowerDefense::FFlowField::IsWalkable(const Engine::UWorld& World, const FVector& Center, float MinZ, float MaxZ, float& OutZ) {

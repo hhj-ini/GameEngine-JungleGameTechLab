@@ -16,6 +16,8 @@
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
 #include "TowerDefense/Combat/ATDProjectile.h"
+#include "TowerDefense/Waves/AWaveRunner.h"
+#include "Engine/ULevel.h"
 #include "Core/Math/FTransform.h"
 #include "Engine/Component/USceneComponent.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -542,6 +544,15 @@ namespace TowerDefense {
 
         if (Rebuilt) {
             UE_LOG(LogTemp, Log, "[Nav] {}: rebuilt NavMesh tiles around {:.1f}x{:.1f}m in {:.1f}ms", GetName(), Size.x, Size.y, Milliseconds);
+
+            // 적 웨이브가 쓰는 흐름장은 NavMesh를 보고 따로 만든 지도라, NavMesh만 고치면 적은 옛 길로 걷습니다. 같은 상자로 흐름장도 고칩니다.
+            if (const Engine::ULevel* Level{GetWorld()->GetPersistentLevel()}) {
+                for (const auto& Actor : Level->GetActors()) {
+                    if (auto* Runner{CoreUObject::Cast<TowerDefense::AWaveRunner>(Actor.get())}) {
+                        Runner->RefreshFlowField(Area);
+                    }
+                }
+            }
         } else {
             UE_LOG(LogTemp, Warning, "[Nav] {}: tile rebuild failed: {}", GetName(), Error);
         }

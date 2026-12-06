@@ -13,7 +13,9 @@ namespace Engine {
 		None,
 		Walking,
 		Falling,
-		Flying
+		Flying,
+		// 지형과 부딪히는 검사 없이 NavMesh 위를 걷습니다(RTS 유닛용). 언리얼 MOVE_NavWalking과 같은 역할입니다.
+		NavWalking
 	};
 
 }
