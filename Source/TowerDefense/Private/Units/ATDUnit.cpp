@@ -62,15 +62,222 @@ namespace TowerDefense {
          */
         Core::TArray<ATDUnit*> gActiveUnits{};
 
+        /**
+         * @brief gActiveUnits가 바뀔 때마다 올리는 번호입니다. 이웃 격자가 이 값으로 다시 만들지 판단합니다.
+         */
+        Uint64 gActiveUnitsGeneration{};
+
         void RegisterActiveUnit(ATDUnit* Unit) {
             if (std::find(gActiveUnits.begin(), gActiveUnits.end(), Unit) == gActiveUnits.end()) {
                 gActiveUnits.push_back(Unit);
+                ++gActiveUnitsGeneration;
             }
         }
 
         void UnregisterActiveUnit(ATDUnit* Unit) {
-            std::erase(gActiveUnits, Unit);
+            if (std::erase(gActiveUnits, Unit) > 0) {
+                ++gActiveUnitsGeneration;
+            }
         }
+
+        /**
+         * @brief 한 월드의 유닛을 바닥 평면 격자 칸에 나눠 담은 이웃 검색용 목록입니다.
+         * @details 밀어내기·비켜 주기·충돌 예측은 원래 유닛마다 모든 유닛을 훑었습니다(유닛 500개면 프레임당 25만 쌍 × 3).
+         *          월드 Tick마다 한 번 위치를 칸에 담고, 검색은 반경이 닿는 칸만 봅니다. 위치는 담은 뒤에도 이번 프레임 동안 움직이므로
+         *          검색 반경에 이동 여유를 더하고, 실제 판정은 예전처럼 각 유닛의 지금 위치로 합니다. 후보는 gActiveUnits 순서로 돌려주어
+         *          합산·동점 처리 순서도 예전과 같습니다.
+         */
+        struct FUnitGrid {
+            const Engine::UWorld* mWorld{};
+            Uint64 mTickCount{};
+            Uint64 mGeneration{};
+            bool mBuilt{};
+            float mCellSize{2.0f};
+            float mMinX{};
+            float mMinY{};
+            Int32 mWidth{};
+            Int32 mHeight{};
+            /** @brief 담을 때 본 가장 빠른 속력(m/s)입니다. 최고 걷기 속도와 실제 속도 중 큰 값입니다. */
+            float mMaxSpeed{};
+            /** @brief 담을 때 본 가장 큰 캡슐 반지름(m)입니다. */
+            float mMaxRadius{};
+            /** @brief 칸 c의 항목은 mItems[mCellStart[c] .. mCellStart[c + 1])입니다. */
+            Core::TArray<Uint32> mCellStart{};
+            /** @brief gActiveUnits 안의 위치입니다. 칸마다 오름차순입니다. */
+            Core::TArray<Uint32> mItems{};
+        };
+
+        Core::TArray<FUnitGrid> gUnitGrids{};
+
+        const FUnitGrid& GetUnitGrid(const Engine::UWorld& World) {
+            FUnitGrid* Grid{};
+
+            for (FUnitGrid& Candidate : gUnitGrids) {
+                if (Candidate.mWorld == &World) {
+                    Grid = &Candidate;
+                    break;
+                }
+            }
+
+            if (Grid == nullptr) {
+                // 사라진 월드의 격자는 유닛이 모두 빠지면서 비므로, 빈 격자 자리를 재사용합니다.
+                for (FUnitGrid& Candidate : gUnitGrids) {
+                    if (Candidate.mItems.empty()) {
+                        Grid = &Candidate;
+                        break;
+                    }
+                }
+
+                if (Grid == nullptr) {
+                    Grid = &gUnitGrids.emplace_back();
+                }
+
+                Grid->mWorld = &World;
+                Grid->mBuilt = false;
+            }
+
+            if (Grid->mBuilt && Grid->mTickCount == World.GetTickCount() && Grid->mGeneration == gActiveUnitsGeneration) {
+                return *Grid;
+            }
+
+            Grid->mBuilt = true;
+            Grid->mTickCount = World.GetTickCount();
+            Grid->mGeneration = gActiveUnitsGeneration;
+            Grid->mItems.clear();
+            Grid->mCellStart.clear();
+            Grid->mMaxSpeed = 0.0f;
+            Grid->mMaxRadius = 0.0f;
+
+            static Core::TArray<Uint32> Members{};
+            static Core::TArray<FVector> Locations{};
+            Members.clear();
+            Locations.clear();
+
+            float MinX{std::numeric_limits<float>::max()};
+            float MinY{std::numeric_limits<float>::max()};
+            float MaxX{std::numeric_limits<float>::lowest()};
+            float MaxY{std::numeric_limits<float>::lowest()};
+
+            for (Uint32 Index{}; Index < gActiveUnits.size(); ++Index) {
+                const ATDUnit* Unit{gActiveUnits[Index]};
+
+                if (Unit == nullptr || Unit->GetWorld() != &World) {
+                    continue;
+                }
+
+                const FVector Location{Unit->GetActorLocation()};
+                Members.push_back(Index);
+                Locations.push_back(Location);
+                MinX = std::min(MinX, Location.x);
+                MinY = std::min(MinY, Location.y);
+                MaxX = std::max(MaxX, Location.x);
+                MaxY = std::max(MaxY, Location.y);
+
+                if (const Engine::UCapsuleComponent* Capsule{Unit->GetCapsuleComponent()}) {
+                    Grid->mMaxRadius = std::max(Grid->mMaxRadius, Capsule->GetScaledCapsuleRadius().GetBase());
+                }
+
+                if (const Engine::UCharacterMovementComponent* Movement{Unit->GetCharacterMovement()}) {
+                    // 판정은 모두 바닥 평면(x, y)에서 하므로 수평 속력만 봅니다. 수직 속도는 막혀 선 채로 중력이 쌓여 수백 m/s가 되기도 합니다.
+                    FVector Velocity{Movement->GetVelocity()};
+                    Velocity.z = 0.0f;
+                    Grid->mMaxSpeed = std::max({Grid->mMaxSpeed, Movement->GetMaxWalkSpeed(), Velocity.Length()});
+                }
+            }
+
+            if (Members.empty()) {
+                Grid->mWidth = 0;
+                Grid->mHeight = 0;
+                return *Grid;
+            }
+
+            // 숨겨 둔 스폰 템플릿처럼 멀리 떨어진 유닛이 있어도 칸 수가 커지지 않게, 한 변이 512칸을 넘으면 칸을 키웁니다.
+            constexpr float BaseCellSize{2.0f};
+            constexpr float MaxCellsPerSide{512.0f};
+            const float Extent{std::max(MaxX - MinX, MaxY - MinY)};
+            Grid->mCellSize = std::max(BaseCellSize, Extent / MaxCellsPerSide);
+            Grid->mMinX = MinX;
+            Grid->mMinY = MinY;
+            Grid->mWidth = static_cast<Int32>((MaxX - MinX) / Grid->mCellSize) + 1;
+            Grid->mHeight = static_cast<Int32>((MaxY - MinY) / Grid->mCellSize) + 1;
+
+            const auto CellOf{[Grid](const FVector& Location) {
+                const Int32 X{std::clamp(static_cast<Int32>((Location.x - Grid->mMinX) / Grid->mCellSize), 0, Grid->mWidth - 1)};
+                const Int32 Y{std::clamp(static_cast<Int32>((Location.y - Grid->mMinY) / Grid->mCellSize), 0, Grid->mHeight - 1)};
+                return static_cast<Uint32>(Y * Grid->mWidth + X);
+            }};
+
+            // 칸별 개수를 센 뒤 누적해 시작 위치를 정합니다. gActiveUnits 순서로 넣으므로 칸 안은 오름차순입니다.
+            Grid->mCellStart.assign(static_cast<std::size_t>(Grid->mWidth) * Grid->mHeight + 1, 0u);
+
+            for (const FVector& Location : Locations) {
+                ++Grid->mCellStart[CellOf(Location) + 1];
+            }
+
+            for (std::size_t Cell{1}; Cell < Grid->mCellStart.size(); ++Cell) {
+                Grid->mCellStart[Cell] += Grid->mCellStart[Cell - 1];
+            }
+
+            Grid->mItems.resize(Members.size());
+            static Core::TArray<Uint32> Cursor{};
+            Cursor.assign(Grid->mCellStart.begin(), Grid->mCellStart.end() - 1);
+
+            for (std::size_t Member{}; Member < Members.size(); ++Member) {
+                Grid->mItems[Cursor[CellOf(Locations[Member])]++] = Members[Member];
+            }
+
+            return *Grid;
+        }
+
+        /**
+         * @brief Center에서 바닥 평면 Reach(m) 안에 있을 수 있는 같은 월드의 유닛을 gActiveUnits 순서로 돌려줍니다.
+         * @param[in] DeltaTime 이번 프레임 시간입니다. 격자를 담은 뒤 나와 상대가 움직였을 거리만큼 반경을 넓힙니다.
+         * @return 다음 호출 전까지만 유효한 후보 목록입니다. 거리 판정은 호출하는 쪽이 지금 위치로 다시 합니다.
+         */
+        const Core::TArray<ATDUnit*>& QueryNearbyUnits(const Engine::UWorld& World, const FVector& Center, float Reach, float DeltaTime) {
+            static Core::TArray<Uint32> Indices{};
+            static Core::TArray<ATDUnit*> Result{};
+            Indices.clear();
+            Result.clear();
+
+            const FUnitGrid& Grid{GetUnitGrid(World)};
+
+            if (Grid.mWidth == 0) {
+                return Result;
+            }
+
+            // 담은 뒤 나와 상대가 각각 최대 속력으로 한 프레임 움직였을 수 있고, 넉백처럼 더 빨라질 수도 있어 여유를 둡니다.
+            constexpr float SpeedSafety{1.5f};
+            constexpr float ExtraMargin{0.25f};
+            const float Radius{Reach + 2.0f * Grid.mMaxSpeed * SpeedSafety * std::max(DeltaTime, 0.0f) + ExtraMargin};
+            const Int32 MinX{std::max(static_cast<Int32>(std::floor((Center.x - Radius - Grid.mMinX) / Grid.mCellSize)), 0)};
+            const Int32 MinY{std::max(static_cast<Int32>(std::floor((Center.y - Radius - Grid.mMinY) / Grid.mCellSize)), 0)};
+            const Int32 MaxX{std::min(static_cast<Int32>(std::floor((Center.x + Radius - Grid.mMinX) / Grid.mCellSize)), Grid.mWidth - 1)};
+            const Int32 MaxY{std::min(static_cast<Int32>(std::floor((Center.y + Radius - Grid.mMinY) / Grid.mCellSize)), Grid.mHeight - 1)};
+
+            for (Int32 Y{MinY}; Y <= MaxY; ++Y) {
+                for (Int32 X{MinX}; X <= MaxX; ++X) {
+                    const Uint32 Cell{static_cast<Uint32>(Y * Grid.mWidth + X)};
+                    Indices.insert(Indices.end(), Grid.mItems.begin() + Grid.mCellStart[Cell], Grid.mItems.begin() + Grid.mCellStart[Cell + 1]);
+                }
+            }
+
+            std::sort(Indices.begin(), Indices.end());
+            Result.reserve(Indices.size());
+
+            for (const Uint32 Index : Indices) {
+                if (Index < gActiveUnits.size()) {
+                    Result.push_back(gActiveUnits[Index]);
+                }
+            }
+
+            return Result;
+        }
+
+        /**
+         * @brief 이번 프레임의 유닛 Tick 시간입니다. 이웃 검색이 이동 여유를 계산할 때 씁니다.
+         */
+        float gUnitTickDeltaTime{};
 
         /**
          * @brief 유닛 프레임 비용 측정 항목입니다. 에디터 뷰포트 통계의 "td" 그룹에 나옵니다.
@@ -433,6 +640,7 @@ namespace TowerDefense {
 
         const Core::FScopedStatTimer TickTimer{gStatUnitTick};
         gStatActiveUnits.Set(static_cast<double>(gActiveUnits.size()));
+        gUnitTickDeltaTime = DeltaTime;
 
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
         UpdateAttackShake(DeltaTime);
@@ -572,7 +780,8 @@ namespace TowerDefense {
         const FVector Self{GetActorLocation()};
         FVector Push{};
 
-        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+        // Spacing 안의 상대만 밉니다.
+        for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, Spacing, gUnitTickDeltaTime)) {
             if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
@@ -698,7 +907,11 @@ namespace TowerDefense {
         FVector Step{};
         const TowerDefense::ATDUnit* YieldTo{};
 
-        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+        // Horizon 안에 나와 부딪히려면 상대는 (반지름 합 + 상대 속력 × Horizon) 안에 있어야 합니다. 반지름은 격자에서 본 가장 큰 값을 씁니다.
+        const FUnitGrid& Grid{GetUnitGrid(*World)};
+        const float YieldReach{SelfRadius + Grid.mMaxRadius + Grid.mMaxSpeed * 1.5f * Horizon};
+
+        for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, YieldReach, gUnitTickDeltaTime)) {
             if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
@@ -785,7 +998,11 @@ namespace TowerDefense {
         const float SelfRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
         float Soonest{-1.0f};
 
-        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+        // Horizon 안에 부딪히려면 상대는 (반지름 합 + 상대 속도 × Horizon) 안에 있어야 합니다. 상대 속력은 (내 속력 + 가장 빠른 속력)을 넘지 않습니다.
+        const FUnitGrid& Grid{GetUnitGrid(*World)};
+        const float CollisionReach{SelfRadius + Grid.mMaxRadius + (Velocity.Length() + Grid.mMaxSpeed * 1.5f) * Horizon};
+
+        for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, CollisionReach, gUnitTickDeltaTime)) {
             if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
                 Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
