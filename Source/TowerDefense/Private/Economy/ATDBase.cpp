@@ -151,6 +151,13 @@ namespace TowerDefense {
             return;
         }
 
+        const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
+        const Int32 CurrentWave{ GameMode != nullptr ? GameMode->GetCurrentWave() : -1 };
+        if (CurrentWave != mLastAppliedWave) {
+            mLastAppliedWave = CurrentWave;
+            ApplyProductionOption();
+        }
+
         // HUD가 매 프레임 남은 시간을 읽으므로 매 Tick 갱신합니다.
         const Core::TArray<TowerDefense::FProductionOrder>& Queue{ Production->GetQueue() };
         Building->SetProductionQueue(static_cast<Int32>(Queue.size()), Queue.empty() ? 0.0f : Queue.front().Remaining);
@@ -194,7 +201,9 @@ namespace TowerDefense {
             return;
         }
 
-        Building->SetProductionOption(Stats->DisplayName, Stats->Cost, Stats->BuildTime);
+        const TowerDefense::ATDGameMode* GameMode{ TowerDefense::ATDGameMode::Get(this) };
+        const float BuildTime{ GameMode != nullptr ? GameMode->GetScaledUnitBuildTime(Stats->BuildTime) : Stats->BuildTime };
+        Building->SetProductionOption(Stats->DisplayName, Stats->Cost, BuildTime);
     }
 
     bool TowerDefense::ATDBase::TryProduceUnit(Core::FString& Reason) {

@@ -333,6 +333,10 @@ namespace TowerDefense {
         return Count;
     }
 
+    float TowerDefense::ATDGameMode::GetScaledUnitBuildTime(float BaseBuildTime) const {
+        return TowerDefense::Balance::ScaleUnitBuildTime(BaseBuildTime, mCurrentWave);
+    }
+
     void TowerDefense::ATDGameMode::NotifyWaveStarted(Int32 WaveIndex) {
         mCurrentWave = WaveIndex;
         mWaveActive = true;
@@ -340,9 +344,13 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDGameMode::NotifyWaveEnded(Int32 WaveIndex) {
-        if (!mGameOver && mWaveActive && mCurrentWave == WaveIndex) {
+        if (!mGameOver && WaveIndex > 0 &&
+            std::find(mCompletedWaveIndices.begin(), mCompletedWaveIndices.end(), WaveIndex) == mCompletedWaveIndices.end()) {
+            mCompletedWaveIndices.push_back(WaveIndex);
             ++mCompletedWaves;
-            mWaveActive = false;
+            if (mCurrentWave == WaveIndex) {
+                mWaveActive = false;
+            }
         }
         mOnWaveEnded.Broadcast(WaveIndex);
     }

@@ -2,7 +2,9 @@
 
 #include "Core/Types.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 namespace TowerDefense::Balance 
@@ -18,13 +20,23 @@ namespace TowerDefense::Balance
         float MaxHPScale{ 1.0f };
     };
 
-    inline constexpr float CoachAuraRadius{5.0f};
+    inline constexpr float CoachAuraRadius{10.0f};
     inline constexpr float CoachAuraAttackRate{1.25f};
     inline constexpr float CoachQuestionStunSeconds{2.0f};
     inline constexpr float CoachQuestionCooldown{4.0f};
 
-    // 적 처치 시 기본 현상금(Bounty)에 곱하는 골드 배율입니다.
-    inline constexpr float KillGoldMultiplier{ 1.5f };
+    // 적 처치 시 기본 현상금(Bounty)에 곱하는 골드 배율입니다. 각 유닛의 Bounty 값 자체가 최종 처치 골드입니다.
+    inline constexpr float KillGoldMultiplier{ 1.0f };
+
+    // 웨이브가 진행될 때마다 아군 유닛 생산 시간을 20%씩 줄입니다(× 0.8^(Wave - 1)).
+    inline constexpr float BuildTimeScalePerWave{ 0.8f };
+    inline constexpr float MinUnitBuildTime{ 0.25f };
+
+    inline float ScaleUnitBuildTime(float BaseBuildTime, Int32 WaveIndex)
+    {
+        const Int32 Steps{ WaveIndex > 1 ? WaveIndex - 1 : 0 };
+        return std::max(MinUnitBuildTime, BaseBuildTime * std::pow(BuildTimeScalePerWave, static_cast<float>(Steps)));
+    }
 
     inline constexpr Int32 TowerBuildCost{ 100 };
 
@@ -35,9 +47,9 @@ namespace TowerDefense::Balance
 
 
     inline constexpr std::array<FTowerLevelStats, 3> TowerLevels{ {
-        { 0,   6.0f, 10.0f, 1.0f,  1.0f },
-        { 60,  8.0f, 16.0f, 0.9f,  1.4f },
-        { 120, 9.0f, 25.0f, 0.75f, 1.8f },
+        { 0,   12.0f, 10.0f, 1.0f,  1.0f },
+        { 60,  16.0f, 16.0f, 0.9f,  1.4f },
+        { 120, 18.0f, 25.0f, 0.75f, 1.8f },
     } };
 
     inline constexpr Int32 TowerMaxLevel{ static_cast<Int32>(TowerLevels.size()) };
@@ -55,9 +67,9 @@ namespace TowerDefense::Balance
 
     // 치유탑 단계입니다. Damage는 한 번에 채우는 체력, Cooldown은 치유 간격(초)으로 읽습니다.
     inline constexpr std::array<FTowerLevelStats, 3> HealingTowerLevels{ {
-        { 0,   5.0f, 8.0f,  1.0f, 1.0f },
-        { 70,  6.0f, 14.0f, 1.0f, 1.4f },
-        { 140, 7.0f, 22.0f, 1.0f, 1.8f },
+        { 0,   10.0f, 8.0f,  1.0f, 1.0f },
+        { 70,  12.0f, 14.0f, 1.0f, 1.4f },
+        { 140, 14.0f, 22.0f, 1.0f, 1.8f },
     } };
 
     static_assert(HealingTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
@@ -74,9 +86,9 @@ namespace TowerDefense::Balance
 
     // 자폭 벌레탑 단계입니다. Range는 적을 찾아 벌레를 내보내는 반경, Damage는 벌레 한 마리의 폭발 피해, Cooldown은 벌레 생산 간격(초)으로 읽습니다.
     inline constexpr std::array<FTowerLevelStats, 3> DroneTowerLevels{ {
-        { 0,   8.0f,  30.0f, 4.0f, 1.0f },
-        { 80,  9.0f,  45.0f, 3.5f, 1.4f },
-        { 160, 10.0f, 65.0f, 3.0f, 1.8f },
+        { 0,   16.0f, 30.0f, 4.0f, 1.0f },
+        { 80,  18.0f, 45.0f, 3.5f, 1.4f },
+        { 160, 20.0f, 65.0f, 3.0f, 1.8f },
     } };
 
     static_assert(DroneTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
@@ -99,9 +111,9 @@ namespace TowerDefense::Balance
 
     // 레이저탑 단계입니다. Damage는 초당 피해(DPS), Cooldown은 피해를 나눠 넣는 간격(초)으로 읽습니다.
     inline constexpr std::array<FTowerLevelStats, 3> LaserTowerLevels{ {
-        { 0,   7.0f, 12.0f, 0.1f, 1.0f },
-        { 90,  8.0f, 20.0f, 0.1f, 1.4f },
-        { 170, 9.0f, 32.0f, 0.1f, 1.8f },
+        { 0,   14.0f, 12.0f, 0.1f, 1.0f },
+        { 90,  16.0f, 20.0f, 0.1f, 1.4f },
+        { 170, 18.0f, 32.0f, 0.1f, 1.8f },
     } };
 
     static_assert(LaserTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
@@ -122,9 +134,9 @@ namespace TowerDefense::Balance
 
     // 장판탑 단계입니다. 탑을 중심으로 늘 깔린 장판입니다. Range = 장판 반경, Damage = 장판 위 초당 피해(DPS), Cooldown = 피해를 나눠 넣는 간격(초).
     inline constexpr std::array<FTowerLevelStats, 3> PoolTowerLevels{ {
-        { 0,   3.5f, 8.0f,  0.25f, 1.0f },
-        { 85,  4.0f, 13.0f, 0.25f, 1.4f },
-        { 165, 4.5f, 20.0f, 0.25f, 1.8f },
+        { 0,   7.0f, 8.0f,  0.25f, 1.0f },
+        { 85,  8.0f, 13.0f, 0.25f, 1.4f },
+        { 165, 9.0f, 20.0f, 0.25f, 1.8f },
     } };
 
     static_assert(PoolTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
@@ -165,9 +177,9 @@ namespace TowerDefense::Balance
     // 버프탑(공격력 증가탑) 단계입니다. 공격하지 않고, 반경(Range) 안 아군 타워·유닛의 피해를 키웁니다.
     // Damage = 피해 배율(1.25면 25% 증가), Cooldown = 버프를 다시 거는 간격(초)입니다.
     inline constexpr std::array<FTowerLevelStats, 3> BuffTowerLevels{ {
-        { 0,   5.0f, 1.25f, 0.5f, 1.0f },
-        { 90,  5.5f, 1.4f,  0.5f, 1.4f },
-        { 180, 6.0f, 1.6f,  0.5f, 1.8f },
+        { 0,   10.0f, 1.25f, 0.5f, 1.0f },
+        { 90,  11.0f, 1.4f,  0.5f, 1.4f },
+        { 180, 12.0f, 1.6f,  0.5f, 1.8f },
     } };
 
     static_assert(BuffTowerLevels.size() == TowerLevels.size(), "타워 종류마다 단계 수가 같아야 합니다.");
@@ -198,13 +210,13 @@ namespace TowerDefense::Balance
 
     // 건설 버튼으로 고를 수 있는 타워입니다. 첫 칸이 기본입니다.
     inline constexpr std::array<FTowerKind, 7> BuildableTowers{ {
-        { "경비탑",   "ATDTower",        TowerBuildCost, 6.0f, "UI/Icons/Tower.png" },
-        { "치유탑",   "ATDHealingTower", 100,            5.0f, "UI/Icons/HealTower.png" },
-        { "벌레탑",   "ATDDroneTower",   200,            8.0f, "UI/Icons/DroneTower.png" },
-        { "레이저탑", "ATDLaserTower",   200,            7.0f, "UI/Icons/LaserTower.png" },
-        { "장판탑",   "ATDPoolTower",    100,            3.5f, "UI/Icons/PoolTower.png" },
-        { "몸빵탑",   "ATDTankTower",    110,            0.0f, "UI/Icons/TankTower.png" },
-        { "버프탑",   "ATDBuffTower",    200,            5.0f, "UI/Icons/BuffTower.png" },
+        { "경비탑",   "ATDTower",        TowerBuildCost, 12.0f, "UI/Icons/Tower.png" },
+        { "치유탑",   "ATDHealingTower", 100,            10.0f, "UI/Icons/HealTower.png" },
+        { "벌레탑",   "ATDDroneTower",   200,            16.0f, "UI/Icons/DroneTower.png" },
+        { "레이저탑", "ATDLaserTower",   200,            14.0f, "UI/Icons/LaserTower.png" },
+        { "장판탑",   "ATDPoolTower",    100,            7.0f,  "UI/Icons/PoolTower.png" },
+        { "몸빵탑",   "ATDTankTower",    110,            0.0f,  "UI/Icons/TankTower.png" },
+        { "버프탑",   "ATDBuffTower",    200,            10.0f, "UI/Icons/BuffTower.png" },
     } };
 
     inline constexpr Int32 BuildableTowerCount{ static_cast<Int32>(BuildableTowers.size()) };
@@ -239,15 +251,15 @@ namespace TowerDefense::Balance
 
     // 본진에서 고를 수 있는 병종입니다. 시대·경험치 대신 비싼 병종일수록 강합니다(체력·공격은 템플릿에 둡니다).
     inline constexpr std::array<FUnitStats, 9> ProducibleUnits{ {
-        { "정글러", "AllyTemplate", "근접 전투 / 출격할 때 랩 결정",   50,  5.0f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png", EArmyTier::Light, nullptr, 'J' },
-        { "피카츄", "AllyPikachuTemplate", "뭉친 적에게 자동 광역 공격",       50,  5.0f, 1, "UI/Icons/Pikachu.png", "UI/Portraits/Pikachu.png", EArmyTier::Light, nullptr, 'P' },
-        { "치이카와", "AllyChiikawaTemplate", "초급 중 체력이 가장 높음", 50,  5.0f,  1, "UI/Icons/Chiikawa.png", "UI/Portraits/Chiikawa.png", EArmyTier::Light, nullptr, 'C' },
-        { "페페",     "AllyPepeTemplate", "한 대상에 집중 공격",     120, 8.0f,  1, "UI/Icons/Pepe.png", "UI/Portraits/Pepe.png", EArmyTier::Medium, nullptr, 'E' },
-        { "포도",     "AllyGrapeTemplate", "공격한 대상 주변까지 피해",    120, 8.0f,  1, "UI/Icons/Grape.png", "UI/Portraits/Grape.png", EArmyTier::Medium, nullptr, 'G' },
-        { "오이이아 고양이", "AllyCatTemplate", "빠르게 접근해 연속 공격", 120, 8.0f, 1, "UI/Icons/Cat.png", "UI/Portraits/Cat.png", EArmyTier::Medium, "오이이아", 'O' },
-        { "히토리",   "AllyHitoriTemplate", "높은 체력으로 전선 돌파",   250, 14.0f, 2, "UI/Icons/AnimalHitori.png", "UI/Portraits/AnimalHitori.png", EArmyTier::Heavy, nullptr, 'H' },
-        { "코치",   "CoachTemplate", "근접 공격 / Q로 적 기절", 150, 10.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy, nullptr, 'K' },
-        { "마카우",   "AllyMacawTemplate", "긴 사거리와 강한 광역 공격", 200, 12.0f, 2, "UI/Icons/Macaw.png", "UI/Portraits/Macaw.png", EArmyTier::Heavy, nullptr, 'M' },
+        { "정글러", "AllyTemplate", "근접 전투 / 출격할 때 랩 결정",   50,  3.5f, 1, "UI/Icons/Trainee.png", "UI/Portraits/Trainee.png", EArmyTier::Light, nullptr, 'J' },
+        { "피카츄", "AllyPikachuTemplate", "뭉친 적에게 자동 광역 공격",       50,  3.5f, 1, "UI/Icons/Pikachu.png", "UI/Portraits/Pikachu.png", EArmyTier::Light, nullptr, 'P' },
+        { "치이카와", "AllyChiikawaTemplate", "초급 중 체력이 가장 높음", 50,  3.5f,  1, "UI/Icons/Chiikawa.png", "UI/Portraits/Chiikawa.png", EArmyTier::Light, nullptr, 'C' },
+        { "페페",     "AllyPepeTemplate", "한 대상에 집중 공격",     120, 5.6f,  1, "UI/Icons/Pepe.png", "UI/Portraits/Pepe.png", EArmyTier::Medium, nullptr, 'E' },
+        { "포도",     "AllyGrapeTemplate", "공격한 대상 주변까지 피해",    120, 5.6f,  1, "UI/Icons/Grape.png", "UI/Portraits/Grape.png", EArmyTier::Medium, nullptr, 'G' },
+        { "오이이아 고양이", "AllyCatTemplate", "빠르게 접근해 연속 공격", 120, 5.6f, 1, "UI/Icons/Cat.png", "UI/Portraits/Cat.png", EArmyTier::Medium, "오이이아", 'O' },
+        { "히토리",   "AllyHitoriTemplate", "높은 체력으로 전선 돌파",   250, 9.8f, 2, "UI/Icons/AnimalHitori.png", "UI/Portraits/AnimalHitori.png", EArmyTier::Heavy, nullptr, 'H' },
+        { "코치",   "CoachTemplate", "근접 공격 / Q로 적 기절", 150, 7.0f, 2, "UI/Icons/Coach.png",   "UI/Portraits/Coach.png", EArmyTier::Heavy, nullptr, 'K' },
+        { "마카우",   "AllyMacawTemplate", "긴 사거리와 강한 광역 공격", 200, 8.4f, 2, "UI/Icons/Macaw.png", "UI/Portraits/Macaw.png", EArmyTier::Heavy, nullptr, 'M' },
     } };
 
     inline constexpr Int32 ProducibleUnitCount{ static_cast<Int32>(ProducibleUnits.size()) };

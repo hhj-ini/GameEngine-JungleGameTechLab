@@ -299,8 +299,10 @@ namespace TowerDefense {
         for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
             if (mCommandButtons[FirstTrainButton + I].Get() == Button) {
                 const auto& Stats{Balance::ProducibleUnits[I]};
+                const auto* Mode{ATDGameMode::Get(this)};
+                const float BuildTime{Mode ? Mode->GetScaledUnitBuildTime(Stats.BuildTime) : Stats.BuildTime};
                 Title = Stats.DisplayName;
-                Detail = std::format("{}골드   생산 {:g}초\n{}", Stats.Cost, Stats.BuildTime, Stats.Role);
+                Detail = std::format("{}골드   생산 {:.1f}초\n{}", Stats.Cost, BuildTime, Stats.Role);
                 const auto* Unit{GetWorld()->FindActor(Stats.TemplateName)};
                 if (const auto* Attack{Combat::FindAttack(Unit)}) {
                     Detail += std::format("\n기본 사거리 {:g}m   피해 {:g}", Attack->GetRange(), Attack->GetDamage());
@@ -308,7 +310,6 @@ namespace TowerDefense {
                 if (CoreUObject::Cast<ATDCoach>(Unit)) {
                     Detail += std::format("\n{:g}m 안 아군 공격 속도 +{:.0f}%", Balance::CoachAuraRadius, (Balance::CoachAuraAttackRate - 1.f) * 100);
                 }
-                const auto* Mode{ATDGameMode::Get(this)};
                 if (Mode && Mode->GetGold() < Stats.Cost) {
                     Detail += std::format("\n{}골드 부족", Stats.Cost - Mode->GetGold());
                 }

@@ -330,6 +330,8 @@ namespace Editor {
         mMode = EMode::Play;
         mContext->mPlayLocked = false;
         mStopRequested = false;
+        mEscapeArmed = false;
+        mLastEscapeAt = {};
         mTransitioning = false;
         mContext->AddLog(Simulating ? "Simulation stopped" : "PIE stopped");
 
@@ -428,7 +430,7 @@ namespace Editor {
      */
     void Editor::FPlayInEditorSession::ProcessInput(float DeltaTime, bool AllowInput) {
         // Update는 한 프레임에 여러 번 호출되므로 Esc는 입력 전달 시 한 번만 처리합니다.
-        if (mPlayWindow != nullptr && mPlayWindow->GetInput().WasPressed(Core::EKey::Escape) && !CancelGameInput()) {
+        if (mPlayWindow != nullptr && mPlayWindow->GetInput().WasPressed(Core::EKey::Escape) && HandleEscapeStop()) {
             mStopRequested = true;
             return;
         }
@@ -468,6 +470,27 @@ namespace Editor {
         }
         auto* Controller{World->GetFirstPlayerController()};
         return Controller != nullptr && Controller->CancelPendingInput();
+    }
+
+    bool FPlayInEditorSession::HandleEscapeStop() {
+        if (CancelGameInput()) {
+            mEscapeArmed = false;
+            mLastEscapeAt = {};
+            return false;
+        }
+
+        const auto Now{std::chrono::steady_clock::now()};
+        constexpr auto DoubleTapWindow{std::chrono::milliseconds{600}};
+
+        if (mEscapeArmed && (Now - mLastEscapeAt) <= DoubleTapWindow) {
+            mEscapeArmed = false;
+            mLastEscapeAt = {};
+            return true;
+        }
+
+        mEscapeArmed = true;
+        mLastEscapeAt = Now;
+        return false;
     }
 
     /**

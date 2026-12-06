@@ -35,7 +35,7 @@ namespace TowerDefense {
     Core::TArray<Core::FString> AWaveRunner::GetPendingTemplates() const {
         // 강화 모드에서 병종 구성이 있으면 실제로 나올 구성을 그대로 미리 보여 줍니다.
         if (mEscalatingWaves && GetPendingWave()) {
-            FWaveComposition Plan{BuildComposition(mWaveIndex, std::min(GetWaveCount(), std::max(mMaxEnemiesPerWave, 1)))};
+            FWaveComposition Plan{BuildComposition(mWaveIndex, std::min(GetWaveCount(), GetWaveEnemyCap(mWaveIndex)))};
 
             if (!Plan.mNames.empty()) {
                 return std::move(Plan.mNames);
@@ -222,6 +222,11 @@ namespace TowerDefense {
         return nullptr;
     }
 
+    Int32 TowerDefense::AWaveRunner::GetWaveEnemyCap(Int32 Wave) const {
+        const Int32 BaseCap{std::max(mMaxEnemiesPerWave, 1)};
+        return (mMaxWaves >= 10 && Wave >= 9) ? std::max(BaseCap, 100) : BaseCap;
+    }
+
     Int32 TowerDefense::AWaveRunner::GetWaveCount() const {
         // 강화 모드는 마릿수를 이전 웨이브의 처치 보상으로 정해 mPlannedCount에 둡니다. 첫 웨이브는 Count입니다.
         if (mEscalatingWaves) {
@@ -331,7 +336,7 @@ namespace TowerDefense {
     void TowerDefense::AWaveRunner::LaunchWave() {
         TowerDefense::AWaveSpawner* Spawner{FindSpawner()};
         const Int32 Wave{mWaveIndex};
-        const Int32 Count{std::min(GetWaveCount(), std::max(mMaxEnemiesPerWave, 1))};
+        const Int32 Count{std::min(GetWaveCount(), GetWaveEnemyCap(Wave))};
 
         if (Spawner == nullptr) {
             UE_LOG(LogTemp, Warning, "[Wave] spawner '{}' not found", mSpawnerName);
@@ -405,7 +410,7 @@ namespace TowerDefense {
 
         // 다음 웨이브는 이번 웨이브의 처치 보상으로 플레이어가 살 수 있는 유닛 수만큼 늘어납니다.
         const Int32 Growth{GetNextWaveGrowth(BountyPool)};
-        const Int32 NextCount{std::min(Count + Growth, std::max(mMaxEnemiesPerWave, 1))};
+        const Int32 NextCount{std::min(Count + Growth, GetWaveEnemyCap(Wave + 1))};
 
         UE_LOG(LogTemp, Log, "[Wave] wave {} launched: {} enemies from {} gate(s), bounty pool {}, hp x{:.2f}; next wave {} enemies", Wave, Active.mUnits.size(),
             GateUsed, BountyPool, HealthScale, NextCount);
@@ -452,13 +457,33 @@ namespace TowerDefense {
         }
 
         const Int32 Medium{std::clamp(static_cast<Int32>(std::lround(static_cast<float>(Rest) * MediumShare)), 0, Rest)};
+        constexpr Int32 MaxSolPerWave{5};
+        Int32 SolCount{};
+        size_t MediumSkip{};
 
         for (Int32 Index{}; Index < Rest; ++Index) {
             // (i+1)×중급/나머지의 정수 부분이 i×중급/나머지보다 커질 때마다 중급을 한 마리 넣습니다. 예: 10자리 중급 3 → 4, 7, 10번째가 중급.
             const bool PlaceMedium{((Index + 1) * Medium) / Rest > (Index * Medium) / Rest};
 
             if (PlaceMedium) {
-                Plan.mNames.push_back(mMediumTemplateNames[static_cast<size_t>(mMediumCursor + Plan.mMediumUsed) % mMediumTemplateNames.size()]);
+                Core::FString Chosen{mMediumTemplateNames[static_cast<size_t>(mMediumCursor + Plan.mMediumUsed + MediumSkip) % mMediumTemplateNames.size()]};
+
+                if (Chosen == "Enemy Sol" && SolCount >= MaxSolPerWave) {
+                    for (size_t Attempt{1}; Attempt < mMediumTemplateNames.size(); ++Attempt) {
+                        const Core::FString& Candidate{mMediumTemplateNames[static_cast<size_t>(mMediumCursor + Plan.mMediumUsed + MediumSkip + Attempt) % mMediumTemplateNames.size()]};
+                        if (Candidate != "Enemy Sol") {
+                            MediumSkip += Attempt;
+                            Chosen = Candidate;
+                            break;
+                        }
+                    }
+                }
+
+                if (Chosen == "Enemy Sol") {
+                    ++SolCount;
+                }
+
+                Plan.mNames.push_back(std::move(Chosen));
                 ++Plan.mMediumUsed;
             } else {
                 Plan.mNames.push_back(mWeakTemplateNames[static_cast<size_t>(mWeakCursor + Plan.mWeakUsed) % mWeakTemplateNames.size()]);

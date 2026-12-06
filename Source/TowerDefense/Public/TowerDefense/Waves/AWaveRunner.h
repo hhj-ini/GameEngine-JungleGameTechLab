@@ -75,6 +75,7 @@ namespace TowerDefense {
 
         /** @brief 지금 웨이브에 나올 적 수입니다. 예: 3웨이브 = 5 + 2 × 2 = 9마리. */
         Int32 GetWaveCount() const;
+        Int32 GetWaveEnemyCap(Int32 Wave) const;
 
         /**
          * @brief 웨이브 시작 때 흐름장(1~3단계)과 흐름장 이동 방식을 한 번 만듭니다. 실패하면 둘 다 비워 두고, 적은 NavMesh로 걷습니다.

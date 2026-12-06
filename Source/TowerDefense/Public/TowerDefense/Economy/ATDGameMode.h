@@ -59,7 +59,9 @@ namespace TowerDefense {
         Int32 GetRecentBounty() const;
 
         Int32 GetKills() const { return mKills; }
+        Int32 GetCurrentWave() const { return mCurrentWave; }
         Int32 GetCompletedWaves() const { return mCompletedWaves; }
+        float GetScaledUnitBuildTime(float BaseBuildTime) const;
         bool IsVictory() const { return mVictory; }
         bool IsGameOver() const { return mGameOver; }
 
@@ -230,6 +232,7 @@ namespace TowerDefense {
         Int32 mRecentBounty{};
         float mBountyUntil{};
         Int32 mKills{}, mCompletedWaves{};
+        Core::TArray<Int32> mCompletedWaveIndices{};
 
         // 테크 트리의 건설 단계 조건(MinTowersBuilt)에 씁니다.
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
