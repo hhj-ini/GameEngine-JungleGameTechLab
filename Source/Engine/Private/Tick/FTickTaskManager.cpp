@@ -46,6 +46,7 @@ namespace Engine {
 			Engine::FTickTaskLevel* TaskLevel{&Level->mTickTaskLevel};
 			TaskLevel->mActiveManager = this;
 			mTaskLevels.push_back(TaskLevel);
+			Candidates.reserve(Candidates.size() + TaskLevel->mRegisteredTicks.size());
 
 			for (Engine::FTickFunction* Function : TaskLevel->mRegisteredTicks) {
 				Candidates.push_back(Function);
@@ -190,12 +191,11 @@ namespace Engine {
         };
 
         Core::TArray<FQueuedTick> Ticks{};
-        Core::TMap<Engine::FTickFunction*, std::size_t> Indices{};
         Ticks.reserve(Candidates.size());
-        Indices.reserve(Candidates.size());
 
         for (Engine::FTickFunction* Function : Candidates) {
-            if (Function->mQueuedSlot == nullptr && CanExecuteTick(*Function) && Indices.emplace(Function, Ticks.size()).second) {
+            if (Function->mQueuedSlot == nullptr && Function->mCandidateIndex == Engine::FTickFunction::NotCandidate && CanExecuteTick(*Function)) {
+                Function->mCandidateIndex = Ticks.size();
                 Ticks.push_back({Function, std::max(Function->GetTickGroup(), EarliestGroup)});
             }
         }
@@ -223,14 +223,18 @@ namespace Engine {
                 if (!Entry.mLifetime.expired() && IsActiveTaskLevel(Entry.mFunction->mTaskLevel)) {
                     if (Entry.mFunction->mQueuedSlot != nullptr) {
                         Tick.mGroup = std::max(Tick.mGroup, Entry.mFunction->mQueuedGroup);
-                    } else if (const auto Position{Indices.find(Entry.mFunction)}; Position != Indices.end()) {
-                        Pending.push_back(Position->second);
+                    } else if (Entry.mFunction->mCandidateIndex != Engine::FTickFunction::NotCandidate) {
+                        Pending.push_back(Entry.mFunction->mCandidateIndex);
                         continue;
                     }
                 }
 
                 ++Tick.mNextPrerequisite;
             }
+        }
+
+        for (const FQueuedTick& Tick : Ticks) {
+            Tick.mFunction->mCandidateIndex = Engine::FTickFunction::NotCandidate;
         }
     }
 

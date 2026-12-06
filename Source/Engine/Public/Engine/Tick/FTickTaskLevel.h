@@ -52,9 +52,18 @@ namespace Engine {
          */
         void Unregister(Engine::FTickTaskLevel::FTickList::iterator Position);
 
+        /**
+         * @brief 바뀐 CanEverTick() 값에 맞는 목록 끝으로 항목을 옮깁니다.
+         * @param[in] Position Register()가 반환한 목록 위치이며, 옮긴 뒤에도 유효합니다.
+         */
+        void UpdateCanEverTick(Engine::FTickTaskLevel::FTickList::iterator Position);
+
     private:
-        /** @brief 프레임 사이에도 유지되는 등록 순서의 Tick 함수 포인터 목록입니다. */
+        /** @brief 프레임 사이에도 유지되는, 실행 후보가 될 수 있는 Tick 함수의 등록 순서 목록입니다. */
         Engine::FTickTaskLevel::FTickList mRegisteredTicks{};
+
+        /** @brief 등록했지만 CanEverTick()이 false인 함수 목록입니다. 장식물처럼 수만 개가 될 수 있어 매 프레임 훑지 않습니다. */
+        Engine::FTickTaskLevel::FTickList mNeverTicks{};
 
         /** @brief 일반 프레임을 구성 중인 매니저이며, 프레임 도중 등록과 활성화 알림을 받습니다. */
         Engine::FTickTaskManager* mActiveManager{};
