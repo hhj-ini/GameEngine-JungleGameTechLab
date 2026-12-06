@@ -88,6 +88,15 @@ namespace Core {
          */
         bool operator==(const Core::FGuid& Other) const;
 
+    private:
+        /** @brief GUID를 새로 발급하지 않는 생성자를 고르는 태그입니다. */
+        struct FNullTag {
+        };
+
+        /** @brief 모두 0인 GUID를 만듭니다. Null()만 사용합니다. */
+        explicit FGuid(FNullTag) {
+        }
+
     public:
         /**
          * @brief GUID의 16바이트 값입니다.

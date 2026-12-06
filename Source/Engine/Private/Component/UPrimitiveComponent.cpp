@@ -433,6 +433,24 @@ namespace Engine {
      */
     void Engine::UPrimitiveComponent::SetGenerateOverlapEvents(bool Generate) {
         mGenerateOverlapEvents = Generate;
+        UpdateOverlapSource();
+    }
+
+    void Engine::UPrimitiveComponent::UpdateOverlapSource() {
+        Engine::UWorld* World{GetWorld()};
+        const bool IsSource{World != nullptr && mGenerateOverlapEvents && mBodyInstance.IsValidBodyInstance()};
+
+        if (World == nullptr || IsSource == mIsOverlapSource) {
+            return;
+        }
+
+        mIsOverlapSource = IsSource;
+
+        if (IsSource) {
+            World->mOverlapSources.push_back(this);
+        } else {
+            std::erase(World->mOverlapSources, this);
+        }
     }
 
     /**
@@ -742,6 +760,7 @@ namespace Engine {
         PhysicsRuntime::FPhysicsScene* Scene{GetWorld() != nullptr ? GetWorld()->GetPhysicsScene() : nullptr};
 
         if (Setup != nullptr && Scene != nullptr && mBodyInstance.InitBody(*Setup, GetTransform(), this, *Scene)) {
+            UpdateOverlapSource();
             mOnBodyStateChanged.Broadcast(this, true);
         }
     }
@@ -755,6 +774,7 @@ namespace Engine {
         }
 
         mBodyInstance.TermBody();
+        UpdateOverlapSource();
     }
 
 }

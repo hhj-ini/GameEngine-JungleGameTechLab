@@ -53,6 +53,10 @@ namespace Engine {
 		UPROPERTY(ReadOnly, Serialize, Category = "Components")
 		CoreUObject::TObjectRef<Engine::UCharacterMovementComponent> mCharacterMovement{};
 
+		// GetCharacterMovement()가 마지막으로 찾은 결과와 그때의 컴포넌트 목록 번호
+		mutable Engine::UCharacterMovementComponent* mCachedMovement{};
+		mutable Uint32 mCachedMovementRevision{};
+
 		bool mPressedJump{};
 	};
 

@@ -114,6 +114,7 @@ namespace Engine {
         Added->SetOwner(this);
 
         mComponents.push_back(std::move(Component));
+        ++mComponentsRevision;
 
         if (mRootComponent == nullptr) {
             SetRootComponent(CoreUObject::Cast<Engine::USceneComponent>(Added));
@@ -179,6 +180,7 @@ namespace Engine {
 
         auto Removed{std::move(*Position)};
         mComponents.erase(Position);
+        ++mComponentsRevision;
         Removed->UnregisterComponent();
         Removed->SetOwner(nullptr);
 
@@ -194,6 +196,10 @@ namespace Engine {
      */
     const Core::TArray<std::unique_ptr<Engine::UActorComponent>>& Engine::AActor::GetComponents() const {
         return mComponents;
+    }
+
+    Uint32 Engine::AActor::GetComponentsRevision() const {
+        return mComponentsRevision;
     }
 
     Engine::UActorComponent* Engine::AActor::FindDefaultComponent(const CoreUObject::UClass* Class, const Core::FName& Name) const {

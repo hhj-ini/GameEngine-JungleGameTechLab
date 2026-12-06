@@ -178,13 +178,22 @@ namespace Engine {
 	}
 
 	Engine::UCharacterMovementComponent* ACharacter::GetCharacterMovement() const {
+		if (mCachedMovementRevision == GetComponentsRevision()) {
+			return mCachedMovement;
+		}
+
+		mCachedMovement = nullptr;
+
 		for (const auto& Component : GetComponents()) {
 			if (Engine::UCharacterMovementComponent* Movement{CoreUObject::Cast<Engine::UCharacterMovementComponent>(Component.get())}) {
-				return Movement;
+				mCachedMovement = Movement;
+				break;
 			}
 		}
 
-		return nullptr;
+		mCachedMovementRevision = GetComponentsRevision();
+
+		return mCachedMovement;
 	}
 
 	void ACharacter::MoveForward(float Value) {

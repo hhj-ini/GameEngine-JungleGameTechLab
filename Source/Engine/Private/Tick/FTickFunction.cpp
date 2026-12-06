@@ -95,10 +95,17 @@ namespace Engine {
      * @brief 함수가 실행 후보로 새로 허용되면 현재 프레임의 매니저에 알립니다.
      */
     void FTickFunction::SetCanEverTick(bool CanEverTick) {
-        const bool WasTickable{mCanEverTick};
+        if (mCanEverTick == CanEverTick) {
+            return;
+        }
+
         mCanEverTick = CanEverTick;
 
-        if (mCanEverTick && !WasTickable) {
+        if (mTaskLevel != nullptr) {
+            mTaskLevel->UpdateCanEverTick(mRegistrationPosition);
+        }
+
+        if (mCanEverTick) {
             NotifyTickEnabled();
         }
     }
