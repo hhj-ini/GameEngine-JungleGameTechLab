@@ -104,6 +104,7 @@ namespace Engine {
         // 트레일 순서는 점 연결이 정하므로 띠 단위 정렬은 하지 않습니다.
         Batch.mSortMode = Engine::EParticleSortMode::None;
         Batch.mSheets = mRibbonTypeData->GetSheets();
+        FillUVEffect(Batch.mEffect);
 
         struct FEntry {
             Uint32 mTrailId;

@@ -283,6 +283,10 @@ function Component:SetWheelGeometry(Wheels) end
 ---@return boolean
 function Component:SetSkeletalMesh(MeshPath, SkeletonPath) end
 
+--- Play the particle template from the start, including its initial bursts.
+---@return boolean
+function Component:RestartParticles() end
+
 --- 게임(Game·PIE) 월드에서 프리미티브를 그리지 않게 합니다. 충돌과 물리는 그대로이며, 에디터에서는 계속 보입니다.
 ---@param Hidden boolean
 ---@return boolean

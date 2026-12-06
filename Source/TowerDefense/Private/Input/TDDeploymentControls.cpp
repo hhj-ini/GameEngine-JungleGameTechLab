@@ -29,7 +29,7 @@ namespace TowerDefense {
         const auto* Base{Mode ? Mode->GetBase(ETeam::Ally) : nullptr};
         const float Z{mPlacementHint.w != 0 ? mPlacementHint.z : (Base ? Base->GetOwner()->GetActorLocation().z : mMinimapGroundZ)};
         const Engine::FWidgetRect Clip{0,0,View.mSize.x,View.mSize.y};
-        const FVector4 Border{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.95f};
+        const FVector4 Border{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.52f};
         const auto Line = [&](float X0, float Y0, float X1, float Y1, const FVector4& Color, float Width) {
             FVector2 A, B;
             if (Core::Math::Project({X0,Y0,Z + 0.06f}, View.mViewProjection, View.mSize, A)
@@ -47,30 +47,35 @@ namespace TowerDefense {
         const float Right{Left + Width}, Top{Bottom + Width};
         const float MinX{std::max(Zone.x,Left - Size * 2)}, MaxX{std::min(Zone.z,Right + Size * 2)};
         const float MinY{std::max(Zone.y,Bottom - Size * 2)}, MaxY{std::min(Zone.w,Top + Size * 2)};
-        const FVector4 Grid{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.50f};
+        const FVector4 Grid{HUDPalette::Mint.x, HUDPalette::Mint.y, HUDPalette::Mint.z, 0.27f};
         if (MinX < MaxX && MinY < MaxY) {
             for (float X{MinX}; X <= MaxX; X += Size) Line(X,MinY,X,MaxY,Grid,1);
             for (float Y{MinY}; Y <= MaxY; Y += Size) Line(MinX,Y,MaxX,Y,Grid,1);
         }
-        if (mPlacementHint.w < 0) {
-            Line(Left,Bottom,Right,Top,HUDPalette::Alert,3);
-            Line(Left,Top,Right,Bottom,HUDPalette::Alert,3);
-            for (float T{Size * 0.25f}; T < Width; T += Size * 0.25f) {
-                Line(Left,Bottom + T,Right - T,Top,HUDPalette::Alert,1);
-                Line(Left + T,Bottom,Right,Top - T,HUDPalette::Alert,1);
+        const bool blocked = mPlacementHint.w < 0;
+        const auto& accent = blocked ? HUDPalette::Alert : HUDPalette::MintHover;
+        const float arm = Width * .27f;
+        for (float sx : {-1.f, 1.f}) {
+            for (float sy : {-1.f, 1.f}) {
+                const float x = sx > 0 ? Left : Right, y = sy > 0 ? Bottom : Top;
+                Line(x, y, x + sx * arm, y, accent, 3);
+                Line(x, y, x, y + sy * arm, accent, 3);
             }
-        } else {
-            const float CX{mPlacementHint.x}, CY{mPlacementHint.y};
-            Line(Left,Bottom,Right,Bottom,Border,2);
-            Line(Right,Bottom,Right,Top,Border,2);
-            Line(Right,Top,Left,Top,Border,2);
-            Line(Left,Top,Left,Bottom,Border,2);
-            if (Controller->GetTrainingIndex() >= 0) {
-                Line(CX, CY - Width * 0.23f, CX + Width * 0.29f, CY, Border,3);
-                Line(CX + Width * 0.29f, CY, CX, CY + Width * 0.23f, Border,3);
+        }
+        // 미리보기와 색이 겹쳐도 기호가 읽히도록 화면 좌표에서 외곽선부터 그린다.
+        FVector2 center{};
+        if (!Core::Math::Project({mPlacementHint.x, mPlacementHint.y, Z + .06f}, View.mViewProjection, View.mSize, center))
+            return;
+        for (bool shadow : {true, false}) {
+            const float stroke = shadow ? 4.4f : 2.5f;
+            const auto color = shadow ? FVector4{.035f, .068f, .075f, .86f} : accent;
+            if (blocked) {
+                DrawList.AddLine(center - FVector2{6, 6}, center + FVector2{6, 6}, stroke, Clip, color, -2);
+                DrawList.AddLine(center - FVector2{6, -6}, center + FVector2{6, -6}, stroke, Clip, color, -2);
             } else {
-                Line(CX - Width * 0.25f,CY,CX - Width * 0.10f,CY - Width * 0.15f,Border,3);
-                Line(CX - Width * 0.10f,CY - Width * 0.15f,CX + Width * 0.25f,CY + Width * 0.18f,Border,3);
+                const auto joint = center + FVector2{-2, 5};
+                DrawList.AddLine(center + FVector2{-7, 0}, joint, stroke, Clip, color, -2);
+                DrawList.AddLine(joint, center + FVector2{8, -5}, stroke, Clip, color, -2);
             }
         }
     }
@@ -109,7 +114,7 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::BindDeploymentControls() {
-        for (Int32 I{}; I < TrainSlots; ++I) {
+        for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget("TrainItem" + std::to_string(I + 1)))};
             if (!Button) continue;
             mCommandButtons[FirstTrainButton + I] = CoreUObject::MakeObjectRef(Button);
@@ -136,27 +141,46 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::RefreshDeploymentControls() {
         const auto* Mode{ATDGameMode::Get(this)};
-        const auto* Production{HUDProduction(Mode)};
-        const auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetWorld()->GetFirstPlayerController())};
+        auto* Production{HUDProduction(Mode)};
+        // HUD가 먼저 시작된 경우에도 본진이 등록되면 생산 완료 알림을 한 번만 연결합니다.
+        if (mBannerProduction.Get() != Production) {
+            if (auto* Previous{mBannerProduction.Get()}) Previous->GetOnUnitProduced().RemoveAll(this);
+            mBannerProduction = CoreUObject::MakeObjectRef(Production);
+            if (Production) Production->GetOnUnitProduced().AddDynamic(this, &ATDBattlefieldHUD::OnAllyProduced);
+        }
         const auto* Queue{Production && !Mode->IsGameOver() ? &Production->GetQueue() : nullptr};
         const Int32 Count{Queue ? static_cast<Int32>(Queue->size()) : 0};
-        const Int32 Training{Controller && Controller->IsPlacementActive() ? Controller->GetTrainingIndex() : -1};
         static_assert(Balance::ProducibleUnitCount <= TrainSlots);
-        const Int32 Mask{!Mode || Mode->IsGameOver() ? 0 : (Training >= 0 ? 1 << Training : (mTrainMenu ? (1 << Balance::ProducibleUnitCount) - 1 : 0))};
-        const Int32 RosterState{Mask | ((Training + 1) << TrainSlots)};
+        const bool ShowRoster{mTrainMenu && Mode && !Mode->IsGameOver()};
         const Int32 Gold{Mode ? Mode->GetGold() : 0};
-        if (RosterState != mRosterMask || Gold != mRosterGold || Count != mRosterQueueCount) {
+        if (ShowRoster != mRosterVisible) {
+            // 생산 목록은 오른쪽 3열을 그대로 쓴다.
+            for (const auto* Name : {"CommandSlot10", "CommandSlot11", "CommandSlot12", "BuffBuildSlot"})
+                ShowDecoration(Name, !ShowRoster);
+            for (const auto* Name : {"CommandSlot6", "CommandSlot9"})
+                ShowDecoration(Name, ShowRoster);
+            if (auto* Deck{mCommandDeck.Get()}) {
+                const auto& Anchor{Deck->GetAnchorData()};
+                Deck->SetOffsets(Anchor.mOffsetLeft, Anchor.mOffsetTop, ShowRoster ? 214.f : 283.f, Anchor.mOffsetBottom);
+                mArmyLayoutCount = static_cast<size_t>(-1);
+            }
+        }
+        if (ShowRoster != mRosterVisible || Gold != mRosterGold || Count != mRosterQueueCount) {
             mRosterGold = Gold;
-            mRosterMask = RosterState;
+            mRosterVisible = ShowRoster;
             mRosterQueueCount = Count;
-            for (Int32 I{}; I < TrainSlots; ++I) {
+            // 생산 데이터가 들어오기 전에는 마카우 칸을 표시만 하고 입력은 받지 않는다.
+            if constexpr (Balance::ProducibleUnitCount < TrainSlots) {
+                for (const char* Name : {"TrainItem9", "TrainIcon9", "TrainItem9Caption", "MacawPending"})
+                    ShowDecoration(Name, ShowRoster);
+            }
+            for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
                 const auto Number{std::to_string(I + 1)};
                 const auto Item{"TrainItem" + Number};
                 auto* Button{mCommandButtons[FirstTrainButton + I].Get()};
-                const bool Visible{(Mask & (1 << I)) != 0};
-                ShowDecoration("TrainIcon" + Number, Visible);
-                if (Button) Button->SetVisibility(Visible ? Engine::ESlateVisibility::Visible : Engine::ESlateVisibility::Collapsed);
-                if (!Visible) {
+                ShowDecoration("TrainIcon" + Number, ShowRoster);
+                if (Button) Button->SetVisibility(ShowRoster ? Engine::ESlateVisibility::Visible : Engine::ESlateVisibility::Collapsed);
+                if (!ShowRoster) {
                     SetWidgetText(Item + "Caption", "");
                     SetCommandPriceRow(Item, "", Button);
                     continue;
@@ -164,17 +188,16 @@ namespace TowerDefense {
                 const auto& Stats{Balance::ProducibleUnits[I]};
                 const bool Full{Production && Count >= Production->GetMaxQueueSize()};
                 Core::FString Text{std::to_string(Stats.Cost)};
-                const bool Unavailable{Training < 0 && (Full || Gold < Stats.Cost)};
-                if (Unavailable) {
-                    Text = Full ? "FULL" : "NEED " + std::to_string(Stats.Cost - Gold);
+                const bool Unavailable{Full || Gold < Stats.Cost};
+                if (Unavailable && !Full) {
+                    Text = "NEED " + std::to_string(Stats.Cost - Gold);
                 }
                 SetWidgetText(Item + "Caption", Stats.ShortName ? Stats.ShortName : Stats.DisplayName);
-                SetCommandPriceRow(Item, Text, Button);
+                SetCommandPriceRow(Item, Text, Button, Unavailable);
                 SetCommandTexture("TrainIcon" + Number, Stats.Icon);
                 if (Button) {
-                    const bool Active{Training == I};
-                    Button->SetNormalColor(Unavailable ? HUDPalette::Slot : (Active ? HUDPalette::Mint : HUDPalette::Key));
-                    Button->SetHoveredColor(Unavailable ? HUDPalette::Slot : (Active ? HUDPalette::MintHover : HUDPalette::KeyHover));
+                    Button->SetNormalColor(Unavailable ? HUDPalette::Slot : HUDPalette::Key);
+                    Button->SetHoveredColor(Unavailable ? HUDPalette::Slot : HUDPalette::KeyHover);
                     Button->SetPressedColor(Unavailable ? HUDPalette::Slot : HUDPalette::Mint);
                     if (auto* Label{CoreUObject::Cast<Engine::UTextBlock>(FindWidget(Item + "Caption"))})
                         Label->SetColorAndOpacity(Unavailable ? HUDPalette::Sub : HUDPalette::Ink);
@@ -208,8 +231,7 @@ namespace TowerDefense {
             if (mCommandButtons[FirstTrainButton + I].Get() == Button) {
                 const auto& Stats{Balance::ProducibleUnits[I]};
                 Title = Stats.DisplayName;
-                Detail = std::to_string(Stats.Cost) + "골드   훈련 " + std::to_string(static_cast<int>(Stats.BuildTime)) + "초   "
-                    + std::to_string(Stats.Footprint) + "x" + std::to_string(Stats.Footprint) + "칸";
+                Detail = std::to_string(Stats.Cost) + "골드   생산 " + std::to_string(static_cast<int>(Stats.BuildTime)) + "초\n생산이 끝나면 본진에서 출격합니다.";
                 return true;
             }
         }
@@ -220,7 +242,7 @@ namespace TowerDefense {
                 const auto& Order{Production->GetQueue()[I]};
                 const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
                 Title = std::to_string(I + 1) + ". " + (Stats ? Stats->DisplayName : "");
-                Detail = "클릭하면 훈련 취소 (" + std::to_string(Order.Cost) + "골드 환불)";
+                Detail = "클릭하면 생산 취소 (" + std::to_string(Order.Cost) + "골드 환불)";
                 return true;
             }
         }

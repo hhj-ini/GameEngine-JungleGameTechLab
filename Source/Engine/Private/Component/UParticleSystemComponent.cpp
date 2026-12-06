@@ -314,8 +314,12 @@ namespace Engine {
         }
     }
 
+    bool Engine::UParticleSystemComponent::ShouldActivateOnRestart() const {
+        return mAutoActivate;
+    }
+
     void Engine::UParticleSystemComponent::RestartForTemplate() {
-        if (mAutoActivate) {
+        if (ShouldActivateOnRestart()) {
             ActivateSystem(true);
         } else {
             InitializeSystem();

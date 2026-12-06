@@ -232,10 +232,10 @@ namespace TowerDefense {
             const std::size_t Start{mTypeShown};
             mTypeShown = NextCharEnd(mTypeTarget, mTypeShown);
 
-            // 공백·줄바꿈이 아닌 글자 2개마다 한 번 소리를 냅니다(Voice라 이전 소리를 끊고 새로 냄).
+            // 공백·줄바꿈이 아닌 글자 2개마다 한 번 타자 소리(0.08초)를 냅니다. 끊고 들어가는 종류(Reply)라 앞 소리가 남아 있어도 새 글자 소리가 납니다.
             const char Lead{mTypeTarget[Start]};
             if (Lead != ' ' && Lead != '\n' && (mTypeCount++ % 2) == 0 && !mTypeSound.empty()) {
-                Engine::FSoundPlayer::PlaySound2D(GetWorld(), mTypeSound, 0.6f, Engine::ESoundKind::Voice);
+                Engine::FSoundPlayer::PlaySound2D(GetWorld(), mTypeSound, 0.6f, Engine::ESoundKind::Reply);
             }
         }
         SetText(mTypeWidget, mTypeTarget.substr(0, mTypeShown));

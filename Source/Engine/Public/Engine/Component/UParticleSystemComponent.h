@@ -33,7 +33,7 @@ namespace Engine {
      * @details 템플릿은 에셋 캐시가 소유하며 읽기만 합니다. 에디터 월드에서도 Tick해 배치한 자리에서 미리 보입니다.
      */
     UCLASS()
-    class UParticleSystemComponent final : public Engine::UPrimitiveComponent {
+    class UParticleSystemComponent : public Engine::UPrimitiveComponent {
         GENERATED_BODY()
 
     public:
@@ -174,6 +174,12 @@ namespace Engine {
         FParticleCollideDelegate& GetOnParticleCollide();
 
         FParticleBurstDelegate& GetOnParticleBurst();
+
+    protected:
+        /**
+         * @brief 등록하거나 템플릿이 바뀌어 인스턴스를 새로 만들 때 바로 생성을 시작할지 정합니다. 기본은 Auto Activate입니다.
+         */
+        virtual bool ShouldActivateOnRestart() const;
 
     private:
         void OnRegister() override;

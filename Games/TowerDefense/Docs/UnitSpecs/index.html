@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>유닛 스펙표</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e2e5ea; --text: #1d2129; --muted: #667085;
+    --accent: #2f6fed; --accent-soft: #e8f0ff; --changed: #fff3c4; --new: #e3f6e8; --danger: #c0392b;
+    --head: #eef1f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161a; --card:#1c1f25; --line:#2c313a; --text:#e8eaee; --muted:#9aa3b2; --accent:#6c9bff;
+            --accent-soft:#1e2a44; --changed:#4a3f12; --new:#173a24; --danger:#ff7b6b; --head:#232830; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system,"Segoe UI","Malgun Gothic",sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:20px 24px 12px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  .sub { margin:0; color:var(--muted); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:14px; }
+  button { font:inherit; padding:7px 13px; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:7px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.primary:disabled { opacity:.45; cursor:default; }
+  button.ghost { border-color:transparent; background:transparent; color:var(--muted); }
+  .pill { display:inline-block; padding:2px 9px; border-radius:99px; font-size:12px; background:var(--accent-soft); color:var(--accent); }
+  .pill.warn { background:var(--changed); color:var(--text); }
+  .pill.ok { background:var(--new); color:var(--text); }
+  #status { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  main { padding:0 24px 40px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  .wrap { overflow:auto; max-height:calc(100vh - 230px); }
+  table { border-collapse:separate; border-spacing:0; width:max-content; min-width:100%; }
+  th, td { padding:5px 7px; border-bottom:1px solid var(--line); border-right:1px solid var(--line); vertical-align:middle; background:var(--card); }
+  th { position:sticky; top:0; z-index:2; background:var(--head); text-align:left; font-weight:600; white-space:nowrap; }
+  th .unit { color:var(--muted); font-weight:400; font-size:12px; margin-left:3px; }
+  th .x { margin-left:6px; color:var(--muted); cursor:pointer; font-weight:400; }
+  th .x:hover { color:var(--danger); }
+  th .game { display:block; color:var(--muted); font-size:11px; font-weight:400; max-width:150px; overflow:hidden; text-overflow:ellipsis; }
+  td.ctl, th.ctl { position:sticky; left:0; z-index:3; width:1%; white-space:nowrap; }
+  th.ctl { z-index:4; }
+  td.name, th.name { position:sticky; left:var(--ctlw, 92px); z-index:3; }
+  th.name { z-index:4; }
+  td.chg { background:var(--changed); }
+  tr.newrow td { background:var(--new); }
+  td.calc { color:var(--muted); text-align:right; white-space:nowrap; }
+  input { font:inherit; color:var(--text); background:transparent; border:1px solid transparent; border-radius:5px; padding:4px 6px; width:100%; min-width:0; }
+  input:hover { border-color:var(--line); }
+  input:focus { outline:none; border-color:var(--accent); background:var(--card); }
+  input[type=number] { text-align:right; width:84px; }
+  input.wide { width:320px; }
+  input.namein { width:130px; font-weight:600; }
+  input.txt { width:150px; }
+  .icon { padding:2px 6px; font-size:12px; border-radius:5px; border:1px solid transparent; background:transparent; color:var(--muted); }
+  .icon:hover { border-color:var(--line); color:var(--text); }
+  .icon.del:hover { color:var(--danger); }
+  section.card { margin-top:16px; padding:14px 18px; }
+  h2 { margin:0 0 8px; font-size:15px; }
+  ul.changes { margin:0; padding-left:18px; }
+  ul.changes li { margin:2px 0; }
+  .muted { color:var(--muted); }
+  textarea { width:100%; min-height:64px; font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:7px; padding:8px; resize:vertical; }
+  dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); padding:20px; width:380px; }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  dialog label { display:block; margin:10px 0 3px; font-size:13px; color:var(--muted); }
+  dialog input, dialog select { width:100%; border:1px solid var(--line); background:var(--bg); }
+  dialog select { font:inherit; color:var(--text); padding:6px; border-radius:5px; }
+  .row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  #toast { position:fixed; right:20px; bottom:20px; background:#1d2129; color:#fff; padding:10px 16px; border-radius:9px; opacity:0; transform:translateY(8px); transition:.2s; pointer-events:none; max-width:420px; white-space:pre-line; }
+  #toast.show { opacity:1; transform:none; }
+  .tips { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  code { background:var(--head); padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">유닛 스펙표</h1>
+  <p class="sub">칸을 눌러 바로 고치세요. 노란 칸은 마지막 저장 뒤 바뀐 값이고, 초록 줄은 새로 추가한 유닛입니다. 저장하면 AI가 읽는 파일이 갱신됩니다.</p>
+  <div class="bar">
+    <button class="primary" id="save">저장</button>
+    <button id="addUnit">+ 유닛 추가</button>
+    <button id="addCol">+ 열 추가</button>
+    <button id="revert" class="ghost">마지막 저장으로 되돌리기</button>
+    <button id="load" class="ghost">JSON 불러오기</button>
+    <button id="download" class="ghost">파일 내려받기</button>
+    <div id="status"><span class="pill" id="modePill">확인 중…</span><span class="pill" id="dirtyPill">변경 없음</span><span class="muted" id="savedAt"></span></div>
+  </div>
+</header>
+
+<main>
+  <div class="card wrap"><table id="grid"></table></div>
+
+  <section class="card">
+    <h2>저장하지 않은 변경 <span class="pill" id="changeCount">0</span></h2>
+    <ul class="changes" id="changeList"><li class="muted">아직 없습니다.</li></ul>
+    <p class="tips">저장하면 이 목록이 파일의 <code>lastChanges</code>와 UNIT_SPECS.md의 "이번 저장에서 바뀐 것"에 들어가서, AI가 무엇이 바뀌었는지 바로 압니다.</p>
+  </section>
+
+  <section class="card">
+    <h2>전체 메모</h2>
+    <textarea id="note" placeholder="전체에 해당하는 설명을 적으세요. 예: 아군/적군 수치 동일, 밸런스 기준 등"></textarea>
+  </section>
+
+  <section class="card">
+    <h2>저장되는 곳</h2>
+    <p class="muted" id="whereText"></p>
+    <p class="tips"><code>unit_specs.json</code>(원본) · <code>UNIT_SPECS.md</code>(읽기용) · <code>unit_specs.js</code>(이 페이지가 열릴 때 쓰는 파일). 이 표의 값이 게임에 자동 반영되지는 않습니다. 반영하려면 AI에게 "스펙표대로 Map.masset에 반영해줘"라고 시키세요.</p>
+  </section>
+</main>
+
+<dialog id="colDialog">
+  <h2>열 추가</h2>
+  <label>열 이름<input id="colLabel" placeholder="예: 공격 속도"></label>
+  <label>종류<select id="colType"><option value="number">숫자</option><option value="text">글자</option></select></label>
+  <label>단위 (선택)<input id="colUnit" placeholder="예: m, 초, %"></label>
+  <label>게임 속성 이름 (선택, AI가 반영할 때 참고)<input id="colGame" placeholder="예: UAttackComponent.Range"></label>
+  <div class="row"><button id="colCancel">취소</button><button class="primary" id="colOk">추가</button></div>
+</dialog>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<div id="toast"></div>
+
+<script src="unit_specs.js"></script>
+<script>
+(function () {
+  'use strict';
+  const FILES = { json: 'unit_specs.json', js: 'unit_specs.js', md: 'UNIT_SPECS.md' };
+  const DRAFT_KEY = 'unitSpecsDraft:v1';
+  const $ = (id) => document.getElementById(id);
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const fileData = window.UNIT_SPECS_DATA || { version: 1, title: '유닛 스펙표', updated: null, note: '', columns: [{ key: 'name', label: '이름', type: 'text', fixed: true }], units: [], lastChanges: [] };
+
+  let data = clone(fileData);       // 지금 편집 중인 값
+  let baseline = clone(fileData);   // 마지막으로 저장한 값
+  let mode = 'checking';            // server | fsa | download
+  let dirHandle = null;
+  let draftTimer = null;
+
+  // ---------- 작은 도구 ----------
+  function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4200); }
+  function slug(text) { const s = String(text).trim().toLowerCase().replace(/[^a-z0-9가-힣]+/g, '_').replace(/^_+|_+$/g, ''); return s || 'item'; }
+  function uniqueId(base, taken) { let id = base, n = 2; while (taken.has(id)) id = base + '_' + n++; return id; }
+  function col(key) { return data.columns.find((c) => c.key === key); }
+  function fmt(v) { return v === null || v === undefined || v === '' ? '(비어 있음)' : String(v); }
+  function same(a, b) { return (a === null || a === undefined || a === '') && (b === null || b === undefined || b === '') ? true : a === b; }
+  function num(v) { if (v === '' || v === null || v === undefined) return null; const n = Number(v); return Number.isFinite(n) ? n : null; }
+
+  // ---------- 바뀐 것 계산 ----------
+  function diff(from, to) {
+    const out = [];
+    const fromUnits = new Map(from.units.map((u) => [u.id, u])), toUnits = new Map(to.units.map((u) => [u.id, u]));
+    const fromCols = new Map(from.columns.map((c) => [c.key, c])), toCols = new Map(to.columns.map((c) => [c.key, c]));
+    for (const c of to.columns) if (!fromCols.has(c.key)) out.push('열 추가: ' + c.label + (c.unit ? ' (' + c.unit + ')' : ''));
+    for (const c of from.columns) if (!toCols.has(c.key)) out.push('열 삭제: ' + c.label);
+    for (const c of to.columns) { const o = fromCols.get(c.key); if (o && o.label !== c.label) out.push('열 이름 변경: ' + o.label + ' → ' + c.label); }
+    for (const u of to.units) if (!fromUnits.has(u.id)) out.push('유닛 추가: ' + (u.name || u.id));
+    for (const u of from.units) if (!toUnits.has(u.id)) out.push('유닛 삭제: ' + (u.name || u.id));
+    for (const u of to.units) {
+      const o = fromUnits.get(u.id); if (!o) continue;
+      for (const c of to.columns) {
+        if (!fromCols.has(c.key)) continue;
+        if (!same(o[c.key], u[c.key])) out.push((u.name || u.id) + ' ' + c.label + ': ' + fmt(o[c.key]) + ' → ' + fmt(u[c.key]));
+      }
+    }
+    if ((from.note || '') !== (to.note || '')) out.push('전체 메모 수정');
+    const fo = from.units.map((u) => u.id).filter((id) => toUnits.has(id)).join(','), tn = to.units.map((u) => u.id).filter((id) => fromUnits.has(id)).join(',');
+    if (fo !== tn) out.push('유닛 순서 변경');
+    return out;
+  }
+
+  // ---------- 화면 ----------
+  function render() {
+    const grid = $('grid');
+    grid.textContent = '';
+    const head = document.createElement('tr');
+    const ctl = document.createElement('th'); ctl.className = 'ctl'; ctl.textContent = ''; head.appendChild(ctl);
+    const calcAfter = col('damage') && col('cooldown') ? 'cooldown' : null;
+    for (const c of data.columns) {
+      const th = document.createElement('th');
+      if (c.key === 'name') th.className = 'name';
+      const label = document.createElement('span'); label.textContent = c.label; th.appendChild(label);
+      if (c.unit) { const u = document.createElement('span'); u.className = 'unit'; u.textContent = c.unit; th.appendChild(u); }
+      if (!c.fixed) {
+        const rn = document.createElement('span'); rn.className = 'x'; rn.textContent = '✎'; rn.title = '열 이름 바꾸기';
+        rn.onclick = () => { const v = prompt('열 이름', c.label); if (v && v.trim()) { c.label = v.trim(); changed(true); } };
+        const x = document.createElement('span'); x.className = 'x'; x.textContent = '×'; x.title = '이 열 삭제';
+        x.onclick = () => { if (confirm('"' + c.label + '" 열을 삭제할까요? 모든 유닛의 이 값이 사라집니다.')) { data.columns = data.columns.filter((k) => k !== c); changed(true); } };
+        th.appendChild(rn); th.appendChild(x);
+      }
+      if (c.gameProperty) { const g = document.createElement('span'); g.className = 'game'; g.textContent = c.gameProperty; g.title = c.gameProperty; th.appendChild(g); }
+      head.appendChild(th);
+      if (c.key === calcAfter) { const dps = document.createElement('th'); dps.textContent = 'DPS(단일)'; dps.title = '데미지 ÷ 쿨다운. 읽기 전용'; head.appendChild(dps); }
+    }
+    grid.appendChild(head);
+
+    const baseUnits = new Map(baseline.units.map((u) => [u.id, u]));
+    data.units.forEach((u, index) => {
+      const tr = document.createElement('tr');
+      const isNew = !baseUnits.has(u.id);
+      if (isNew) tr.className = 'newrow';
+      const ctl = document.createElement('td'); ctl.className = 'ctl';
+      const mk = (txt, title, fn, cls) => { const b = document.createElement('button'); b.className = 'icon ' + (cls || ''); b.textContent = txt; b.title = title; b.onclick = fn; return b; };
+      ctl.appendChild(mk('↑', '위로', () => move(index, -1)));
+      ctl.appendChild(mk('↓', '아래로', () => move(index, 1)));
+      ctl.appendChild(mk('⧉', '복제', () => duplicate(index)));
+      ctl.appendChild(mk('🗑', '삭제', () => remove(index), 'del'));
+      tr.appendChild(ctl);
+      for (const c of data.columns) {
+        const td = document.createElement('td'); td.dataset.unit = u.id; td.dataset.key = c.key;
+        if (c.key === 'name') td.className = 'name';
+        const input = document.createElement('input');
+        if (c.type === 'number') { input.type = 'number'; input.step = 'any'; input.value = u[c.key] === null || u[c.key] === undefined ? '' : u[c.key]; }
+        else {
+          input.type = 'text'; input.value = u[c.key] || '';
+          input.className = c.key === 'name' ? 'namein' : c.wide ? 'wide' : 'txt';
+          if (c.options) { const id = 'dl_' + c.key; input.setAttribute('list', id); if (!document.getElementById(id)) { const dl = document.createElement('datalist'); dl.id = id; c.options.forEach((o) => { const op = document.createElement('option'); op.value = o; dl.appendChild(op); }); document.body.appendChild(dl); } }
+        }
+        input.oninput = () => { u[c.key] = c.type === 'number' ? num(input.value) : input.value; if (c.key === 'name' && isNew && !u._idLocked) { /* 이름은 id와 따로 둔다 */ } onEdit(); };
+        td.appendChild(input);
+        tr.appendChild(td);
+        if (c.key === calcAfter) { const d = document.createElement('td'); d.className = 'calc'; d.dataset.dps = u.id; tr.appendChild(d); }
+      }
+      grid.appendChild(tr);
+    });
+    refresh();
+    const ctlw = grid.querySelector('th.ctl'); if (ctlw) document.documentElement.style.setProperty('--ctlw', ctlw.offsetWidth + 'px');
+  }
+
+  function refresh() {
+    const baseUnits = new Map(baseline.units.map((u) => [u.id, u]));
+    document.querySelectorAll('#grid td[data-key]').forEach((td) => {
+      const u = data.units.find((x) => x.id === td.dataset.unit), b = baseUnits.get(td.dataset.unit);
+      td.classList.toggle('chg', !!b && !same(b[td.dataset.key], u && u[td.dataset.key]));
+    });
+    document.querySelectorAll('#grid td[data-dps]').forEach((td) => {
+      const u = data.units.find((x) => x.id === td.dataset.dps);
+      const d = u && num(u.damage), cd = u && num(u.cooldown);
+      td.textContent = d !== null && cd ? (d / cd).toFixed(1) : '';
+    });
+    const list = diff(baseline, data);
+    $('changeCount').textContent = list.length;
+    const ul = $('changeList'); ul.textContent = '';
+    if (!list.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = '아직 없습니다.'; ul.appendChild(li); }
+    list.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    const dirty = list.length > 0;
+    const p = $('dirtyPill'); p.textContent = dirty ? '저장 안 됨 · 변경 ' + list.length + '개' : '변경 없음'; p.className = 'pill' + (dirty ? ' warn' : ' ok');
+    $('save').disabled = false;
+    $('savedAt').textContent = data.updated && baseline.updated ? '마지막 저장: ' + new Date(baseline.updated).toLocaleString('ko-KR') : '';
+    $('note').value !== (data.note || '') && ($('note').value = data.note || '');
+    return dirty;
+  }
+
+  function onEdit() { refresh(); scheduleDraft(); }
+  function changed(structural) { if (structural) render(); else refresh(); scheduleDraft(); }
+
+  function scheduleDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try { diff(baseline, data).length ? localStorage.setItem(DRAFT_KEY, JSON.stringify({ base: baseline.updated, data })) : localStorage.removeItem(DRAFT_KEY); } catch (e) { /* 저장 공간 없음 */ }
+    }, 300);
+  }
+
+  // ---------- 유닛/열 편집 ----------
+  function move(i, d) { const j = i + d; if (j < 0 || j >= data.units.length) return; [data.units[i], data.units[j]] = [data.units[j], data.units[i]]; changed(true); }
+  function ids() { return new Set(data.units.map((u) => u.id)); }
+  function duplicate(i) { const o = clone(data.units[i]); o.name = (o.name || '유닛') + ' 복사'; o.id = uniqueId(slug(o.name), ids()); data.units.splice(i + 1, 0, o); changed(true); }
+  function remove(i) { const u = data.units[i]; if (confirm('"' + (u.name || u.id) + '" 유닛을 삭제할까요? (저장하기 전에는 "마지막 저장으로 되돌리기"로 살릴 수 있습니다.)')) { data.units.splice(i, 1); changed(true); } }
+  $('addUnit').onclick = () => {
+    const u = { id: uniqueId('new_unit', ids()), name: '새 유닛', notes: '' };
+    for (const c of data.columns) if (!(c.key in u)) u[c.key] = c.type === 'number' ? null : '';
+    u.name = '새 유닛'; data.units.push(u); changed(true);
+    const last = document.querySelector('#grid tr:last-child input.namein'); if (last) { last.focus(); last.select(); }
+  };
+  $('addCol').onclick = () => { $('colLabel').value = ''; $('colUnit').value = ''; $('colGame').value = ''; $('colType').value = 'number'; $('colDialog').showModal(); $('colLabel').focus(); };
+  $('colCancel').onclick = () => $('colDialog').close();
+  $('colOk').onclick = () => {
+    const label = $('colLabel').value.trim(); if (!label) { toast('열 이름을 적어 주세요.'); return; }
+    const key = uniqueId('c_' + slug(label), new Set(data.columns.map((c) => c.key)));
+    const c = { key, label, type: $('colType').value };
+    if ($('colUnit').value.trim()) c.unit = $('colUnit').value.trim();
+    if ($('colGame').value.trim()) c.gameProperty = $('colGame').value.trim();
+    // 메모 열 앞에 끼워 넣어서 메모가 늘 맨 끝에 있게 합니다.
+    const at = data.columns.findIndex((k) => k.key === 'notes'); data.columns.splice(at < 0 ? data.columns.length : at, 0, c);
+    data.units.forEach((u) => { u[key] = c.type === 'number' ? null : ''; });
+    $('colDialog').close(); changed(true);
+  };
+  $('note').oninput = () => { data.note = $('note').value; onEdit(); };
+  $('revert').onclick = () => { if (!diff(baseline, data).length || confirm('저장하지 않은 변경을 모두 버리고 마지막 저장 상태로 돌아갈까요?')) { data = clone(baseline); render(); scheduleDraft(); } };
+
+  // ---------- 파일 만들기 ----------
+  function esc(v) { return String(v === null || v === undefined || v === '' ? '' : v).replace(/\|/g, '\\|').replace(/\r?\n/g, ' '); }
+  function buildMd(d) {
+    const L = [];
+    L.push('# ' + (d.title || '유닛 스펙표'), '');
+    L.push('> 자동 생성 파일입니다. 고칠 때는 `Games/TowerDefense/Docs/UnitSpecs/index.html`에서 고치고 저장하세요.');
+    L.push('> 마지막 저장: ' + (d.updated || '-'));
+    L.push('', '**AI에게:** 값의 원본은 `unit_specs.json`입니다. 이 표는 기획 값이고, 게임에 실제 반영된 값은 `Games/TowerDefense/Content/Maps/Map.masset`의 유닛 컴포넌트에 있습니다. 사용자가 시키기 전에는 게임 파일을 바꾸지 말고, 시키면 아래 "게임 속성 대응"과 "이번 저장에서 바뀐 것"을 보고 반영하세요.', '');
+    if (d.note) L.push(d.note, '');
+    L.push('## 이번 저장에서 바뀐 것', '');
+    if (d.lastChanges && d.lastChanges.length) d.lastChanges.forEach((t) => L.push('- ' + t)); else L.push('- (바뀐 것 없음 또는 첫 저장)');
+    L.push('');
+    const cols = d.columns.filter((c) => c.key !== 'notes');
+    const hasDps = d.columns.some((c) => c.key === 'damage') && d.columns.some((c) => c.key === 'cooldown');
+    const head = cols.map((c) => c.label + (c.unit ? '(' + c.unit + ')' : ''));
+    if (hasDps) head.push('DPS(단일)');
+    L.push('## 스펙 표', '', '| ' + head.join(' | ') + ' |', '| ' + head.map(() => '---').join(' | ') + ' |');
+    d.units.forEach((u) => {
+      const cells = cols.map((c) => esc(u[c.key]));
+      if (hasDps) { const dm = num(u.damage), cd = num(u.cooldown); cells.push(dm !== null && cd ? (dm / cd).toFixed(1) : ''); }
+      L.push('| ' + cells.join(' | ') + ' |');
+    });
+    L.push('');
+    const withNotes = d.units.filter((u) => u.notes);
+    if (withNotes.length) { L.push('## 유닛별 메모', ''); withNotes.forEach((u) => L.push('- **' + (u.name || u.id) + '**: ' + u.notes)); L.push(''); }
+    L.push('## 게임 속성 대응', '', '| 열 | 게임 속성 |', '| --- | --- |');
+    d.columns.filter((c) => c.gameProperty).forEach((c) => L.push('| ' + esc(c.label) + ' | ' + esc(c.gameProperty) + ' |'));
+    L.push('', '게임 속성이 비어 있는 열은 게임에 직접 대응하는 값이 없는 설명용 열입니다.', '');
+    return L.join('\n');
+  }
+  function buildFiles(d) {
+    const json = JSON.stringify(d, null, 2) + '\n';
+    return {
+      [FILES.json]: json,
+      [FILES.js]: '// 자동 생성 파일입니다. 스펙표 페이지(index.html)에서 저장하면 갱신됩니다. 직접 고치지 마세요.\nwindow.UNIT_SPECS_DATA = ' + JSON.stringify(d, null, 2) + ';\n',
+      [FILES.md]: buildMd(d)
+    };
+  }
+
+  // ---------- 저장 ----------
+  function idb() { return new Promise((res, rej) => { const r = indexedDB.open('unitSpecs', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+  async function idbGet(k) { const db = await idb(); return new Promise((res) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
+  async function idbSet(k, v) { const db = await idb(); return new Promise((res) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); }); }
+
+  async function writeServer(files) {
+    const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }) });
+    if (!r.ok) throw new Error('서버 저장 실패 (' + r.status + ')');
+    return '저장했습니다. (' + Object.keys(files).join(', ') + ')';
+  }
+  async function writeFsa(files) {
+    if (!dirHandle) dirHandle = await idbGet('dir');
+    if (!dirHandle) { toast('스펙표가 있는 폴더(UnitSpecs)를 한 번 골라 주세요.'); dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' }); await idbSet('dir', dirHandle); }
+    let perm = await dirHandle.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') perm = await dirHandle.requestPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') throw new Error('폴더 쓰기 권한이 없습니다.');
+    for (const [name, text] of Object.entries(files)) { const fh = await dirHandle.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); }
+    return '"' + dirHandle.name + '" 폴더에 저장했습니다.';
+  }
+  function downloadFiles(files) {
+    for (const [name, text] of Object.entries(files)) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    return '파일 3개를 내려받았습니다. 이 페이지가 있는 UnitSpecs 폴더에 덮어쓰세요.';
+  }
+  async function save(forceDownload) {
+    const out = clone(data);
+    // 새로 추가한 유닛은 이름으로 id를 다시 만듭니다. (id는 저장한 뒤로 고정되어 이름을 바꿔도 같은 유닛으로 봅니다.)
+    const known = new Set(baseline.units.map((u) => u.id));
+    out.units.forEach((u) => { delete u._idLocked; if (!known.has(u.id)) { u.id = uniqueId(slug(u.name || u.id), known); } known.add(u.id); });
+    out.lastChanges = diff(baseline, out);
+    out.lastChangesAt = out.lastChanges.length ? new Date().toISOString() : baseline.lastChangesAt || null;
+    if (!out.lastChanges.length) out.lastChanges = baseline.lastChanges || [];
+    out.updated = new Date().toISOString();
+    const files = buildFiles(out);
+    try {
+      const msg = forceDownload ? downloadFiles(files) : mode === 'server' ? await writeServer(files) : mode === 'fsa' ? await writeFsa(files) : downloadFiles(files);
+      baseline = clone(out); data = clone(out); window.UNIT_SPECS_DATA = clone(out);
+      try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* 무시 */ }
+      render(); toast(msg);
+    } catch (e) { toast('저장하지 못했습니다: ' + e.message + '\n"파일 내려받기"로 직접 받을 수 있습니다.'); }
+  }
+  $('save').onclick = () => save(false);
+  $('download').onclick = () => save(true);
+
+  $('load').onclick = () => $('file').click();
+  $('file').onchange = () => {
+    const f = $('file').files[0]; if (!f) return;
+    f.text().then((t) => {
+      const d = JSON.parse(t);
+      if (!d || !Array.isArray(d.columns) || !Array.isArray(d.units)) throw new Error('스펙표 JSON 형식이 아닙니다.');
+      data = d; render(); scheduleDraft(); toast('불러왔습니다. 저장하면 반영됩니다.');
+    }).catch((e) => toast('불러오지 못했습니다: ' + e.message)).finally(() => { $('file').value = ''; });
+  };
+
+  window.addEventListener('beforeunload', (e) => { if (diff(baseline, data).length) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); } });
+
+  // ---------- 시작 ----------
+  async function start() {
+    try { const raw = localStorage.getItem(DRAFT_KEY); if (raw) { const s = JSON.parse(raw); if (s.base === baseline.updated && diff(baseline, s.data).length) { data = s.data; setTimeout(() => toast('저장하지 않은 변경을 되살렸습니다.'), 300); } } } catch (e) { /* 무시 */ }
+    $('title').textContent = data.title || '유닛 스펙표';
+    render();
+    const pill = $('modePill'), where = $('whereText');
+    try {
+      const r = await fetch('/api/ping', { cache: 'no-store' });
+      if (r.ok) { mode = 'server'; pill.textContent = '저장 서버 연결됨'; pill.className = 'pill ok'; where.textContent = '저장 버튼을 누르면 이 페이지가 있는 폴더(Games/TowerDefense/Docs/UnitSpecs)의 파일 3개가 바로 갱신됩니다.'; return; }
+    } catch (e) { /* 서버 없음 */ }
+    if (window.showDirectoryPicker) { mode = 'fsa'; pill.textContent = '폴더 직접 저장'; where.textContent = '처음 저장할 때 UnitSpecs 폴더를 한 번 고르면, 그 뒤로는 저장 버튼이 그 폴더의 파일 3개를 바로 덮어씁니다. (크롬·엣지) 서버로 쓰려면 start.bat을 실행해 열어도 됩니다.'; }
+    else { mode = 'download'; pill.textContent = '내려받기 저장'; pill.className = 'pill warn'; where.textContent = '이 브라우저는 폴더에 직접 쓸 수 없어, 저장하면 파일 3개를 내려받습니다. UnitSpecs 폴더에 덮어쓰세요. start.bat으로 열면 바로 저장됩니다.'; }
+  }
+  start();
+})();
+</script>
+</body>
+</html>

@@ -61,6 +61,17 @@ namespace {
         return true;
     }
 
+    bool EditVector2(const char* Label, FVector2& Value) {
+        std::array<float, 2> Coordinates{Value.x, Value.y};
+
+        if (!ImGui::DragFloat2(Label, Coordinates.data(), 0.01f) || !std::isfinite(Coordinates[0]) || !std::isfinite(Coordinates[1])) {
+            return false;
+        }
+
+        Value = {Coordinates[0], Coordinates[1]};
+        return true;
+    }
+
     bool IsDistribution(const CoreUObject::FProperty& Property) {
         const auto* Struct{Property.GetStruct()};
 
@@ -231,6 +242,8 @@ bool FParticleEditorToolkit::DrawProperty(void* Object, const CoreUObject::FProp
         }
     } else if (auto* Vector{std::get_if<FVector>(&Value)}) {
         Changed = EditVector(Field, *Vector);
+    } else if (auto* Vector2{std::get_if<FVector2>(&Value)}) {
+        Changed = EditVector2(Field, *Vector2);
     } else if (auto* Quantity{std::get_if<CoreUObject::FQuantityPropertyValue>(&Value)}) {
         if (const auto Unit{Property.GetQuantityDisplayUnit(Quantity->mDimension)}) {
             Changed = FEditorQuantityInputWidget::EditValue(Field, Quantity->mBaseValue, *Unit);

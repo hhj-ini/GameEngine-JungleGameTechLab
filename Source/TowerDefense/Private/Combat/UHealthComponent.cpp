@@ -38,7 +38,12 @@ namespace TowerDefense {
         }
 
 
+        const float before = mHP;
         mHP = std::max(mHP - Info.Amount, 0.0f);
+        // 실제로 잃은 체력만 집계하고, 본진 파괴로 결과 화면이 열리기 전에 기록한다.
+        if (mTeam == ETeam::Enemy) {
+            if (auto* mode = ATDGameMode::Get(GetOwner())) mode->RecordDamage(*this, Info.Instigator.Get(), before - mHP);
+        }
         mOnDamaged.Broadcast(Info);
     
         if (IsDead())

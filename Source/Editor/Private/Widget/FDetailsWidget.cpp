@@ -21,6 +21,7 @@
 #include "Engine/Component/ULightComponent.h"
 #include "Engine/Component/UDirectionalLightComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
+#include "Engine/Component/UBoneParticleComponent.h"
 #include "Engine/Animation/UAnimInstance.h"
 #include "Engine/Animation/UAnimGraphInstance.h"
 #include "Engine/FDepthOfFieldSettings.h"
@@ -1866,6 +1867,13 @@ namespace Editor {
                 }
             }
 
+            if (Property->HasMetaData("BoneName")) {
+                // 대상 메시가 없으면 아래의 일반 입력 칸으로 직접 적습니다.
+                if (const Core::TArray<Core::FString> Bones{GatherSelectedBoneNames()}; !Bones.empty()) {
+                    return DrawBonePicker(Label, *String, Bones);
+                }
+            }
+
             if (Property->HasMetaData("MultiLine")) {
                 Core::TArray<char> TextBuffer{};
                 TextBuffer.resize(std::max<std::size_t>(4096, String->size() + 1024));
@@ -1950,6 +1958,60 @@ namespace Editor {
         }
 
         return false;
+    }
+
+    /**
+     * @brief 선택한 본 부착 컴포넌트(액터를 골랐으면 그 첫 부착 컴포넌트)의 대상 메시 본 이름을 모읍니다.
+     */
+    Core::TArray<Core::FString> Editor::FDetailsWidget::GatherSelectedBoneNames() const {
+        CoreUObject::UObject* Selected{GetEditorContext()->GetSelectedObject()};
+        const auto* Component{CoreUObject::Cast<Engine::UBoneParticleComponent>(Selected)};
+
+        if (const auto* Actor{CoreUObject::Cast<Engine::AActor>(Selected)}) {
+            for (const auto& Owned : Actor->GetComponents()) {
+                if (Component == nullptr) {
+                    Component = CoreUObject::Cast<Engine::UBoneParticleComponent>(Owned.get());
+                }
+            }
+        }
+
+        return Component != nullptr ? Component->GetAvailableBoneNames() : Core::TArray<Core::FString>{};
+    }
+
+    /**
+     * @brief 검색할 수 있는 본 이름 목록입니다. 첫 항목은 본 대신 메시 원점을 따라갑니다.
+     */
+    bool Editor::FDetailsWidget::DrawBonePicker(const char* Label, Core::FString& BoneName, const Core::TArray<Core::FString>& Bones) {
+        bool Changed{};
+
+        if (!ImGui::BeginCombo(Label, BoneName.empty() ? "None (mesh origin)" : BoneName.c_str(), ImGuiComboFlags_HeightLarge)) {
+            return false;
+        }
+
+        static ImGuiTextFilter Filter{};
+
+        if (ImGui::IsWindowAppearing()) {
+            Filter.Clear();
+            ImGui::SetKeyboardFocusHere();
+        }
+
+        Filter.Draw("##BoneSearch", -1.0f);
+
+        if (ImGui::Selectable("None (mesh origin)", BoneName.empty())) {
+            BoneName.clear();
+            Changed = true;
+        }
+
+        for (const Core::FString& Bone : Bones) {
+            if (Filter.PassFilter(Bone.c_str()) && ImGui::Selectable(Bone.c_str(), Bone == BoneName)) {
+                BoneName = Bone;
+                Changed = true;
+            }
+        }
+
+        ImGui::EndCombo();
+
+        return Changed;
     }
 
     /**

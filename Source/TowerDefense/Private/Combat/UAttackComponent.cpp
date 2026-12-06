@@ -11,7 +11,10 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/UClass.h"
 #include "Engine/UWorld.h"
+#include "TowerDefense/Combat/ATDBuffField.h"
 #include "TowerDefense/Combat/ATDProjectile.h"
+#include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Units/ATDUnit.h"
 
 #include <algorithm>
@@ -21,6 +24,48 @@ namespace TowerDefense {
     TowerDefense::UAttackComponent::UAttackComponent() = default;
 
     TowerDefense::UAttackComponent::~UAttackComponent() = default;
+
+    void UAttackComponent::BeginPlay() {
+        Engine::UActorComponent::BeginPlay();
+        if (!mAreaFireNotify.empty() && GetOwner() != nullptr) {
+            GetOwner()->GetOnAnimNotify().AddDynamic(this, &UAttackComponent::HandleAreaFireNotify);
+        }
+    }
+
+    void UAttackComponent::EndPlay() {
+        if (GetOwner() != nullptr) {
+            GetOwner()->GetOnAnimNotify().RemoveAll(this);
+        }
+
+        // 오라 장판은 주인과 함께 지웁니다.
+        if (Engine::AActor* Field{mAuraField.Get()}) {
+            Field->Destroy();
+        }
+        mAuraField = {};
+
+        Engine::UActorComponent::EndPlay();
+    }
+
+    FVector UAttackComponent::GetBlastCenter() const {
+        return GetOwner()->GetActorTransform().TransformPositionNoScale(mBlastOffset);
+    }
+
+    void UAttackComponent::HandleAreaFireNotify(const Core::FString& Name) {
+        if (Name != mAreaFireNotify || mSplashRadius <= 0.0f || !CanAttack()) {
+            return;
+        }
+        const auto* Health = Combat::FindHealth(GetOwner());
+        if (Health == nullptr || Health->IsDead() || Health->GetTeam() == ETeam::Neutral) {
+            return;
+        }
+        mCooldownRemaining = mCooldown;
+        FDamageInfo Info{};
+        Info.Amount = mDamage;
+        Info.Instigator = GetOwner();
+        Info.HitLocation = GetBlastCenter();
+        const ETeam HitTeam = Health->GetTeam() == ETeam::Enemy ? ETeam::Ally : ETeam::Enemy;
+        Combat::ApplyRadialDamage(GetOwner(), Info.HitLocation, mSplashRadius, HitTeam, Info);
+    }
 
     void TowerDefense::UAttackComponent::Tick(float DeltaTime) 
     {
@@ -38,6 +83,8 @@ namespace TowerDefense {
                 mDamageBuff = 1.0f;
             }
         }
+
+        UpdateAura(DeltaTime);
 
         // 대상 속도 추정: 같은 대상을 연속으로 보고 있으면 (위치 변화 / 시간)입니다.
         Engine::AActor* Target{ mTarget.Get() };
@@ -61,6 +108,72 @@ namespace TowerDefense {
         }
 
         mTrackedLocation = Location;
+    }
+
+    void UAttackComponent::UpdateAura(float DeltaTime) {
+        if (mAuraRadius <= 0.0f) {
+            return;
+        }
+
+        Engine::AActor* Owner{GetOwner()};
+        const TowerDefense::UHealthComponent* Self{TowerDefense::Combat::FindHealth(Owner)};
+        const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(Owner)};
+        auto* Field{CoreUObject::Cast<TowerDefense::ATDBuffField>(mAuraField.Get())};
+
+        // 주인이 죽었거나 게임이 끝나면 장판을 걷고 버프도 더 걸지 않습니다.
+        if (Owner == nullptr || Self == nullptr || GameMode == nullptr || Self->IsDead() || GameMode->IsGameOver()) {
+            if (Field != nullptr) {
+                Field->HideField();
+            }
+            return;
+        }
+
+        // 장판은 주인이 걸어도 따라오게 매 프레임 맞춥니다(같은 값이면 ShowField가 알아서 건너뜁니다).
+        if (Field == nullptr) {
+            Engine::UWorld* World{Owner->GetWorld()};
+            Field = World != nullptr ? CoreUObject::Cast<TowerDefense::ATDBuffField>(World->SpawnActor(TowerDefense::ATDBuffField::StaticClass())) : nullptr;
+            mAuraField = Field;
+        }
+
+        if (Field != nullptr) {
+            Field->ShowField(Owner->GetActorLocation(), mAuraRadius);
+        }
+
+        constexpr float Interval{0.5f};
+        mAuraTimer -= DeltaTime;
+
+        if (mAuraTimer > 0.0f) {
+            return;
+        }
+
+        mAuraTimer = Interval;
+
+        const FVector Center{Owner->GetActorLocation()};
+        // 다시 거는 간격보다 넉넉히 길게 걸어, 범위 안에 있는 동안 끊기지 않게 합니다.
+        const float Duration{Interval + TowerDefense::Balance::BuffLingerSeconds};
+
+        for (const TowerDefense::UHealthComponent* Other : GameMode->GetCombatants()) {
+            if (Other == nullptr || Other == Self || Other->GetTeam() != Self->GetTeam() || Other->IsDead()) {
+                continue;
+            }
+
+            const Engine::AActor* OtherOwner{Other->GetOwner()};
+
+            // 유닛만 올려 줍니다. 본진과 타워는 건너뜁니다.
+            if (OtherOwner == nullptr || CoreUObject::Cast<TowerDefense::ATDUnit>(OtherOwner) == nullptr) {
+                continue;
+            }
+
+            const float Reach{mAuraRadius + Other->GetHitRadius()};
+
+            if (OtherOwner->GetActorLocation().DistanceSquared(Center) > Reach * Reach) {
+                continue;
+            }
+
+            if (TowerDefense::UAttackComponent* Attack{TowerDefense::Combat::FindAttack(OtherOwner)}) {
+                Attack->ApplyDamageBuff(mAuraDamageMultiplier, Duration);
+            }
+        }
     }
 
     bool TowerDefense::UAttackComponent::IsInRange(const Engine::AActor* Target) const 
@@ -128,8 +241,21 @@ namespace TowerDefense {
             return;
         }
 
+        // 빔이면 앞쪽 일직선 띠 안의 적 모두에게 줍니다. 방향은 대상 쪽(수평)이고, 시작점은 BlastOffset(없으면 소유자 위치)입니다.
+        if (mBeamWidth > 0.0f) {
+            const Engine::AActor* Owner{GetOwner()};
+            const FVector Origin{mBlastOffset.Dot(mBlastOffset) > 0.0f ? GetBlastCenter() : Owner->GetActorLocation()};
+            FVector Direction{Target->GetActorLocation() - Owner->GetActorLocation()};
+            Direction.z = 0.0f;
+            TowerDefense::Combat::ApplyLineDamage(Owner, Origin, Direction, mRange, mBeamWidth, TargetTeam, Info);
+            return;
+        }
+
         // 발사체가 없거나 스폰에 실패하면 즉시 판정합니다.
         if (mSplashRadius > 0.0f) {
+            if (mBlastOffset.Dot(mBlastOffset) > 0.0f) {
+                Info.HitLocation = GetBlastCenter();
+            }
             TowerDefense::Combat::ApplyRadialDamage(GetOwner(), Info.HitLocation, mSplashRadius, TargetTeam, Info);
         }
         else {
