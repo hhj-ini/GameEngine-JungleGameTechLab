@@ -225,6 +225,7 @@ namespace Platform {
      */
     void Platform::FWindowsApplication::Shutdown() {
         SetClientCursorHidden(false);
+        SetCursorConfined(false);
         ReleaseMouseCapture();
         mMouseCapture.reset();
         mMessageHandler = {};
@@ -256,6 +257,43 @@ namespace Platform {
         if (GetCursorPos(&Point) && WindowFromPoint(Point) == mWindow && ScreenToClient(mWindow, &Point)
             && GetClientRect(mWindow, &Bounds) && PtInRect(&Bounds, Point) && !IsMouseCaptured()) {
             SetCursor(Hidden ? nullptr : LoadCursorW(nullptr, IDC_ARROW));
+        }
+    }
+
+    void FWindowsApplication::SetCursorConfined(bool Confined) {
+        // 상대 입력 캡처는 자체 제한 영역을 쓰므로 그동안에는 건드리지 않습니다.
+        if (IsMouseCaptured()) {
+            mCursorConfined = false;
+            return;
+        }
+
+        RECT Client{};
+        POINT Minimum{};
+        POINT Maximum{};
+        const bool CanConfine{Confined && mWindow != nullptr && mInput.IsFocused() && GetForegroundWindow() == mWindow && !IsIconic(mWindow)
+            && GetClientRect(mWindow, &Client) && Client.right > Client.left && Client.bottom > Client.top};
+
+        if (CanConfine) {
+            Minimum = {Client.left, Client.top};
+            Maximum = {Client.right, Client.bottom};
+
+            if (ClientToScreen(mWindow, &Minimum) && ClientToScreen(mWindow, &Maximum)) {
+                const RECT Bounds{Minimum.x, Minimum.y, Maximum.x, Maximum.y};
+                RECT Current{};
+
+                // 창 이동·크기 변경을 따라가되 같은 영역이면 다시 설정하지 않습니다.
+                if (!GetClipCursor(&Current) || !EqualRect(&Current, &Bounds)) {
+                    ClipCursor(&Bounds);
+                }
+
+                mCursorConfined = true;
+                return;
+            }
+        }
+
+        if (mCursorConfined) {
+            ClipCursor(nullptr);
+            mCursorConfined = false;
         }
     }
 
@@ -569,6 +607,7 @@ namespace Platform {
             break;
         case WM_KILLFOCUS:
             SetClientCursorHidden(false);
+            SetCursorConfined(false);
             ReleaseMouseCapture();
             mInput.SetFocused(false);
 
