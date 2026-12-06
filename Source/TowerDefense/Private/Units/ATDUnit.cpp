@@ -730,11 +730,11 @@ namespace TowerDefense {
                         if (Status == Engine::EPathFollowingStatus::Blocked && Travel >= MinDetourTravel && mMoveRetries < MaxMoveRetries &&
                             mMovementProvider->RequestMove(*this, mMoveGoal)) {
                             ++mMoveRetries;
-                            UE_LOG(LogTemp, Log, "[Unit] {}: no progress for 1s but moved {:.2f}m (detour), keep going ({}/{})", GetName(), Travel, mMoveRetries,
+                            UE_LOG(LogTemp, Verbose, "[Unit] {}: no progress for 1s but moved {:.2f}m (detour), keep going ({}/{})", GetName(), Travel, mMoveRetries,
                                 MaxMoveRetries);
                         } else {
                             if (Status == Engine::EPathFollowingStatus::Blocked) {
-                                UE_LOG(LogTemp, Log, "[Unit] {}: blocked, moved only {:.2f}m in 1s (retries {}/{}), stop", GetName(), Travel, mMoveRetries,
+                                UE_LOG(LogTemp, Verbose, "[Unit] {}: blocked, moved only {:.2f}m in 1s (retries {}/{}), stop", GetName(), Travel, mMoveRetries,
                                     MaxMoveRetries);
                             }
 
@@ -777,7 +777,7 @@ namespace TowerDefense {
                 mTimeSinceDeath += DeltaTime;
 
                 if (mCorpseLifeSpan > 0.0f && mTimeSinceDeath >= mCorpseLifeSpan) {
-                    UE_LOG(LogTemp, Log, "[Ragdoll] {}: corpse removed after {:.1f}s", GetName(), mTimeSinceDeath);
+                    UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: corpse removed after {:.1f}s", GetName(), mTimeSinceDeath);
                     Destroy();
                     return;
                 }
@@ -1007,9 +1007,9 @@ namespace TowerDefense {
 
         if (YieldTo != mYieldTo) {
             if (YieldTo != nullptr) {
-                UE_LOG(LogTemp, Log, "[Yield] {}: stepping aside for {}", GetName(), YieldTo->GetName());
+                UE_LOG(LogTemp, Verbose, "[Yield] {}: stepping aside for {}", GetName(), YieldTo->GetName());
             } else {
-                UE_LOG(LogTemp, Log, "[Yield] {}: path clear, standing still", GetName());
+                UE_LOG(LogTemp, Verbose, "[Yield] {}: path clear, standing still", GetName());
             }
 
             mYieldTo = YieldTo;
@@ -1117,7 +1117,7 @@ namespace TowerDefense {
         // 0.5초 안에 부딪힐 상대가 없으면 원래 방향 그대로 갑니다.
         if (HitTime < 0.0f) {
             if (mAvoidTurn != 0.0f) {
-                UE_LOG(LogTemp, Log, "[RVO] {}: path clear, back to original direction", GetName());
+                UE_LOG(LogTemp, Verbose, "[RVO] {}: path clear, back to original direction", GetName());
                 mAvoidTurn = 0.0f;
             }
 
@@ -1179,7 +1179,7 @@ namespace TowerDefense {
         const float Turn{FoundClear ? BestTurn : LatestTurn};
 
         if (Hit != mPredictedHit || Turn != mAvoidTurn) {
-            UE_LOG(LogTemp, Log, "[RVO] {}: would hit {} in {:.2f}s -> turn {:+.0f}deg{}", GetName(), Hit != nullptr ? Hit->GetName() : "?", HitTime, Turn,
+            UE_LOG(LogTemp, Verbose, "[RVO] {}: would hit {} in {:.2f}s -> turn {:+.0f}deg{}", GetName(), Hit != nullptr ? Hit->GetName() : "?", HitTime, Turn,
                 FoundClear ? "" : " (no clear way, latest hit)");
             mPredictedHit = Hit;
             mAvoidTurn = Turn;
@@ -1514,7 +1514,7 @@ namespace TowerDefense {
         }
 
         // 화면 없이도 상태 흐름을 확인할 수 있게 로그에 한 줄 남깁니다.
-        UE_LOG(LogTemp, Log, "[Unit] {}: {} -> {}", GetName(), GetStateName(mState), GetStateName(State));
+        UE_LOG(LogTemp, Verbose, "[Unit] {}: {} -> {}", GetName(), GetStateName(mState), GetStateName(State));
 
         mState = State;
         UpdateStateText();
@@ -1616,7 +1616,7 @@ namespace TowerDefense {
             return false;
         }
 
-        UE_LOG(LogTemp, Log, "[UnitTest] {}: preview {}", GetName(), Action);
+        UE_LOG(LogTemp, Verbose, "[UnitTest] {}: preview {}", GetName(), Action);
         return true;
     }
 
@@ -1694,7 +1694,7 @@ namespace TowerDefense {
         }
 
         if (TowerDefense::UAttackComponent* Attack{mAttack.Get()}) {
-            UE_LOG(LogTemp, Log, "[Unit] {}: AttackHit -> Fire", GetName());
+            UE_LOG(LogTemp, Verbose, "[Unit] {}: AttackHit -> Fire", GetName());
             PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
 
             // 캐릭터 공격 이펙트는 맞는 쪽 몸 가운데에 띄웁니다. 피해를 넣기 전에 띄워야 목표가 이번 공격에 죽어도 위치를 압니다.
@@ -1734,7 +1734,7 @@ namespace TowerDefense {
 
         PlayUnitSound(mSkillImpactSound, Engine::ESoundKind::Combat);
         SpawnSkillEffect(Info.HitLocation);
-        UE_LOG(LogTemp, Log, "[Unit] {}: SkillHit -> {:.0f} damage in {:.1f}m around {}", GetName(), mSkillDamage, mSkillRadius, Target->GetName());
+        UE_LOG(LogTemp, Verbose, "[Unit] {}: SkillHit -> {:.0f} damage in {:.1f}m around {}", GetName(), mSkillDamage, mSkillRadius, Target->GetName());
     }
 
     void TowerDefense::ATDUnit::PlayUnitSound(const Core::FString& Path, Engine::ESoundKind Kind) const {
@@ -1900,7 +1900,7 @@ namespace TowerDefense {
             }
         }
 
-        UE_LOG(LogTemp, Log, "[Ragdoll] {}: push ({:.2f},{:.2f}) at {:.1f}m/s, {} bodies", GetName(), Direction.x, Direction.y, mDeathPushSpeed, Pushed);
+        UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: push ({:.2f},{:.2f}) at {:.1f}m/s, {} bodies", GetName(), Direction.x, Direction.y, mDeathPushSpeed, Pushed);
     }
 
     bool TowerDefense::ATDUnit::EnableRagdoll() {
@@ -1923,7 +1923,7 @@ namespace TowerDefense {
 
         // 래그돌을 끈 유닛은 캡슐·이동만 끄고 여기서 멈춥니다. Dead 상태가 죽음 애니메이션을 재생합니다.
         if (!mUseRagdoll) {
-            UE_LOG(LogTemp, Log, "[Ragdoll] {}: off, death animation only", GetName());
+            UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: off, death animation only", GetName());
             return false;
         }
 
@@ -1945,7 +1945,7 @@ namespace TowerDefense {
             }
             mOneShotPlaying = false;
         }
-        UE_LOG(LogTemp, Log, "[Ragdoll] {}: {}", GetName(), Simulating ? "on" : "no physics bodies, death animation only");
+        UE_LOG(LogTemp, Verbose, "[Ragdoll] {}: {}", GetName(), Simulating ? "on" : "no physics bodies, death animation only");
         return Simulating;
     }
 
@@ -2030,7 +2030,7 @@ namespace TowerDefense {
 
         // AttackMove 중이면 너무 멀리 도망간 목표는 포기하고 원래 목적지로 다시 걷습니다. 직접 내린 Attack 명령은 끝까지 쫓습니다.
         if (mAttackMoving && GetDistanceTo(*Target) > ChaseGiveUpRadius) {
-            UE_LOG(LogTemp, Log, "[Unit] {}: target {} is over {:.0f}m away, give up and resume march", GetName(), Target->GetName(), ChaseGiveUpRadius);
+            UE_LOG(LogTemp, Verbose, "[Unit] {}: target {} is over {:.0f}m away, give up and resume march", GetName(), Target->GetName(), ChaseGiveUpRadius);
             mMovementProvider->Stop(*this);
             ResumeAttackMoveOrIdle();
             return;
@@ -2093,7 +2093,7 @@ namespace TowerDefense {
         if (!mOneShotPlaying && IsSkillReady()) {
             mSkillCooldownRemaining = mSkillCooldown;
             mCastingSkill = true;
-            UE_LOG(LogTemp, Log, "[Unit] {}: cast skill at {}", GetName(), Target->GetName());
+            UE_LOG(LogTemp, Verbose, "[Unit] {}: cast skill at {}", GetName(), Target->GetName());
             PlayUnitSound(mSkillCastSound, Engine::ESoundKind::Combat);
             PlayOneShot(mSkillAnimation);
             return;

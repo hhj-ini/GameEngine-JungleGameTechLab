@@ -37,7 +37,7 @@ namespace TowerDefense {
         // 이전 NavMesh 경로가 남아 있으면 지웁니다. 흐름장은 경로가 없으니 요청은 늘 성공입니다.
         TowerDefense::FNavMeshMovementProvider::Get().Stop(Unit);
         mFlowUnits[&Unit] = FFlowMove{Goal};
-        UE_LOG(LogTemp, Log, "[Flow] {}: follows flow field ({} cells to goal)", Unit.GetName(), mField.GetDistance(Unit.GetActorLocation()));
+        UE_LOG(LogTemp, Verbose, "[Flow] {}: follows flow field ({} cells to goal)", Unit.GetName(), mField.GetDistance(Unit.GetActorLocation()));
         return true;
     }
 
@@ -69,7 +69,7 @@ namespace TowerDefense {
             const float Gap{ToEdge.Length()};
 
             if (Gap <= ArriveGap) {
-                UE_LOG(LogTemp, Log, "[Flow] {}: arrived at ({:.1f}, {:.1f}), {:.2f}m from goal edge", Unit.GetName(), Location.x, Location.y, Gap);
+                UE_LOG(LogTemp, Verbose, "[Flow] {}: arrived at ({:.1f}, {:.1f}), {:.2f}m from goal edge", Unit.GetName(), Location.x, Location.y, Gap);
                 mFlowUnits.erase(Found);
                 return Engine::EPathFollowingStatus::Arrived;
             }
@@ -79,7 +79,7 @@ namespace TowerDefense {
                 Move.BestGap = Gap;
                 Move.TimeWithoutProgress = 0.0f;
             } else if ((Move.TimeWithoutProgress += DeltaTime) >= BlockedTime) {
-                UE_LOG(LogTemp, Log, "[Flow] {}: blocked at ({:.1f}, {:.1f}), {:.2f}m from goal edge", Unit.GetName(), Location.x, Location.y, Gap);
+                UE_LOG(LogTemp, Verbose, "[Flow] {}: blocked at ({:.1f}, {:.1f}), {:.2f}m from goal edge", Unit.GetName(), Location.x, Location.y, Gap);
                 mFlowUnits.erase(Found);
                 return Engine::EPathFollowingStatus::Blocked;
             }
@@ -90,7 +90,7 @@ namespace TowerDefense {
 
         // 목표 영역이 없으면(한 점 목표) 목표 칸에 들어서면 도착입니다.
         if (Distance <= ArriveDistance) {
-            UE_LOG(LogTemp, Log, "[Flow] {}: arrived at ({:.1f}, {:.1f})", Unit.GetName(), Location.x, Location.y);
+            UE_LOG(LogTemp, Verbose, "[Flow] {}: arrived at ({:.1f}, {:.1f})", Unit.GetName(), Location.x, Location.y);
             mFlowUnits.erase(Found);
             return Engine::EPathFollowingStatus::Arrived;
         }
@@ -100,7 +100,7 @@ namespace TowerDefense {
             Move.BestDistance = Distance;
             Move.TimeWithoutProgress = 0.0f;
         } else if ((Move.TimeWithoutProgress += DeltaTime) >= BlockedTime) {
-            UE_LOG(LogTemp, Log, "[Flow] {}: blocked at ({:.1f}, {:.1f}), {} cells to goal", Unit.GetName(), Location.x, Location.y, Distance);
+            UE_LOG(LogTemp, Verbose, "[Flow] {}: blocked at ({:.1f}, {:.1f}), {} cells to goal", Unit.GetName(), Location.x, Location.y, Distance);
             mFlowUnits.erase(Found);
             return Engine::EPathFollowingStatus::Blocked;
         }
