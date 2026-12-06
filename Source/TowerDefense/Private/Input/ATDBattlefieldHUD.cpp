@@ -514,6 +514,8 @@ namespace TowerDefense {
         if (!Engine::AGameHUD::InitializeDefaultComponents()) {
             return false;
         }
+        // 타이틀 등장 연출은 메뉴로 월드가 정지한 동안 진행된다.
+        GetPrimaryActorTick().SetTickEvenWhenPaused(true);
         auto Script{CoreUObject::NewObject<Engine::ULuaScriptComponent>()};
         Script->SetName("Battlefield HUD");
         Script->SetScriptPath("Scripts/BattlefieldHUD.lua");
@@ -2063,6 +2065,11 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::Tick(float DeltaTime) {
+        // 메뉴가 열리면 월드가 정지 틱만 돈다. 정지 중에는 타이틀 등장 연출만 진행하고 나머지 갱신은 예전처럼 쉰다.
+        if (IsGameMenuOpen() || GetWorld()->GetPlayState() != Engine::EWorldPlayState::Playing) {
+            UpdateTitleIntro();
+            return;
+        }
         Engine::AGameHUD::Tick(DeltaTime);
         UpdateFighterBanner(mAllyBanner, DeltaTime, -480.f);
         UpdateFighterBanner(mEnemyBanner, DeltaTime, 480.f);

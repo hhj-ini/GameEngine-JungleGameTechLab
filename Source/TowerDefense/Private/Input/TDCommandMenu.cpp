@@ -6,6 +6,7 @@
 #include "Core/FAtomicFileWriter.h"
 #include "Core/FilePath.h"
 #include "Core/Input.h"
+#include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/APlayerController.h"
 #include "Engine/UGameInstance.h"
@@ -59,7 +60,7 @@ namespace TowerDefense {
             const auto* assets{world ? world->GetAssets() : nullptr};
             if (!assets)
                 return false;
-            const auto path{assets->GetContentRoot() / "Audio" / file};
+            const auto path{(assets->GetContentRoot() / "Audio" / file).make_preferred()};
             AudioCommand(std::wstring(L"close ") + alias);
             return mciSendStringW((L"open \"" + path.wstring() + L"\" type mpegvideo alias " + alias).c_str(), nullptr, 0,
                                   nullptr) == 0;
@@ -166,6 +167,8 @@ namespace TowerDefense {
         mMenuWidget = CoreUObject::MakeObjectRef(menu);
         auto* guide = AddWidgetFromAsset("UI/FieldGuide.masset", 80);
         auto* result = AddWidgetFromAsset("UI/MatchResult.masset", 80);
+        auto* title = AddWidgetFromAsset("UI/TitleScreen.masset", 80);
+        mTitleWidget = CoreUObject::MakeObjectRef(title);
         mGuideWidget = CoreUObject::MakeObjectRef(guide);
         mResultWidget = CoreUObject::MakeObjectRef(result);
         mAllyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/FighterUnlock.masset", 140));
@@ -180,7 +183,7 @@ namespace TowerDefense {
                 child->SetAnchorData(slot);
             }
         }
-        for (auto* widget : {menu, guide, result}) {
+        for (auto* widget : {menu, title, guide, result}) {
             if (!widget) continue;
             auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
             for (int i = 0; i < static_cast<int>(mRowActions.size()); ++i) {
@@ -196,13 +199,11 @@ namespace TowerDefense {
             button->GetOnClicked().Add([this] { OpenMenu(EMenu::Pause); });
         }
         InitializeUnitSounds();
-        OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
         if (auto* mode = ATDGameMode::Get(this)) {
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
             mode->GetOnEnemySummoned().AddDynamic(this, &ATDBattlefieldHUD::OnEnemySummoned);
         }
         LoadPreferences();
-        AudioCommand(L"play td_field_music from 0 repeat");
         auto* session{GetWorld()->GetGameInstance()};
         Core::FString entry;
         if (session) {
@@ -211,11 +212,34 @@ namespace TowerDefense {
         }
         OpenMenu(entry == "Retry" ? EMenu::Battle : EMenu::Title);
     }
+    void ATDBattlefieldHUD::PlayMusic(EMusic music) {
+        // 같은 곡이면 처음부터 다시 틀지 않는다. 예: 일시정지를 닫아도 전투 곡이 이어진다.
+        if (mMusic == music)
+            return;
+        mMusic = music;
+        AudioCommand(L"close td_field_music");
+        if (music == EMusic::None)
+            return;
+        const wchar_t* file = music == EMusic::Title ? L"Music/BGM_Title.mp3" : L"Music/BGM_Battle.mp3";
+        if (!OpenSound(GetWorld(), file, L"td_field_music")) {
+            UE_LOG(LogTemp, Warning, "[Music] {} 곡을 열 수 없다", music == EMusic::Title ? "타이틀" : "전투");
+            return;
+        }
+        AudioCommand(L"setaudio td_field_music volume to " + std::to_wstring(mPreferences.Music * 10));
+        AudioCommand(L"play td_field_music from 0 repeat");
+    }
     void ATDBattlefieldHUD::OpenMenu(EMenu page) {
         if (!mMenuWidget.IsValid())
             return;
         using Engine::ESlateVisibility;
         mMenu = page;
+        // 도움말·설정·일시정지에서는 듣던 곡을 그대로 두고, 결과 화면에서는 승패음이 들리도록 멈춘다.
+        if (page == EMenu::Title)
+            PlayMusic(EMusic::Title);
+        else if (page == EMenu::Battle)
+            PlayMusic(EMusic::Battle);
+        else if (page == EMenu::Result)
+            PlayMusic(EMusic::None);
         for (auto* banner : {mAllyBanner.Widget.Get(), mEnemyBanner.Widget.Get()}) {
             if (banner) banner->SetVisibility(ESlateVisibility::Collapsed);
         }
@@ -231,14 +255,21 @@ namespace TowerDefense {
             activeMenu = mGuideWidget.Get();
         if (page == EMenu::Result && mResultWidget.IsValid())
             activeMenu = mResultWidget.Get();
+        if (page == EMenu::Title && mTitleWidget.IsValid())
+            activeMenu = mTitleWidget.Get();
         mMenuPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UPanelWidget>(activeMenu->GetRootWidget()));
         if (auto* accent = Child(mMenuPanel.Get(), "MenuAccent")) accent->SetRenderOpacity(1.f);
-        for (auto* widget : {mMenuWidget.Get(), mGuideWidget.Get(), mResultWidget.Get()}) {
+        for (auto* widget : {mMenuWidget.Get(), mTitleWidget.Get(), mGuideWidget.Get(), mResultWidget.Get()}) {
             if (widget) widget->SetVisibility(page != EMenu::Battle && widget == activeMenu ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
         }
         mBattleWidget.Get()->SetVisibility(page == EMenu::Battle ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
         if (page != EMenu::Battle)
             RefreshMenu();
+        // 등장 연출이 첫 프레임에 완성된 화면을 한 번 보여 준 뒤 사라지지 않도록 미리 투명하게 둔다.
+        if (page == EMenu::Title && mDraft.Motion) {
+            for (const char* name : {"TitleLogo", "MenuBody", "MenuRow1", "MenuRow2", "MenuRow3", "MenuRow4"})
+                if (auto* item = Child(mMenuPanel.Get(), name)) item->SetRenderOpacity(0.f);
+        }
     }
     void ATDBattlefieldHUD::DrawCombatRecords(Engine::FWidgetDrawList& list, const FVector2& size) const {
         const auto* panel = Child(mMenuPanel.Get(), "MenuPanel");
@@ -362,8 +393,8 @@ namespace TowerDefense {
         };
         switch (mMenu) {
         case P::Title:
-            title = "정글 vs 빅테크";
-            body = "빅테크의 공세를 막고 적 본진을 파괴하세요.\n\n타워를 세워 정글 본진을 지키고,\n정글 올스타를 모아 반격하세요.";
+            title = "수료식 대소동!";
+            body = "빅테크의 공세를 막고 적 본진을 파괴하세요.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
             row(A::Leaderboard, "LEADERBOARD");
@@ -898,6 +929,21 @@ namespace TowerDefense {
         PlayCue(action == A::Back ? L"MenuBack" : L"Confirm.wav");
         if (IsGameMenuOpen())
             RefreshMenu();
+    }
+    void ATDBattlefieldHUD::UpdateTitleIntro() {
+        // 타이틀은 로고가 0.25초에 걸쳐 나타난 뒤 메뉴 줄이 위에서부터 0.04초 간격으로 따라 들어온다.
+        if (mMenu != EMenu::Title || !mTitleWidget.IsValid())
+            return;
+        const auto fade = [&](const Core::FString& name, double delay, double duration) {
+            if (auto* item = Child(mMenuPanel.Get(), name)) {
+                const float t = std::clamp(float((Seconds() - mMenuOpenedAt - delay) / duration), 0.f, 1.f);
+                item->SetRenderOpacity(mDraft.Motion ? t : 1.f);
+            }
+        };
+        fade("TitleLogo", 0, .25);
+        fade("MenuBody", .15, .2);
+        for (int i = 0; i < 4; ++i)
+            fade("MenuRow" + std::to_string(i + 1), .2 + .04 * i, .15);
     }
     bool ATDBattlefieldHUD::HandleMenuKeys(const Core::FInput& input) {
         using K = Core::EKey;
