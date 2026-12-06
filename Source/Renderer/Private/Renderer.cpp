@@ -583,7 +583,7 @@ namespace Renderer {
         }
 
         FinishLighting();
-        mStats.mDrawCalls += mPostProcessResources->Render(mContext.Get(), *Target, Family, Scene->GetHeightFogs(), mBloomSettings);
+        mStats.mDrawCalls += mPostProcessResources->Render(mContext.Get(), *Target, Family, Scene->GetHeightFogs(), mBloomSettings, Scene->GetFogOfWar());
         RenderTarget = Target->GetRenderTargetView();
 
         if (DrawGrid && DepthVisualization) {

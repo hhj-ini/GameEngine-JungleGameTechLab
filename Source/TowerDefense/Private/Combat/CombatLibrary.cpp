@@ -166,6 +166,11 @@ namespace TowerDefense::Combat {
         float ClosestDistanceSquared{};
 
         for (Engine::AActor* Target : FindTargets(WorldContext, Center, Radius, HitTeam)) {
+            // 전장의 안개가 숨긴 적은 시야 밖이므로 자동 조준 대상이 아닙니다.
+            if (!Target->IsVisible()) {
+                continue;
+            }
+
             const float DistanceSquared{ Target->GetActorLocation().DistanceSquared(Center) };
 
             if (Closest == nullptr || DistanceSquared < ClosestDistanceSquared) {

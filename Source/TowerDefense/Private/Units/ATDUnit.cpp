@@ -26,6 +26,7 @@
 #include "CoreUObject/Reflection/NewObject.h"
 #include "Engine/Animation/UAnimSingleNodeInstance.h"
 #include "Engine/Component/UBillboardTextComponent.h"
+#include "Engine/Component/UMeshComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
@@ -345,8 +346,10 @@ namespace TowerDefense {
         RegisterActiveUnit(this);
 
         // 지면 장판 데칼이 유닛 몸체에 덮이지 않도록 바닥·지형에만 투영되게 합니다.
-        if (Engine::USkeletalMeshComponent* Mesh{GetMesh()}) {
-            Mesh->SetReceivesDecals(false);
+        for (const auto& Component : GetComponents()) {
+            if (auto* Mesh{CoreUObject::Cast<Engine::UMeshComponent>(Component.get())}; Mesh != nullptr && Mesh->GetReceivesDecals()) {
+                Mesh->SetReceivesDecals(false);
+            }
         }
 
         RefreshComponents();

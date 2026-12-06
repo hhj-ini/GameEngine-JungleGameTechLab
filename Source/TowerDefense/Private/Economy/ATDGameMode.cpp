@@ -5,6 +5,7 @@
  */
 
 #include "TowerDefense/Economy/ATDGameMode.h"
+#include "TowerDefense/Fog/AFogOfWar.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
@@ -124,6 +125,27 @@ namespace TowerDefense {
         if (!Enabled) {
             SetDevSpeed(1.0f);
         }
+
+        return true;
+    }
+
+    void TowerDefense::ATDGameMode::SetFogOfWar(TowerDefense::AFogOfWar* Fog) {
+        mFogOfWar = Fog;
+
+        // 안개가 늦게 등록돼도 꺼 둔 상태를 따릅니다.
+        if (mFogOfWar != nullptr) {
+            mFogOfWar->SetSuspended(!mFogOfWarEnabled);
+        }
+    }
+
+    bool TowerDefense::ATDGameMode::SetFogOfWarEnabled(bool Enabled) {
+        mFogOfWarEnabled = Enabled;
+
+        if (mFogOfWar != nullptr) {
+            mFogOfWar->SetSuspended(!Enabled);
+        }
+
+        UE_LOG(LogTemp, Log, "[Dev] 전장의 안개 {}", Enabled ? "켜짐" : "꺼짐");
 
         return true;
     }

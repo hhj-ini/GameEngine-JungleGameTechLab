@@ -19,6 +19,7 @@ namespace Engine {
     struct FPrimitivePoseUpdate;
     struct FLightSceneProxy;
     struct FHeightFogSceneProxy;
+    struct FFogOfWarSceneProxy;
     struct FSkyAtmosphereSceneProxy;
     struct FSkyDomeSceneProxy;
     struct FDecalSceneProxy;
@@ -60,6 +61,17 @@ namespace Engine {
          * @param[in] Id 제거할 안개 컴포넌트의 GUID입니다.
          */
         virtual void RemoveHeightFog(const Core::FGuid& Id);
+
+        /**
+         * @brief 전장의 안개(시야) 마스크를 렌더 장면에 설정하거나 교체합니다. 장면마다 하나뿐입니다.
+         * @param[in] Proxy 장면에 복사할 시야 마스크와 밝기 설정입니다.
+         */
+        virtual void SetFogOfWar(const Engine::FFogOfWarSceneProxy& Proxy);
+
+        /**
+         * @brief 설정한 전장의 안개를 렌더 장면에서 없앱니다.
+         */
+        virtual void ClearFogOfWar();
 
         virtual void AddSkyAtmosphere(const Engine::FSkyAtmosphereSceneProxy& Proxy);
         virtual void RemoveSkyAtmosphere(const Core::FGuid& Id);

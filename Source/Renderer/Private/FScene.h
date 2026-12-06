@@ -14,10 +14,12 @@
 #include "FScenePrimitive.h"
 #include "Engine/FLightSceneProxy.h"
 #include "Engine/FHeightFogSceneProxy.h"
+#include "Engine/FFogOfWarSceneProxy.h"
 #include "Engine/FSkyAtmosphereSceneProxy.h"
 #include "Engine/FSkyDomeSceneProxy.h"
 #include "Engine/FDecalSceneProxy.h"
 
+#include <optional>
 #include <d3d11.h>
 #include <wrl/client.h>
 
@@ -83,6 +85,23 @@ namespace Renderer {
          * @return 장면이 소유하는 안개 프록시 목록의 읽기 전용 참조입니다.
          */
         const Core::TArray<Engine::FHeightFogSceneProxy>& GetHeightFogs() const;
+
+        /**
+         * @brief 전장의 안개(시야) 마스크를 설정하거나 교체합니다.
+         * @param[in] Proxy 장면에 복사할 시야 마스크와 밝기 설정입니다.
+         */
+        void SetFogOfWar(const Engine::FFogOfWarSceneProxy& Proxy) override;
+
+        /**
+         * @brief 설정한 전장의 안개를 없앱니다.
+         */
+        void ClearFogOfWar() override;
+
+        /**
+         * @brief 설정된 전장의 안개를 조회합니다.
+         * @return 안개가 없으면 nullptr이며, 있으면 장면이 소유한 값의 비소유 주소입니다.
+         */
+        const Engine::FFogOfWarSceneProxy* GetFogOfWar() const;
 
         void AddSkyAtmosphere(const Engine::FSkyAtmosphereSceneProxy& Proxy) override;
         void RemoveSkyAtmosphere(const Core::FGuid& Id) override;
@@ -229,6 +248,11 @@ namespace Renderer {
          * @brief 컴포넌트 GUID별로 추가·갱신되는 높이 안개 프록시 목록입니다.
          */
         Core::TArray<Engine::FHeightFogSceneProxy> mHeightFogs{};
+
+        /**
+         * @brief 게임이 설정한 전장의 안개이며 없으면 비어 있습니다.
+         */
+        std::optional<Engine::FFogOfWarSceneProxy> mFogOfWar{};
 
         Core::TArray<Engine::FSkyAtmosphereSceneProxy> mSkyAtmospheres{};
         Core::TArray<Engine::FSkyDomeSceneProxy> mSkyDomes{};

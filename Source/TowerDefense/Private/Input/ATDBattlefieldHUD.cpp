@@ -36,6 +36,7 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/ATDBase.h"
+#include "TowerDefense/Fog/AFogOfWar.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Waves/AWaveRunner.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
@@ -1422,6 +1423,8 @@ namespace TowerDefense {
     bool ATDBattlefieldHUD::SetMinimapBounds(const FVector4& Bounds) {
         mMinimapBounds = Bounds;
         mMinimapTerrain.reset();
+        mMinimapFog.reset();
+        mMinimapFogRevision = ~0u;
         mMinimapImage = nullptr;
         mMinimapQuarterTurns = 0;
         mFootprintView.reset();
@@ -1744,6 +1747,53 @@ namespace TowerDefense {
         }
     }
 
+    void ATDBattlefieldHUD::UpdateMinimapFog(const AFogOfWar& Fog) const {
+        constexpr int Side{96};
+        const float Now{GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f};
+
+        // 시야가 안 바뀌었거나, 바뀌었어도 0.1초가 안 지났으면 그대로 둡니다.
+        if (mMinimapFog && (mMinimapFogRevision == Fog.GetRevision() || Now - mMinimapFogTime < 0.1f)) {
+            return;
+        }
+        if (mMinimapBounds.z <= mMinimapBounds.x || mMinimapBounds.w <= mMinimapBounds.y) {
+            return;
+        }
+
+        Core::TArray<Uint8> Pixels(static_cast<size_t>(Side) * Side * 4, 0);
+        for (int Y{}; Y < Side; ++Y) {
+            for (int X{}; X < Side; ++X) {
+                const float MapX{(static_cast<float>(X) + 0.5f) / Side}, MapY{(static_cast<float>(Y) + 0.5f) / Side};
+                // WorldToMap의 역변환입니다.
+                float U{MapX}, V{MapY};
+                switch (mMinimapQuarterTurns & 3) {
+                    case 1: V = 1.0f - MapX; U = MapY; break;
+                    case 2: U = 1.0f - MapX; V = 1.0f - MapY; break;
+                    case 3: V = MapX; U = 1.0f - MapY; break;
+                    default: break;
+                }
+                const float WorldY{mMinimapBounds.y + U * (mMinimapBounds.w - mMinimapBounds.y)};
+                const float WorldX{mMinimapBounds.z - V * (mMinimapBounds.z - mMinimapBounds.x)};
+                const float Level{Fog.GetLevelAt(WorldX, WorldY)};
+                // 레벨 0은 거의 검게, 0.5는 반쯤 어둡게, 1은 투명하게 둡니다.
+                const float Alpha{Level < 0.5f ? 0.92f - Level * 0.5f : 0.67f * (1.0f - (Level - 0.5f) * 2.0f)};
+                const size_t Offset{(static_cast<size_t>(Y) * Side + X) * 4};
+                Pixels[Offset] = 4;
+                Pixels[Offset + 1] = 6;
+                Pixels[Offset + 2] = 12;
+                Pixels[Offset + 3] = static_cast<Uint8>(std::clamp(Alpha, 0.0f, 1.0f) * 255.0f);
+            }
+        }
+
+        if (!mMinimapFog) {
+            mMinimapFog = CoreUObject::NewObject<Asset::UTexture2D>();
+        }
+        if (mMinimapFog && mMinimapFog->SetPixels(Side, Side, Asset::ETextureFormat::RGBA8, std::move(Pixels))) {
+            mMinimapFog->SetSRGB(false);
+        }
+        mMinimapFogRevision = Fog.GetRevision();
+        mMinimapFogTime = Now;
+    }
+
     void ATDBattlefieldHUD::DrawMinimap(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const {
         const auto Rect{GetMinimapRect(View.mSize)};
         if (Rect.mWidth <= 0 || Rect.mHeight <= 0) {
@@ -1753,6 +1803,14 @@ namespace TowerDefense {
         DrawList.AddSolidRect(Rect, HUDPalette::FrameDeep, Depth);
         if (auto* Image{mMinimapImage.Get() ? mMinimapImage.Get() : mMinimapTerrain.get()}) {
             DrawList.AddTexturedRect(Rect, Image, {0, 0, 1, 1}, {1, 1, 1, 1}, Depth);
+        }
+
+        // 전장의 안개: 못 본 곳은 어둡고 본 곳은 덜 어둡게 덮습니다. 시야 밖의 적은 아래에서 그리지 않습니다.
+        if (const auto* Fog{ATDGameMode::Get(this) ? ATDGameMode::Get(this)->GetFogOfWar() : nullptr}; Fog && Fog->IsActive()) {
+            UpdateMinimapFog(*Fog);
+            if (mMinimapFog) {
+                DrawList.AddTexturedRect(Rect, mMinimapFog.get(), {0, 0, 1, 1}, {1, 1, 1, 1}, Depth);
+            }
         }
 
         auto ToMinimap = [&](const FVector& WorldPosition) -> FVector2 {
@@ -1769,6 +1827,10 @@ namespace TowerDefense {
                     continue;
                 }
                 if (Health == Mode->GetBase(Health->GetTeam()) || Owner == mMinimapAllyBase.Get() || Owner == mMinimapEnemyBase.Get()) {
+                    continue;
+                }
+                // 전장의 안개가 숨긴 적은 미니맵에도 찍지 않습니다.
+                if (Health->GetTeam() == ETeam::Enemy && !Owner->IsVisible()) {
                     continue;
                 }
                 const auto Center{ToMinimap(Owner->GetActorLocation())};
@@ -1815,7 +1877,7 @@ namespace TowerDefense {
                 Health = Combat::FindHealth(Allied ? mMinimapAllyBase.Get() : mMinimapEnemyBase.Get());
             }
             const auto* Base{Health ? Health->GetOwner() : nullptr};
-            if (!Base || Base->IsPendingDestroy() || Health->IsDead()) {
+            if (!Base || Base->IsPendingDestroy() || Health->IsDead() || (!Allied && !Base->IsVisible())) {
                 continue;
             }
 

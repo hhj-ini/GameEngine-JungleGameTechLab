@@ -9,6 +9,8 @@
 #include "RenderTarget.h"
 #include "Engine/FSceneViewFamily.h"
 #include "Engine/FHeightFogSceneProxy.h"
+#include "Engine/FFogOfWarSceneProxy.h"
+#include "Asset/UTexture2D.h"
 #include "RenderCore/FBloomSettings.h"
 #include "Core/Types.h"
 
@@ -108,7 +110,7 @@ namespace Renderer {
         return true;
     }
 
-    Uint32 Renderer::FPostProcessResources::Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs, const RenderCore::FBloomSettings& Bloom) {
+    Uint32 Renderer::FPostProcessResources::Render(ID3D11DeviceContext* Context, Renderer::FDXRenderTarget& Target, const Engine::FSceneViewFamily& Family, std::span<const Engine::FHeightFogSceneProxy> Fogs, const RenderCore::FBloomSettings& Bloom, const Engine::FFogOfWarSceneProxy* FogOfWar) {
         Renderer::FPostProcessConstants Constants{};
 
         if (!Family.mView.mViewProjection.TryInverse(Constants.mInverseViewProjection)) {
@@ -170,6 +172,45 @@ namespace Renderer {
 
                 Source = Destination;
                 ++DrawCalls;
+            }
+        }
+
+        // 전장의 안개는 장면 컬러가 HDR 선형일 때 지면 픽셀만 어둡게 합니다. 시각화 모드에서는 데이터 색을 보존합니다.
+        if (!Visualization && FogOfWar != nullptr && FogOfWar->mMask != nullptr && Family.mViewMode != Engine::EViewMode::Wireframe &&
+            Family.mViewMode != Engine::EViewMode::WorldPartitionCells) {
+            ID3D11Device* Device{};
+            Context->GetDevice(&Device);
+
+            Asset::UTexture2D& Mask{*FogOfWar->mMask};
+
+            if (Device != nullptr && (Mask.HasResources() || Mask.CreateResources(Device)) && Mask.GetShaderResourceView() != nullptr) {
+                const FVector4 SavedFogColor{Constants.mFogColor};
+                const FVector4 SavedFogParameters{Constants.mFogParameters};
+                const FVector4 SavedFogDistances{Constants.mFogDistances};
+                const FVector4 SavedSettings{Constants.mSettings};
+
+                Constants.mFogColor = FogOfWar->mExploredTint;
+                Constants.mFogParameters = {FogOfWar->mOrigin.x, FogOfWar->mOrigin.y, FogOfWar->mSize.x, FogOfWar->mSize.y};
+                Constants.mFogDistances = {FogOfWar->mUnexploredBrightness, FogOfWar->mExploredBrightness, FogOfWar->mExploredDesaturation, 0.0f};
+                Constants.mSettings = {6.0f, 0.0f, 0.0f, 0.0f};
+                mConstants.Update(Context, Constants);
+
+                Asset::UTexture2D* Destination{Source == Target.GetSceneColor() ? Target.GetPostProcessColor() : Target.GetSceneColor()};
+                const Core::TStaticArray<ID3D11RenderTargetView*, 1> Outputs{Destination->GetRenderTargetView()};
+                const Core::TStaticArray<ID3D11ShaderResourceView*, 3> Inputs{Source->GetShaderResourceView(), Target.GetSceneDepth()->GetShaderResourceView(), Mask.GetShaderResourceView()};
+                Draw(Context, mPixelShader.Get(), Outputs, Inputs);
+
+                Source = Destination;
+                ++DrawCalls;
+
+                Constants.mFogColor = SavedFogColor;
+                Constants.mFogParameters = SavedFogParameters;
+                Constants.mFogDistances = SavedFogDistances;
+                Constants.mSettings = SavedSettings;
+            }
+
+            if (Device != nullptr) {
+                Device->Release();
             }
         }
 
