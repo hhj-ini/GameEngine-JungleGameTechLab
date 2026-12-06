@@ -58,24 +58,21 @@ namespace TowerDefense {
         SetOpacity("Flash", 0.0f);
         SetOpacity("Static", 0.0f);
 
-        // 건너뛰기 버튼: 언리얼 UButton::OnClicked에 함수를 묶는 것과 같습니다.
-        if (auto* Skip{CoreUObject::Cast<Engine::UButton>(FindWidget("SkipButton"))}) {
-            // 마우스를 올리면 금색 테두리 느낌으로 밝아집니다. (위젯 에셋에는 기본 색만 저장돼서 여기서 정함)
-            Skip->SetHoveredColor({0.55f, 0.42f, 0.12f, 0.95f});
-            Skip->SetPressedColor({0.35f, 0.27f, 0.08f, 1.0f});
-            Skip->GetOnClicked().Add([this]() { SkipCinematic(); });
-        }
-        // 버튼을 누를 수 있게 마우스 커서를 보이게 합니다.
-        if (Engine::UWorld* World{GetWorld()}) {
-            if (Engine::APlayerController* Controller{World->GetFirstPlayerController()}) {
-                Controller->SetShowMouseCursor(true);
-            }
-        }
+        // 건너뛰기는 ESC 키 하나로만 합니다. 화면에는 "ESC 건너뛰기" 글자만 보입니다.
     }
 
     void ATDCinematicHUD::Tick(float DeltaTime) {
         Engine::AGameHUD::Tick(DeltaTime);
         mTime += DeltaTime;
+
+        // 키 입력이 HUD로 오려면 컨트롤러가 "게임+UI" 모드여야 합니다.
+        // 컨트롤러가 HUD보다 늦게 준비될 수 있어서 BeginPlay 한 번이 아니라 매 프레임 맞춰 둡니다.
+        if (Engine::UWorld* World{GetWorld()}) {
+            if (Engine::APlayerController* Controller{World->GetFirstPlayerController()}) {
+                Controller->SetInputMode(Engine::EPlayerInputMode::GameAndUI);
+                Controller->SetShowMouseCursor(false);
+            }
+        }
 
         UpdateTyping(DeltaTime);
 
@@ -116,8 +113,8 @@ namespace TowerDefense {
 
     bool ATDCinematicHUD::HandleMenuKeys(const Core::FInput& Input) {
         using K = Core::EKey;
-        // 마우스는 화면 아무 데나가 아니라 건너뛰기 버튼을 눌렀을 때만 건너뜁니다(실수로 클릭해도 컷신이 안 끊기게).
-        if (!Input.WasPressed(K::Escape) && !Input.WasPressed(K::Space) && !Input.WasPressed(K::Enter)) {
+        // ESC만 건너뛰기 키입니다. 스페이스·엔터·마우스 클릭으로는 실수로 끊기지 않습니다.
+        if (!Input.WasPressed(K::Escape)) {
             return false;
         }
         return SkipCinematic();
