@@ -137,11 +137,9 @@ local function pickOrderTarget()
     return nil, target
 end
 
-local function reportOrder(action, count, target, sound)
+local function reportOrder(action, count, target, silent)
     if World.BattlefieldHUD then
-        World.BattlefieldHUD.showOrderResult(action, count, target, sound)
-    elseif sound then
-        Audio.PlaySound(sound, 0.8, "Reply")
+        World.BattlefieldHUD.showOrderResult(action, count, target, silent)
     end
 end
 
@@ -373,7 +371,7 @@ local function playSelectVoice(selected)
     lastSelectLeader, selectVoiceRemaining = leader.UUID, selectVoiceCooldown
 end
 
-local function issuePointerOrder(selected, attackMove, kind, target, health)
+local function issuePointerOrder(selected, attackMove, kind, target, health, silent)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
     local issued, total = 0, 0
     local slots, beforeSlots = nil, nil
@@ -411,15 +409,14 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
         if issued == 0 then
             message = kind == "Attack" and "닿을 수 없습니다. 다른 적을 고르세요." or "갈 수 없는 곳입니다. 다시 고르세요."
         end
-        hud.showOrderFailure(message)
+        hud.showOrderFailure(message, silent)
     elseif issued > 0 then
         if kind == "Attack" then
             showOrderFeedback(nil)
-            reportOrder("집중 공격", issued, target)
+            reportOrder("집중 공격", issued, target, silent)
         else
             showOrderFeedback(target, attackMove)
-            -- 우클릭 이동은 소리 없이 표시만 합니다(매번 들리면 거슬림). 고양이처럼 걷는 동안 나는 소리(MoveLoopSound)는 유닛이 따로 냅니다.
-            reportOrder(attackMove and "공격 이동" or "이동", issued, nil, nil)
+            reportOrder(attackMove and "공격 이동" or "이동", issued, nil, silent)
         end
     end
 end
@@ -431,7 +428,7 @@ local function handlePointer(selected)
             return
         end
         if Input.WasPressed(Key.MouseRight) then
-            issuePointerOrder(selected, false, kind, target, health)
+            issuePointerOrder(selected, false, kind, target, health, true)
         end
         if kind == "Attack" then
             return kind, target

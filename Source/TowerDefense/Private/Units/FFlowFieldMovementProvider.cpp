@@ -21,23 +21,23 @@ namespace TowerDefense {
         FVector Offset{Goal - mField.GetGoal()};
         Offset.z = 0.0f;
 
-        // 흐름장 목표가 아닌 곳(예: 쫓는 적)은 NavMesh로 갑니다.
-        if (Offset.LengthSquared() > SameGoalRadius * SameGoalRadius) {
+        const bool FlowGoal{Offset.LengthSquared() <= SameGoalRadius * SameGoalRadius};
+        const auto Distance{FlowGoal ? mField.GetDistance(Unit.GetActorLocation()) : TowerDefense::FFlowField::Unreached};
+        auto& NavMesh{TowerDefense::FNavMeshMovementProvider::Get()};
+        if (Distance == TowerDefense::FFlowField::Unreached) {
+            if (FlowGoal) {
+                UE_LOG(LogTemp, Warning, "[Flow] {}: standing on unreached cell, falls back to NavMesh", Unit.GetName());
+            }
+            // 교전 경로를 못 찾았으면 진행 중인 본진 진군을 유지합니다.
+            if (!NavMesh.RequestMove(Unit, Goal)) return false;
             mFlowUnits.erase(&Unit);
-            return TowerDefense::FNavMeshMovementProvider::Get().RequestMove(Unit, Goal);
-        }
-
-        // 목표에서 이어지지 않은 칸에 서 있으면 화살표가 없으니 NavMesh로 갑니다.
-        if (mField.GetDistance(Unit.GetActorLocation()) == TowerDefense::FFlowField::Unreached) {
-            UE_LOG(LogTemp, Warning, "[Flow] {}: standing on unreached cell, falls back to NavMesh", Unit.GetName());
-            mFlowUnits.erase(&Unit);
-            return TowerDefense::FNavMeshMovementProvider::Get().RequestMove(Unit, Goal);
+            return true;
         }
 
         // 이전 NavMesh 경로가 남아 있으면 지웁니다. 흐름장은 경로가 없으니 요청은 늘 성공입니다.
-        TowerDefense::FNavMeshMovementProvider::Get().Stop(Unit);
+        NavMesh.Stop(Unit);
         mFlowUnits[&Unit] = FFlowMove{Goal};
-        UE_LOG(LogTemp, Verbose, "[Flow] {}: follows flow field ({} cells to goal)", Unit.GetName(), mField.GetDistance(Unit.GetActorLocation()));
+        UE_LOG(LogTemp, Verbose, "[Flow] {}: follows flow field ({} cells to goal)", Unit.GetName(), Distance);
         return true;
     }
 

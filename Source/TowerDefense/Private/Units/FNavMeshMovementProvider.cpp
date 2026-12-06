@@ -36,12 +36,57 @@ namespace TowerDefense {
 
     }
 
+    bool TowerDefense::FNavMeshMovementProvider::TryUseRequestBudget(const TowerDefense::ATDUnit& Unit) {
+        const Engine::UWorld* World{Unit.GetWorld()};
+        const float Now{World != nullptr ? World->GetTimeSeconds() : 0.0f};
+
+        // 같은 프레임의 유닛 Tick은 월드 시간이 같으므로, 시간이 바뀌면 새 프레임입니다.
+        if (Now != mBudgetTime) {
+            mBudgetTime = Now;
+            mRequestsThisFrame = 0;
+        }
+
+        if (mRequestsThisFrame >= MaxRequestsPerFrame) {
+            return false;
+        }
+
+        ++mRequestsThisFrame;
+
+        return true;
+    }
+
     bool TowerDefense::FNavMeshMovementProvider::RequestMove(TowerDefense::ATDUnit& Unit, const FVector& Goal) {
         Engine::UPathFollowingComponent* PathFollowing{Unit.GetPathFollowing()};
 
+        if (PathFollowing == nullptr) {
+            return false;
+        }
+
+        // 상한을 넘으면 이번 프레임은 성공한 것으로 답하고, 길은 이 유닛의 다음 Advance들에서 상한이 남을 때 구합니다.
+        // 그동안 이미 길이 있던 유닛(쫓는 중 목표가 움직인 경우)은 옛 길을 계속 따라가고, 길이 없던 유닛은 제자리에 섭니다.
+        if (!TryUseRequestBudget(Unit)) {
+            mPending[&Unit] = Goal;
+
+            return true;
+        }
+
+        if (!mPending.empty()) {
+            mPending.erase(&Unit);
+        }
+
+        return RequestMoveNow(Unit, Goal);
+    }
+
+    bool TowerDefense::FNavMeshMovementProvider::RequestMoveNow(TowerDefense::ATDUnit& Unit, const FVector& Goal) {
+        Engine::UPathFollowingComponent* PathFollowing{Unit.GetPathFollowing()};
+
         // NavMesh가 없거나 목표에 닿는 길이 없으면 엔진이 false를 돌려줍니다.
-        if (PathFollowing == nullptr || PathFollowing->RequestMove(Unit, Goal)) {
-            return PathFollowing != nullptr;
+        if (PathFollowing == nullptr) {
+            return false;
+        }
+        if (PathFollowing->RequestMove(Unit, Goal)) {
+            mPartialMoves.erase(&Unit);
+            return true;
         }
 
         // 실패 이유를 남깁니다. 엔진은 bool만 돌려주므로 같은 길을 한 번 더 물어 상태를 얻습니다(실패할 때만 하므로 비용은 작습니다).
@@ -92,21 +137,61 @@ namespace TowerDefense {
         }
 
         if (Adjusted && PathFollowing->RequestMove(Unit, AdjustedGoal)) {
+            if (Path.mStatus == Engine::ENavigationPathStatus::Partial) {
+                mPartialMoves.insert(&Unit);
+            } else {
+                mPartialMoves.erase(&Unit);
+            }
             return true;
         }
 
         UE_LOG(LogTemp, Warning, "[Path] {}: no path to ({:.1f}, {:.1f}, {:.1f}), {:.0f}m away: {}", Unit.GetName(), Goal.x, Goal.y, Goal.z,
-            (Goal - Feet).Length(), GetPathStatusName(Navigation->FindPath(Feet, AdjustedGoal).mStatus));
+            (Goal - Feet).Length(), GetPathStatusName(Path.mStatus));
 
         return false;
     }
 
     Engine::EPathFollowingStatus TowerDefense::FNavMeshMovementProvider::Advance(TowerDefense::ATDUnit& Unit, float DeltaTime) {
+        // 미뤄 둔 요청이 있으면 이번 프레임 상한이 남았을 때 길을 구합니다. 남지 않았으면 옛 길로 한 걸음 더 가면서 계속 기다립니다(이동 중으로 답합니다).
+        if (!mPending.empty()) {
+            const auto Found{mPending.find(&Unit)};
+
+            if (Found != mPending.end()) {
+                if (!TryUseRequestBudget(Unit)) {
+                    if (Engine::UPathFollowingComponent* Waiting{Unit.GetPathFollowing()}) {
+                        Waiting->Advance(Unit, DeltaTime);
+                    }
+
+                    return Engine::EPathFollowingStatus::Moving;
+                }
+
+                const FVector Goal{Found->second};
+                mPending.erase(Found);
+
+                if (!RequestMoveNow(Unit, Goal)) {
+                    Stop(Unit);
+                    return Engine::EPathFollowingStatus::Blocked;
+                }
+            }
+        }
+
         Engine::UPathFollowingComponent* PathFollowing{Unit.GetPathFollowing()};
-        return PathFollowing != nullptr ? PathFollowing->Advance(Unit, DeltaTime) : Engine::EPathFollowingStatus::Blocked;
+        const auto Status{PathFollowing != nullptr ? PathFollowing->Advance(Unit, DeltaTime) : Engine::EPathFollowingStatus::Blocked};
+        if (Status != Engine::EPathFollowingStatus::Moving) {
+            const bool Partial{mPartialMoves.erase(&Unit) > 0};
+            if (Partial && Status == Engine::EPathFollowingStatus::Arrived) {
+                return Engine::EPathFollowingStatus::PartialArrival;
+            }
+        }
+        return Status;
     }
 
     void TowerDefense::FNavMeshMovementProvider::Stop(TowerDefense::ATDUnit& Unit) {
+        mPartialMoves.erase(&Unit);
+        if (!mPending.empty()) {
+            mPending.erase(&Unit);
+        }
+
         if (Engine::UPathFollowingComponent* PathFollowing{Unit.GetPathFollowing()}) {
             PathFollowing->CancelMove();
         }

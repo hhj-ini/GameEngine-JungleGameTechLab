@@ -124,6 +124,7 @@ namespace TowerDefense {
         UPROPERTY(Transient, Setter = SetControlGroup, Meta = (LuaWritable = "true"))
         FVector4 mControlGroup{};
         std::array<int, 10> mGroupSizes{};
+        std::array<bool, 10> mBuildingGroups{};
         void OnAllyProduced(Engine::AActor* Unit);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
         static const char* FindCombatPortrait(const Engine::AActor& Actor);
@@ -264,11 +265,18 @@ namespace TowerDefense {
         std::array<CoreUObject::TObjectRef<Engine::UButton>, QuestionButtonIndex + 1> mCommandButtons{};
         void BindDeploymentControls();
         void RefreshDeploymentControls();
+        bool HandleTrainingHotkey(const Core::FInput& Input);
+        void DrawTrainingHotkeys(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
+        void DrawQueuePage(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
+        bool ScrollQueue(const FVector2& Position, const FVector2& ViewportSize);
         void SetCommandTexture(const Core::FString& Widget, const Core::FString& Path);
         bool GetDeploymentTooltip(const Engine::UButton* Button, Core::FString& Title, Core::FString& Detail) const;
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
         bool mTrainMenu{};
         std::array<Uint32, 5> mDisplayedOrders{};
+        std::array<Uint32, 2> mPreviewOrders{};
+        size_t mQueuePage{};
+        float mQueueWheel{};
         Uint32 mPressedOrder{};
         bool mRosterVisible{};
         Int32 mRosterGold{-1};

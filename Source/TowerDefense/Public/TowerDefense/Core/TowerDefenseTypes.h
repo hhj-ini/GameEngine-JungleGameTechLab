@@ -96,6 +96,9 @@ namespace TowerDefense {
          * @brief Attack 명령의 대상입니다.
          */
         CoreUObject::TObjectRef<Engine::AActor> Target{};
+
+        /** @brief 막힌 AttackMove를 다시 시도하기까지 기다리는 초입니다. 0이면 자동 재시도하지 않습니다. */
+        float MarchRetryInterval{1.0f};
     };
 
 }

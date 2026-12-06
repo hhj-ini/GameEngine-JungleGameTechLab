@@ -20,8 +20,9 @@ namespace Engine {
     void Engine::UParticleModuleVelocity::Spawn(Engine::FParticleEmitterInstance& Owner, Int32, float, Engine::FBaseParticle& Particle) const {
         FVector Velocity{Owner.EmitterToSimulationVector(mStartVelocity.GetValue(Owner.mEmitterTime, Owner.mRandomStream))};
         const FVector FromOrigin{(Particle.mLocation - Owner.GetEmitterOrigin()).Normalized()};
+        const FVector RadialScale{Owner.IsLocalSpace() ? FVector{1.0f, 1.0f, 1.0f} : Owner.GetComponentScale().Abs()};
 
-        Velocity += FromOrigin * mStartVelocityRadial.GetValue(Owner.mEmitterTime, Owner.mRandomStream);
+        Velocity += FromOrigin * RadialScale * mStartVelocityRadial.GetValue(Owner.mEmitterTime, Owner.mRandomStream);
 
         // 매 프레임 기준 속도로 되돌리므로 둘 다 더합니다.
         Particle.mVelocity += Velocity;

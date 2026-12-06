@@ -414,6 +414,100 @@ namespace TowerDefense {
         return static_cast<Int32>(std::count(mCost.begin(), mCost.end(), Uint8{1}));
     }
 
+    std::uint16_t TowerDefense::FFlowField::GetMaxDistance() const {
+        std::uint16_t Max{};
+
+        for (const std::uint16_t Distance : mDistance) {
+            if (Distance != Unreached) {
+                Max = std::max(Max, Distance);
+            }
+        }
+
+        return Max;
+    }
+
+    bool TowerDefense::FFlowField::GetWalkableGround(const FVector& Location, float& OutGroundZ) const {
+        if (mDistance.empty()) {
+            return false;
+        }
+
+        // WorldToIndex는 격자 밖을 가장자리 칸으로 붙이므로, 밖인지 먼저 직접 봅니다.
+        const float LocalX{(Location.x - mOrigin.x) / mCellSize};
+        const float LocalY{(Location.y - mOrigin.y) / mCellSize};
+
+        if (LocalX < 0.0f || LocalY < 0.0f || LocalX >= static_cast<float>(mWidth) || LocalY >= static_cast<float>(mHeight)) {
+            return false;
+        }
+
+        const size_t Index{static_cast<size_t>(WorldToIndex(Location))};
+
+        if (mCost[Index] == WallCost || mDistance[Index] == Unreached) {
+            return false;
+        }
+
+        OutGroundZ = mGroundZ[Index];
+        return true;
+    }
+
+    void TowerDefense::FFlowField::CollectOpenCells(std::uint16_t MinDistance, Int32 Clearance, std::vector<FVector>& OutCells) const {
+        OutCells.clear();
+
+        if (mDistance.empty()) {
+            return;
+        }
+
+        for (Int32 CellY{Clearance}; CellY < mHeight - Clearance; ++CellY) {
+            for (Int32 CellX{Clearance}; CellX < mWidth - Clearance; ++CellX) {
+                const size_t Index{static_cast<size_t>(CellY) * mWidth + CellX};
+
+                if (mCost[Index] == WallCost || mDistance[Index] == Unreached || mDistance[Index] < MinDistance) {
+                    continue;
+                }
+
+                // 둘레 (2×Clearance+1)² 칸이 모두 걸을 수 있고 목표에서 이어져 있어야 합니다.
+                bool Open{true};
+
+                for (Int32 OffsetY{-Clearance}; OffsetY <= Clearance && Open; ++OffsetY) {
+                    for (Int32 OffsetX{-Clearance}; OffsetX <= Clearance; ++OffsetX) {
+                        const size_t Neighbor{static_cast<size_t>(CellY + OffsetY) * mWidth + (CellX + OffsetX)};
+
+                        if (mCost[Neighbor] == WallCost || mDistance[Neighbor] == Unreached) {
+                            Open = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (Open) {
+                    FVector Center{GetCellCenter(CellX, CellY)};
+                    Center.z = mGroundZ[Index];
+                    OutCells.push_back(Center);
+                }
+            }
+        }
+    }
+
+    bool TowerDefense::FFlowField::FindSpawnSlot(const FVector& Center, Int32& Cursor, float Spacing, FVector& OutFoot) const {
+        // 해바라기 씨 배열: i번째 자리는 반지름 간격×√(i+0.5), 각도 i×황금각(약 137.5°)입니다. 어느 자리도 거의 겹치지 않고 고르게 퍼집니다.
+        constexpr float GoldenAngle{2.39996323f};
+        constexpr Int32 MaxTries{200};
+
+        for (Int32 Tries{}; Tries < MaxTries; ++Tries) {
+            const Int32 Slot{Cursor++};
+            const float Radius{Spacing * std::sqrt(static_cast<float>(Slot) + 0.5f)};
+            const float Angle{static_cast<float>(Slot) * GoldenAngle};
+            const FVector Candidate{Center.x + Radius * std::cos(Angle), Center.y + Radius * std::sin(Angle), Center.z};
+            float GroundZ{};
+
+            if (GetWalkableGround(Candidate, GroundZ)) {
+                OutFoot = {Candidate.x, Candidate.y, GroundZ};
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     std::string TowerDefense::FFlowField::ToAscii() const {
         return FormatGrid("격자", ". 걸을 수 있음   # 벽", [this](size_t Index) -> std::string {
             return mCost[Index] == WallCost ? "# " : ". ";

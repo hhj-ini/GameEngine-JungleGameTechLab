@@ -33,9 +33,12 @@ namespace TowerDefense {
         /**
          * @brief 템플릿을 본뜬 적 한 마리를 스포너 위치에 만들고 진군 명령을 내립니다.
          * @param[in] Provider 진군에 쓸 이동 방식입니다. 예: 웨이브의 흐름장 이동. nullptr이면 유닛 기본값(NavMesh)입니다.
+         * @param[in] FootLocation 유닛 발이 놓일 월드 위치입니다. 스폰 지점을 여러 곳에 두는 웨이브가 씁니다. nullptr이면 이 스포너 자리에 좌우로 번갈아 세웁니다.
+         * @param[in] TemplateOverride 본뜰 템플릿 이름입니다. 웨이브가 병종을 직접 고를 때 씁니다. nullptr이면 이 스포너의 순환 목록에서 차례로 고릅니다.
          * @return 만든 유닛입니다. 템플릿이나 진군 목표를 못 찾으면 nullptr입니다.
          */
-        TowerDefense::ATDUnit* SpawnUnit(TowerDefense::IMovementProvider* Provider = nullptr);
+        TowerDefense::ATDUnit* SpawnUnit(TowerDefense::IMovementProvider* Provider = nullptr, const FVector* FootLocation = nullptr,
+            const Core::FString* TemplateOverride = nullptr);
 
         /**
          * @brief 진군 목표 지점의 수평 위치를 계산합니다. 목표 액터 중심에서 스포너 쪽으로 GoalStandOff만큼 앞입니다. 높이는 목표 액터 높이입니다.
@@ -55,12 +58,6 @@ namespace TowerDefense {
          * @brief 이름이 TemplateName인 템플릿 유닛을 찾습니다.
          */
         TowerDefense::ATDUnit* FindTemplate(const Core::FString& Name) const;
-
-        /**
-         * @brief 진군 목표 지점(발 높이)을 계산합니다. 목표 액터 중심에서 스포너 쪽으로 GoalStandOff만큼 앞입니다.
-         * @details 본진 중심은 건물 안이라 NavMesh가 없어서, 건물 앞에 멈출 지점을 목표로 줍니다.
-         */
-        bool FindMarchGoal(const TowerDefense::ATDUnit& Unit, FVector& OutGoal) const;
 
         /**
          * @brief 본뜰 템플릿 유닛의 액터 이름입니다.

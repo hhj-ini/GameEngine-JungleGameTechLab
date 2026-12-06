@@ -19,7 +19,7 @@ namespace TowerDefense {
         /** @brief 병종 전환 요청을 받을 쪽입니다. 등록하면 HUD에 전환 안내가 뜹니다. */
         void SetCycleHandler(std::function<void()> Handler);
         /** @brief 생산 중인 한 기를 포함한 주문 수, 대기열 한도와 남은 시간을 HUD에 전달합니다. */
-        void SetProductionQueue(Int32 Count, Int32 Capacity, float RemainingSeconds);
+        void SetProductionQueue(Int32 Count, float RemainingSeconds);
         /** @brief 지금 생산 중인 주문의 병종명과 전체 생산 시간입니다. 대기열에 병종이 섞여도 진행률이 맞게 합니다. */
         void SetProductionFront(const Core::FString& Name, float Seconds);
         /** @brief 생산 버튼이 다음에 넣을 병종입니다. */
@@ -73,9 +73,6 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         Int32 mQueueCount{};
-
-        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
-        bool mQueueFull{};
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mRemainingSeconds{};
