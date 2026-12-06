@@ -157,7 +157,7 @@ namespace TowerDefense {
             return 1.0f;
         }
         const float MenuScale{std::min(Size.x / 1280.0f, Size.y / 720.0f)};
-        return IsGameMenuOpen() ? MenuScale : GetBattleScale(MenuScale) * mPreferences.HUD / 100.f;
+        return IsGameMenuOpen() ? MenuScale : GetBattleScale(MenuScale) * ToHUDScale(mPreferences.HUD);
     }
 
     float ATDBattlefieldHUD::GetBattleScale(float MenuScale) {

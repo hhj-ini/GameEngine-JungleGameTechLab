@@ -65,6 +65,7 @@ namespace TowerDefense {
 
             // Balance::ProducibleUnits에서 지금 고른 병종 번호입니다.
             Int32 mUnitIndex{};
+            Int32 mLastAppliedWave{-1};
 
             /**
              * @brief 진영에 맞는 성 메시(아군 파랑, 적 빨강)로 조각을 바꿉니다.

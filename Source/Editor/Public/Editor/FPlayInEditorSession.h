@@ -11,6 +11,7 @@
 
 #include "Editor/FEditorContext.h"
 #include "Engine/FGameViewportClient.h"
+#include <chrono>
 #include <utility>
 
 namespace Engine {
@@ -158,6 +159,9 @@ namespace Editor {
         /** @brief 게임이 Esc로 진행 중인 조작을 취소하면 PIE 실행을 유지합니다. */
         bool CancelGameInput();
 
+        /** @brief Esc 입력을 처리해 취소할 조작이 없을 때 연속 두 번 누르면 PIE 종료를 허용합니다. */
+        bool HandleEscapeStop();
+
         /**
          * @brief PIE 게임 뷰포트에 프레임 입력과 경과 시간을 전달합니다.
          * @param[in] DeltaTime 프레임에서 진행할 초 단위 시간입니다.
@@ -286,6 +290,16 @@ namespace Editor {
          * @brief 콜백 처리가 끝난 안전한 시점에 PIE를 종료할지 나타냅니다.
          */
         bool mStopRequested{};
+
+        /**
+         * @brief 첫 번째 Esc 입력 후 연속 두 번째 Esc 입력을 기다리는 중인지 나타냅니다.
+         */
+        bool mEscapeArmed{};
+
+        /**
+         * @brief 직전 Esc 입력 시각입니다.
+         */
+        std::chrono::steady_clock::time_point mLastEscapeAt{};
     };
 
 }

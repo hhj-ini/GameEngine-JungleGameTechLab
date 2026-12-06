@@ -107,7 +107,8 @@ namespace TowerDefense {
             return false;
         }
 
-        mQueue.push_back({ATDUnit::StaticClass(), Stats->Cost, Stats->BuildTime, Stats->BuildTime, Stats->TemplateName, UnitIndex, ++mLastOrderId});
+        const float BuildTime{ GameMode->GetScaledUnitBuildTime(Stats->BuildTime) };
+        mQueue.push_back({ATDUnit::StaticClass(), Stats->Cost, BuildTime, BuildTime, Stats->TemplateName, UnitIndex, ++mLastOrderId});
         mOnQueueChanged.Broadcast();
 
         return true;

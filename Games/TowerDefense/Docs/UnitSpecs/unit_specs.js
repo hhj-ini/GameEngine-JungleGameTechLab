@@ -892,7 +892,7 @@ window.UNIT_SPECS_DATA = {
       "auraMul": 1.25,
       "cost": 200,
       "buildTime": null,
-      "notes": "TowerDefenseBalance.h 단계표. 공격 안 함. 오라 반경 안 아군 타워·유닛의 피해를 키움. 0.5초마다 다시 걸고, 벗어나면 1초 뒤 풀림. 선행: 치유탑과 장판탑 각 1개(Tier3 합류 테크).",
+      "notes": "TowerDefenseBalance.h 단계표. 공격 안 함. 오라 반경 안 아군 타워·유닛의 피해를 키움. 0.5초마다 다시 걸고, 벗어나면 1초 뒤 풀림. 선행: 장판탑 1개.",
       "id": "버프탑_lv1"
     },
     {

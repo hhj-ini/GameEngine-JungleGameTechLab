@@ -10,11 +10,13 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/TowerDefenseTech.h"
+#include "TowerDefense/Combat/ATDTower.h"
 #include "TowerDefense/Combat/ATDTowerPreview.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Fog/AFogOfWar.h"
 #include "CoreUObject/Reflection/Cast.h"
+#include "Core/Input.h"
 #include "Core/Math/FRay.h"
 #include "Engine/Landscape/ULandscapeComponent.h"
 #include "Engine/Component/UPrimitiveComponent.h"
@@ -356,6 +358,25 @@ namespace TowerDefense {
         return true;
     }
 
+    void ATDPlayerController::Input(const Core::FInput& Input, float DeltaTime) {
+        Engine::APlayerController::Input(Input, DeltaTime);
+
+        // 개발자 모드일 때만: Ctrl+Shift+V 승리 컷신, Ctrl+Shift+L 패배 컷신
+        using K = Core::EKey;
+        if (!Input.IsDown(K::Control) || !Input.IsDown(K::Shift)) {
+            return;
+        }
+        auto* Mode{ATDGameMode::Get(this)};
+        if (Mode == nullptr || !Mode->IsDevMode()) {
+            return;
+        }
+        if (Input.WasPressed(K::V)) {
+            Mode->DevPlayEndingCinematic(true);
+        } else if (Input.WasPressed(K::L)) {
+            Mode->DevPlayEndingCinematic(false);
+        }
+    }
+
     bool ATDPlayerController::CancelPendingInput() {
         if (mInputState == EInputState::Placing) {
             CancelPlacing();
@@ -415,9 +436,12 @@ namespace TowerDefense {
             return false;
         }
 
-        const FVector Anchor{Cell.x, Cell.y, Cell.z};
+        // 큰 타워(몸빵탑)는 여러 칸을 차지합니다. 칸 수만큼 땅·시야·유닛을 함께 검사하고, 커서 칸이 가운데 오게 놓습니다.
+        const Int32 Footprint{std::max(1, static_cast<Int32>(std::ceil(ATDTower::FindClassFootprintSize(mPlacingTowerClass) / mGridCellSize - 0.01f)))};
+        const float Shift{(Footprint - 1) * 0.5f * mGridCellSize};
+        const FVector Anchor{Cell.x - Shift, Cell.y - Shift, Cell.z};
         FVector Center;
-        if (!ResolveDeployment(Anchor, 1, true, Center, mPlacementReason)) {
+        if (!ResolveDeployment(Anchor, Footprint, true, Center, mPlacementReason)) {
             UpdateTowerPreview(nullptr, false);
             return false;
         }
