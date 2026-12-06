@@ -18,7 +18,7 @@ local deploymentMap
 local placementMessages = {
     OUTSIDE = "배치 구역 안의 칸을 고르세요.",
     BLOCKED = "이 칸은 막혔습니다. 다른 칸을 고르세요.",
-    FULL = "훈련 대기열이 가득 찼습니다.",
+    FULL = "대기열 가득 참   주문을 눌러 취소",
     ["NO GOLD"] = "골드가 부족합니다.",
     -- 설치 도중 선행 타워가 부서지면 나옵니다.
     LOCKED = "선행 타워가 없어 지을 수 없습니다.",
@@ -151,7 +151,7 @@ local function upgradeStats(building, attack)
     if hp then
         compare("체력", math.ceil(hp:GetProperty("MaxHP")), math.ceil(building:GetProperty("NextMaxHP")))
     end
-    return table.concat(parts, "   ")
+    return table.concat(parts, "\n")
 end
 
 local function updateBuilding(building, placing)
@@ -160,19 +160,15 @@ local function updateBuilding(building, placing)
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
         title = "본진"
-        show("UpgradeInfo", not placing and "[X] 생산 목록" or "")
+        show("UpgradeInfo", not placing and not trainMenu and "[X] 생산 목록\n우클릭  집결지 지정\nShift + 우클릭  해제" or "")
         action = nil
     else
         local level = building:GetProperty("Level")
         title = string.format("%s   LV.%d", title, level)
         if cost >= 0 then
-            action = string.format("UPGRADE\nLV.%d", level + 1)
+            action = string.format("강화\nLV.%d", level + 1)
         end
         show("UpgradeInfo", not placing and cost >= 0 and upgradeStats(building, selectedAttack) or "")
-    end
-    local hp = building.Owner:GetComponentByClass("UHealthComponent")
-    if hp then
-        title = string.format("%s   HP %d / %d", title, math.ceil(hp:GetProperty("HP")), math.ceil(hp:GetProperty("MaxHP")))
     end
     show("BuildingInfo", title)
     return action
@@ -187,7 +183,7 @@ local function updateProduction(building)
 
     local remaining = building:GetProperty("RemainingSeconds")
     local duration = building:GetProperty("QueueSeconds")
-    local status = remaining <= 0 and "[E] 재배치" or string.format("%d초", math.ceil(remaining))
+    local status = remaining <= 0 and "출격 대기" or string.format("%d초", math.ceil(remaining))
     show("ProductionInfo", string.format("%s  %s", building:GetProperty("QueueName"), status))
     -- 맨 앞 한 기는 생산 중이고 나머지만 대기 수량입니다.
     show("WaitingInfo", count > 1 and string.format("+%d", count - 1) or "")
@@ -311,7 +307,7 @@ local function showBuildingSelection()
     showRange(owner:GetActorLocation(), attack and attack:IsValid() and attack:GetProperty("Range"), mark == enemyOutline)
 end
 
-local function showPreview(center, size, blocked, troop)
+local function showPreview(center, size, blocked)
     hideMark(enemyRange)
     local width = blocked and -size or size
     if not placementHint or placementHint.x ~= center.x or placementHint.y ~= center.y
@@ -328,10 +324,6 @@ local function showPreview(center, size, blocked, troop)
     end
     -- 타워 모양 미리보기는 컨트롤러가 그립니다(ATDTowerPreview). 맵의 옛 상자 모델은 쓰지 않습니다.
     hidePreviewModel()
-    if troop then
-        hideMark(range)
-        return
-    end
     showRange(center, controller:GetProperty("TowerPreviewRange"))
 end
 
@@ -375,14 +367,10 @@ local function refreshSelectionPanel(selected)
     else
         local title = ""
         if not locked and inspectedHealth then
-            title = string.format("%s   HP %.0f / %.0f", inspectedName,
-                math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP")))
-        end
-        if remaining then
-            title = "코치   주변 아군 공격 속도 +25%"
+            title = inspectedName
         end
         show("BuildingInfo", title)
-        show("UpgradeInfo", "")
+        show("UpgradeInfo", remaining and healthTarget and "주변 아군 공격 속도 +25%" or "")
         if friendlyUnits and not locked then
             building = getProductionBuilding()
         end
@@ -471,10 +459,8 @@ local function updatePlacement(applySelection)
         return "배치 구역을 준비하고 있습니다."
     end
     local ox, oy = controller:GetProperty("GridOriginX"), controller:GetProperty("GridOriginY")
-    local span = controller:GetProperty("Footprint")
-    local ax = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
-    local ay = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
-    local x, y = ax + (span - 1) * size * 0.5, ay + (span - 1) * size * 0.5
+    local x = ox + (math.floor((hit.Position.x - ox) / size) + 0.5) * size
+    local y = oy + (math.floor((hit.Position.y - oy) / size) + 0.5) * size
     -- 커서가 셀 가장자리에 있어도 미리보기와 요청은 셀 중심의 지면 높이를 쓴다.
     local center = hitGround(map, Vector.new(x, y, origin.z), Vector.new(0, 0, -1))
     if not center or not center.IsHit then
@@ -483,16 +469,15 @@ local function updatePlacement(applySelection)
         return placementMessages.OUTSIDE
     end
     local z = center.Position.z
-    local valid = controller:SetVector4Property("PlacementCell", ax, ay, z, 0)
+    local valid = controller:SetVector4Property("PlacementCell", x, y, z, 0)
     local position = Vector.new(x, y, z)
-    local troop = controller:GetProperty("TrainingIndex") >= 0
     if not valid then
         if Input.WasPressed(Key.MouseLeft) then Actor:SetStringProperty("BattleCue", "Denied") end
-        showPreview(position, size * span, true, troop)
+        showPreview(position, size, true)
         return placementMessages[controller:GetProperty("PlacementReason")] or "다른 칸을 고르세요."
     end
     if Input.WasPressed(Key.MouseLeft) then
-        if controller:SetVector4Property("PlacementCell", ax, ay, z, 1) then
+        if controller:SetVector4Property("PlacementCell", x, y, z, 1) then
             Actor:SetStringProperty("BattleCue", "Deploy")
             hideMarks()
             local tower = controller:GetActorProperty("PlacedTower")
@@ -503,15 +488,15 @@ local function updatePlacement(applySelection)
             return ""
         end
         Actor:SetStringProperty("BattleCue", "Denied")
-        showPreview(position, size * span, true, troop)
+        showPreview(position, size, true)
         return placementMessages[controller:GetProperty("PlacementReason")] or "다른 칸을 고르세요."
     end
-    showPreview(position, size * span, false, troop)
+    showPreview(position, size, false)
     return ""
 end
 
 -- 선택 스크립트가 먼저 호출해 건설 취소와 같은 프레임에 일반 명령이 나가는 것을 막는다.
-local function handleInput(selected, selectArmySlot, applySelection)
+local function handleInput(selected, selectArmySlot, applySelection, recallGroup)
     -- HUD는 월드가 첫 컨트롤러를 등록하기 전에 시작될 수 있다.
     if not controller or not controller:IsValid() then
         controller = World.GetPlayerController()
@@ -583,6 +568,15 @@ local function handleInput(selected, selectArmySlot, applySelection)
         selectArmySlot(Actor:GetActorProperty("ArmyClickTarget"))
         return true
     end
+    local groupKey = pending:match("^Group(%d)$")
+    if groupKey then
+        trainMenu = false
+        controller:SetBoolProperty("PlacementActive", false)
+        controller:SetBoolProperty("AttackTargeting", false)
+        hideMarks()
+        recallGroup(tonumber(groupKey) + 1)
+        return true
+    end
     if pending == "HomeBase" then
         trainMenu = false
         controller:SetBoolProperty("PlacementActive", false)
@@ -649,7 +643,31 @@ local function handleInput(selected, selectArmySlot, applySelection)
     local unitActions = not selectedBuilding and next(selected) ~= nil
     local friendly = selectedBuilding or unitActions
     if pending == "QueueChanged" then
-        orderNotice, orderTime = "훈련을 취소하고 골드를 돌려받았습니다.", 1.25
+        orderNotice, orderTime = "생산 취소로 골드를 돌려받았습니다.", 1.25
+        return true
+    end
+    if trainMenu and (pending == "Back" or pending == "Build" or Input.WasPressed(Key.MouseRight)) then
+        trainMenu = false
+        orderNotice, notice = "", ""
+        show("Notice", "")
+        return true
+    end
+    if not placing and not trainMenu and selectedBuilding and selectedBuilding:GetProperty("IsBase")
+        and Input.WasPressed(Key.MouseRight) and not controller:GetProperty("AttackTargeting") then
+        local production = selectedBuilding.Owner:GetComponentByClass("UProductionComponent")
+        local origin, direction = Input.GetPointerRay()
+        if production and origin then
+            local hit = hitGround(map, origin, direction)
+            if Input.IsDown(Key.Shift) then
+                production:SetBoolProperty("ClearRally", true)
+                orderNotice = "집결지 해제"
+            elseif hit and hit.IsHit and production:SetVectorProperty("RallyPoint", hit.Position) then
+                orderNotice = "집결지 지정"
+            else
+                orderNotice = "이동할 수 있는 땅을 고르세요."
+            end
+            orderTime = 1.4
+        end
         return true
     end
     if pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" or pending == "BuildBuff" then
@@ -668,13 +686,9 @@ local function handleInput(selected, selectArmySlot, applySelection)
         hideMarks()
         return true
     end
-    if not placing and friendly and base and Input.WasPressed(Key.E) and controller:SetBoolProperty("ReadyPlacement", true) then
-        trainMenu = false
-        return true
-    end
     if not placing and friendly and base and (unitActions or selectedBuilding:GetProperty("IsBase")) and Input.WasPressed(Key.X) then
         trainMenu = true
-        orderNotice, notice = "", "훈련할 병종을 고르세요."
+        orderNotice, notice = "", ""
         controller:SetBoolProperty("AttackTargeting", false)
     end
     if pending == "Building" and friendly and not placing then
@@ -682,7 +696,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
         if building and building:GetProperty("IsBase") then
             controller:SetBoolProperty("AttackTargeting", false)
             trainMenu = true
-            notice = "훈련할 병종을 고르세요."
+            notice = ""
         elseif building then
             local ok = building:SetBoolProperty("ActionRequested", true)
             Actor:SetStringProperty("BattleCue", ok and "Confirm" or "Denied")
@@ -692,17 +706,20 @@ local function handleInput(selected, selectArmySlot, applySelection)
     elseif trainMenu and pending:match("^Train/%d+$") then
         local index = tonumber(pending:match("%d+$"))
         if controller:SetFloatProperty("TrainingRequest", index) then
-            trainMenu = false
+            Actor:SetStringProperty("BattleCue", "Confirm")
             orderNotice, notice = "", ""
         else
             Actor:SetStringProperty("BattleCue", "Denied")
-            orderNotice, orderTime = placementMessages[controller:GetProperty("PlacementReason")] or "지금은 훈련할 수 없습니다.", 1.25
+            -- 대기열 상태는 다음 프레임에도 다시 확인하므로 일시 알림으로 남기지 않는다.
+            local reason = controller:GetProperty("PlacementReason")
+            orderNotice = reason == "FULL" and "" or placementMessages[reason] or "지금은 생산할 수 없습니다."
+            orderTime = 1.25
         end
         return true
     end
     if trainMenu then
-        if Input.WasPressed(Key.MouseRight) then trainMenu = false end
-        show("Notice", orderNotice ~= "" and orderNotice or notice)
+        local prompt = base and base:GetProperty("QueueFull") and placementMessages.FULL or "유닛 클릭 시 본진에서 생산"
+        show("Notice", orderNotice ~= "" and orderNotice or prompt)
         return true
     end
     if not placing and unitActions and (pending == "AttackMove" or pending == "Stop" or pending == "CoachQuestion") then
@@ -720,8 +737,7 @@ local function handleInput(selected, selectArmySlot, applySelection)
             notice = updatePlacement(applySelection)
         end
         if controller:GetProperty("PlacementActive") and notice == "" then
-            local troop = controller:GetProperty("TrainingIndex") >= 0
-            notice = troop and "배치할 칸 클릭   우클릭으로 취소" or controller:GetProperty("TowerName") .. " 배치할 칸 클릭   우클릭으로 취소"
+            notice = controller:GetProperty("TowerName") .. " 배치할 칸 클릭   우클릭으로 취소"
         end
         show("Notice", notice)
         return true, true

@@ -54,11 +54,11 @@ namespace TowerDefense::Tech {
     }
 
     const char* GetBranchLabel(EBranch Branch) {
-        return Branch == EBranch::Support ? "방어·지원" : "공격·화력";
+        return Branch == EBranch::Support ? "방어/지원" : "공격/화력";
     }
 
     Core::FString GetTierLabel(const FTowerTech& Tech) {
-        return "T" + std::to_string(Tech.Tier) + " · " + GetBranchLabel(Tech.Branch);
+        return "T" + std::to_string(Tech.Tier) + "  " + GetBranchLabel(Tech.Branch);
     }
 
     Core::FString GetMissingRequirement(const TowerDefense::ATDGameMode& Mode, std::string_view ClassName, TowerDefense::ETeam Team) {

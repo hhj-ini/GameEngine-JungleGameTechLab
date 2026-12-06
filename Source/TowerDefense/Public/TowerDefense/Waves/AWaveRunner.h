@@ -36,6 +36,9 @@ namespace TowerDefense {
         ~AWaveRunner() override;
 
         void Tick(float DeltaTime) override;
+        Int32 GetPendingWave() const { return mStarted || mFinished ? 0 : mWaveIndex; }
+        float GetDelayRemaining() const { return (mWaveIndex == 1 ? mStartDelay : mWaveBreak) - mElapsed; }
+        Core::TArray<Core::FString> GetPendingTemplates() const;
 
         /**
          * @brief 러너가 사라지면 흐름장도 사라지므로, 아직 살아 있는 적을 NavMesh 이동으로 돌려 둡니다.

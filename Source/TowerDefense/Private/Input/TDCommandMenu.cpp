@@ -2,6 +2,7 @@
 #include "TowerDefense/Input/TDHUDPalette.h"
 
 #include "Asset/FAssetManager.h"
+#include "Asset/UTexture2D.h"
 #include "Core/FAtomicFileWriter.h"
 #include "Core/FilePath.h"
 #include "Core/Input.h"
@@ -17,6 +18,7 @@
 #include "Engine/UWorld.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
+#include "TowerDefense/Input/UCommandableComponent.h"
 
 #include <algorithm>
 #include <chrono>
@@ -184,11 +186,7 @@ namespace TowerDefense {
         InitializeUnitSounds();
         OpenSound(GetWorld(), L"FieldTheme.wav", L"td_field_music");
         if (auto* mode = ATDGameMode::Get(this)) {
-            for (const auto& unit : Balance::ProducibleUnits) {
-                if (mode->GetGold() >= unit.Cost) mAllyBanner.Seen.insert(unit.TemplateName);
-            }
             mode->GetOnGameOver().AddDynamic(this, &ATDBattlefieldHUD::OnMatchEnded);
-            mode->GetOnGoldChanged().AddDynamic(this, &ATDBattlefieldHUD::OnFighterGoldChanged);
             mode->GetOnEnemySummoned().AddDynamic(this, &ATDBattlefieldHUD::OnEnemySummoned);
         }
         LoadPreferences();
@@ -208,9 +206,6 @@ namespace TowerDefense {
         mMenu = page;
         for (auto* banner : {mAllyBanner.Widget.Get(), mEnemyBanner.Widget.Get()}) {
             if (banner) banner->SetVisibility(ESlateVisibility::Collapsed);
-        }
-        if (page == EMenu::Battle) {
-            if (auto* mode = ATDGameMode::Get(this)) OnFighterGoldChanged(mode->GetGold());
         }
         mMenuOpenedAt = Seconds();
         mMenuError.clear();
@@ -233,6 +228,53 @@ namespace TowerDefense {
         if (page != EMenu::Battle)
             RefreshMenu();
     }
+    void ATDBattlefieldHUD::DrawCombatRecords(Engine::FWidgetDrawList& list, const FVector2& size) const {
+        const auto* panel = Child(mMenuPanel.Get(), "MenuPanel");
+        const auto* mode = ATDGameMode::Get(this);
+        if (!panel || !mode || !mResultWidget.IsValid()) return;
+        const auto& rows = mode->GetCombatRecords();
+        if (rows.empty()) return;
+        const auto frame = panel->ComputeRect({0, 0, size.x, size.y});
+        const float x = frame.mX + 40, y = frame.mY + 316;
+        int layer = 1;
+        for (const auto& command : list.GetCommands()) layer = std::max(layer, command.mZOrder + 1);
+        using H = Engine::EWidgetHorizontalAlignment;
+        using V = Engine::EWidgetVerticalAlignment;
+        auto text = [&](float left, float top, float width, const Core::FString& label, const FVector4& color, H align, float font = 15.f) {
+            list.AddText({left, top, width, 23}, label, font, color, align, V::Center, layer + 2);
+        };
+        const auto& best = rows.front();
+        list.AddSolidRect({x, y, 168, 211}, HUDPalette::FrameDeep, layer);
+        if (auto* portrait = mMvpPortrait.Get()) {
+            const float side = best.Tower ? 94.f : 148.f;
+            list.AddTexturedRect({x + (168 - side) / 2, y + (148 - side) / 2, side, side}, portrait,
+                                 {0, 0, 1, 1}, HUDPalette::Key, layer + 1);
+        }
+        list.AddSolidRect({x, y + 148, 168, 2}, HUDPalette::Gold, layer + 1);
+        text(x, y + 155, 168, "MVP", HUDPalette::Gold, H::Center, 17);
+        text(x, y + 179, 168, best.Name, HUDPalette::Key, H::Center, 17);
+
+        const int columns = rows.size() > 8 ? 2 : 1;
+        const float width = columns == 2 ? 267.f : 552.f;
+        for (int col = 0; col < columns; ++col) {
+            const float left = x + 190 + col * (width + 18);
+            text(left, y, width - 144, "병종 / 타워", HUDPalette::Sub, H::Left);
+            text(left + width - 153, y, 61, "처치", HUDPalette::Sub, H::Right);
+            text(left + width - 88, y, 88, "피해량", HUDPalette::Sub, H::Right);
+            list.AddSolidRect({left, y + 24, width, 1}, HUDPalette::Line, layer);
+            for (size_t i = col * 8; i < rows.size() && i < (col + 1u) * 8; ++i) {
+                const auto& row = rows[i];
+                const auto& color = i == 0 ? HUDPalette::Gold : HUDPalette::Key;
+                const float top = y + 28 + (i % 8) * 23;
+                if (columns == 1)
+                    list.AddSolidRect({left + 141, top + 9, 224.f * row.Damage / best.Damage, 6}, i == 0 ? HUDPalette::Gold : HUDPalette::MintDeep, layer);
+                text(left, top, width - 144, row.Name, color, H::Left);
+                text(left + width - 153, top, 61, std::to_string(row.Kills), color, H::Right);
+                text(left + width - 88, top, 88, std::format("{:.0f}", row.Damage), color, H::Right);
+            }
+        }
+    }
+
     void ATDBattlefieldHUD::DrawSettingsPreview(Engine::FWidgetDrawList& list, const FVector2& size) const {
         if (mMenu != EMenu::Display)
             return;
@@ -309,7 +351,7 @@ namespace TowerDefense {
         switch (mMenu) {
         case P::Title:
             title = "TOWER DEFENSE";
-            body = "적 본진을 파괴하면 승리합니다.\n\n본진에서 TRAIN을 눌러 교육생이나 코치를 소환하세요.\nBUILD로 타워를 세울 수 있습니다.";
+            body = "적 본진을 파괴하면 승리합니다.\n\n본진에서 생산 목록을 열어 아군을 훈련하세요.\n타워를 세워 본진을 지키세요.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
             row(A::Settings, "SETTINGS");
@@ -319,7 +361,7 @@ namespace TowerDefense {
         case P::Help:
             title = "FIELD GUIDE";
             body = "아군을 클릭하거나 드래그해 선택하세요.\n땅을 우클릭하면 이동하고 적을 우클릭하면 공격합니다.\n"
-                   "훈련은 TRAIN에서 병종을 고른 뒤 빈칸을 클릭하세요.\n타워는 BUILD를 누른 뒤 빈칸을 클릭하세요.\n우클릭하면 배치를 취소합니다.";
+                   "생산 목록 [X]에서 유닛을 누르면 본진에서 생산합니다.\n타워를 고른 뒤 빈칸을 클릭하면 건설합니다.\n우클릭하면 건설을 취소합니다.";
             row(mMenu == P::Intro ? A::Continue : A::Back, mMenu == P::Intro ? "START BATTLE" : "BACK");
             break;
         case P::Pause:
@@ -388,7 +430,7 @@ namespace TowerDefense {
             if (auto* mark = Child(mMenuPanel.Get(), "ResultDefeatMark"))
                 mark->SetVisibility(victory ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
             row(A::ConfirmRetry, "RETRY");
-            row(A::ConfirmLeave, "TITLE");
+            row(A::ConfirmLeave, mode->HasEndingCinematic() ? "ENDING / TITLE" : "TITLE");
             row(A::Credits, "CREDITS");
             break;
         }
@@ -509,23 +551,57 @@ namespace TowerDefense {
     }
     void ATDBattlefieldHUD::OnMatchEnded(bool victory) {
         mResultTitle = victory ? "VICTORY" : "DEFEAT";
+        const auto& records = ATDGameMode::Get(this)->GetCombatRecords();
+        if (!records.empty() && mResultWidget.IsValid()) {
+            mMvpPortrait = CoreUObject::MakeObjectRef(LoadPortrait(records.front().Portrait));
+            // 결과가 확정된 한 번만 점수와 메뉴 사이에 전투 기록을 위한 공간을 만든다.
+            auto* root = CoreUObject::Cast<Engine::UPanelWidget>(mResultWidget.Get()->GetRootWidget());
+            if (root) for (const auto& child : root->GetChildren()) {
+                const auto& name = child->GetName();
+                if (name == "MenuShade") continue;
+                const auto a = child->GetAnchorData();
+                child->SetOffsets(a.mOffsetLeft, a.mOffsetTop + (name.starts_with("MenuRow") ? 116.f : -116.f),
+                                  a.mOffsetRight, a.mOffsetBottom + (name == "MenuPanel" ? 232.f : 0.f));
+            }
+        }
         OpenMenu(EMenu::Result);
         // 결과 음악은 UI 신호처럼 메뉴 커서 소리에 끊기지 않도록 예고음으로 낸다.
         if (HasResultScreen() && mCommandSounds) mCommandSounds->Play(victory ? L"Victory" : L"Defeat", mPreferences.Effects, ETDSoundKind::Warning);
     }
 
-    void ATDBattlefieldHUD::OnFighterGoldChanged(Int32 gold) {
-        for (const auto& unit : Balance::ProducibleUnits) {
-            if (gold >= unit.Cost && mAllyBanner.Seen.insert(unit.TemplateName).second)
-                mAllyBanner.Pending.push_back({unit.DisplayName, unit.Icon});
+    // 생산 버튼과 선택 카드의 짧은 이름은 유지하고 참전 배너에만 별칭을 씁니다.
+    static Core::FString FighterBannerName(const Core::FString& name) {
+        if (name == "페페") return "개구리 페페";
+        if (name == "오이이아 고양이") return "OIIA 고양이";
+        if (name == "히토리") return "고토 히토리";
+        if (name == "코치") return "신원미상의 코치";
+        if (name == "크롬 공룡") return "Chrome Dino";
+        return name;
+    }
+
+    void ATDBattlefieldHUD::OnAllyProduced(Engine::AActor* unit) {
+        mNewArrivals.push_back({CoreUObject::MakeObjectRef(unit), GetWorld()->GetTimeSeconds() + 2.f});
+        // 정글러의 소속은 생산이 끝난 뒤 카드 이름으로 구분할 수 있습니다.
+        for (const auto& part : unit->GetComponents()) {
+            const auto* command = CoreUObject::Cast<UCommandableComponent>(part.get());
+            if (!command) continue;
+            const auto& name = command->GetCardName();
+            if (!mAllyBanner.Seen.insert(name).second) return;
+            for (const auto& kind : Balance::ProducibleUnits) {
+                if (command->GetUnitName() == kind.DisplayName) {
+                    const auto& portrait = command->GetHudIconPath();
+                    mAllyBanner.Pending.push_back({FighterBannerName(name), portrait.empty() ? kind.Portrait : portrait});
+                    return;
+                }
+            }
         }
     }
 
     void ATDBattlefieldHUD::OnEnemySummoned(const Core::FString& templateName, const Core::FString& displayName) {
         if (!mEnemyBanner.Seen.insert(templateName).second) return;
         const auto* actor = GetWorld()->FindActor(templateName);
-        const char* icon = actor ? FindCombatIcon(*actor) : nullptr;
-        mEnemyBanner.Pending.push_back({displayName, icon ? icon : "UI/Icons/HeavyInfantry.png"});
+        const char* portrait = actor ? FindCombatPortrait(*actor) : nullptr;
+        mEnemyBanner.Pending.push_back({FighterBannerName(displayName), portrait ? portrait : "UI/Portraits/HeavyInfantry.png"});
     }
 
     void ATDBattlefieldHUD::UpdateFighterBanner(FFighterBanner& banner, float deltaTime, float entryOffset) {
@@ -546,10 +622,9 @@ namespace TowerDefense {
             const auto& next = banner.Pending.front();
             if (auto* label = CoreUObject::Cast<Engine::UTextBlock>(Child(root, "FighterName")))
                 label->SetText(next.Name);
-            if (!next.Icon.empty()) {
+            if (!next.Portrait.empty()) {
                 if (auto* image = CoreUObject::Cast<Engine::UImage>(Child(root, "FighterPortrait"))) {
-                    Core::FString error;
-                    image->SetTexture(GetWorld()->GetAssets()->LoadTexture(next.Icon, error));
+                    image->SetTexture(LoadPortrait(next.Portrait));
                 }
             }
             banner.Pending.pop_front();
@@ -643,6 +718,9 @@ namespace TowerDefense {
             RestartBattle(false);
             break;
         case A::ConfirmLeave:
+            if (mMenu == EMenu::Result) {
+                if (auto* mode = ATDGameMode::Get(this); mode && mode->PlayEndingCinematic()) break;
+            }
             RestartBattle(true);
             break;
         case A::Apply:
@@ -719,6 +797,8 @@ namespace TowerDefense {
                 BackFromMenu();
                 if (mMenu != previous) PlayCue(L"MenuBack");
             }
+            else if (mTrainMenu)
+                mPendingAction = "Back";
             else if (!GetOwningPlayerController() || !GetOwningPlayerController()->CancelPendingInput())
                 OpenMenu(EMenu::Pause);
             return true;

@@ -27,6 +27,15 @@ namespace TowerDefense {
 
     TowerDefense::AWaveRunner::~AWaveRunner() = default;
 
+    Core::TArray<Core::FString> AWaveRunner::GetPendingTemplates() const {
+        Core::TArray<Core::FString> names;
+        if (const auto* spawner = FindSpawner(); spawner && GetPendingWave()) {
+            const int count = GetWaveCount();
+            for (int i = 0; i < count; ++i) names.push_back(spawner->GetUpcomingTemplate(i));
+        }
+        return names;
+    }
+
     void TowerDefense::AWaveRunner::Tick(float DeltaTime) {
         Engine::AActor::Tick(DeltaTime);
 

@@ -12,6 +12,27 @@ local groupKeys = {
     Key.Digit5, Key.Digit6, Key.Digit7, Key.Digit8, Key.Digit9
 }
 local controlGroups = {}
+local shownCounts = {}
+local groupRefresh = 0
+
+-- 단축키로 실제 호출할 수 있는 생존 인원만 표시한다.
+local function refreshGroups(dt)
+    groupRefresh = groupRefresh - dt
+    if groupRefresh > 0 then return end
+    groupRefresh = 0.2
+    local hud = World.GetHUD()
+    if not hud then return end
+    for slot, members in pairs(controlGroups) do
+        for i = #members, 1, -1 do
+            local command = members[i]
+            local hp = command:IsValid() and command.Owner:GetComponentByClass("UHealthComponent")
+            if not hp or hp:GetProperty("HP") <= 0 then table.remove(members, i) end
+        end
+        if shownCounts[slot] ~= #members and hud:SetVector4Property("ControlGroup", slot - 1, #members, 0, 0) then
+            shownCounts[slot] = #members
+        end
+    end
+end
 local lastGroup, groupRemaining = nil, 0
 local lastSelectionInfo
 local openingView = true
@@ -122,6 +143,18 @@ local function selectionCenter()
     end
 end
 
+local function recallGroup(slot)
+    local members = controlGroups[slot]
+    if not members or #members == 0 then return end
+    applySelection(members)
+    if slot == lastGroup and groupRemaining > 0 and next(selected) then
+        World.FocusBattlefieldTarget(selectionCenter())
+        groupRemaining = 0
+    else
+        lastGroup, groupRemaining = slot, clickWindow
+    end
+end
+
 local function handleGroupKeys(dt)
     groupRemaining = math.max(0, groupRemaining - dt)
     if startX or Input.IsDown(Key.MouseLeft) or Input.IsDown(Key.MouseMiddle) then
@@ -171,26 +204,12 @@ local function handleGroupKeys(dt)
                     end
                 end
                 controlGroups[slot] = members
+                groupRefresh = 0
                 groupRemaining = 0
                 return
             end
 
-            local members = controlGroups[slot]
-            if members and #members > 0 then
-                applySelection(members)
-                local living = {}
-                for _, unit in pairs(selected) do
-                    table.insert(living, unit.command)
-                end
-                controlGroups[slot] = living
-
-                if slot == lastGroup and groupRemaining > 0 and #living > 0 then
-                    World.FocusBattlefieldTarget(selectionCenter())
-                    groupRemaining = 0
-                    return
-                end
-            end
-            lastGroup, groupRemaining = slot, clickWindow
+            recallGroup(slot)
             return
         end
     end
@@ -222,19 +241,19 @@ local function selectClickedUnit(x, y)
 end
 
 local function updateSelectionInfo()
-    local count, single, singleHP = 0, nil, nil
+    local count, single = 0, nil
     for id, unit in pairs(selected) do
         local hp = unit.health and unit.health:IsValid() and unit.health:GetProperty("HP")
         if not hp or hp <= 0 or not unit.command:IsValid() or not unit.command:GetProperty("Selected") then
             removeUnit(id, true)
         else
-            count, single, singleHP = count + 1, unit, hp
+            count, single = count + 1, unit
         end
     end
 
     local text = ""
     if count == 1 then
-        text = string.format("%s   HP %.0f / %.0f", single.command:GetProperty("CardName"), math.ceil(singleHP), math.ceil(single.health:GetProperty("MaxHP")))
+        text = single.command:GetProperty("CardName")
     end
     local hud = World.GetHUD()
     if hud and text ~= lastSelectionInfo and hud:SetStringProperty("SelectionInfo", text) then
@@ -271,7 +290,7 @@ local function handleInput(dt)
 
     local handled
     if World.BattlefieldHUD then
-        handled = World.BattlefieldHUD.handleInput(selected, selectArmySlot, applySelection)
+        handled = World.BattlefieldHUD.handleInput(selected, selectArmySlot, applySelection, recallGroup)
     end
     updateSelectionInfo()
     if handled then
@@ -385,6 +404,7 @@ end
 
 function Tick(dt)
     local kind, x, y, target = handleInput(dt)
+    refreshGroups(dt)
     if World.BattlefieldHUD then
         World.BattlefieldHUD.refreshSelectionPanel(selected)
     end

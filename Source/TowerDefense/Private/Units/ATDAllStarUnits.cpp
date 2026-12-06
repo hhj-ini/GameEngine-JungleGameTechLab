@@ -319,6 +319,14 @@ namespace TowerDefense {
         ATDUnit::BeginPlay();
         if (IsSpawnTemplate()) return;
         GetMesh()->SetAlwaysUpdatePose(true);
+        mAuraEffect = AddEffect(*this, "CoachAura", "Particles/CoachAura.masset");
+        if (auto* aura = mAuraEffect.Get()) {
+            FVector feet = GetActorLocation();
+            feet.z -= GetCapsuleComponent()->GetScaledCapsuleHalfHeight().GetBase();
+            aura->SetAttachParent(GetRootComponent());
+            aura->SetTransform({feet, FQuat{}, {1, 1, 1}});
+            aura->ActivateSystem();
+        }
         for (const auto& Part : GetComponents()) {
             if (auto* Command = CoreUObject::Cast<UCommandableComponent>(Part.get())) {
                 Command->GetOnSelectionChanged().AddDynamic(this, &ATDCoach::ShowAuraRange);
@@ -386,7 +394,8 @@ namespace TowerDefense {
         if (!mesh->GetBoneWorldTransform(mesh->GetBoneIndex("Bip01 R Hand"), hand)) return;
         auto* shot = CoreUObject::Cast<ATDCoachQuestion>(GetWorld()->SpawnActor(ATDCoachQuestion::StaticClass()));
         if (shot) {
-            shot->Launch(hand.mLocation, *target);
+            shot->Launch(hand.mLocation, *target, mNextMark);
+            mNextMark = mNextMark == ECoachMark::Question ? ECoachMark::Exclamation : ECoachMark::Question;
             PlayBattleCue(*this, L"Coach_QuestionLaunch");
         }
     }
@@ -395,13 +404,15 @@ namespace TowerDefense {
         return AddComponent(CoreUObject::NewObject<Engine::USceneComponent>());
     }
 
-    void ATDCoachQuestion::Launch(const FVector& origin, ATDUnit& target) {
+    void ATDCoachQuestion::Launch(const FVector& origin, ATDUnit& target, ECoachMark mark) {
+        mMark = mark;
         mOrigin = origin;
         mTarget = &target;
         mDuration = std::clamp((target.GetActorLocation() - origin).Length() / 9.0f, .24f, .72f);
         SetActorLocation(origin);
         mWake = AddEffect(*this, "QuestionRibbon", "Particles/CoachQuestionWake.masset");
-        mGlyph = AddEffect(*this, "FlyingQuestion", "Particles/CoachQuestionFlight.masset");
+        mGlyph = AddEffect(*this, "FlyingQuestion", mark == ECoachMark::Question
+            ? "Particles/CoachQuestionFlight.masset" : "Particles/CoachExclamationFlight.masset");
         for (auto* effect : {mWake.Get(), mGlyph.Get()}) {
             if (!effect) continue;
             effect->SetTransform({origin, FQuat{}, {1,1,1}});
@@ -428,7 +439,7 @@ namespace TowerDefense {
         SetActorLocation(mOrigin.Lerp(end, t) + FVector{0, 0, 4.0f * height * t * (1.0f - t)});
         if (t < 1.0f) return;
 
-        target->ApplyQuestionStun();
+        target->ApplyQuestionStun(mMark);
         PlayBattleCue(*target, L"Coach_QuestionHit");
         if (auto* glyph = mGlyph.Get()) glyph->SetHiddenInGame(true);
         if (auto* wake = mWake.Get()) wake->DeactivateSystem();
@@ -484,6 +495,7 @@ namespace TowerDefense {
 
     // 교육생 말고는 대사가 없으니 사망음은 타격음처럼 화면 안에서만 낸다.
     void ATDCoach::HandleDeath(Engine::AActor* killer) {
+        if (auto* aura = mAuraEffect.Get()) aura->ResetParticles();
         PlayBattleCue(*this, L"Coach_Death");
         ATDUnit::HandleDeath(killer);
     }
@@ -688,7 +700,7 @@ namespace TowerDefense {
             sprite->SetName("ReplyBubble");
             sprite->SetRaycastEnabled(false);
             sprite->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
-            sprite->SetSize({2.72f, 1.06f});
+            sprite->SetSize({2.04f, .795f});
             sprite->SetHiddenInGame(true);
             return owner.AddComponent(std::move(part)) ? sprite : nullptr;
         }
@@ -700,7 +712,7 @@ namespace TowerDefense {
         mDraft = AddReplyBillboard(*this);
         if (auto* draft = mDraft.Get()) {
             draft->SetAttachParent(GetRootComponent());
-            draft->SetTransform({GetActorLocation() + FVector{0, 0, 1.52f}, FQuat{}, {1,1,1}});
+            draft->SetTransform({GetActorLocation() + FVector{0, 0, 1.39f}, FQuat{}, {1,1,1}});
         }
         if (auto* attack = GetAttackComponent()) attack->SetProjectileClass(ATDGPTReply::StaticClass());
     }

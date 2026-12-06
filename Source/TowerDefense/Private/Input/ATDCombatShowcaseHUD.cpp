@@ -25,12 +25,13 @@ namespace TowerDefense {
             const char* Action;
             const char* Target;
             float Distance;
+            float DeathTime{4.5f};
         };
         constexpr FTake Takes[]{
             {"ShowSWAI","SW-AI랩 교육생","키보드 타격","EnemyDummy",1.0f},
             {"ShowGameLab","게임랩 교육생","키보드 타격","EnemyDummy",1.0f},
             {"ShowTechLab","게임테크랩 교육생","키보드 타격","EnemyDummy",1.0f},
-            {"ShowCoach","신원미상의 코치","질문 · 적 기절","EnemyDummy",3.2f},
+            {"ShowCoach","신원미상의 코치","물음표와 느낌표로 적 기절","EnemyDummy",3.2f,6.f},
             {"ShowClaude","Claude Haiku 5.5","획 회전 · 발사","AllyDummy",3.2f},
             {"ShowGemini","Gemini 3.5 Flash-Lite","별 결정 2연사","AllyDummy",3.2f},
             {"ShowGPT","GPT-6 Luna","답변 입력 후 말풍선 발사","AllyDummy",3.8f},
@@ -114,7 +115,11 @@ namespace TowerDefense {
         if (subject && target) {
             if (before < .6f && mTime >= .6f && subject->GetState() == EUnitState::Idle)
                 subject->HandleCommand({ECommandType::Attack, {}, target});
-            if (before < 4.5f && mTime >= 4.5f) {
+            if (before < 4.75f && mTime >= 4.75f) {
+                if (auto* coach = CoreUObject::Cast<ATDCoach>(subject)) coach->TryAsk(target);
+            }
+            const float deathTime = Takes[mIndex].DeathTime;
+            if (before < deathTime && mTime >= deathTime) {
                 if (auto* health = Combat::FindHealth(subject)) {
                     FDamageInfo hit{};
                     hit.Amount = health->GetMaxHP() + 1;
@@ -150,7 +155,7 @@ namespace TowerDefense {
         const float s = std::min(size.x/960.f, size.y/540.f);
         list.AddSolidRect({16*s,16*s,315*s,64*s},{.045f,.065f,.085f,.90f},0);
         list.AddText({29*s,19*s,295*s,33*s},take.Title,23*s,{1,1,1,1},H::Left,V::Center,1);
-        list.AddText({30*s,50*s,290*s,22*s},take.Target && mTime>=4.5f ? "사망 · 래그돌" : take.Action,15*s,{.65f,.86f,.90f,1},H::Left,V::Center,1);
+        list.AddText({30*s,50*s,290*s,22*s},take.Target && mTime>=take.DeathTime ? "사망 · 래그돌" : take.Action,15*s,{.65f,.86f,.90f,1},H::Left,V::Center,1);
         list.AddSolidRect({0,size.y-34*s,size.x,34*s},{.045f,.065f,.085f,.90f},0);
         const char* keys = mAutoAdvance ? "자동 순회     좌우 방향키  캐릭터 선택     R  다시 보기     Space  현재 캐릭터 반복"
                                         : "현재 캐릭터 반복     좌우 방향키  캐릭터 선택     R  다시 보기     Space  자동 순회";

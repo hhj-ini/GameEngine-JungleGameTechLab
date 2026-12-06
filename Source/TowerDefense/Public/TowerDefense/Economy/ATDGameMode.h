@@ -46,6 +46,16 @@ namespace TowerDefense {
         static TowerDefense::ATDGameMode* Get(const Engine::AActor* WorldContext);
 
         Int32 GetGold() const;
+        struct FCombatRecord {
+            Core::FString Name, Portrait;
+            float Damage{};
+            Int32 Kills{};
+            bool Tower{};
+        };
+        void RecordDamage(const UHealthComponent& Target, const Engine::AActor* Source, float Damage);
+        const Core::TArray<FCombatRecord>& GetCombatRecords() const { return mCombatRecords; }
+        float GetLastBaseHitTime() const { return mLastBaseHitTime; }
+
         Int32 GetKills() const { return mKills; }
         Int32 GetCompletedWaves() const { return mCompletedWaves; }
         bool IsVictory() const { return mVictory; }
@@ -95,6 +105,8 @@ namespace TowerDefense {
 
         /** @brief 승패를 확정합니다. 등록된 본진의 OnDeath에서 자동으로 호출됩니다. 두 번째 호출부터는 무시합니다. */
         void EndGame(bool Victory);
+        bool HasEndingCinematic() const;
+        bool PlayEndingCinematic();
 
         /**
          * @brief 본진을 등록합니다. 본진 액터가 BeginPlay에서 자기 UHealthComponent를 넘깁니다.
@@ -151,8 +163,7 @@ namespace TowerDefense {
 
         /**
          * @brief 승패가 나면 엔딩 컷신 맵으로 넘어갈지 정합니다. 끄면 지금처럼 결과 화면만 뜹니다.
-         * @details 결과 화면이 열리면 월드가 멈춰서 기다렸다 넘기기가 안 됩니다. 그래서 끝나는 그 순간 바로 넘깁니다.
-         *          컷신이 끝나면 컷신 맵의 감독(ATDCinematicDirector)이 MapGame 제목 화면으로 돌려보냅니다.
+         * @details 결과 화면에서 제목으로 돌아갈 때 재생합니다. 결과 화면이 없는 맵은 바로 재생합니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Cinematic")
         bool mPlayEndingCinematic{true};
@@ -189,6 +200,8 @@ namespace TowerDefense {
 
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         bool mGameOver{};
+        Core::TArray<FCombatRecord> mCombatRecords{};
+        float mLastBaseHitTime{-1000.f};
         Int32 mKills{}, mCompletedWaves{};
 
         // 테크 트리의 건설 단계 조건(MinTowersBuilt)에 씁니다.

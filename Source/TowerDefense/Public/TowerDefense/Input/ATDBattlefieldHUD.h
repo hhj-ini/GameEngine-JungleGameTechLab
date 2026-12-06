@@ -26,6 +26,9 @@ namespace Engine {
 
 namespace TowerDefense {
 
+    class UProductionComponent;
+    class AWaveRunner;
+
     UCLASS()
     class ATDBattlefieldHUD : public Engine::AGameHUD {
         GENERATED_BODY()
@@ -76,7 +79,7 @@ namespace TowerDefense {
         void RestartBattle(bool ToTitle);
         void OnMatchEnded(bool Victory);
         struct FFighterNotice {
-            Core::FString Name, Icon;
+            Core::FString Name, Portrait;
         };
         struct FFighterBanner {
             CoreUObject::TObjectRef<Engine::UUserWidget> Widget{};
@@ -85,9 +88,38 @@ namespace TowerDefense {
             float Remaining{};
         };
         FFighterBanner mAllyBanner{}, mEnemyBanner{};
-        void OnFighterGoldChanged(Int32 Gold);
+        CoreUObject::TObjectRef<UProductionComponent> mBannerProduction{};
+        struct FNewArrival {
+            CoreUObject::TObjectRef<Engine::AActor> Unit;
+            float Until{};
+        };
+        Core::TArray<FNewArrival> mNewArrivals{};
+        struct FWavePortrait {
+            CoreUObject::TObjectRef<Asset::UTexture2D> Image;
+            Int32 Count{};
+        };
+        CoreUObject::TObjectRef<AWaveRunner> mWaveRunner{};
+        Core::TArray<FWavePortrait> mWavePortraits{};
+        Int32 mPreviewWave{};
+        void RefreshWavePreview();
+        void DrawBattleUpdates(Engine::FWidgetDrawList& List, const FVector2& Size) const;
+        std::shared_ptr<Asset::UTexture2D> mCommandRing{};
+        void DrawOrderMarkers(Engine::FWidgetDrawList& List, const Engine::FSceneView& View) const;
+        bool SetOrderFeedback(const FVector4& Value);
+        // XYZ는 클릭한 지면, W는 이동(1), 공격 이동(-1), 취소(0).
+        UPROPERTY(Transient, Setter = SetOrderFeedback, Meta = (LuaWritable = "true"))
+        FVector4 mOrderFeedback{};
+        float mOrderFeedbackStart{};
+        Engine::FWidgetRect BattleUpdateRect(int Key, const FVector2& Size) const;
+        int BattleUpdateAt(const FVector2& Position, const FVector2& Size) const;
+        bool SetControlGroup(const FVector4& Value);
+        UPROPERTY(Transient, Setter = SetControlGroup, Meta = (LuaWritable = "true"))
+        FVector4 mControlGroup{};
+        std::array<int, 10> mGroupSizes{};
+        void OnAllyProduced(Engine::AActor* Unit);
         void OnEnemySummoned(const Core::FString& TemplateName, const Core::FString& DisplayName);
-        static const char* FindCombatIcon(const Engine::AActor& Actor);
+        static const char* FindCombatPortrait(const Engine::AActor& Actor);
+        Asset::UTexture2D* LoadPortrait(const Core::FString& Path);
         void UpdateFighterBanner(FFighterBanner& Banner, float DeltaTime, float EntryOffset);
         void LoadPreferences();
         bool SavePreferences() const;
@@ -100,6 +132,8 @@ namespace TowerDefense {
         double mMenuOpenedAt{};
         bool mDisplayKept{};
         void RefreshMenuFocus();
+        void DrawCombatRecords(Engine::FWidgetDrawList& List, const FVector2& Size) const;
+        CoreUObject::TObjectRef<Asset::UTexture2D> mMvpPortrait{};
         void DrawSettingsPreview(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         float GetHUDScale(const FVector2& Size) const;
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
@@ -184,14 +218,14 @@ namespace TowerDefense {
         bool SetGoldText(const Core::FString& Text);
         bool SetBuildPrice(const Core::FString& Text);
         void LayoutCommandCost(const Core::FString& Prefix, const Core::FString& Price);
-        void SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button);
+        void SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button, bool Muted = false);
         bool SetActionPrice(const Core::FString& Text);
         bool SetActionIcon(const Core::FString& Name);
         bool SetTowerSelected(bool Selected);
         bool SetBaseSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        static constexpr Int32 TrainSlots{8};
+        static constexpr Int32 TrainSlots{9};
         // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑, 4 치유탑, 5 벌레탑, 6 레이저탑, 7 장판탑, 8 몸빵탑, 9 버프탑 건설
         static constexpr Int32 FirstTrainButton{10};
         static constexpr Int32 FirstQueueButton{FirstTrainButton + TrainSlots};
@@ -205,7 +239,7 @@ namespace TowerDefense {
         bool mTrainMenu{};
         std::array<Uint32, 5> mDisplayedOrders{};
         Uint32 mPressedOrder{};
-        Int32 mRosterMask{-1};
+        bool mRosterVisible{};
         Int32 mRosterGold{-1};
         Int32 mRosterQueueCount{-1};
         CoreUObject::TObjectRef<Engine::UButton> mHoveredCommand{};

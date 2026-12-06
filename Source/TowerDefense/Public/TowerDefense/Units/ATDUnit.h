@@ -29,6 +29,8 @@ namespace TowerDefense {
     class UAvoidanceDebugComponent;
     class UHealthComponent;
 
+    enum class ECoachMark : Uint8 { Question, Exclamation };
+
     /**
      * @brief 유닛 상태입니다. 아군·적 모두 같은 이름과 전이를 씁니다.
      */
@@ -85,7 +87,8 @@ namespace TowerDefense {
         virtual void HandleCommand(const TowerDefense::FUnitCommand& Command);
 
         TowerDefense::EUnitState GetState() const;
-        void ApplyQuestionStun();
+        void ApplyQuestionStun(ECoachMark mark = ECoachMark::Question);
+        ECoachMark GetStunMark() const { return mStunMark; }
         float GetBasicAttackRate() const;
         float GetCoachEntryTimeRemaining() const { return mCoachEntryTime; }
         bool IsQuestionStunned() const { return mQuestionStunRemaining > 0.0f; }
@@ -384,6 +387,7 @@ namespace TowerDefense {
          */
         bool mOneShotPlaying{};
         float mQuestionStunRemaining{};
+        ECoachMark mStunMark{ECoachMark::Question};
         bool mInCoachAura{};
         float mCoachEntryTime{};
         void UpdateCoachAura(float DeltaTime);
