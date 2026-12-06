@@ -35,7 +35,7 @@ namespace Renderer {
         /**
          * @brief Direct3D 11에서 지원하는 그림자 아틀라스 한 변의 최대 픽셀 수입니다.
          */
-        constexpr Uint32 AtlasSize{D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION};
+        constexpr Uint32 MaxAtlasSize{D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION};
 
         /**
          * @brief 그림자 타일의 각 가장자리에 확보하는 보호 픽셀 수입니다.
@@ -404,14 +404,16 @@ namespace Renderer {
      * @brief 그림자 아틀라스·미리보기·셰이더·버퍼·깊이 상태를 필요할 때 생성합니다.
      */
     bool Renderer::FShadowResources::CreateResources(ID3D11Device* Device) {
-        if (mAtlas != nullptr && mPreview != nullptr && mSampler != nullptr && mViewBuffer.IsCreated() && mPreviewDepthState != nullptr && mPreviewVertexShader != nullptr && mPreviewPixelShader != nullptr) {
+        const bool AtlasCurrent{mAtlas != nullptr && mAtlas->GetSizeX() == mAtlasSize};
+
+        if (AtlasCurrent && mPreview != nullptr && mSampler != nullptr && mViewBuffer.IsCreated() && mPreviewDepthState != nullptr && mPreviewVertexShader != nullptr && mPreviewPixelShader != nullptr) {
             return true;
         }
 
         auto Atlas{CoreUObject::NewObject<Asset::UTexture2D>()};
         auto Preview{CoreUObject::NewObject<Asset::UTexture2D>()};
 
-        if (!Atlas->Configure(AtlasSize, AtlasSize, Asset::ETextureFormat::D24S8, Asset::ETextureUsage::DepthStencil | Asset::ETextureUsage::ShaderResource) || !Atlas->CreateResources(Device) || !Preview->Configure(2048, 2048, Asset::ETextureFormat::RGBA8, Asset::ETextureUsage::RenderTarget | Asset::ETextureUsage::ShaderResource) || !Preview->CreateResources(Device)) {
+        if (!Atlas->Configure(mAtlasSize, mAtlasSize, Asset::ETextureFormat::D24S8, Asset::ETextureUsage::DepthStencil | Asset::ETextureUsage::ShaderResource) || !Atlas->CreateResources(Device) || !Preview->Configure(2048, 2048, Asset::ETextureFormat::RGBA8, Asset::ETextureUsage::RenderTarget | Asset::ETextureUsage::ShaderResource) || !Preview->CreateResources(Device)) {
             return false;
         }
 
@@ -459,7 +461,22 @@ namespace Renderer {
      * @brief 광원 우선순위에 따라 그림자 타일과 캐스케이드·큐브 면 행렬을 구성합니다.
      */
     void Renderer::FShadowResources::Build(const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family, RenderCore::FRenderStats& Stats) {
-        mAllocator.Reset();
+        const RenderCore::FRenderStats Saved{Stats};
+
+        // 타일이 들어가지 않으면 아틀라스를 키워 다시 배치합니다. 새 크기의 텍스처는 이어지는 CreateResources()가 만듭니다.
+        while (BuildTiles(Scene, Family, Stats) && mAtlasSize < MaxAtlasSize) {
+            mAtlasSize *= 2;
+            Stats = Saved;
+        }
+    }
+
+    /**
+     * @brief 현재 아틀라스 크기로 광원 우선순위에 따라 그림자 타일과 캐스케이드·큐브 면 행렬을 구성합니다.
+     */
+    bool Renderer::FShadowResources::BuildTiles(const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family, RenderCore::FRenderStats& Stats) {
+        bool OutOfSpace{};
+        const float AtlasSize{static_cast<float>(mAtlasSize)};
+        mAllocator = Renderer::FShadowAtlasAllocator{mAtlasSize};
         mMaps.clear();
         mTileDepths.clear();
         mTiles.clear();
@@ -571,11 +588,13 @@ namespace Renderer {
             if (Blocks.size() != Count) {
                 mAllocator = Saved;
                 ++Stats.mShadowDroppedLights;
+                OutOfSpace = true;
 
                 continue;
             }
 
             Stats.mShadowReducedLights += Size < Requested;
+            OutOfSpace = OutOfSpace || Size < Requested;
             HasDirectional = HasDirectional || Light.mType == Engine::ELightType::Directional;
             mLightRanges[LightIndex] = {static_cast<Uint32>(mMaps.size()) + 1, Count};
 
@@ -646,6 +665,8 @@ namespace Renderer {
         }
 
         Stats.mShadowMaps = static_cast<Uint32>(mMaps.size());
+
+        return OutOfSpace;
     }
 
     /**
@@ -855,6 +876,7 @@ namespace Renderer {
         const FVector4& Rectangle{mMaps[Index].mAtlasRectangle};
         Renderer::FPassTarget Target{};
         Target.mDepth = mAtlas->GetDepthStencilView();
+        const float AtlasSize{static_cast<float>(mAtlasSize)};
         Target.mViewport = {Rectangle.x * AtlasSize, Rectangle.y * AtlasSize, Rectangle.z * AtlasSize, Rectangle.w * AtlasSize, 0.0f, 1.0f};
         Target.mScissor = D3D11_RECT{static_cast<LONG>(Target.mViewport.TopLeftX), static_cast<LONG>(Target.mViewport.TopLeftY), static_cast<LONG>(Target.mViewport.TopLeftX + Target.mViewport.Width), static_cast<LONG>(Target.mViewport.TopLeftY + Target.mViewport.Height)};
 
@@ -934,7 +956,7 @@ namespace Renderer {
     RenderCore::FShadowAtlasView Renderer::FShadowResources::GetView() {
         mPreviewRequested = mPreviewRequested || mEnabled;
 
-        return {mEnabled && mPreview != nullptr ? mPreview->GetShaderResourceView() : nullptr, AtlasSize, mTiles, mEnabled ? mAtlas->GetShaderResourceView() : nullptr};
+        return {mEnabled && mPreview != nullptr ? mPreview->GetShaderResourceView() : nullptr, mAtlasSize, mTiles, mEnabled ? mAtlas->GetShaderResourceView() : nullptr};
     }
 
     /**

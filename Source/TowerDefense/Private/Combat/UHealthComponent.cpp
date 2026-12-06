@@ -8,6 +8,9 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "Core/Math.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace TowerDefense {
 
     TowerDefense::UHealthComponent::UHealthComponent() = default;
@@ -86,6 +89,15 @@ namespace TowerDefense {
         }
 
         mHP = std::min(mHP + Amount, mMaxHP);
+    }
+
+    void UHealthComponent::SetHP(float HP)
+    {
+        if (IsDead() || !std::isfinite(HP)) {
+            return;
+        }
+
+        mHP = std::clamp(HP, std::min(1.0f, mMaxHP), mMaxHP);
     }
 
     Int32 TowerDefense::UHealthComponent::GetBounty() const {

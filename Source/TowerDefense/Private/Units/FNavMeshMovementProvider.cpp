@@ -68,7 +68,7 @@ namespace TowerDefense {
         // 유닛이 밀려서 NavMesh 밖(예: 충돌 없는 바위 속)에 있으면 경로를 못 찾고 멈춰 버립니다.
         // 단순화: 언리얼처럼 NavMesh로 걸어 돌아오지 않고, 가장 가까운 NavMesh 위 점(최대 5m)으로 옮긴 뒤 다시 찾습니다.
         if (Path.mStatus == Engine::ENavigationPathStatus::StartOutsideNavMesh && Navigation->ProjectPointToNavigation(Feet, FallbackHorizontal, FallbackVertical, Projected)) {
-            UE_LOG(LogTemp, Log, "[Path] {}: start off NavMesh, moved {:.1f}m back onto it", Unit.GetName(), (Projected - Feet).Length());
+            UE_LOG(LogTemp, Verbose, "[Path] {}: start off NavMesh, moved {:.1f}m back onto it", Unit.GetName(), (Projected - Feet).Length());
             Unit.SetActorLocation(Projected + FVector{0.0f, 0.0f, HalfHeight});
             Feet = Projected;
             Path = Navigation->FindPath(Feet, AdjustedGoal);
@@ -87,7 +87,7 @@ namespace TowerDefense {
         if (Path.mStatus == Engine::ENavigationPathStatus::Partial && !Path.mPoints.empty()) {
             AdjustedGoal = Path.mPoints.back();
             Adjusted = true;
-            UE_LOG(LogTemp, Log, "[Path] {}: partial path, going to its end ({:.1f}, {:.1f}), {:.1f}m short of the goal", Unit.GetName(), AdjustedGoal.x, AdjustedGoal.y,
+            UE_LOG(LogTemp, Verbose, "[Path] {}: partial path, going to its end ({:.1f}, {:.1f}), {:.1f}m short of the goal", Unit.GetName(), AdjustedGoal.x, AdjustedGoal.y,
                 (Goal - AdjustedGoal).Length());
         }
 
