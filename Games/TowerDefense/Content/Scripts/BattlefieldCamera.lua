@@ -1,6 +1,6 @@
--- 초점 거리 26m에서 초당 28m. 맵에 배치한 카메라의 방향과 렌즈를 따른다.
+-- 초점 거리 26m에서 초당 36m. 맵에 배치한 카메라의 방향과 렌즈를 따른다.
 local openingDistance = 26
-local panRate, zoomStep, minDistance = 28 / openingDistance, 2.5, 12
+local panRate, zoomStep, minDistance = 36 / openingDistance, 2.5, 12
 local keepZoom
 local zoomTarget, zoomPoint, zoomRay
 local zoomRate = 22 -- 약 0.18초에 남은 거리의 98%를 이동한다.
