@@ -318,14 +318,14 @@ namespace TowerDefense {
         }
     }
 
-    void ATDBattlefieldHUD::DrawSettingsPreview(Engine::FWidgetDrawList& list, const FVector2& size) const {
+    void ATDBattlefieldHUD::DrawSettingsPreview(Engine::FWidgetDrawList& list, const FVector2& size, float battleRatio) const {
         if (mMenu != EMenu::Display)
             return;
         const auto* panel = Child(mMenuPanel.Get(), "MenuPanel");
         if (!panel)
             return;
         const auto rect = panel->ComputeRect({0, 0, size.x, size.y});
-        const float scale = mDraft.HUD / 100.f;
+        const float scale = mDraft.HUD / 100.f * battleRatio;
         const Engine::FWidgetRect preview{rect.mX + 36.f, rect.mY + 250.f, 452.f, 84.f};
         const float x = preview.mX + (preview.mWidth - 344.f * scale) * .5f;
         const float y = preview.mY + (preview.mHeight - 52.f * scale) * .5f;

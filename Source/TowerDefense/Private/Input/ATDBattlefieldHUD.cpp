@@ -156,7 +156,14 @@ namespace TowerDefense {
         if (Size.x <= 0 || Size.y <= 0) {
             return 1.0f;
         }
-        return std::min(Size.x / 1280.0f, Size.y / 720.0f) * (IsGameMenuOpen() ? 1.f : mPreferences.HUD / 100.f);
+        const float MenuScale{std::min(Size.x / 1280.0f, Size.y / 720.0f)};
+        return IsGameMenuOpen() ? MenuScale : GetBattleScale(MenuScale) * mPreferences.HUD / 100.f;
+    }
+
+    float ATDBattlefieldHUD::GetBattleScale(float MenuScale) {
+        // 화면이 커져도 하단 콘솔이 전장을 덜 가리도록 720p 크기를 지키다가, 화면 대비 75%부터 함께 커집니다.
+        // 예: 720p 1 → 1, 1080p 1.5 → 1.125, 1440p 2 → 1.5. 콘솔 높이는 화면의 31%에서 24%로 줄어듭니다.
+        return std::max(std::min(MenuScale, 1.f), MenuScale * .75f);
     }
 
     void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View) const {
@@ -169,7 +176,7 @@ namespace TowerDefense {
         const auto First{OutDrawList.GetCommands().size()};
         Engine::AGameHUD::CollectHUDDrawCommands(OutDrawList, LayoutSize, View);
         if (IsGameMenuOpen()) {
-            DrawSettingsPreview(OutDrawList, LayoutSize);
+            DrawSettingsPreview(OutDrawList, LayoutSize, GetBattleScale(Scale) / Scale);
             if (mMenu == EMenu::Result) DrawCombatRecords(OutDrawList, LayoutSize);
             if (mMenu == EMenu::Leaderboard) DrawLeaderboard(OutDrawList, LayoutSize);
             OutDrawList.ScaleCommandsFrom(First, Scale);
@@ -1715,7 +1722,7 @@ namespace TowerDefense {
         if (Key == 10) {
             const auto* mode = ATDGameMode::Get(this);
             if (mode && GetWorld()->GetTimeSeconds() - mode->GetLastBaseHitTime() < 4.f)
-                return {frame.mX, frame.mY - 32.f, frame.mWidth, 28};
+                return {frame.mX, frame.mY - 64.f, frame.mWidth, 28}; // 지도 바로 위 줄은 아군 전체·본진 버튼이 씁니다.
             return {};
         }
         if (!mGroupSizes[Key]) return {};

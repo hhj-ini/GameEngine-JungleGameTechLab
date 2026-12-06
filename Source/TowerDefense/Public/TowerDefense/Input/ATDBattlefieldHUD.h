@@ -149,8 +149,9 @@ namespace TowerDefense {
         bool mLeaderboardSkipped{};     // 개발자 모드를 켠 판이라 기록하지 않았습니다.
         bool mLeaderboardSaveFailed{};
         void SubmitMatchRecord(bool Victory);
-        void DrawSettingsPreview(Engine::FWidgetDrawList& List, const FVector2& Size) const;
+        void DrawSettingsPreview(Engine::FWidgetDrawList& List, const FVector2& Size, float BattleRatio) const;
         float GetHUDScale(const FVector2& Size) const;
+        static float GetBattleScale(float MenuScale);
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mCameraSpeed{1.0f};
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
