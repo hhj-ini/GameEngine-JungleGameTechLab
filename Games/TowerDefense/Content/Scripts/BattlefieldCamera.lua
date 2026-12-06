@@ -1,8 +1,10 @@
 -- 초점 거리 26m에서 초당 28m. 맵에 배치한 카메라의 방향과 렌즈를 따른다.
-local panRate, zoomStep, minDistance = 28 / 26, 2.5, 12
+local openingDistance = 26
+local panRate, zoomStep, minDistance = 28 / openingDistance, 2.5, 12
+local keepZoom
 -- 렌더러의 단정도 역투영 오차(먼 평면 10km)를 경계 안쪽으로 흡수한다.
 local boundaryMargin = 0.1
-local focusX, focusY, focusZ, targetZ, distance = 0, 0, nil, nil, 26
+local focusX, focusY, focusZ, targetZ, distance = 0, 0, nil, nil, openingDistance
 local aimX, aimY, requestedDistance = 0, 0, distance
 local lens, rotation, forward, right, up, headingX, headingY
 local preferredFocal, appliedFocal, projection
@@ -138,6 +140,36 @@ local function homeFits(fit, cx, cy, z, d)
     return true
 end
 
+-- 화면비가 바뀌어도 현재 전선이나 확대 상태가 본진의 최대 거리를 정하지 않게 한다.
+local function openingLimit(map, fit)
+    if not home then return openingDistance end
+    if fit.homeDistance then return fit.homeDistance end
+    local z = map.heightAt(home.x, home.y)
+    local limit = math.min(openingDistance, (fit.maxHeight - (z - map.floorZ)) / -forward.z)
+    local function fits(d)
+        local cx, cy = constrainedFocus(map, fit, home.x, home.y, z, d)
+        return homeFits(fit, cx, cy, z, d)
+    end
+    -- 가까워도 지붕이 잘릴 수 있어 먼 쪽부터 유효 구간을 찾는다.
+    local blocked = limit
+    for i = 0, 32 do
+        local d = limit - (limit - minDistance) * i / 32
+        if fits(d) then
+            if i > 0 then
+                for _ = 1, 16 do
+                    local mid = (d + blocked) / 2
+                    if fits(mid) then d = mid else blocked = mid end
+                end
+            end
+            limit = d
+            break
+        end
+        blocked = d
+    end
+    fit.homeDistance = limit
+    return limit
+end
+
 local function applyView(map, x, y, z, zoom, frameTarget)
     local fit = updateProjection(map, z)
     if not fit then return end
@@ -146,11 +178,17 @@ local function applyView(map, x, y, z, zoom, frameTarget)
     aimX, aimY = x, y
     local maxZoom = (fit.maxHeight - (z - map.floorZ)) / -forward.z
     -- 좁은 전장의 모서리는 일반 줌 하한에서도 본진이 화면 끝에 걸릴 수 있다.
-    local closest = homeAnchorX and 8 or math.min(minDistance, distance)
-    maxZoom = math.min(map.maxDistance or 40, maxZoom)
-    local nextDistance = clamp(zoom, closest, maxZoom)
-    requestedDistance = nextDistance
-    if frameTarget or homeAnchorX or map.hasTerrainMargin then
+    local closest = keepZoom and minDistance or (homeAnchorX and 8 or math.min(minDistance, distance))
+    local limit = keepZoom and openingDistance or (map.maxDistance or 40)
+    requestedDistance = clamp(zoom, closest, limit)
+    maxZoom = math.min(limit, maxZoom)
+    local nextDistance = math.min(requestedDistance, maxZoom)
+    if keepZoom then
+        nextDistance = math.min(nextDistance, openingLimit(map, fit))
+    else
+        requestedDistance = nextDistance
+    end
+    if not keepZoom and (frameTarget or homeAnchorX or map.hasTerrainMargin) then
         local function targetFits(d)
             local cx, cy = constrainedFocus(map, fit, x, y, z, d)
             if homeAnchorX and not homeFits(fit, cx, cy, z, d) then return false end
@@ -225,6 +263,7 @@ local function groundUnderPointer()
 end
 
 function BeginPlay()
+    keepZoom = World.GetScenePath() == "Maps/MapGame.masset"
     lens = Actor:GetComponentByClass("UCameraComponent")
     if not lens then return end
     local pose = Actor:GetActorTransform()
@@ -251,20 +290,20 @@ function BeginPlay()
     World.CenterBattlefieldCamera = function(x, y, zoom)
         homeAnchorX, homeAnchorY = nil, nil
         -- 미니맵에서 본진 바로 주변을 짚으면 현재 배율에서 성이 잘리는 경우만 당긴다.
-        if not zoom and home and (x - home.x)^2 + (y - home.y)^2 <= minDistance^2 then
+        if not keepZoom and not zoom and home and (x - home.x)^2 + (y - home.y)^2 <= minDistance^2 then
             homeAnchorX, homeAnchorY = x, y
         end
         center(x, y, zoom)
     end
     World.FocusBattlefieldTarget = function(x, y)
         homeAnchorX, homeAnchorY = nil, nil
-        if home and x == home.x and y == home.y then homeAnchorX, homeAnchorY = x, y end
-        center(x, y, distance, true)
+        if not keepZoom and home and x == home.x and y == home.y then homeAnchorX, homeAnchorY = x, y end
+        center(x, y, keepZoom and requestedDistance or distance, true)
     end
     World.FocusBattlefieldBase = function(actor)
         if not home or home.id ~= actor.UUID then home = readHome(actor) end
         homeAnchorX, homeAnchorY = home.x, home.y
-        center(home.x, home.y, 26, true)
+        center(home.x, home.y, openingDistance, true)
     end
     local map = World.BattlefieldMap
     if map then World.CenterBattlefieldCamera((map.min.x + map.max.x) / 2, (map.min.y + map.max.y) / 2) end
@@ -325,7 +364,9 @@ function Tick(dt)
     local wheel = Input.GetMouseWheel()
     if x ~= 0 or y ~= 0 then
         homeAnchorX, homeAnchorY = nil, nil
-    elseif wheel < 0 and home and not homeAnchorX and projection
+    elseif keepZoom and wheel > 0 then
+        homeAnchorX, homeAnchorY = nil, nil
+    elseif not keepZoom and wheel < 0 and home and not homeAnchorX and projection
         and (focusX - home.x)^2 + (focusY - home.y)^2 <= distance^2
         and homeFits(projection, focusX, focusY, focusZ, distance) then
         homeAnchorX, homeAnchorY = focusX, focusY
