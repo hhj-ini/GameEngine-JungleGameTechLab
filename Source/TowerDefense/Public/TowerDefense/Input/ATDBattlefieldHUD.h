@@ -62,6 +62,9 @@ namespace TowerDefense {
     private:
         enum class EMenu { Battle, Title, Intro, Pause, Help, Settings, Display, Sound, Controls, Credits, Result, Retry, Leave, DisplayConfirm, Leaderboard };
         enum class EMenuAction { None, Start, Continue, Resume, Help, Settings, Display, Sound, Controls, Credits, Back, Retry, Leave, ConfirmRetry, ConfirmLeave, Apply, Defaults, HUDSize, Speed, Edge, Zoom, Music, Effects, Keys, Motion, WindowMode, ConfirmDisplay, Leaderboard };
+        /** HUD SIZE 100%가 실제로 그리는 배율입니다. 예전 85% 크기를 100% 기준으로 삼습니다. */
+        static constexpr float HUDBaseScale{0.85f};
+        static float ToHUDScale(int Percent) { return Percent / 100.f * HUDBaseScale; }
         struct FPreferences {
             int HUD{100}, Speed{100}, Zoom{100}, Music{70}, Effects{80};
             bool Edge{true}, Keys{true}, Motion{true}, Borderless{};
