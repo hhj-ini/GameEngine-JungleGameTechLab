@@ -302,6 +302,15 @@ namespace Editor {
          * @pre 현재 ImGui 메뉴 또는 팝업 안에서 호출해야 합니다.
          */
         bool IconMenuItem(const char* Label, EIcon Icon, bool Selected, bool Enabled = true);
+
+        /**
+         * @brief 메인 창 클라이언트 포인터 좌표를 현재 ImGui 뷰포트 기준 좌표로 변환합니다.
+         * @param[in] ClientPosition 메인 창 기준 마우스 클라이언트 좌표입니다.
+         * @param[in] Focused 메인 창이 포커스를 가지고 있는지 여부입니다.
+         * @param[in] Captured 마우스 캡처 중인지 여부입니다.
+         * @return ViewportsEnable이 켜져 있으면 스크린 좌표, 꺼져 있으면 클라이언트 좌표를 반환합니다.
+         */
+        ImVec2 ResolveViewportMousePosition(const ImVec2& ClientPosition, bool Focused, bool Captured);
     }
 
 }

@@ -19,6 +19,7 @@
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
 #include "Core/Math/FBox.h"
+#include "Core/Stats.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/FProperty.h"
 #include "CoreUObject/Reflection/UClass.h"
@@ -54,6 +55,50 @@
 namespace TowerDefense {
 
     namespace {
+        /**
+         * @brief 살아 있는(BeginPlay를 마치고 EndPlay 전인) 비템플릿 유닛 목록입니다.
+         * @details 밀어내기·비켜 주기·충돌 예측이 예전에는 유닛마다 레벨의 모든 액터를 훑으며 Cast했습니다(유닛 수 × 액터 수).
+         *          이제 유닛끼리만 훑습니다. 월드가 여러 개(에디터·PIE)일 수 있어 쓰는 쪽이 같은 월드인지 거릅니다.
+         */
+        Core::TArray<ATDUnit*> gActiveUnits{};
+
+        void RegisterActiveUnit(ATDUnit* Unit) {
+            if (std::find(gActiveUnits.begin(), gActiveUnits.end(), Unit) == gActiveUnits.end()) {
+                gActiveUnits.push_back(Unit);
+            }
+        }
+
+        void UnregisterActiveUnit(ATDUnit* Unit) {
+            std::erase(gActiveUnits, Unit);
+        }
+
+        /**
+         * @brief 유닛 프레임 비용 측정 항목입니다. 에디터 뷰포트 통계의 "td" 그룹에 나옵니다.
+         * @details 밀리초는 프레임 안에서 모든 유닛이 쓴 시간의 합입니다. NavProbe는 Separation·Yield 안에 포함된 값입니다.
+         */
+        Core::FStat gStatUnitTick{"td", "Unit tick CPU (inclusive)", Core::EStatUnit::Milliseconds};
+        Core::FStat gStatAcquire{"td", "Unit acquire target CPU", Core::EStatUnit::Milliseconds};
+        Core::FStat gStatAvoidance{"td", "Unit avoidance CPU", Core::EStatUnit::Milliseconds};
+        Core::FStat gStatYield{"td", "Unit yield CPU", Core::EStatUnit::Milliseconds};
+        Core::FStat gStatSeparation{"td", "Unit separation CPU", Core::EStatUnit::Milliseconds};
+        Core::FStat gStatNavProbe{"td", "Unit nav probe CPU (in sep/yield)", Core::EStatUnit::Milliseconds};
+        Core::FStat gStatActiveUnits{"td", "Active units", Core::EStatUnit::Count, Core::EStatMode::Gauge};
+
+        /**
+         * @brief ACharacter가 기본으로 붙이는 3인칭 카메라 팔(CameraBoom)을 끕니다. RTS 유닛은 이 카메라를 쓰지 않습니다.
+         * @details 카메라 팔은 충돌 검사가 켜져 있으면 매 프레임 월드 전체에 광선을 쏴 카메라가 벽에 막히는지 봅니다.
+         *          광선 하나가 바닥·본진 메시의 삼각형을 모두 검사해 2.7ms가량 쓰므로, 숨겨 둔 스폰 템플릿도 반드시 꺼야 합니다.
+         *          (Test_Stress의 템플릿 13개가 프레임당 약 33ms를 썼습니다.) 위치 갱신 Tick도 필요 없어 함께 끕니다.
+         */
+        void DisableUnusedCameraBoom(Engine::AActor& Unit) {
+            for (const auto& Component : Unit.GetComponents()) {
+                if (auto* CameraBoom{CoreUObject::Cast<Engine::USpringArmComponent>(Component.get())}) {
+                    CameraBoom->SetDoCollisionTest(false);
+                    CameraBoom->GetPrimaryComponentTick().SetTickEnabled(false);
+                }
+            }
+        }
+
         /**
          * @brief 이동 명령 그룹 번호입니다. 같은 게임 시각(같은 프레임)에 받은 이동 명령은 같은 번호를 받습니다.
          * @details 예: 아군 4명을 골라 우클릭 → Lua가 한 프레임에 4명에게 명령 → 4명 모두 그룹 7. 다음 우클릭 → 그룹 8.
@@ -244,7 +289,10 @@ namespace TowerDefense {
         : mMovementProvider{&TowerDefense::FNavMeshMovementProvider::Get()} {
     }
 
-    TowerDefense::ATDUnit::~ATDUnit() = default;
+    TowerDefense::ATDUnit::~ATDUnit() {
+        // EndPlay 없이 지워지는 경우(월드 정리 등)에도 목록에 남은 주소가 매달리지 않게 합니다.
+        UnregisterActiveUnit(this);
+    }
 
     bool TowerDefense::ATDUnit::InitializeDefaultComponents() {
         if (!Engine::ACharacter::InitializeDefaultComponents()) {
@@ -281,6 +329,7 @@ namespace TowerDefense {
         // 템플릿은 스포너가 값만 본뜨는 원본입니다. 숨기고, 전투 대상 목록에서 빼고, 아무 행동도 하지 않습니다.
         if (mIsSpawnTemplate) {
             SetVisible(false);
+            DisableUnusedCameraBoom(*this);
 
             for (const auto& Component : GetComponents()) {
                 auto* Health{CoreUObject::Cast<TowerDefense::UHealthComponent>(Component.get())};
@@ -292,6 +341,8 @@ namespace TowerDefense {
             }
             return;
         }
+
+        RegisterActiveUnit(this);
 
         RefreshComponents();
         ApplyMeshYawOffset();
@@ -379,6 +430,9 @@ namespace TowerDefense {
         if (mIsSpawnTemplate) {
             return;
         }
+
+        const Core::FScopedStatTimer TickTimer{gStatUnitTick};
+        gStatActiveUnits.Set(static_cast<double>(gActiveUnits.size()));
 
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
         UpdateAttackShake(DeltaTime);
@@ -488,15 +542,18 @@ namespace TowerDefense {
         }
 
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase) {
+            const Core::FScopedStatTimer Timer{gStatAvoidance};
             ApplyAvoidance(DeltaTime);
         }
 
         // 서 있는 유닛은 자기 쪽으로 걸어오는 같은 편에게 길을 비켜 줍니다.
         if (mState == TowerDefense::EUnitState::Idle) {
+            const Core::FScopedStatTimer Timer{gStatYield};
             ApplyYield();
         }
 
         if (mState == TowerDefense::EUnitState::Move || mState == TowerDefense::EUnitState::Chase || mState == TowerDefense::EUnitState::Idle) {
+            const Core::FScopedStatTimer Timer{gStatSeparation};
             ApplySeparation();
         }
     }
@@ -515,10 +572,9 @@ namespace TowerDefense {
         const FVector Self{GetActorLocation()};
         FVector Push{};
 
-        for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
-            const auto* Other{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
-
-            if (Other == nullptr || Other == this || Other->mIsSpawnTemplate || Other->IsPendingDestroy() || Other->mState == TowerDefense::EUnitState::Dead) {
+        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
+                Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
             }
 
@@ -580,6 +636,8 @@ namespace TowerDefense {
     }
 
     bool TowerDefense::ATDUnit::IsNavigableToward(const FVector& Direction) const {
+        const Core::FScopedStatTimer Timer{gStatNavProbe};
+
         // 몸 반지름(0.3m)보다 조금 앞을 봅니다. 그 점이 NavMesh 위면 그쪽으로 밀려도 벽·박스에 닿지 않습니다.
         constexpr float ProbeDistance{0.4f};
         constexpr float MaxProjectionOffset{0.1f};
@@ -640,10 +698,9 @@ namespace TowerDefense {
         FVector Step{};
         const TowerDefense::ATDUnit* YieldTo{};
 
-        for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
-            const auto* Other{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
-
-            if (Other == nullptr || Other == this || Other->mIsSpawnTemplate || Other->IsPendingDestroy() || Other->mState == TowerDefense::EUnitState::Dead) {
+        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
+                Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
             }
 
@@ -728,10 +785,9 @@ namespace TowerDefense {
         const float SelfRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
         float Soonest{-1.0f};
 
-        for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
-            const auto* Other{CoreUObject::Cast<TowerDefense::ATDUnit>(Actor.get())};
-
-            if (Other == nullptr || Other == this || Other->mIsSpawnTemplate || Other->IsPendingDestroy() || Other->mState == TowerDefense::EUnitState::Dead) {
+        for (const TowerDefense::ATDUnit* Other : gActiveUnits) {
+            if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->IsPendingDestroy() ||
+                Other->mState == TowerDefense::EUnitState::Dead) {
                 continue;
             }
 
@@ -897,6 +953,7 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::EndPlay() {
+        UnregisterActiveUnit(this);
         UpdateMoveLoopSound(false);
 
         for (const auto& Component : GetComponents()) {
@@ -997,14 +1054,12 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::RefreshComponents() {
+        // ACharacter가 기본으로 붙이는 3인칭 카메라 팔(CameraBoom)은 매 프레임 월드 전체에 광선을 쏴 카메라가 벽에 막히는지 봅니다.
+        // RTS 유닛은 이 카메라를 쓰지 않는데, 유닛 11명이면 프레임당 광선 11번이 바닥·본진 메시의 삼각형을 모두 검사해 최대 15ms를 썼습니다.
+        DisableUnusedCameraBoom(*this);
+
         // 맵에 배치된 유닛은 저장된 컴포넌트만 갖고, 스폰된 유닛은 나중에 붙은 컴포넌트가 있습니다. 둘 다 여기서 다시 찾습니다.
         for (const auto& Component : GetComponents()) {
-            // ACharacter가 기본으로 붙이는 3인칭 카메라 팔(CameraBoom)은 매 프레임 월드 전체에 광선을 쏴 카메라가 벽에 막히는지 봅니다.
-            // RTS 유닛은 이 카메라를 쓰지 않는데, 유닛 11명이면 프레임당 광선 11번이 바닥·본진 메시의 삼각형을 모두 검사해 최대 15ms를 썼습니다.
-            if (auto* CameraBoom{CoreUObject::Cast<Engine::USpringArmComponent>(Component.get())}) {
-                CameraBoom->SetDoCollisionTest(false);
-            }
-
             if (auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(Component.get())}) {
                 mPathFollowing = PathFollowing;
             }
@@ -1885,6 +1940,7 @@ namespace TowerDefense {
 
     bool TowerDefense::ATDUnit::TryAcquireTarget() {
         if (!UsesBasicAttack()) return false;
+        const Core::FScopedStatTimer Timer{gStatAcquire};
         const TowerDefense::UHealthComponent* Health{mHealth.Get()};
 
         if (Health == nullptr || mAttack.Get() == nullptr || mMovementProvider == nullptr) {

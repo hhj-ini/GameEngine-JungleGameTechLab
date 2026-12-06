@@ -17,6 +17,9 @@ namespace Engine {
         Core::FStat WorldTick{"world", "World tick CPU (inclusive)", Core::EStatUnit::Milliseconds};
         Core::FStat RenderUpdates{"world", "Render updates CPU", Core::EStatUnit::Milliseconds};
         Core::FStat Raycast{"world", "Raycast CPU", Core::EStatUnit::Milliseconds};
+        Core::FStat TickQueue{"world", "Tick queue build CPU", Core::EStatUnit::Milliseconds};
+        Core::FStat TickGroups{"world", "Tick groups run CPU (inclusive)", Core::EStatUnit::Milliseconds};
+        Core::FStat SkeletalAnimation{"world", "Skeletal animation CPU (inclusive)", Core::EStatUnit::Milliseconds};
         Core::FStat ActorTicks{"game", "Actor ticks"};
         Core::FStat ComponentTicks{"game", "Component ticks"};
         Core::FStat WorldTicks{"game", "World ticks"};

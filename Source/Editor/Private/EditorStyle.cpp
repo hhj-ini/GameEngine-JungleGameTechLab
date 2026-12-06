@@ -977,4 +977,26 @@ namespace Editor {
         return Pressed;
     }
 
+    ImVec2 Editor::EditorStyle::ResolveViewportMousePosition(const ImVec2& ClientPosition, bool Focused, bool Captured) {
+        if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) {
+            return ClientPosition;
+        }
+
+        if (!Captured || !Focused) {
+            const ImVec2 Mouse{ImGui::GetMousePos()};
+
+            if (ImGui::IsMousePosValid(&Mouse)) {
+                return Mouse;
+            }
+        }
+
+        if (Focused || Captured) {
+            const ImVec2 WindowOrigin{ImGui::GetMainViewport()->Pos};
+
+            return {WindowOrigin.x + ClientPosition.x, WindowOrigin.y + ClientPosition.y};
+        }
+
+        return {-1.0e8f, -1.0e8f};
+    }
+
 }
