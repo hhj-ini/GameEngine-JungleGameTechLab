@@ -711,6 +711,18 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Trident")
         float mTridentStabTilt{0.0f};
 
+        /** 무기 모양입니다. 비우면 두 갈래 창, "Guitar"면 일렉 기타(목을 쥐고 휘두름). */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mWeaponShape{};
+
+        /** 무기 금속 부품(브리지·픽업·노브) 재질입니다. 비우면 본체 재질. 예: Materials/GuitarMetal.masset. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mWeaponAccentMaterial{};
+
+        /** 0보다 크면 찌르기 대신 오른쪽에서 앞을 지나 왼쪽으로 쓸어 휘두르는 각도(도)입니다. 예: 160. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mWeaponSwing{0.0f};
+
         /** 탈것 스켈레탈 메시입니다. 비우면 걸어 다닙니다. 예: 히토리 → 말(FarmHorseRig). */
         UPROPERTY(Edit, Serialize, Category = "Mount")
         Core::FString mMountMesh{};

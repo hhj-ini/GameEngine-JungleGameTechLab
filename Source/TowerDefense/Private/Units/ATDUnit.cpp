@@ -51,6 +51,7 @@
 #include "Engine/UWorld.h"
 
 #include <algorithm>
+#include <span>
 #include <cmath>
 
 #include "Engine/Component/USkeletalMeshComponent.h"
@@ -398,6 +399,10 @@ namespace TowerDefense {
         mSkillCooldownRemaining = std::max(mSkillCooldownRemaining - DeltaTime, 0.0f);
         UpdateAttackShake(DeltaTime);
         UpdateLashArm(DeltaTime);
+        // 무기 조각은 일반 틱에서 만듭니다. 프레임 끝(PostUpdateWork)에 만든 액터는 화면에 그려지지 않았습니다. 위치는 LateTick이 맞춥니다.
+        if (!mTridentBuilt && !mTridentBone.empty()) {
+            UpdateTrident(0.0f);
+        }
 
         // 돌진: 정한 속도로 남은 시간만큼 곧게 밀고 나갑니다. 높이는 그대로 둡니다. 예: 5m를 0.4초 → 초당 12.5m.
         if (mChargeRemaining > 0.0f && mState != EUnitState::Dead) {
@@ -1187,6 +1192,9 @@ namespace TowerDefense {
         mTridentScale = Template.mTridentScale;
         mTridentStabReach = Template.mTridentStabReach;
         mTridentStabTilt = Template.mTridentStabTilt;
+        mWeaponShape = Template.mWeaponShape;
+        mWeaponAccentMaterial = Template.mWeaponAccentMaterial;
+        mWeaponSwing = Template.mWeaponSwing;
         mMountMesh = Template.mMountMesh;
         mMountIdleAnimation = Template.mMountIdleAnimation;
         mMountRunAnimation = Template.mMountRunAnimation;
@@ -2007,7 +2015,7 @@ namespace TowerDefense {
     namespace {
         // 두 갈래 창 조각: 손잡이 기준 (창끝 방향, 옆, 위) 가운데와 크기(m). 창을 앞으로 눕혀 들고, 갈래 두 개는 위아래로 벌어져
         // 앞쪽에서 안으로 살짝 휩니다(계단식). 예: 자루 −0.40 ~ 0.60, 갈래 끝 x 1.02.
-        struct FTridentPiece { FVector Center; FVector Size; };
+        struct FTridentPiece { FVector Center; FVector Size; bool Accent{false}; };
         const FTridentPiece TridentPieces[]{
             {{0.10f, 0, 0}, {1.00f, 0.04f, 0.04f}},      // 자루
             {{-0.42f, 0, 0}, {0.05f, 0.06f, 0.06f}},     // 자루 끝 마개
@@ -2020,6 +2028,24 @@ namespace TowerDefense {
             {{1.03f, 0, -0.08f}, {0.04f, 0.035f, 0.06f}},
             {{0.72f, 0, 0.11f}, {0.03f, 0.03f, 0.04f}}, {{0.82f, 0, 0.12f}, {0.03f, 0.03f, 0.04f}}, {{0.92f, 0, 0.11f}, {0.03f, 0.03f, 0.04f}},    // 위 갈래 안쪽 톱니
             {{0.72f, 0, -0.11f}, {0.03f, 0.03f, 0.04f}}, {{0.82f, 0, -0.12f}, {0.03f, 0.03f, 0.04f}}, {{0.92f, 0, -0.11f}, {0.03f, 0.03f, 0.04f}}, // 아래 갈래 안쪽 톱니
+        };
+
+        // 일렉 기타 조각: 손잡이 기준 (몸통 방향, 폭, 두께). 손에는 헤드를 쥐고 몸통이 멀리 갑니다(곤봉처럼).
+        // 머리 → 목 → 몸통(뿔 두 개, 아래 둥근 곳) → 금속 부품. 예: 헤드 −0.06 ~ 0.10, 몸통 0.58 ~ 1.13. 크기 배율 1이면 전체 약 1.2m.
+        const FTridentPiece GuitarPieces[]{
+            {{-0.02f, 0, 0}, {0.16f, 0.07f, 0.025f}},          // 머리(헤드)
+            {{-0.02f, 0.045f, 0.0f}, {0.12f, 0.02f, 0.035f}, true}, // 줄감개 줄
+            {{0.35f, 0, 0}, {0.60f, 0.05f, 0.03f}},            // 목
+            {{0.71f, 0, 0}, {0.16f, 0.26f, 0.07f}},            // 몸통 위쪽
+            {{0.92f, 0, 0}, {0.30f, 0.36f, 0.07f}},            // 몸통 가운데
+            {{1.10f, 0, 0}, {0.07f, 0.28f, 0.07f}},            // 몸통 아래 둥근 끝
+            {{0.61f, 0.12f, 0}, {0.16f, 0.07f, 0.07f}},        // 위 뿔
+            {{0.65f, -0.12f, 0}, {0.09f, 0.07f, 0.07f}},       // 아래 뿔
+            {{0.76f, 0, 0.04f}, {0.03f, 0.09f, 0.012f}, true}, // 픽업 1
+            {{0.86f, 0, 0.04f}, {0.03f, 0.09f, 0.012f}, true}, // 픽업 2
+            {{0.99f, 0, 0.04f}, {0.05f, 0.13f, 0.015f}, true}, // 브리지
+            {{1.03f, -0.13f, 0.04f}, {0.03f, 0.03f, 0.02f}, true}, // 노브
+            {{0.53f, 0, 0.02f}, {0.95f, 0.012f, 0.006f}, true}, // 줄
         };
     }
 
@@ -2098,6 +2124,42 @@ namespace TowerDefense {
                 }
             }
             return Top;
+        }
+
+        // 뼈에 절반 넘게 붙은 정점 중 뼈 시작점(어깨)에서 가장 먼 10%의 평균 = 팔 끝(손)의 지금 월드 위치. 못 구하면 false.
+        // 예: 히토리 Arm_R 시작점은 어깨(목 높이)라, 거기에 쥐여 주면 기타가 목에 매달려 보였습니다.
+        bool GetBoneTip(Engine::USkeletalMeshComponent* Mesh, const Core::FString& BoneName, FVector& OutTip) {
+            const Int32 BoneIndex{static_cast<Int32>(Mesh->GetBoneIndex(BoneName))};
+            const Asset::USkeletalMesh* MeshAsset{Mesh->GetSkeletalMesh()};
+            const Asset::USkeleton* Skeleton{Mesh->GetSkeleton()};
+            FTransform Bone{};
+            if (MeshAsset == nullptr || Skeleton == nullptr || BoneIndex < 0 || BoneIndex >= static_cast<Int32>(Skeleton->GetInverseBindPoses().size())
+                || !Mesh->GetBoneWorldTransform(BoneIndex, Bone)) {
+                return false;
+            }
+            const FMatrix BoneWorld{Bone.ToMatrix()};
+            const FMatrix& InverseBind{Skeleton->GetInverseBindPoses()[BoneIndex]};
+            const auto& Positions{MeshAsset->GetMeshData().GetPositions()};
+            const auto& Weights{MeshAsset->GetSkinWeights()};
+            std::vector<FVector> Points{};
+            for (size_t Vertex{}; Vertex < Positions.size() && Vertex < Weights.size(); ++Vertex) {
+                for (size_t Slot{}; Slot < Asset::FMeshImportSkinWeight::MaxInfluences; ++Slot) {
+                    FTransform World{};
+                    if (static_cast<Int32>(Weights[Vertex].GetBoneIndices()[Slot]) == BoneIndex && Weights[Vertex].GetWeights()[Slot] > 0.5f
+                        && (FTransform{InverseBind.TransformPosition(Positions[Vertex]), FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneWorld).TryGetTransform(World)) {
+                        Points.push_back(World.mLocation);
+                    }
+                }
+            }
+            if (Points.empty()) {
+                return false;
+            }
+            const FVector Origin{Bone.mLocation};
+            std::sort(Points.begin(), Points.end(), [&Origin](const FVector& A, const FVector& B) { return (A - Origin).LengthSquared() > (B - Origin).LengthSquared(); });
+            const size_t Count{std::max<size_t>(1, Points.size() / 10)};
+            OutTip = FVector{};
+            for (size_t Index{}; Index < Count; ++Index) OutTip = OutTip + Points[Index] / static_cast<float>(Count);
+            return true;
         }
     }
 
@@ -2206,20 +2268,34 @@ namespace TowerDefense {
             // 손잡이는 두 팔 사이 가운데에서 몸 반지름만큼 앞(배 앞)입니다. 예: 팔 (−0.2,0,0.3)·(0.2,0,0.3) → 가운데 (0,0,0.3), 앞 0.2 → (0.2,0,0.3).
             // 창은 팔뼈가 아니라 몸뼈(mTridentBone, 예: pelvis)에 붙입니다. 치이카와 팔은 짧고 걸을 때 크게 흔들려서, 팔뼈에 붙이면
             // 창이 몸에서 떨어졌다 붙었다 했습니다. 몸뼈에 붙이면 몸과 한 덩어리로 움직입니다.
+            // 뼈 이름은 캐릭터마다 대소문자가 다릅니다(치이카와 arm_R, 히토리 Arm_R).
+            const auto FindBone{[Mesh](const char* Lower, const char* Upper, FTransform& Out) {
+                return Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex(Lower), Out) || Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex(Upper), Out);
+            }};
+            const bool Guitar{mWeaponShape == "Guitar"};
             FTransform ArmL{}, ArmR{};
             FVector Grip{Bone.mLocation};
-            if (Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex("arm_L"), ArmL) && Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex("arm_R"), ArmR)) {
+            const bool HasArms{FindBone("arm_L", "Arm_L", ArmL) && FindBone("arm_R", "Arm_R", ArmR)};
+            FVector Hand{};
+            if (Guitar && (GetBoneTip(Mesh, "Arm_R", Hand) || GetBoneTip(Mesh, "arm_R", Hand))) {
+                // 기타는 오른손(팔 끝)으로 헤드를 쥡니다.
+                Grip = Hand;
+            } else if (HasArms && Guitar) {
+                Grip = ArmR.mLocation;
+            } else if (HasArms) {
                 Grip = (ArmL.mLocation + ArmR.mLocation) * 0.5f + Forward * ((ArmL.mLocation - ArmR.mLocation).Length() * 0.5f);
             }
             Grip = Grip + Forward * mTridentOffset.x + Right * mTridentOffset.y + Up * mTridentOffset.z;
-            UE_LOG(LogTemp, Log, "[Trident] {}: grip ({:.2f},{:.2f},{:.2f}) on {}", GetName(), Grip.x, Grip.y, Grip.z, mTridentBone);
+            UE_LOG(LogTemp, Log, "[Trident] {}: grip ({:.2f},{:.2f},{:.2f}) shoulder z {:.2f} on {}", GetName(), Grip.x, Grip.y, Grip.z, ArmR.mLocation.z, mTridentBone);
             mTridentGripLocal = FTransform{Grip, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneInverse;
 
-            // 창끝은 앞에서 오른쪽으로 20도 돌린 방향(그림처럼 몸 앞을 비스듬히 가로지름).
-            const FVector Along{(Forward * 0.94f + Right * 0.34f).Normalized()};
+            // 창은 그림처럼 몸 앞을 가로질러 왼쪽 앞(앞에서 60도)을 향합니다. 앞으로만 뻗으면 위에서 보는 카메라에서 둥근 몸에 가렸습니다.
+            // 기타는 오른쪽 어깨 위로 비스듬히 들어 올린 자세(휘두르기 직전)입니다.
+            const FVector Along{Guitar ? (Forward * 0.2f + Right * 0.9f + Up * 0.4f).Normalized() : (Forward * 0.5f - Right * 0.87f).Normalized()};
             const FQuat SpearRotation{Along.Rotation().Quaternion()};
             const FVector Side{SpearRotation.RightVector()}, SpearUp{SpearRotation.UpVector()};
-            for (const FTridentPiece& Piece : TridentPieces) {
+            const std::span<const FTridentPiece> Pieces{Guitar ? std::span<const FTridentPiece>{GuitarPieces} : std::span<const FTridentPiece>{TridentPieces}};
+            for (const FTridentPiece& Piece : Pieces) {
                 auto* Part{CoreUObject::Cast<Engine::AStaticMeshActor>(World->SpawnActor(Engine::AStaticMeshActor::StaticClass()))};
                 if (Part == nullptr) continue;
                 auto* PartMesh{Part->GetStaticMeshComponent()};
@@ -2227,7 +2303,7 @@ namespace TowerDefense {
                 PartMesh->SetRaycastEnabled(false);
                 PartMesh->SetMeshPath("");
                 PartMesh->SetPrimitiveType(Engine::EPrimitiveType::Cube);
-                PartMesh->SetMaterialPath(mTridentMaterial);
+                PartMesh->SetMaterialPath(Piece.Accent && !mWeaponAccentMaterial.empty() ? mWeaponAccentMaterial : mTridentMaterial);
                 const FVector Center{Grip + (Along * Piece.Center.x + Side * Piece.Center.y + SpearUp * Piece.Center.z) * mTridentScale};
                 mTridentLocal.push_back(FTransform{Center, SpearRotation, Piece.Size * mTridentScale}.ToMatrix() * BoneInverse);
                 mTridentParts.push_back(CoreUObject::MakeObjectRef<Engine::AActor>(Part));
@@ -2247,6 +2323,28 @@ namespace TowerDefense {
             Amount = std::clamp(Amount, 0.0f, 1.0f);
             Amount = Amount * Amount * (3.0f - 2.0f * Amount);   // 부드럽게 시작·끝(smoothstep)
 
+            if (mWeaponSwing > 0.0f) {
+                // 휘두르기: 손잡이를 중심으로 세로축(위) 둘레로 돌립니다. 각도 +는 뒤로 젖힘, −는 앞을 지나 왼쪽으로.
+                // 예: 애니 0.8초, 맞는 때 0.4초 → 0~0.3초 25도 젖힘, 0.3~0.5초 −160도까지 쓸고, 끝까지 제자리로.
+                const auto Smooth{[](float X) { X = std::clamp(X, 0.0f, 1.0f); return X * X * (3.0f - 2.0f * X); }};
+                const float T{std::max(mStabElapsed, 0.0f)}, Hit{mStabHitTime}, SweepStart{std::max(Hit - 0.1f, 0.01f)}, SweepEnd{Hit + 0.1f};
+                const float WindUp{25.0f};
+                float Degrees{};
+                if (mStabElapsed < 0.0f) Degrees = 0.0f;
+                else if (T < SweepStart) Degrees = WindUp * Smooth(T / SweepStart);
+                else if (T < SweepEnd) Degrees = WindUp + (-mWeaponSwing - WindUp) * Smooth((T - SweepStart) / (SweepEnd - SweepStart));
+                else Degrees = -mWeaponSwing * (1.0f - Smooth((T - SweepEnd) / std::max(mStabLength - SweepEnd, 0.01f)));
+                // 부호: −90도 돌렸을 때 오른쪽 벡터가 앞을 향하도록 고릅니다.
+                const float Radians{Degrees * 3.14159265f / 180.0f};
+                FQuat Yaw{Up, Radians};
+                if (FQuat{Up, -1.5707963f}.RotateVector(Right).Dot(Forward) < 0.0f) Yaw = FQuat{Up, -Radians};
+                FTransform GripWorld{};
+                (mTridentGripLocal * BoneWorld).TryGetTransform(GripWorld);
+                const FVector Pivot{GripWorld.mLocation};
+                Stab = FTransform{FVector{0.0f, 0.0f, 0.0f} - Pivot, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
+                     * FTransform{FVector{0.0f, 0.0f, 0.0f}, Yaw, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
+                     * FTransform{Pivot, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix();
+            } else {
             // 손잡이를 중심으로 "위 → 앞" 방향으로 눕힙니다. 축의 부호는 실제로 위 벡터가 앞으로 가는지 확인해 고릅니다.
             const float Radians{mTridentStabTilt * Amount * 3.14159265f / 180.0f};
             FQuat Tilt{Right, Radians};
@@ -2257,6 +2355,7 @@ namespace TowerDefense {
             Stab = FTransform{FVector{0.0f, 0.0f, 0.0f} - Pivot, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
                  * FTransform{FVector{0.0f, 0.0f, 0.0f}, Tilt, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
                  * FTransform{Pivot + Forward * (mTridentStabReach * Amount), FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix();
+            }
         }
 
         // 3) 조각 배치: 몸뼈를 따라간 뒤 찌르기를 얹습니다.
