@@ -32,6 +32,7 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <unordered_map>
 #include <utility>
 
 namespace {
@@ -46,6 +47,8 @@ namespace {
     // 조각표를 따로 두지 않은 타워의 기본 크기입니다. Kenney Castle Kit 몸통 조각(원본 1m)을 폭 1.6m로 키웁니다.
     constexpr float TowerScale{ 3.2f };
     constexpr float PieceFloorHeight{ 1.0f };
+    // 타워가 땅에서 차지하는 기본 칸 크기(m)입니다. 건설 격자 한 칸과 같습니다.
+    constexpr float DefaultFootprintSize{ 2.0f };
     // 안 쓰는 칸을 접어 두는 크기입니다. 0이면 변환이 무효가 될 수 있어 아주 작은 값을 씁니다.
     constexpr float UnusedPieceScale{ 0.001f };
 
@@ -313,6 +316,32 @@ namespace TowerDefense {
         const auto* Tower{ CoreUObject::Cast<TowerDefense::ATDTower>(Instance.get()) };
 
         return Tower != nullptr && Tower->GetLevelLayout(Level, Out);
+    }
+
+    float TowerDefense::ATDTower::GetFootprintSize() const
+    {
+        return DefaultFootprintSize;
+    }
+
+    float TowerDefense::ATDTower::FindClassFootprintSize(const CoreUObject::UClass* TowerClass)
+    {
+        if (TowerClass == nullptr || !TowerClass->IsChildOf(TowerDefense::ATDTower::StaticClass()) || !TowerClass->CanCreate()) {
+            return 0.0f;
+        }
+
+        // 설치 미리보기가 매 프레임 묻기 때문에, 종류마다 임시 인스턴스를 한 번만 만들고 값을 기억합니다.
+        static std::unordered_map<const CoreUObject::UClass*, float> Cache;
+
+        if (const auto Found{ Cache.find(TowerClass) }; Found != Cache.end()) {
+            return Found->second;
+        }
+
+        const std::unique_ptr<CoreUObject::UObject> Instance{ TowerClass->CreateInstance() };
+        const auto* Tower{ CoreUObject::Cast<TowerDefense::ATDTower>(Instance.get()) };
+        const float Size{ Tower != nullptr ? Tower->GetFootprintSize() : 0.0f };
+
+        Cache.emplace(TowerClass, Size);
+        return Size;
     }
 
     void TowerDefense::ATDTower::ApplyLevelVisual() 

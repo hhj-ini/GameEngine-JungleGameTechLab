@@ -21,8 +21,11 @@ namespace {
         { BookMesh, nullptr, nullptr, nullptr },
     } };
 
-    // 다른 타워(2배)보다 더 커 보이게 원래 크기의 3배로 키운 값입니다. 최고 단계 책 폭이 건설 한 칸(2m)을 넘습니다.
+    // 다른 타워(2배)보다 더 커 보이게 원래 크기의 3배로 키운 값입니다.
+    // 예전 10.5배에서 책 폭이 2m 안이었으므로, 31.5배에서는 6m 안에 들어옵니다.
     constexpr std::array<float, 3> BookScales{ 27.0f, 29.25f, 31.5f };
+    // 최고 단계 책이 다 들어가는 바닥 크기(m)입니다. 건설 격자 3 × 3칸입니다.
+    constexpr float BookFootprintSize{ 6.0f };
 
     static_assert(TankLevelPieces.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
     static_assert(BookScales.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");
@@ -40,6 +43,10 @@ namespace TowerDefense {
         // 돌리지 않아야 앞표지가 카메라 쪽(+Y)을 봅니다. 미리보기와 완성된 탑이 이 값을 함께 씁니다.
         Out[0].Yaw = 0.0f;
         return true;
+    }
+
+    float ATDTankTower::GetFootprintSize() const {
+        return BookFootprintSize;
     }
 
     bool ATDTankTower::InitializeDefaultComponents() {

@@ -10,6 +10,7 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/TowerDefenseTech.h"
+#include "TowerDefense/Combat/ATDTower.h"
 #include "TowerDefense/Combat/ATDTowerPreview.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
@@ -415,9 +416,12 @@ namespace TowerDefense {
             return false;
         }
 
-        const FVector Anchor{Cell.x, Cell.y, Cell.z};
+        // 큰 타워(몸빵탑)는 여러 칸을 차지합니다. 칸 수만큼 땅·시야·유닛을 함께 검사하고, 커서 칸이 가운데 오게 놓습니다.
+        const Int32 Footprint{std::max(1, static_cast<Int32>(std::ceil(ATDTower::FindClassFootprintSize(mPlacingTowerClass) / mGridCellSize - 0.01f)))};
+        const float Shift{(Footprint - 1) * 0.5f * mGridCellSize};
+        const FVector Anchor{Cell.x - Shift, Cell.y - Shift, Cell.z};
         FVector Center;
-        if (!ResolveDeployment(Anchor, 1, true, Center, mPlacementReason)) {
+        if (!ResolveDeployment(Anchor, Footprint, true, Center, mPlacementReason)) {
             UpdateTowerPreview(nullptr, false);
             return false;
         }

@@ -239,26 +239,35 @@ namespace TowerDefense {
             Reason = "LOCKED";
         } else if (Cost > mGold) {
             Reason = "NO GOLD";
-        } else if (!CanPlaceTowerAt(Location)) {
+        } else if (!CanPlaceTowerAt(Location, TowerDefense::ATDTower::FindClassFootprintSize(TowerClass))) {
             Reason = "BLOCKED";
         }
 
         return Reason.empty();
     }
 
-    bool ATDGameMode::CanPlaceTowerAt(const FVector& Location) const
+    bool ATDGameMode::CanPlaceTowerAt(const FVector& Location, float FootprintSize) const
     {
         const float SpacingSquared{ mTowerSpacing * mTowerSpacing };
 
         for (const TowerDefense::UHealthComponent* Health : mCombatants) {
-            const Engine::AActor* Owner{ Health != nullptr ? Health->GetOwner() : nullptr };
+            const auto* Tower{ CoreUObject::Cast<TowerDefense::ATDTower>(Health != nullptr ? Health->GetOwner() : nullptr) };
 
             // 전투 대상 중 타워일때만 검증
-            if (CoreUObject::Cast<TowerDefense::ATDTower>(Owner) != nullptr && !Health->IsDead()) {
-                const FVector Delta{Owner->GetActorLocation() - Location};
-                if (Delta.x * Delta.x + Delta.y * Delta.y < SpacingSquared) {
-                    return false;
-                }
+            if (Tower == nullptr || Health->IsDead()) {
+                continue;
+            }
+
+            const FVector Delta{ Tower->GetActorLocation() - Location };
+            if (Delta.x * Delta.x + Delta.y * Delta.y < SpacingSquared) {
+                return false;
+            }
+
+            // 두 타워의 바닥 정사각형이 겹치면 안 됩니다. 몸빵탑처럼 큰 타워가 옆 칸까지 덮는 것을 막습니다.
+            // 맞닿기만 하는 것(건설 칸 두 개가 붙은 경우)은 허용합니다.
+            const float Reach{ (FootprintSize + Tower->GetFootprintSize()) * 0.5f - 0.01f };
+            if (std::abs(Delta.x) < Reach && std::abs(Delta.y) < Reach) {
+                return false;
             }
         }
 
