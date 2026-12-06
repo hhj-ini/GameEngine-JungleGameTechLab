@@ -457,13 +457,33 @@ namespace TowerDefense {
         }
 
         const Int32 Medium{std::clamp(static_cast<Int32>(std::lround(static_cast<float>(Rest) * MediumShare)), 0, Rest)};
+        constexpr Int32 MaxSolPerWave{5};
+        Int32 SolCount{};
+        size_t MediumSkip{};
 
         for (Int32 Index{}; Index < Rest; ++Index) {
             // (i+1)×중급/나머지의 정수 부분이 i×중급/나머지보다 커질 때마다 중급을 한 마리 넣습니다. 예: 10자리 중급 3 → 4, 7, 10번째가 중급.
             const bool PlaceMedium{((Index + 1) * Medium) / Rest > (Index * Medium) / Rest};
 
             if (PlaceMedium) {
-                Plan.mNames.push_back(mMediumTemplateNames[static_cast<size_t>(mMediumCursor + Plan.mMediumUsed) % mMediumTemplateNames.size()]);
+                Core::FString Chosen{mMediumTemplateNames[static_cast<size_t>(mMediumCursor + Plan.mMediumUsed + MediumSkip) % mMediumTemplateNames.size()]};
+
+                if (Chosen == "Enemy Sol" && SolCount >= MaxSolPerWave) {
+                    for (size_t Attempt{1}; Attempt < mMediumTemplateNames.size(); ++Attempt) {
+                        const Core::FString& Candidate{mMediumTemplateNames[static_cast<size_t>(mMediumCursor + Plan.mMediumUsed + MediumSkip + Attempt) % mMediumTemplateNames.size()]};
+                        if (Candidate != "Enemy Sol") {
+                            MediumSkip += Attempt;
+                            Chosen = Candidate;
+                            break;
+                        }
+                    }
+                }
+
+                if (Chosen == "Enemy Sol") {
+                    ++SolCount;
+                }
+
+                Plan.mNames.push_back(std::move(Chosen));
                 ++Plan.mMediumUsed;
             } else {
                 Plan.mNames.push_back(mWeakTemplateNames[static_cast<size_t>(mWeakCursor + Plan.mWeakUsed) % mWeakTemplateNames.size()]);

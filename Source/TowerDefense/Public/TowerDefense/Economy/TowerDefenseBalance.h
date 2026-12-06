@@ -2,7 +2,9 @@
 
 #include "Core/Types.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 namespace TowerDefense::Balance 
@@ -25,6 +27,16 @@ namespace TowerDefense::Balance
 
     // 적 처치 시 기본 현상금(Bounty)에 곱하는 골드 배율입니다. 각 유닛의 Bounty 값 자체가 최종 처치 골드입니다.
     inline constexpr float KillGoldMultiplier{ 1.0f };
+
+    // 웨이브가 진행될 때마다 아군 유닛 생산 시간을 20%씩 줄입니다(× 0.8^(Wave - 1)).
+    inline constexpr float BuildTimeScalePerWave{ 0.8f };
+    inline constexpr float MinUnitBuildTime{ 0.25f };
+
+    inline float ScaleUnitBuildTime(float BaseBuildTime, Int32 WaveIndex)
+    {
+        const Int32 Steps{ WaveIndex > 1 ? WaveIndex - 1 : 0 };
+        return std::max(MinUnitBuildTime, BaseBuildTime * std::pow(BuildTimeScalePerWave, static_cast<float>(Steps)));
+    }
 
     inline constexpr Int32 TowerBuildCost{ 100 };
 
