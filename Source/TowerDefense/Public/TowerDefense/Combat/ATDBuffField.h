@@ -12,8 +12,8 @@
 namespace TowerDefense {
 
     /**
-     * @brief 반투명 주황 원판(Materials/BuffOrange.masset)과 불씨가 솟는 파티클(Particles/PS_BuffField.masset)입니다. (소유: C)
-     * @details 버프는 버프탑이 겁니다. 따로 액터로 두는 이유는 ATDPoolField와 같습니다.
+     * @brief 바닥에 투영되어 주인을 따라다니는 버프 범위 데칼(Textures/Effects/BuffFieldDecal.png) 액터입니다. (소유: C)
+     * @details 버프는 버프탑 또는 오라 유닛(Sol 등)이 겁니다. 따로 액터로 두는 이유는 ATDPoolField와 같습니다.
      */
     UCLASS()
     class ATDBuffField : public TowerDefense::ATDPoolField {
@@ -24,10 +24,8 @@ namespace TowerDefense {
         ~ATDBuffField() override;
 
     protected:
-        const char* GetDiscMaterialPath() const override;
+        const char* GetDecalTexturePath() const override;
         const char* GetMistParticlePath() const override;
-        float GetMistAuthoredRadius() const override;
-        bool ScaleMistUniformly() const override;
     };
 
 }

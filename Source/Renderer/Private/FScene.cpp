@@ -69,6 +69,18 @@ namespace Renderer {
         return mHeightFogs;
     }
 
+    void Renderer::FScene::SetFogOfWar(const Engine::FFogOfWarSceneProxy& Proxy) {
+        mFogOfWar = Proxy;
+    }
+
+    void Renderer::FScene::ClearFogOfWar() {
+        mFogOfWar.reset();
+    }
+
+    const Engine::FFogOfWarSceneProxy* Renderer::FScene::GetFogOfWar() const {
+        return mFogOfWar.has_value() ? &*mFogOfWar : nullptr;
+    }
+
     void Renderer::FScene::AddSkyAtmosphere(const Engine::FSkyAtmosphereSceneProxy& Proxy) {
         const auto Existing{std::find_if(mSkyAtmospheres.begin(), mSkyAtmospheres.end(), [&Proxy](const Engine::FSkyAtmosphereSceneProxy& Atmosphere) {
             return Atmosphere.mId == Proxy.mId;
