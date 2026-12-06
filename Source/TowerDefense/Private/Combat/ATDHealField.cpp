@@ -12,8 +12,8 @@ namespace TowerDefense {
 
     ATDHealField::~ATDHealField() = default;
 
-    const char* ATDHealField::GetDiscMaterialPath() const {
-        return "Materials/HealGreen.masset";
+    const char* ATDHealField::GetDecalTexturePath() const {
+        return "Textures/Effects/HealFieldDecal.png";
     }
 
     const char* ATDHealField::GetMistParticlePath() const {

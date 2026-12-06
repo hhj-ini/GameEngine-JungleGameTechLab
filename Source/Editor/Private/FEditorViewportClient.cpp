@@ -22,6 +22,7 @@
 #include "Engine/PrimitiveMesh.h"
 #include "Engine/Component/UShapeComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
+#include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/ULevel.h"
 #include "Engine/UWorldSettings.h"
 #include "Engine/AActor.h"
@@ -698,8 +699,18 @@ namespace Editor {
 
                     if (!MergeTileBounds && Primitive != nullptr && Primitive->ShouldCreateRenderState() && (mShowFlags.mBounds || HighlightBounds)) {
                         const bool DepthTest{!HighlightBounds || CoreUObject::Cast<Engine::UBillboardComponent>(Primitive) != nullptr || CoreUObject::Cast<Engine::UBillboardTextComponent>(Primitive) != nullptr};
+                        const FVector Color{HighlightBounds ? FVector{1.0f, 0.65f, 0.15f} : FVector{0.25f, 0.8f, 0.95f}};
 
-                        mDrawInterface.DrawBox(CalcComponentBounds(Primitive, View), HighlightBounds ? FVector{1.0f, 0.65f, 0.15f} : FVector{0.25f, 0.8f, 0.95f}, DepthTest, mLineThickness);
+                        if (HighlightBounds && Primitive->IsA<Engine::UStaticMeshComponent>()) {
+                            const FBox& LocalBounds{Primitive->GetMeshData().GetBounds()};
+                            const FTransform& Transform{Primitive->GetTransform()};
+                            const FVector Center{Transform.TransformPosition((LocalBounds.mMinimum + LocalBounds.mMaximum) * 0.5f)};
+                            const FVector HalfExtent{(LocalBounds.mMaximum - LocalBounds.mMinimum) * 0.5f * Transform.mScale.Abs()};
+
+                            mDrawInterface.DrawOrientedBox(Center, Transform.mRotation, HalfExtent, Color, DepthTest, mLineThickness);
+                        } else {
+                            mDrawInterface.DrawBox(CalcComponentBounds(Primitive, View), Color, DepthTest, mLineThickness);
+                        }
                     }
 
                     const auto* Shape{CoreUObject::Cast<Engine::UShapeComponent>(Component.get())};

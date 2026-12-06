@@ -344,6 +344,11 @@ namespace TowerDefense {
 
         RegisterActiveUnit(this);
 
+        // 지면 장판 데칼이 유닛 몸체에 덮이지 않도록 바닥·지형에만 투영되게 합니다.
+        if (Engine::USkeletalMeshComponent* Mesh{GetMesh()}) {
+            Mesh->SetReceivesDecals(false);
+        }
+
         RefreshComponents();
         ApplyMeshYawOffset();
         CreateStateText(); // 머리 위 상태 글자는 기본으로 숨겨 두고 H 키로 켭니다.
