@@ -3,7 +3,7 @@
 --   0     공격 이펙트 6개 한꺼번에
 --   Q     같은 소리 파일 10번 요청 → 3겹만 (같은 파일 상한 3)
 --   W     서로 다른 전투 소리 9개 → 6개만 (전투 종류 상한 6)
---   E     유닛 대답 3개를 0.4초 간격으로 → 앞 대답이 끊기고 마지막만 남음 (대답 상한 1, 오래된 것 끊기)
+--   E     클릭 응답(Reply) 3개를 0.4초 간격으로 → 앞 응답이 끊기고 마지막만 남음 (대사·응답 합쳐 1개, 응답은 끊고 들어감)
 --   R     전투 소리를 가득 채운 뒤 본진 경보 → 경보는 우선순위가 가장 높아 들림
 --   Z X C 화면 중앙에서 5m / 27.5m / 45m 떨어진 기둥에서 같은 소리 → 100% / 50% / 무음
 --   Space 맵 다시 불러오기
@@ -104,7 +104,7 @@ function Tick(dt)
     if Input.WasPressed(Key.E) then
         for order, path in ipairs(VOICES) do
             later((order - 1) * 0.4, function()
-                Audio.PlaySound(path, 1.0, "Voice")
+                Audio.PlaySound(path, 1.0, "Reply")
                 firePedestal(order + 4, false)
             end)
         end

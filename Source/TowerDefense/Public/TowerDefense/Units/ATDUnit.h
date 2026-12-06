@@ -544,14 +544,14 @@ namespace TowerDefense {
         Core::FString mSpawnSound{};
 
         /**
-         * @brief 우클릭 이동 명령을 받았을 때 내는 대답 소리입니다. 여러 마리를 골랐으면 Lua가 한 마리 것만 냅니다. 비어 있으면 공용 Move.wav입니다.
+         * @brief 걷기 동작 소리입니다. 지금은 캐릭터 시험 맵의 걷기 미리보기에서만 냅니다(우클릭 이동 명령은 소리 없음).
          */
         UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
         Core::FString mMoveSound{};
 
         /**
          * @brief 걷는 동안(Move·Chase) 반복해서 내고, 멈추면 끊는 소리입니다. 예: 고양이가 3초 걸으면 3초만 납니다. 비어 있으면 안 냅니다.
-         * @details 이 소리가 있는 유닛은 이동 명령 대답 소리(MoveSound/Move.wav) 대신 이 소리로 걷는 것을 알립니다.
+         * @details 이 소리가 있는 유닛은 이동 명령 대답 소리(MoveSound) 대신 이 소리로 걷는 것을 알립니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
         Core::FString mMoveLoopSound{};
