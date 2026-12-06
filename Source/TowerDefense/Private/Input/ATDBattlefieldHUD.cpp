@@ -483,7 +483,7 @@ namespace TowerDefense {
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
         mNoticePanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("NoticePanel")));
 
-        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton", "DroneBuildButton", "LaserBuildButton", "PoolBuildButton", "TankBuildButton"};
+        constexpr std::array Names{"AttackMove", "Stop", "BuildingAction", "BuildButton", "HealBuildButton", "DroneBuildButton", "LaserBuildButton", "PoolBuildButton", "TankBuildButton", "BuffBuildButton"};
         for (size_t Index{}; Index < Names.size(); ++Index) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget(Names[Index]))};
             mCommandButtons[Index] = CoreUObject::MakeObjectRef(Button);
@@ -526,6 +526,11 @@ namespace TowerDefense {
         if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("TankBuildButton"))}) {
             Build->GetOnClicked().Add([this]() {
                 mPendingAction = mTankBuildEnabled ? "BuildTank" : "Denied";
+            });
+        }
+        if (auto* Build{CoreUObject::Cast<Engine::UButton>(FindWidget("BuffBuildButton"))}) {
+            Build->GetOnClicked().Add([this]() {
+                mPendingAction = mBuffBuildEnabled ? "BuildBuff" : "Denied";
             });
         }
 
@@ -666,7 +671,7 @@ namespace TowerDefense {
         };
         if (Prefix != "Action") {
             placeArt(Prefix == "HealBuild" ? "HealTowerIcon" : Prefix == "DroneBuild" ? "DroneTowerIcon"
-                    : Prefix == "LaserBuild" ? "LaserTowerIcon" : Prefix == "PoolBuild" ? "PoolTowerIcon" : Prefix == "TankBuild" ? "TankTowerIcon" : "TowerIcon", 0.f);
+                    : Prefix == "LaserBuild" ? "LaserTowerIcon" : Prefix == "PoolBuild" ? "PoolTowerIcon" : Prefix == "TankBuild" ? "TankTowerIcon" : Prefix == "BuffBuild" ? "BuffTowerIcon" : "TowerIcon", 0.f);
         } else {
             placeArt("InfantryActionIcon", 0.f);
             placeArt("UpgradeActionIcon", ArtSize * .04f);
@@ -879,6 +884,28 @@ namespace TowerDefense {
         return true;
     }
 
+    bool ATDBattlefieldHUD::SetBuffBuildInfo(const Core::FString& Text) {
+        mBuffBuildInfo = Text;
+        SetWidgetText("BuffBuildButton", Text);
+        SetWidgetText("BuffBuildCaption", Text);
+        ShowDecoration("BuffTowerIcon", !Text.empty());
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetBuffBuildPrice(const Core::FString& Text) {
+        mBuffBuildPrice = Text;
+        LayoutCommandCost("BuffBuild", Text);
+        return true;
+    }
+
+    bool ATDBattlefieldHUD::SetBuffBuildEnabled(bool Enabled) {
+        mBuffBuildEnabled = Enabled;
+        SetAvailability(mCommandButtons[9].Get(), Enabled);
+        for (const auto* Name : {"BuffBuildCaption", "BuffTowerIcon"})
+            TintCommandPart(FindWidget(Name), Enabled ? HUDPalette::Ink : HUDPalette::Sub);
+        return true;
+    }
+
     bool ATDBattlefieldHUD::SetActionEnabled(bool Enabled) {
         mActionEnabled = Enabled;
         SetAvailability(mCommandButtons[2].Get(), Enabled);
@@ -896,17 +923,7 @@ namespace TowerDefense {
         auto* Button{mCommandButtons[QuestionButtonIndex].Get()};
         if (!Button) return false;
         const bool Visible{Seconds >= 0};
-        if (Visible != (mQuestionCooldown >= 0)) {
-            const auto* First{FindWidget("CommandSlot1")};
-            const auto* Extra{FindWidget("CoachQuestionSlot")};
-            auto* Deck{mCommandDeck.Get()};
-            if (Deck && First && Extra) {
-                const float Pitch{First->ComputeRect({}).mX - Extra->ComputeRect({}).mX};
-                const auto Slot{Deck->GetAnchorData()};
-                Deck->SetOffsets(Slot.mOffsetLeft, Slot.mOffsetTop, Slot.mOffsetRight + (Visible ? Pitch : -Pitch), Slot.mOffsetBottom);
-                mArmyLayoutCount = static_cast<size_t>(-1);
-            }
-        }
+        // 명령판은 버프탑 칸 때문에 늘 4열이라, 질문 버튼은 넓히지 않고 4열 맨 위 칸(CommandSlot10)에 들어갑니다.
         mQuestionCooldown = Seconds;
         Button->SetVisibility(Visible ? Engine::ESlateVisibility::Visible : Engine::ESlateVisibility::Collapsed);
         SetAvailability(Button, Seconds <= 0);
@@ -1656,6 +1673,8 @@ namespace TowerDefense {
             BuildTooltip(mPoolBuildInfo, mPoolBuildLock, mPoolBuildEnabled, "탑 둘레에 보라 장판을 늘 깔아 둡니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다.");
         } else if (Button == mCommandButtons[8].Get()) {
             BuildTooltip(mTankBuildInfo, mTankBuildLock, mTankBuildEnabled, "공격하지 않지만 체력이 아주 많은 벽입니다. 적의 길목에서 대신 맞아 줍니다.");
+        } else if (Button == mCommandButtons[9].Get()) {
+            BuildTooltip(mBuffBuildInfo, mBuffBuildLock, mBuffBuildEnabled, "반경 안 아군 타워·유닛의 공격력을 올려 줍니다. 강화할수록 배율과 범위가 커집니다.");
         } else if (Button == mCommandButtons[QuestionButtonIndex].Get()) {
             Title = "왜요?";
             Detail = "사거리 7m / 기절 1초 / 재사용 4초";

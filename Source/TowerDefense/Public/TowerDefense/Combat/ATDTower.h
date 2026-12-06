@@ -7,6 +7,7 @@
 #pragma once
 
 #include "Core/Math/FBox.h"
+#include "Core/Math/FQuat.h"
 #include "Engine/AActor.h"
 #include <array>
 #include <cstddef>
@@ -62,7 +63,7 @@ namespace TowerDefense {
             // 단계별로 아래 칸부터 쌓을 메시 경로입니다. nullptr 칸은 숨깁니다.
             using FTowerPieces = std::array<const char*, PieceCount>;
 
-            /** @brief 조각 한 칸의 모양입니다. MeshPath가 nullptr이면 안 쓰는 칸입니다. Height는 발밑에서 잰 높이(m)입니다. */
+            /** @brief 조각 한 칸의 모양입니다. MeshPath가 nullptr이면 안 쓰는 칸입니다. Height는 발밑에서 잰 높이(m)입니다. Yaw는 액터 기준으로 조각을 Z축으로 돌리는 각도(도)입니다. */
             struct FPieceLayout {
                 const char* MeshPath{};
                 float Height{};

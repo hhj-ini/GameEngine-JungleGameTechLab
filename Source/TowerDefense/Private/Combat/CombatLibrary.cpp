@@ -8,6 +8,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/AActor.h"
 #include "Engine/Component/UActorComponent.h"
+#include "TowerDefense/Combat/UAttackComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 
@@ -42,10 +43,39 @@ namespace TowerDefense::Combat {
         return nullptr;
     }
 
-    void ApplyDamage(Engine::AActor* Target, const TowerDefense::FDamageInfo& Info) {
-        if (TowerDefense::UHealthComponent* Health{FindHealth(Target)}) {
-            Health->ReceiveDamage(Info);
+    TowerDefense::UAttackComponent* FindAttack(const Engine::AActor* Actor) {
+        if (Actor == nullptr) {
+            return nullptr;
         }
+
+        for (const auto& Component : Actor->GetComponents()) {
+            if (auto* Attack{CoreUObject::Cast<TowerDefense::UAttackComponent>(Component.get())}) {
+                return Attack;
+            }
+        }
+
+        return nullptr;
+    }
+
+    void ApplyDamage(Engine::AActor* Target, const TowerDefense::FDamageInfo& Info) {
+        TowerDefense::UHealthComponent* Health{FindHealth(Target)};
+
+        if (Health == nullptr) {
+            return;
+        }
+
+        // 공격한 쪽에 공격력 증가 버프가 있으면 여기서 한 번에 곱합니다. 발사체·레이저·장판·벌레·유닛 모두 이 길을 지납니다.
+        const TowerDefense::UAttackComponent* Attack{FindAttack(Info.Instigator.Get())};
+        const float Multiplier{Attack != nullptr ? Attack->GetDamageMultiplier() : 1.0f};
+
+        if (Multiplier == 1.0f) {
+            Health->ReceiveDamage(Info);
+            return;
+        }
+
+        TowerDefense::FDamageInfo Boosted{Info};
+        Boosted.Amount *= Multiplier;
+        Health->ReceiveDamage(Boosted);
     }
 
     void ApplyRadialDamage(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info) {
