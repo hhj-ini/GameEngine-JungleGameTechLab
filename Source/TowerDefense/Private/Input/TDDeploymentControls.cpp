@@ -109,7 +109,7 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::BindDeploymentControls() {
-        for (Int32 I{}; I < TrainSlots; ++I) {
+        for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(FindWidget("TrainItem" + std::to_string(I + 1)))};
             if (!Button) continue;
             mCommandButtons[FirstTrainButton + I] = CoreUObject::MakeObjectRef(Button);
@@ -155,7 +155,13 @@ namespace TowerDefense {
             mRosterGold = Gold;
             mRosterMask = RosterState;
             mRosterQueueCount = Count;
-            for (Int32 I{}; I < TrainSlots; ++I) {
+            // 생산 데이터가 들어오기 전에는 마카우 칸을 표시만 하고 입력은 받지 않는다.
+            if constexpr (Balance::ProducibleUnitCount < TrainSlots) {
+                const bool Preview{mTrainMenu && Training < 0 && Mask != 0};
+                for (const char* Name : {"TrainItem9", "TrainIcon9", "TrainItem9Caption", "MacawPending"})
+                    ShowDecoration(Name, Preview);
+            }
+            for (Int32 I{}; I < Balance::ProducibleUnitCount; ++I) {
                 const auto Number{std::to_string(I + 1)};
                 const auto Item{"TrainItem" + Number};
                 auto* Button{mCommandButtons[FirstTrainButton + I].Get()};

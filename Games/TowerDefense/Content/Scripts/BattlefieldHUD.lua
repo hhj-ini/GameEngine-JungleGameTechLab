@@ -160,7 +160,7 @@ local function updateBuilding(building, placing)
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
         title = "본진"
-        show("UpgradeInfo", not placing and "[X] 생산 목록" or "")
+        show("UpgradeInfo", not placing and not trainMenu and "[X] 생산 목록" or "")
         action = nil
     else
         local level = building:GetProperty("Level")
@@ -652,6 +652,12 @@ local function handleInput(selected, selectArmySlot, applySelection)
         orderNotice, orderTime = "훈련을 취소하고 골드를 돌려받았습니다.", 1.25
         return true
     end
+    if trainMenu and (pending == "Back" or pending == "Build" or Input.WasPressed(Key.MouseRight)) then
+        trainMenu = false
+        orderNotice, notice = "", ""
+        show("Notice", "")
+        return true
+    end
     if pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" then
         orderNotice = ""
         controller:SetBoolProperty("AttackTargeting", false)
@@ -701,7 +707,6 @@ local function handleInput(selected, selectArmySlot, applySelection)
         return true
     end
     if trainMenu then
-        if Input.WasPressed(Key.MouseRight) then trainMenu = false end
         show("Notice", orderNotice ~= "" and orderNotice or notice)
         return true
     end

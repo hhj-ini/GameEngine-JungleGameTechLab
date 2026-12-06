@@ -195,7 +195,7 @@ namespace TowerDefense {
         bool SetBaseSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
-        static constexpr Int32 TrainSlots{8};
+        static constexpr Int32 TrainSlots{9};
         // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑, 4 치유탑, 5 벌레탑, 6 레이저탑, 7 장판탑, 8 몸빵탑 건설
         static constexpr Int32 FirstTrainButton{9};
         static constexpr Int32 FirstQueueButton{FirstTrainButton + TrainSlots};

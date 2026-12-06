@@ -735,6 +735,8 @@ namespace TowerDefense {
                 BackFromMenu();
                 if (mMenu != previous) PlayCue(L"MenuBack");
             }
+            else if (mTrainMenu)
+                mPendingAction = "Back";
             else if (!GetOwningPlayerController() || !GetOwningPlayerController()->CancelPendingInput())
                 OpenMenu(EMenu::Pause);
             return true;

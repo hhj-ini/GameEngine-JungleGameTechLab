@@ -751,15 +751,13 @@ namespace TowerDefense {
 
     bool ATDBattlefieldHUD::SetBuildInfo(const Core::FString& Text) {
         mBuildInfo = Text;
-        // The first construction slot becomes a navigation command on the other pages.
         const bool Navigation{Text == "BACK" || Text == "CANCEL"};
-        const auto* Slot{FindWidget(Navigation ? "CommandSlot9" : "CommandSlot4")};
-        auto* Button{FindWidget("BuildButton")};
-        if (Slot && Button) {
-            const auto Cell{Slot->ComputeRect({})};
-            const auto& Anchor{Button->GetAnchorData()};
-            const float W{Anchor.mOffsetRight}, H{Anchor.mOffsetBottom};
-            Button->SetOffsets(Cell.mX + (Cell.mWidth + W) * .5f, Cell.mY + (Cell.mHeight + H) * .5f, W, H);
+        if (!Navigation) {
+            auto* Button{mCommandButtons[3].Get()};
+            if (const auto* Slot{FindWidget("CommandSlot4")}; Button && Slot) {
+                const auto Cell{Slot->ComputeRect({})};
+                Button->SetOffsets(Cell.mX + Cell.mWidth - 2.f, Cell.mY + Cell.mHeight - 2.f, Cell.mWidth - 4.f, Cell.mHeight - 4.f);
+            }
             LayoutCommandCost("Build", mBuildPrice);
         }
         if (!Text.empty()) SetCommandTexture("TowerIcon", Text == "CANCEL" ? "UI/Icons/Cancel.png" : Text == "BACK" ? "UI/Icons/Back.png" : "UI/Icons/Tower.png");
@@ -1619,7 +1617,23 @@ namespace TowerDefense {
             Top = Bottom - Slot.mOffsetBottom;
         };
         Stack(mProductionPanel.Get(), {"ProductionInfo", "WaitingInfo", "QueueInfantryIcon", "WaitingInfantryIcon", "ProductionBar"});
-        Stack(mNoticePanel.Get(), {"ActionNotice"});
+        // 생산 목록의 아홉 칸은 그대로 두고 뒤로·취소는 대기열 위 안내문 옆에 둔다.
+        const bool Navigation{mBuildInfo == "BACK" || mBuildInfo == "CANCEL"};
+        auto* Notice{mNoticePanel.Get()};
+        if (auto* Label{FindWidget("ActionNotice")}; Notice && Label && (Notice->IsRendered() || Navigation)) {
+            constexpr float Right{-16.f}, Width{72.f}, Gap{4.f};
+            const float Bottom{Top - Gap};
+            const float Edge{Navigation ? Right - Width - Gap : Right};
+            const auto& Slot{Notice->GetAnchorData()};
+            Notice->SetOffsets(Edge, Bottom, Slot.mOffsetRight, Slot.mOffsetBottom);
+            const auto& TextSlot{Label->GetAnchorData()};
+            Label->SetOffsets(Edge - 9.f, Bottom, TextSlot.mOffsetRight, TextSlot.mOffsetBottom);
+            if (Navigation) {
+                if (auto* Button{mCommandButtons[3].Get()}) Button->SetOffsets(Right, Bottom, Width, Slot.mOffsetBottom);
+                if (auto* Icon{FindWidget("TowerIcon")}) Icon->SetOffsets(Right - Width + 10.f, Bottom - 22.f, 17.f, 17.f);
+                if (auto* Caption{FindWidget("BuildCaption")}) Caption->SetOffsets(Right - 45.f, Bottom - 27.f, 40.f, 27.f);
+            }
+        }
         const auto* Button{mHoveredCommand.Get()};
         if (Button && Button->IsRendered() && !Button->IsPressed()) {
             mHoverSeconds += DeltaTime;
@@ -1677,11 +1691,13 @@ namespace TowerDefense {
             Key = "Q";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
-            if (mBuildInfo == "CANCEL")
+            if (mBuildInfo == "CANCEL") {
+                Title = "배치 취소";
                 Detail = "배치할 위치 선택을 취소합니다.";
-            else if (mBuildInfo == "BACK")
-                Detail = "병종 목록을 닫습니다.";
-            else
+            } else if (mBuildInfo == "BACK") {
+                Title = "뒤로";
+                Detail = "생산 목록을 닫습니다.";
+            } else
                 BuildTooltip(mBuildInfo, mBuildLock, mBuildEnabled, "빈칸을 클릭하면 타워를 세웁니다.");
         }
 
