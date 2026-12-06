@@ -595,6 +595,16 @@ namespace Engine {
         bool mGenerateOverlapEvents{};
 
         /**
+         * @brief 겹침 이벤트 설정과 바디 유무에 맞춰 월드의 겹침 검사 목록에 자신을 넣거나 뺍니다.
+         */
+        void UpdateOverlapSource();
+
+        /**
+         * @brief 월드의 겹침 검사 목록에 들어 있는지 여부입니다.
+         */
+        bool mIsOverlapSource{};
+
+        /**
          * @brief 물리 시뮬레이션 설정과 실제 바디입니다.
          */
         UPROPERTY(Edit, Serialize, ShowOnlyInnerProperties, Category = "Physics", Getter = GetBodyInstance, Setter = SetBodyInstance)

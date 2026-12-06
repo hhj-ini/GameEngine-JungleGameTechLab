@@ -30,10 +30,8 @@ namespace Core {
      * @brief 어떤 객체도 가리키지 않는 빈 GUID를 반환합니다.
      */
     Core::FGuid Core::FGuid::Null() {
-        Core::FGuid Result{};
-        Result.mBytes.fill(0);
-
-        return Result;
+        // 기본 생성자는 OS에서 새 GUID를 발급받으므로, 빈 객체 참조마다 부르기에는 비쌉니다.
+        return Core::FGuid{FNullTag{}};
     }
 
     /**

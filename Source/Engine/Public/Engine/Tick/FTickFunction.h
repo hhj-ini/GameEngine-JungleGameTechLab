@@ -172,6 +172,9 @@ namespace Engine {
         bool DependsOn(const Engine::FTickFunction& Function) const;
 
     private:
+        /** @brief 이번에 배치하는 후보가 아님을 나타내는 mCandidateIndex 값입니다. */
+        static constexpr std::size_t NotCandidate{static_cast<std::size_t>(-1)};
+
         /** @brief 의존성이나 프레임 진행 상황을 적용하기 전의 설정 그룹입니다. */
         Engine::ETickingGroup mTickGroup{Engine::ETickingGroup::PrePhysics};
 
@@ -198,6 +201,9 @@ namespace Engine {
 
         /** @brief 이번 프레임에 배치된 실제 그룹입니다. 그룹이 없는 일시정지 큐에도 Count를 사용합니다. */
         Engine::ETickingGroup mQueuedGroup{Engine::ETickingGroup::Count};
+
+        /** @brief 매니저가 실행 순서를 정하는 동안만 쓰는 후보 번호입니다. 후보가 아니면 NotCandidate입니다. */
+        std::size_t mCandidateIndex{NotCandidate};
 
         /** @brief 함수가 파괴되면 만료되는 약한 참조의 수명 토큰입니다. */
         std::shared_ptr<Engine::FTickFunction::FLifetime> mLifetime{};
