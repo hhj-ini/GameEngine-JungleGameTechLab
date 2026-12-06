@@ -121,6 +121,7 @@ namespace Renderer {
 
             if (!DepthOnly) {
                 Elements.push_back({"INSTANCE_UV", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 4, static_cast<UINT>(offsetof(Renderer::FObjectConstants, mUVTransform)), D3D11_INPUT_PER_INSTANCE_DATA, 1});
+                Elements.push_back({"INSTANCE_HEIGHT_CLIP", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 4, static_cast<UINT>(offsetof(Renderer::FMeshInstanceData, mHeightClip)), D3D11_INPUT_PER_INSTANCE_DATA, 1});
 
                 const bool ParticleColor{std::ranges::any_of(Description.mMacros, [](const RenderCore::FShaderMacro& Macro) {
                     return Macro.mName == "MACAW_PARTICLE_COLOR";

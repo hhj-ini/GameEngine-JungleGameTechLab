@@ -49,6 +49,11 @@ struct FPixelInput {
 
     /** @brief 지형 타일의 가중치 텍스처를 읽는 UV입니다. */
     float2 mWeightmapUV : TEXCOORD5;
+
+    /**
+     * @brief 월드 높이 자르기 값입니다. X 기준 높이, Y 방향(1 아래만, -1 위만, 0 끔), Z 빛 띠 두께, W 빛 세기입니다.
+     */
+    float4 mHeightClip : TEXCOORD6;
 };
 
 #endif

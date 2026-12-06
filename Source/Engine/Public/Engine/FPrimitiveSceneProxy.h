@@ -12,6 +12,7 @@
 #include "Core/Guid.h"
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FBox.h"
+#include "Core/Math/FVector4.h"
 #include "Engine/EPrimitiveType.h"
 #include "Engine/EVertexFactoryType.h"
 #include "Engine/FDrawText.h"
@@ -96,6 +97,11 @@ namespace Engine {
          * @brief 기본 UV에 더할 셀 원점입니다.
          */
         FVector2 mUVOffset{};
+
+        /**
+         * @brief 월드 높이로 표면을 잘라 내는 값입니다. X는 기준 높이(m), Y는 방향(1이면 아래만, -1이면 위만 남김, 0이면 끔), Z는 경계 빛 띠 두께(m), W는 빛 세기입니다.
+         */
+        FVector4 mHeightClip{};
 
         /**
          * @brief 프리미티브의 그림자 생성 여부입니다.
