@@ -71,11 +71,12 @@ namespace TowerDefense {
         int mFocusRow{};
         int mMenuCursorRow{-2}; // 커서 소리용으로 기억한 줄. -2는 메뉴를 막 연 상태라 소리를 내지 않는다.
         bool mKeyboardFocus{};
-        CoreUObject::TObjectRef<Engine::UUserWidget> mBattleWidget{}, mMenuWidget{}, mGuideWidget{}, mResultWidget{};
+        CoreUObject::TObjectRef<Engine::UUserWidget> mBattleWidget{}, mMenuWidget{}, mTitleWidget{}, mGuideWidget{}, mResultWidget{};
         CoreUObject::TObjectRef<Engine::UPanelWidget> mMenuPanel{};
         void InitializeMenu(Engine::UUserWidget* Battle);
         void OpenMenu(EMenu Page);
         void RefreshMenu();
+        void UpdateTitleIntro();
         void ActivateMenuRow(int Index, int Direction = 1);
         void BackFromMenu();
         void RestartBattle(bool ToTitle);

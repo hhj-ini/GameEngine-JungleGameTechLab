@@ -165,6 +165,8 @@ namespace TowerDefense {
         mMenuWidget = CoreUObject::MakeObjectRef(menu);
         auto* guide = AddWidgetFromAsset("UI/FieldGuide.masset", 80);
         auto* result = AddWidgetFromAsset("UI/MatchResult.masset", 80);
+        auto* title = AddWidgetFromAsset("UI/TitleScreen.masset", 80);
+        mTitleWidget = CoreUObject::MakeObjectRef(title);
         mGuideWidget = CoreUObject::MakeObjectRef(guide);
         mResultWidget = CoreUObject::MakeObjectRef(result);
         mAllyBanner.Widget = CoreUObject::MakeObjectRef(AddWidgetFromAsset("UI/FighterUnlock.masset", 140));
@@ -179,7 +181,7 @@ namespace TowerDefense {
                 child->SetAnchorData(slot);
             }
         }
-        for (auto* widget : {menu, guide, result}) {
+        for (auto* widget : {menu, title, guide, result}) {
             if (!widget) continue;
             auto* root = CoreUObject::Cast<Engine::UPanelWidget>(widget->GetRootWidget());
             for (int i = 0; i < static_cast<int>(mRowActions.size()); ++i) {
@@ -230,14 +232,21 @@ namespace TowerDefense {
             activeMenu = mGuideWidget.Get();
         if (page == EMenu::Result && mResultWidget.IsValid())
             activeMenu = mResultWidget.Get();
+        if (page == EMenu::Title && mTitleWidget.IsValid())
+            activeMenu = mTitleWidget.Get();
         mMenuPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UPanelWidget>(activeMenu->GetRootWidget()));
         if (auto* accent = Child(mMenuPanel.Get(), "MenuAccent")) accent->SetRenderOpacity(1.f);
-        for (auto* widget : {mMenuWidget.Get(), mGuideWidget.Get(), mResultWidget.Get()}) {
+        for (auto* widget : {mMenuWidget.Get(), mTitleWidget.Get(), mGuideWidget.Get(), mResultWidget.Get()}) {
             if (widget) widget->SetVisibility(page != EMenu::Battle && widget == activeMenu ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
         }
         mBattleWidget.Get()->SetVisibility(page == EMenu::Battle ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
         if (page != EMenu::Battle)
             RefreshMenu();
+        // 등장 연출이 첫 프레임에 완성된 화면을 한 번 보여 준 뒤 사라지지 않도록 미리 투명하게 둔다.
+        if (page == EMenu::Title && mDraft.Motion) {
+            for (const char* name : {"TitleLogo", "MenuBody", "MenuRow1", "MenuRow2", "MenuRow3", "MenuRow4"})
+                if (auto* item = Child(mMenuPanel.Get(), name)) item->SetRenderOpacity(0.f);
+        }
     }
     void ATDBattlefieldHUD::DrawCombatRecords(Engine::FWidgetDrawList& list, const FVector2& size) const {
         const auto* panel = Child(mMenuPanel.Get(), "MenuPanel");
@@ -361,8 +370,8 @@ namespace TowerDefense {
         };
         switch (mMenu) {
         case P::Title:
-            title = "정글 vs 빅테크";
-            body = "빅테크의 공세를 막고 적 본진을 파괴하세요.\n\n타워를 세워 정글 본진을 지키고,\n정글 올스타를 모아 반격하세요.";
+            title = "수료식 대소동!";
+            body = "빅테크의 공세를 막고 적 본진을 파괴하세요.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
             row(A::Settings, "SETTINGS");
@@ -803,6 +812,21 @@ namespace TowerDefense {
         PlayCue(action == A::Back ? L"MenuBack" : L"Confirm.wav");
         if (IsGameMenuOpen())
             RefreshMenu();
+    }
+    void ATDBattlefieldHUD::UpdateTitleIntro() {
+        // 타이틀은 로고가 0.25초에 걸쳐 나타난 뒤 메뉴 줄이 위에서부터 0.04초 간격으로 따라 들어온다.
+        if (mMenu != EMenu::Title || !mTitleWidget.IsValid())
+            return;
+        const auto fade = [&](const Core::FString& name, double delay, double duration) {
+            if (auto* item = Child(mMenuPanel.Get(), name)) {
+                const float t = std::clamp(float((Seconds() - mMenuOpenedAt - delay) / duration), 0.f, 1.f);
+                item->SetRenderOpacity(mDraft.Motion ? t : 1.f);
+            }
+        };
+        fade("TitleLogo", 0, .25);
+        fade("MenuBody", .15, .2);
+        for (int i = 0; i < 4; ++i)
+            fade("MenuRow" + std::to_string(i + 1), .2 + .04 * i, .15);
     }
     bool ATDBattlefieldHUD::HandleMenuKeys(const Core::FInput& input) {
         using K = Core::EKey;
