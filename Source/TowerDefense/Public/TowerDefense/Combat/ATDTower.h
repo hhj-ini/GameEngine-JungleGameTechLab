@@ -67,11 +67,12 @@ namespace TowerDefense {
                 const char* MeshPath{};
                 float Height{};
                 float Scale{};
+                float Yaw{};
             };
             using FLevelLayout = std::array<FPieceLayout, PieceCount>;
 
             /** @brief Level 단계의 겉모습(칸마다 메시·높이·크기)입니다. 타워 자신과 설치 미리보기가 같은 값을 씁니다. */
-            bool GetLevelLayout(Int32 Level, FLevelLayout& Out) const;
+            virtual bool GetLevelLayout(Int32 Level, FLevelLayout& Out) const;
 
             /**
              * @brief 맵에 없는 TowerClass의 Level 단계 겉모습을 구합니다. 설치 미리보기용입니다.
