@@ -302,11 +302,27 @@ namespace TowerDefense {
         static constexpr Int32 MaxMoveRetries{5};
 
         /**
-         * @brief 속도 Velocity로 걸으면 0.5초 안에 가장 먼저 부딪힐 유닛과 그 시각(초)을 찾습니다. 없으면 −1입니다. (RVO 1단계)
+         * @brief 충돌 예측에 쓸 이웃 한 명의 상태입니다. 한 번 모아 방향 후보를 검사하는 동안 다시 씁니다.
+         */
+        struct FCollisionNeighbor {
+            const TowerDefense::ATDUnit* mUnit{};
+            FVector mOffset{};   ///< 나에게서 이웃까지의 거리입니다.
+            FVector mVelocity{}; ///< 이웃의 속도입니다.
+            float mRadius{};     ///< 나와 이웃의 캡슐 반지름 합입니다.
+        };
+
+        /**
+         * @brief 속력 Speed로 어느 쪽으로 걸어도 0.5초 안에 부딪힐 수 있는 이웃을 모읍니다.
+         * @return 다음 호출 전까지만 유효한 목록입니다.
+         */
+        const Core::TArray<FCollisionNeighbor>& CollectCollisionNeighbors(float Speed) const;
+
+        /**
+         * @brief 속도 Velocity로 걸으면 0.5초 안에 Neighbors 중 가장 먼저 부딪힐 유닛과 그 시각(초)을 찾습니다. 없으면 −1입니다. (RVO 1단계)
          * @details 언리얼 UAvoidanceManager처럼 0.5초 앞을 봅니다. 언리얼은 충돌 원뿔(평면 두 장)로 검사하지만,
          *          여기서는 "상대 기준으로 내가 움직이는 선이 반지름 합 원에 닿는 시각"을 직접 구합니다. 뜻은 같습니다.
          */
-        float FindSoonestCollision(const FVector& Velocity, const TowerDefense::ATDUnit*& OutOther) const;
+        static float FindSoonestCollision(const Core::TArray<FCollisionNeighbor>& Neighbors, const FVector& Velocity, const TowerDefense::ATDUnit*& OutOther);
 
         /**
          * @brief RVO 2단계: 걸으려는 방향으로 0.5초 안에 부딪히면, 옆으로 꺾은 후보 8개 중 안 부딪히고 가장 앞으로 가는 방향으로 바꿉니다.

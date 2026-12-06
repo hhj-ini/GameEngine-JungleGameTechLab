@@ -290,6 +290,11 @@ namespace TowerDefense {
         float gUnitTickDeltaTime{};
 
         /**
+         * @brief 충돌 예측이 내다보는 시간(초)입니다. 언리얼 DeltaTimeToPredict와 같은 0.5초입니다.
+         */
+        constexpr float CollisionHorizon{0.5f};
+
+        /**
          * @brief 유닛 프레임 비용 측정 항목입니다. 에디터 뷰포트 통계의 "td" 그룹에 나옵니다.
          * @details 밀리초는 프레임 안에서 모든 유닛이 쓴 시간의 합입니다. NavProbe는 Separation·Yield 안에 포함된 값입니다.
          */
@@ -1113,25 +1118,23 @@ namespace TowerDefense {
         }
     }
 
-    float TowerDefense::ATDUnit::FindSoonestCollision(const FVector& Velocity, const TowerDefense::ATDUnit*& OutOther) const {
-        // 언리얼 DeltaTimeToPredict와 같은 0.5초 앞을 봅니다.
-        constexpr float Horizon{0.5f};
+    const Core::TArray<TowerDefense::ATDUnit::FCollisionNeighbor>& TowerDefense::ATDUnit::CollectCollisionNeighbors(float Speed) const {
+        static Core::TArray<FCollisionNeighbor> Neighbors{};
+        Neighbors.clear();
 
-        OutOther = nullptr;
         const Engine::UWorld* World{GetWorld()};
         const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
 
         if (World == nullptr || World->GetPersistentLevel() == nullptr || Capsule == nullptr) {
-            return -1.0f;
+            return Neighbors;
         }
 
         const FVector Self{GetActorLocation()};
         const float SelfRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
-        float Soonest{-1.0f};
 
-        // Horizon 안에 부딪히려면 상대는 (반지름 합 + 상대 속도 × Horizon) 안에 있어야 합니다. 상대 속력은 (내 속력 + 가장 빠른 속력)을 넘지 않습니다.
+        // CollisionHorizon 안에 부딪히려면 상대는 (반지름 합 + 상대 속도 × CollisionHorizon) 안에 있어야 합니다. 상대 속력은 (내 속력 + 가장 빠른 속력)을 넘지 않습니다.
         const FUnitGrid& Grid{GetUnitGrid(*World)};
-        const float CollisionReach{SelfRadius + Grid.mMaxRadius + (Velocity.Length() + Grid.mMaxSpeed * 1.5f) * Horizon};
+        const float CollisionReach{SelfRadius + Grid.mMaxRadius + (Speed + Grid.mMaxSpeed * 1.5f) * CollisionHorizon};
 
         for (const TowerDefense::ATDUnit* Other : QueryNearbyUnits(*World, Self, CollisionReach, gUnitTickDeltaTime)) {
             if (Other == nullptr || Other == this || Other->GetWorld() != World || Other->mIsSpawnTemplate || Other->mIsAirUnit || Other->IsPendingDestroy() ||
@@ -1147,15 +1150,24 @@ namespace TowerDefense {
 
             const Engine::UCharacterMovementComponent* OtherMovement{Other->GetCharacterMovement()};
             const Engine::UCapsuleComponent* OtherCapsule{Other->GetCapsuleComponent()};
-            const FVector OtherVelocity{OtherMovement != nullptr ? OtherMovement->GetVelocity() : FVector{}};
-            const float Radius{SelfRadius + (OtherCapsule != nullptr ? OtherCapsule->GetScaledCapsuleRadius().GetBase() : SelfRadius)};
+            Neighbors.push_back({Other, Other->GetActorLocation() - Self, OtherMovement != nullptr ? OtherMovement->GetVelocity() : FVector{},
+                SelfRadius + (OtherCapsule != nullptr ? OtherCapsule->GetScaledCapsuleRadius().GetBase() : SelfRadius)});
+        }
 
-            const float Time{TimeToCollision(Other->GetActorLocation() - Self, Velocity - OtherVelocity, Radius, Horizon)};
+        return Neighbors;
+    }
+
+    float TowerDefense::ATDUnit::FindSoonestCollision(const Core::TArray<FCollisionNeighbor>& Neighbors, const FVector& Velocity, const TowerDefense::ATDUnit*& OutOther) {
+        OutOther = nullptr;
+        float Soonest{-1.0f};
+
+        for (const FCollisionNeighbor& Neighbor : Neighbors) {
+            const float Time{TimeToCollision(Neighbor.mOffset, Velocity - Neighbor.mVelocity, Neighbor.mRadius, CollisionHorizon)};
 
             // 0초(이미 겹침)는 밀어내기 몫이라 빼고, 가장 빨리 부딪힐 상대를 고릅니다.
             if (Time > 0.0f && (Soonest < 0.0f || Time < Soonest)) {
                 Soonest = Time;
-                OutOther = Other;
+                OutOther = Neighbor.mUnit;
             }
         }
 
@@ -1202,7 +1214,9 @@ namespace TowerDefense {
         }
 
         const TowerDefense::ATDUnit* Hit{};
-        const float HitTime{FindSoonestCollision(Direction * Speed, Hit)};
+        // 아래 방향 후보는 속력이 모두 같고 검사하는 동안 아무도 움직이지 않으므로, 이웃은 한 번만 모읍니다.
+        const Core::TArray<FCollisionNeighbor>& Neighbors{CollectCollisionNeighbors(Speed)};
+        const float HitTime{FindSoonestCollision(Neighbors, Direction * Speed, Hit)};
 
         // 0.5초 안에 부딪힐 상대가 없으면 원래 방향 그대로 갑니다.
         if (HitTime < 0.0f) {
@@ -1242,7 +1256,7 @@ namespace TowerDefense {
                 const FVector Candidate{Direction.x * Cos - Direction.y * Sin, Direction.x * Sin + Direction.y * Cos, 0.0f};
 
                 const TowerDefense::ATDUnit* CandidateHit{};
-                const float CandidateTime{FindSoonestCollision(Candidate * Speed, CandidateHit)};
+                const float CandidateTime{FindSoonestCollision(Neighbors, Candidate * Speed, CandidateHit)};
 
                 if (CandidateTime < 0.0f) {
                     // 안 부딪히는 후보 중 원래 방향으로 가장 많이 가는 것. 점수 = 후보 · 원래 방향 = cos(각도). 예: 23° → 0.92, 85° → 0.09.
