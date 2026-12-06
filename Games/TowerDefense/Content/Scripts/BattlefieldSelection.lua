@@ -215,19 +215,19 @@ local function selectClickedUnit(x, y)
 end
 
 local function updateSelectionInfo()
-    local count, single, singleHP = 0, nil, nil
+    local count, single = 0, nil
     for id, unit in pairs(selected) do
         local hp = unit.health and unit.health:IsValid() and unit.health:GetProperty("HP")
         if not hp or hp <= 0 or not unit.command:IsValid() or not unit.command:GetProperty("Selected") then
             removeUnit(id, true)
         else
-            count, single, singleHP = count + 1, unit, hp
+            count, single = count + 1, unit
         end
     end
 
     local text = ""
     if count == 1 then
-        text = string.format("%s   HP %.0f / %.0f", single.command:GetProperty("CardName"), math.ceil(singleHP), math.ceil(single.health:GetProperty("MaxHP")))
+        text = single.command:GetProperty("CardName")
     end
     local hud = World.GetHUD()
     if hud and text ~= lastSelectionInfo and hud:SetStringProperty("SelectionInfo", text) then

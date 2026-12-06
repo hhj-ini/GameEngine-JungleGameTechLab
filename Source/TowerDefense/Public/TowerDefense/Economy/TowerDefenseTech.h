@@ -75,7 +75,7 @@ namespace TowerDefense::Tech {
 
     const char* GetBranchLabel(EBranch Branch);
 
-    /** @brief 툴팁에 붙일 "T2 · 방어·지원" 같은 표시입니다. 표에 없으면 빈 문자열입니다. */
+    /** @brief 툴팁에 타워 단계와 계열을 함께 표시합니다. */
     Core::FString GetTierLabel(const FTowerTech& Tech);
 
     /**

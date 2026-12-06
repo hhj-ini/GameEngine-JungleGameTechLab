@@ -52,8 +52,9 @@ namespace TowerDefense {
 
     namespace {
         constexpr float WarningHealthFraction{0.25f};
-        constexpr float ArmyRowPitch{43.f};
+        constexpr float ArmyRowPitch{63.f};
         constexpr float ArmyInset{12.f};
+        constexpr float TierLabelWidth{52.f};
 
         void DrawCoachQuestions(Engine::FWidgetDrawList& List, const Engine::FWidgetRect& Viewport,
                                 const std::vector<FVector2>& Heads, std::vector<Engine::FWidgetRect>& Occupied) {
@@ -200,7 +201,10 @@ namespace TowerDefense {
                 const auto* Name{mSelectionLabel.Get()};
                 if (Name && Name->IsRendered()) {
                     const auto Card{Name->ComputeRect(Viewport)};
-                    DrawBar({Card.mX, Card.mY + Card.mHeight + 1, std::min(150.f, Card.mWidth), 5}, *Health, 3);
+                    DrawBar({Card.mX, Card.mY + Card.mHeight + 10.f, Card.mWidth, 8.f}, *Health, 3);
+                    const auto HP{std::format("HP  {} / {}", static_cast<int>(std::ceil(Health->GetHP())), static_cast<int>(std::ceil(Health->GetMaxHP())))};
+                    DrawList.AddText({Card.mX, Card.mY + Card.mHeight + 23.f, Card.mWidth, 21.f}, HP, 16, HUDPalette::Key,
+                                     Engine::EWidgetHorizontalAlignment::Left, Engine::EWidgetVerticalAlignment::Center, 3);
                 }
             }
 
@@ -493,6 +497,10 @@ namespace TowerDefense {
         mSelectionPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPanel")));
         mSelectionPortrait = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("SelectionPortrait")));
         mConsole = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("Console")));
+        if (auto* Console{mConsole.Get()}) {
+            Console->SetOffsets(0, 0, 0, 198.f);
+            Console->SetVisibility(Engine::ESlateVisibility::HitTestInvisible);
+        }
         mCommandDeck = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("CommandDeck")));
 
         mStatusPanel = CoreUObject::MakeObjectRef(CoreUObject::Cast<Engine::UImage>(FindWidget("StatusPanel")));
@@ -936,7 +944,7 @@ namespace TowerDefense {
         auto* Button{mCommandButtons[QuestionButtonIndex].Get()};
         if (!Button) return false;
         const bool Visible{Seconds >= 0};
-        // 명령판은 버프탑 칸 때문에 늘 4열이라, 질문 버튼은 넓히지 않고 4열 맨 위 칸(CommandSlot10)에 들어갑니다.
+        // 기본 명령판 맨 왼쪽 위 칸은 코치의 질문 명령이다.
         mQuestionCooldown = Seconds;
         Button->SetVisibility(Visible ? Engine::ESlateVisibility::Visible : Engine::ESlateVisibility::Collapsed);
         SetAvailability(Button, Seconds <= 0);
@@ -1153,41 +1161,35 @@ namespace TowerDefense {
         const auto DeckRect{Deck->ComputeRect(Viewport)};
         const float Left{MapRect.mX + MapRect.mWidth + 10.f}, Right{DeckRect.mX - 10.f};
         const float Bottom{std::min(MapRect.mY + MapRect.mHeight, DeckRect.mY + DeckRect.mHeight) - Size.y};
-        const float Width{std::max(1.f, Right - Left)};
-        const float Height{DeckRect.mHeight}, Top{Bottom - Height};
-        Panel->SetOffsets(Left, Top, Width, Height);
-
-        // Units use a status line above the roster. Inspected buildings and enemy portraits
-        // get a detail column within the same outer frame.
-        const float Start{Left + ArmyInset};
-        const float InnerWidth{Width - 2.f * ArmyInset};
-        const float DetailWidth{HasPortrait ? std::min(316.f, InnerWidth * .38f) : InnerWidth};
-        const float Available{std::max(1.f, HasPortrait ? InnerWidth - DetailWidth - ArmyInset : InnerWidth)};
-        const float RowsHeight{3.f * ArmyRowPitch};
-        const float GridTop{HasPortrait ? Top + (Height - RowsHeight) * .5f : Bottom - 7.f - RowsHeight};
-        const float DetailX{HasPortrait ? Right - ArmyInset - DetailWidth : Start};
-        const float DetailY{Top + 6.f};
-        const float DetailHeight{HasPortrait ? Height - 12.f : GridTop - DetailY - 5.f};
-        Details->SetOffsets(DetailX - 6.f, DetailY, DetailWidth + 12.f, DetailHeight);
-        float TextX{DetailX}, TextY{DetailY + (DetailHeight - (mHealthCardTarget.IsValid() ? 23.f : 17.f)) * .5f};
-        if (HasPortrait) {
-            const float PortraitSize{std::min(64.f, DetailWidth * .28f)};
-            const float PortraitY{DetailY + ArmyInset};
-            if (auto* Frame{FindWidget("PortraitFrame")}) Frame->SetOffsets(DetailX, PortraitY, PortraitSize, PortraitSize);
-            for (const char* Name : {"SelectedBasePortrait", "SelectedTowerIcon", "SelectionPortrait"}) {
-                if (auto* Image{FindWidget(Name)})
-                    Image->SetOffsets(DetailX + 2.f, PortraitY + 2.f, PortraitSize - 4.f, PortraitSize - 4.f);
-            }
-            TextX += PortraitSize + 8.f;
-            TextY = PortraitY + (PortraitSize - 23.f) * .5f;
-            if (auto* Upgrade{FindWidget("UpgradeInfo")})
-                Upgrade->SetOffsets(DetailX, PortraitY + PortraitSize + 8.f, DetailWidth, 32.f);
-        }
-        if (auto* Label{mSelectionLabel.Get()})
-            Label->SetOffsets(TextX, TextY, DetailX + DetailWidth - TextX, 17.f);
-
         std::array<size_t, 3> Counts{};
         for (size_t I{}; I < mArmyCount; ++I) ++Counts[mArmySlots[I].Tier];
+        // 미니맵부터 명령판까지 한 판을 유지한다. 선택을 바꿔도 병력 칸과 초상 위치는 같다.
+        const float Width{Right - Left}, Height{MapRect.mHeight}, Top{Bottom - Height};
+        Panel->SetOffsets(Left, Top, Width, Height);
+        constexpr float DetailWidth{424.f}, PortraitSize{168.f};
+        const float DetailX{Right - DetailWidth - 6.f};
+        const float Start{Left + ArmyInset + TierLabelWidth};
+        const float Available{std::max(1.f, DetailX - ArmyInset - Start)};
+        const float GridTop{Top + (Height - 3.f * ArmyRowPitch) * .5f};
+        Details->SetOffsets(DetailX, Top + 6.f, DetailWidth, Height - 12.f);
+
+        const float PortraitX{Right - 6.f - ArmyInset - PortraitSize};
+        const float PortraitY{Top + (Height - PortraitSize) * .5f};
+        if (auto* Frame{FindWidget("PortraitFrame")}) Frame->SetOffsets(PortraitX, PortraitY, PortraitSize, PortraitSize);
+        for (const auto* Name : {"SelectedBasePortrait", "SelectedTowerIcon", "SelectionPortrait"}) {
+            if (auto* Image{FindWidget(Name)})
+                Image->SetOffsets(PortraitX + 3.f, PortraitY + 3.f, PortraitSize - 6.f, PortraitSize - 6.f);
+        }
+        const float TextX{DetailX + 18.f}, TextWidth{PortraitX - 16.f - TextX};
+        if (auto* Label{mSelectionLabel.Get()}) {
+            Label->SetFontSize(20.f);
+            Label->SetOffsets(TextX, PortraitY + 10.f, TextWidth, 28.f);
+        }
+        if (auto* Upgrade{CoreUObject::Cast<Engine::UTextBlock>(FindWidget("UpgradeInfo"))}) {
+            Upgrade->SetFontSize(15.f);
+            Upgrade->SetOffsets(TextX, PortraitY + 91.f, TextWidth, 66.f);
+        }
+
         // Each tier keeps its own band, even when empty. Only a crowded band packs more tightly.
         std::array<size_t, 3> Columns{};
         std::array<float, 3> Pitches{};
@@ -1230,13 +1232,53 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::DrawArmySlotAccents(Engine::FWidgetDrawList& List, const FVector2& Size) const {
         const Engine::FWidgetRect Viewport{0, 0, Size.x, Size.y};
         const auto* Panel{mArmyPanel.Get()};
-        const auto* Details{mSelectionPanel.Get()};
         const auto* Reserve{mArmyReserve.Get()};
-        if (Panel && Details && Reserve && Panel->IsRendered()) {
+        if (Panel && Reserve && mSelectionPanel.IsValid() && mSelectionLabel.IsValid() && Panel->IsRendered()) {
             const auto Frame{Panel->ComputeRect(Viewport)}, Middle{Reserve->ComputeRect(Viewport)};
-            const float End{mArmyLayoutPortrait ? Details->ComputeRect(Viewport).mX - 6.f : Frame.mX + Frame.mWidth - ArmyInset};
+            using H = Engine::EWidgetHorizontalAlignment;
+            using V = Engine::EWidgetVerticalAlignment;
+            const int Layer{Panel->GetZOrder() + 1};
+            const auto Details{mSelectionPanel.Get()->ComputeRect(Viewport)};
+            const float Left{Frame.mX + ArmyInset}, Width{Details.mX - ArmyInset - Left};
+            const float FirstRow{Middle.mY - ArmyRowPitch};
+            constexpr std::array TierNames{"초급", "중급", "상급"};
+            std::array<size_t, 3> Counts{}, Selected{};
+            for (size_t I{}; I < mArmyCount; ++I) {
+                const auto& Slot{mArmySlots[I]};
+                ++Counts[Slot.Tier];
+                if (Slot.Selected) ++Selected[Slot.Tier];
+            }
+            for (size_t I{}; I < TierNames.size(); ++I) {
+                const float Y{FirstRow + I * ArmyRowPitch};
+                const auto& Color{Selected[I] ? HUDPalette::Mint : HUDPalette::Sub};
+                List.AddText({Left, Y + 7.f, TierLabelWidth - 8.f, 21.f}, TierNames[I], 15, Color, H::Center, V::Center, Layer);
+                List.AddText({Left, Y + 28.f, TierLabelWidth - 8.f, 24.f}, std::to_string(Counts[I]), 18,
+                             Counts[I] ? HUDPalette::Key : HUDPalette::Sub, H::Center, V::Center, Layer);
+            }
             for (float Y : {Middle.mY - 2.f, Middle.mY + ArmyRowPitch - 2.f})
-                List.AddSolidRect({Middle.mX, Y, End - Middle.mX, 1.f}, HUDPalette::Slot, Panel->GetZOrder() + 1);
+                List.AddSolidRect({Left, Y, Width, 1.f}, HUDPalette::Slot, Layer);
+
+            // 여러 기를 선택했을 때는 특정 유닛의 초상 대신 부대 아이콘과 등급별 구성을 보여 준다.
+            if (!mArmyLayoutPortrait && !mHealthCardTarget.IsValid()) {
+                const auto Card{mSelectionLabel.Get()->ComputeRect(Viewport)};
+                const auto* Icon{CoreUObject::Cast<Engine::UImage>(FindWidget("SelectArmyIcon"))};
+                if (Icon && Icon->GetTexture()) {
+                    List.AddTexturedRect({Details.mX + Details.mWidth - 152.f, Details.mY + 45.f, 112.f, 112.f},
+                                         Icon->GetTexture(), {0, 0, 1, 1}, HUDPalette::Sub, 2);
+                }
+                const auto& Group{mSelectedArmyCount ? Selected : Counts};
+                for (size_t I{}; I < Group.size(); ++I) {
+                    const float Y{Card.mY + 42.f + I * 32.f};
+                    List.AddText({Card.mX, Y, 42.f, 22.f}, TierNames[I], 14, HUDPalette::Sub, H::Left, V::Center, 2);
+                    List.AddText({Card.mX + Card.mWidth - 46.f, Y, 46.f, 22.f}, std::format("{}기", Group[I]), 15,
+                                 HUDPalette::Key, H::Right, V::Center, 2);
+                    const float Track{Card.mWidth - 94.f};
+                    List.AddSolidRect({Card.mX + 44.f, Y + 8.f, Track, 6.f}, HUDPalette::Slot, 2);
+                    const auto Total{mSelectedArmyCount ? mSelectedArmyCount : mArmyCount};
+                    if (Total && Group[I])
+                        List.AddSolidRect({Card.mX + 44.f, Y + 8.f, Track * Group[I] / Total, 6.f}, HUDPalette::Mint, 3);
+                }
+            }
         }
         for (size_t I{}; I < mArmyCount; ++I) {
             const auto& Slot{mArmySlots[I]};
@@ -1615,6 +1657,7 @@ namespace TowerDefense {
         if (const auto* Queue{FindWidget("QueueOrder1")}; Queue && Queue->IsRendered()) {
             Top = Queue->ComputeRect({}).mY;
         }
+        if (const auto* Army{mArmyPanel.Get()}) Top = std::min(Top, Army->ComputeRect({}).mY);
         auto Stack = [&](Engine::UImage* Panel, std::initializer_list<const char*> Children) {
             if (!Panel || !Panel->IsRendered()) {
                 return;
@@ -1666,13 +1709,16 @@ namespace TowerDefense {
         }
 
         Core::FString Title, Detail, Key;
-        // 건설 버튼: 제목에 테크 단계·계열을 붙이고, 잠겼으면 선행 조건을, 골드가 모자라면 그 사실을 보여 줍니다.
+        Core::FString Requirement;
+        // 잠긴 타워도 효과를 비교할 수 있도록 조건은 설명 아래에 표시합니다.
         const auto BuildTooltip = [&](const Core::FString& Info, const Core::FString& Lock, bool Enabled, const char* Description) {
             Title = Info;
             if (const auto* Tech{Tech::FindTowerTechByDisplayName(Info)}) {
                 Title += "  " + Tech::GetTierLabel(*Tech);
             }
-            Detail = !Lock.empty() ? "잠김: " + Lock : Enabled ? Core::FString{Description} : Core::FString{"골드가 부족합니다."};
+            Detail = Description;
+            if (!Lock.empty()) Requirement = Lock;
+            else if (!Enabled) Requirement = "골드가 부족합니다.";
         };
         if (Button == mCommandButtons[0].Get()) {
             Title = "ATK MOVE";
@@ -1693,20 +1739,20 @@ namespace TowerDefense {
                 Detail = mActionInfo == "MAX" ? "이 타워는 최고 단계입니다." : "강화에 필요한 골드가 부족합니다.";
             }
         } else if (Button == mCommandButtons[4].Get()) {
-            BuildTooltip(mHealBuildInfo, mHealBuildLock, mHealBuildEnabled, "주변 아군 유닛·타워를 치유합니다.");
+            BuildTooltip(mHealBuildInfo, mHealBuildLock, mHealBuildEnabled, "주변 아군 유닛과 타워를 치유합니다.");
         } else if (Button == mCommandButtons[5].Get()) {
-            BuildTooltip(mDroneBuildInfo, mDroneBuildLock, mDroneBuildEnabled, "다가온 적에게 자폭 벌레를 보내 범위 피해를 줍니다.");
+            BuildTooltip(mDroneBuildInfo, mDroneBuildLock, mDroneBuildEnabled, "다가오는 적에게 자폭 벌레를 보냅니다.\n폭발하면 주변 적도 피해를 받습니다.");
         } else if (Button == mCommandButtons[6].Get()) {
-            BuildTooltip(mLaserBuildInfo, mLaserBuildLock, mLaserBuildEnabled, "적을 레이저로 따라가며 지집니다. 오래 지질수록 세집니다.");
+            BuildTooltip(mLaserBuildInfo, mLaserBuildLock, mLaserBuildEnabled, "레이저로 적 하나를 추적합니다.\n오래 맞힐수록 피해가 커집니다.");
         } else if (Button == mCommandButtons[7].Get()) {
-            BuildTooltip(mPoolBuildInfo, mPoolBuildLock, mPoolBuildEnabled, "탑 둘레에 보라 장판을 늘 깔아 둡니다. 장판 위 적은 계속 피해를 입고, 체력이 적을수록 더 아픕니다.");
+            BuildTooltip(mPoolBuildInfo, mPoolBuildLock, mPoolBuildEnabled, "장판 위의 적에게 계속 피해를 줍니다.\n적의 체력이 낮을수록 더 강해집니다.");
         } else if (Button == mCommandButtons[8].Get()) {
-            BuildTooltip(mTankBuildInfo, mTankBuildLock, mTankBuildEnabled, "공격하지 않지만 체력이 아주 많은 벽입니다. 적의 길목에서 대신 맞아 줍니다.");
+            BuildTooltip(mTankBuildInfo, mTankBuildLock, mTankBuildEnabled, "높은 체력으로 적의 공격을 버팁니다.\n직접 공격하지는 않습니다.");
         } else if (Button == mCommandButtons[9].Get()) {
-            BuildTooltip(mBuffBuildInfo, mBuffBuildLock, mBuffBuildEnabled, "반경 안 아군 타워·유닛의 공격력을 올려 줍니다. 강화할수록 배율과 범위가 커집니다.");
+            BuildTooltip(mBuffBuildInfo, mBuffBuildLock, mBuffBuildEnabled, "주변 아군 유닛과 타워의 공격력을 높입니다.\n강화하면 효과와 범위가 커집니다.");
         } else if (Button == mCommandButtons[QuestionButtonIndex].Get()) {
             Title = "왜요?";
-            Detail = "사거리 7m / 기절 1초 / 재사용 4초";
+            Detail = "적 유닛을 클릭해 1초간 기절시킵니다.\n사거리 7m / 재사용 4초";
             Key = "Q";
         } else if (!GetDeploymentTooltip(Button, Title, Detail)) {
             Title = mBuildInfo;
@@ -1724,12 +1770,14 @@ namespace TowerDefense {
         const auto Rect{Button->ComputeRect(Viewport)};
         // 버튼의 오른쪽 끝에 맞추되, 명령판 위에 열린 대기열과 알림도 비워 둡니다.
         float Top{Rect.mY};
-        for (const auto* Panel : {mCommandDeck.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
+        for (const auto* Panel : {mCommandDeck.Get(), mArmyPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
             if (Panel && Panel->IsRendered()) {
                 Top = std::min(Top, Panel->ComputeRect(Viewport).mY);
             }
         }
-        constexpr float Width{264.0f}, Height{62.0f}, Gap{6.0f};
+        constexpr float Width{280.0f}, Gap{6.0f};
+        const float DetailHeight{23.f + 18.f * static_cast<float>(std::count(Detail.begin(), Detail.end(), '\n'))};
+        const float Height{31.f + DetailHeight + (Requirement.empty() ? 0.f : 22.f) + 8.f};
         const float X{std::max(Gap, Rect.mX + Rect.mWidth - Width)};
         const float Y{std::max(Gap, Top - Gap - Height)};
         constexpr int Layer{20};
@@ -1738,7 +1786,10 @@ namespace TowerDefense {
         using H = Engine::EWidgetHorizontalAlignment;
         using V = Engine::EWidgetVerticalAlignment;
         DrawList.AddText({X + 12, Y + 7, Width - 52, 21}, Title, 16, HUDPalette::Key, H::Left, V::Center, Layer);
-        DrawList.AddText({X + 12, Y + 31, Width - 24, 23}, Detail, 14, HUDPalette::Sub, H::Left, V::Center, Layer);
+        DrawList.AddText({X + 12, Y + 31, Width - 24, DetailHeight}, Detail, 14, HUDPalette::Sub, H::Left, V::Center, Layer);
+        if (!Requirement.empty()) {
+            DrawList.AddText({X + 12, Y + 31 + DetailHeight, Width - 24, 22}, Requirement, 14, HUDPalette::Gold, H::Left, V::Center, Layer);
+        }
         if (!Key.empty()) {
             const Engine::FWidgetRect KeyRect{X + Width - 32, Y + 8, 20, 18};
             DrawList.AddSolidRect(KeyRect, HUDPalette::Key, Layer);

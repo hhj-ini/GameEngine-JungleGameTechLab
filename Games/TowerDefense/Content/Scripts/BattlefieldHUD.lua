@@ -151,7 +151,7 @@ local function upgradeStats(building, attack)
     if hp then
         compare("체력", math.ceil(hp:GetProperty("MaxHP")), math.ceil(building:GetProperty("NextMaxHP")))
     end
-    return table.concat(parts, "   ")
+    return table.concat(parts, "\n")
 end
 
 local function updateBuilding(building, placing)
@@ -166,13 +166,9 @@ local function updateBuilding(building, placing)
         local level = building:GetProperty("Level")
         title = string.format("%s   LV.%d", title, level)
         if cost >= 0 then
-            action = string.format("UPGRADE\nLV.%d", level + 1)
+            action = string.format("강화\nLV.%d", level + 1)
         end
         show("UpgradeInfo", not placing and cost >= 0 and upgradeStats(building, selectedAttack) or "")
-    end
-    local hp = building.Owner:GetComponentByClass("UHealthComponent")
-    if hp then
-        title = string.format("%s   HP %d / %d", title, math.ceil(hp:GetProperty("HP")), math.ceil(hp:GetProperty("MaxHP")))
     end
     show("BuildingInfo", title)
     return action
@@ -375,14 +371,10 @@ local function refreshSelectionPanel(selected)
     else
         local title = ""
         if not locked and inspectedHealth then
-            title = string.format("%s   HP %.0f / %.0f", inspectedName,
-                math.ceil(inspectedHealth:GetProperty("HP")), math.ceil(inspectedHealth:GetProperty("MaxHP")))
-        end
-        if remaining then
-            title = "코치   주변 아군 공격 속도 +25%"
+            title = inspectedName
         end
         show("BuildingInfo", title)
-        show("UpgradeInfo", "")
+        show("UpgradeInfo", remaining and healthTarget and "주변 아군 공격 속도 +25%" or "")
         if friendlyUnits and not locked then
             building = getProductionBuilding()
         end
