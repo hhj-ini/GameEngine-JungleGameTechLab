@@ -165,11 +165,17 @@ namespace TowerDefense {
         /** @brief 매 프레임: 대기 중이면 손이 앞으로 나간 거리를 재다가, 줄어들기 시작하면(= 최대로 뻗은 순간) 혀를 쏩니다. */
         void UpdateLashArm(float DeltaTime);
 
+        /** @brief 공격 애니를 1/60초씩 미리 훑어 손이 가장 멀리 앞으로 나가는 시각(초)을 구합니다. 못 구하면 −1. */
+        float FindHandPeakTime() const;
+
         /** @brief 입 위치: 머리뼈(mLashMouthBone)가 있으면 그 앞, 없으면 발에서 mLashHeight 위. */
         FVector GetLashMouth() const;
 
         /** @brief 매 프레임: 손에 든 삼지창(정육면체 조각들)을 처음 한 번 만들고, 팔뼈 위치를 따라 옮깁니다. */
-        void UpdateTrident();
+        void UpdateTrident(float DeltaTime);
+
+        /** @brief 공격 시작: 삼지창 찌르기를 켭니다. AttackHit 시각에 가장 깊이 찌르고 애니 끝에 돌아옵니다. */
+        void BeginTridentStab();
 
         /** @brief 미리보기 공격이 맞는 순간(AttackHit): 소리, 앞 이펙트, 혀, 던지는 유닛은 발사체를 띄웁니다. 피해는 없습니다. */
         void PlayPreviewAttackHit();
@@ -654,8 +660,20 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Trident")
         float mTridentScale{1.0f};
 
+        /** 찌를 때 앞으로 내미는 거리(m)와 앞으로 눕히는 각도(도)입니다. 예: 0.5m, 75도 → 창끝이 적을 향함. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mTridentStabReach{0.5f};
+
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mTridentStabTilt{75.0f};
+
         Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mTridentParts{};
+        Core::TArray<FMatrix> mTridentLocal{};   ///< 조각마다 "팔뼈 기준" 변환. 월드 = 로컬 × 팔뼈 월드.
+        FMatrix mTridentGripLocal{};             ///< 손잡이 위치의 팔뼈 기준 변환(찌를 때 회전 중심).
         bool mTridentBuilt{};
+        float mStabElapsed{-1.0f};
+        float mStabHitTime{};
+        float mStabLength{};
 
         CoreUObject::TObjectRef<Engine::AActor> mLash{};
         FVector mLashTarget{};
@@ -665,6 +683,7 @@ namespace TowerDefense {
         float mLashArmElapsed{};
         float mLashBestReach{-1000.0f};
         float mLashStartReach{-1000.0f};
+        float mLashPeakTime{-2.0f};   ///< 공격 애니에서 손이 가장 멀리 나가는 시각(초). −2 = 아직 안 구함, −1 = 못 구함.
         bool mPreviewAttackPending{};
 
         /**

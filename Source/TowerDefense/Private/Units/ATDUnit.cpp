@@ -16,6 +16,7 @@
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "Asset/Animation/UAnimSequence.h"
+#include "Asset/USkeleton.h"
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
 #include "Core/Math/FBox.h"
@@ -384,7 +385,7 @@ namespace TowerDefense {
         UpdateAttackShake(DeltaTime);
         UpdateLashArm(DeltaTime);
         UpdateLash(DeltaTime);
-        UpdateTrident();
+        UpdateTrident(DeltaTime);
         UpdateSkillEffects(DeltaTime);
         UpdateCoachAura(DeltaTime);
         if (IsQuestionStunned()) {
@@ -1158,6 +1159,8 @@ namespace TowerDefense {
         mTridentMaterial = Template.mTridentMaterial;
         mTridentOffset = Template.mTridentOffset;
         mTridentScale = Template.mTridentScale;
+        mTridentStabReach = Template.mTridentStabReach;
+        mTridentStabTilt = Template.mTridentStabTilt;
         mMoveSound = Template.mMoveSound;
         mMoveLoopSound = Template.mMoveLoopSound;
         mSoundVolume = Template.mSoundVolume;
@@ -1281,6 +1284,7 @@ namespace TowerDefense {
             // 소리·이펙트·혀·발사체는 진짜 공격처럼 애니의 AttackHit 순간에 냅니다(PlayPreviewAttackHit). 애니가 없으면 바로.
             PlayOneShot(mAttackAnimation);
             BeginAttackFlourish();
+            BeginTridentStab();
             ArmLash(GetActorLocation() + GetActorTransform().mRotation.ForwardVector() * 2.5f);
             mPreviewAttackPending = mOneShotPlaying;
             if (!mPreviewAttackPending) PlayPreviewAttackHit();
@@ -1382,7 +1386,7 @@ namespace TowerDefense {
     }
 
     void TowerDefense::ATDUnit::PlayPreviewAttackHit() {
-        PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
+        if (mLashHandBones.empty()) PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
         const FVector Forward{GetActorTransform().mRotation.ForwardVector()};
 
         // 던지는 유닛(포도)은 앞 4m 땅으로 발사체를 던집니다. 피해 0, 맞힐 편 없음(Neutral)이라 아무도 다치지 않습니다.
@@ -1427,7 +1431,8 @@ namespace TowerDefense {
 
         if (TowerDefense::UAttackComponent* Attack{mAttack.Get()}) {
             UE_LOG(LogTemp, Log, "[Unit] {}: AttackHit -> Fire", GetName());
-            PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
+            // 손 타이밍 혀(페페)는 소리를 혀가 나가는 순간(UpdateLashArm)에 냅니다.
+            if (mLashHandBones.empty()) PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
 
             // 캐릭터 공격 이펙트는 맞는 쪽 몸 가운데에 띄웁니다. 피해를 넣기 전에 띄워야 목표가 이번 공격에 죽어도 위치를 압니다.
             // 던지는 유닛(포도)은 날아간 발사체가 떨어진 자리에서 띄웁니다(ATDLobProjectile).
@@ -1849,6 +1854,7 @@ namespace TowerDefense {
         PlayOneShot(mAttackAnimation);
         if (mOneShotPlaying && mInCoachAura) UpdateAttackClipRate();
         BeginAttackFlourish();
+        BeginTridentStab();
         if (const Engine::AActor* Target{GetValidTarget()}) ArmLash(Target->GetActorLocation());
     }
 
@@ -1932,17 +1938,41 @@ namespace TowerDefense {
         };
     }
 
-    void ATDUnit::UpdateTrident() {
+    void ATDUnit::BeginTridentStab() {
+        if (mTridentBone.empty()) {
+            return;
+        }
+        const Asset::UAnimSequence* Clip{mAttackAnimation.empty() ? nullptr : LoadAnimation(mAttackAnimation)};
+        mStabLength = Clip != nullptr ? static_cast<float>(Clip->GetPlayLength()) : 0.6f;
+        mStabHitTime = mStabLength * std::clamp(mAttackHitRatio, 0.05f, 0.95f);
+        mStabElapsed = 0.0f;
+    }
+
+    void ATDUnit::UpdateTrident(float DeltaTime) {
         Engine::UWorld* World{GetWorld()};
         Engine::USkeletalMeshComponent* Mesh{GetMesh()};
         if (mTridentBone.empty() || mIsSpawnTemplate || World == nullptr || Mesh == nullptr) {
             return;
         }
+        FTransform Bone{};
+        if (!Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex(mTridentBone), Bone)) {
+            return;
+        }
+        const FMatrix BoneWorld{Bone.ToMatrix()};
+        const FQuat Rotation{GetActorTransform().mRotation};
+        const FVector Forward{Rotation.ForwardVector()}, Right{Rotation.RightVector()}, Up{Rotation.UpVector()};
 
-        // 처음 한 번 조각을 만듭니다. 엔진 기본 정육면체(1m)를 조각 크기만큼 늘려 씁니다.
+        // 1) 처음 한 번: 지금(서 있는 자세) 몸 기준으로 똑바로 세운 삼지창을 만들고, 조각마다 "팔뼈 기준 변환"을 저장합니다.
+        //    로컬 = 원하는 월드 × 팔뼈 월드의 역행렬. 이후에는 월드 = 로컬 × 팔뼈 월드라서 팔이 돌면 삼지창도 같이 돕니다(소켓에 붙인 것과 같음).
         if (!mTridentBuilt) {
+            FMatrix BoneInverse{};
+            if (!BoneWorld.TryInverse(BoneInverse)) {
+                return;
+            }
             mTridentBuilt = true;
-            for (size_t Index{}; Index < std::size(TridentPieces); ++Index) {
+            const FVector Grip{Bone.mLocation + Forward * mTridentOffset.x + Right * mTridentOffset.y + Up * mTridentOffset.z};
+            mTridentGripLocal = FTransform{Grip, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneInverse;
+            for (const FTridentPiece& Piece : TridentPieces) {
                 auto* Part{CoreUObject::Cast<Engine::AStaticMeshActor>(World->SpawnActor(Engine::AStaticMeshActor::StaticClass()))};
                 if (Part == nullptr) continue;
                 auto* PartMesh{Part->GetStaticMeshComponent()};
@@ -1951,26 +1981,43 @@ namespace TowerDefense {
                 PartMesh->SetMeshPath("");
                 PartMesh->SetPrimitiveType(Engine::EPrimitiveType::Cube);
                 PartMesh->SetMaterialPath(mTridentMaterial);
+                const FVector Center{Grip + (Forward * Piece.Center.x + Right * Piece.Center.y + Up * Piece.Center.z) * mTridentScale};
+                mTridentLocal.push_back(FTransform{Center, Rotation, Piece.Size * mTridentScale}.ToMatrix() * BoneInverse);
                 mTridentParts.push_back(CoreUObject::MakeObjectRef<Engine::AActor>(Part));
             }
         }
 
-        FTransform Bone{};
-        if (!Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex(mTridentBone), Bone)) {
-            return;
+        // 2) 찌르기: 0 → AttackHit까지 앞으로 눕히며 내밀고, 그 뒤 애니 끝까지 돌아옵니다. 예: 길이 0.8초, 비율 0.5 → 0.4초에 가장 깊이.
+        FMatrix Stab{FMatrix::Identity()};
+        if (mStabElapsed >= 0.0f && mState != EUnitState::Dead) {
+            mStabElapsed += DeltaTime;
+            float Amount{mStabElapsed < mStabHitTime ? mStabElapsed / std::max(mStabHitTime, 0.01f)
+                                                     : 1.0f - (mStabElapsed - mStabHitTime) / std::max(mStabLength - mStabHitTime, 0.01f)};
+            if (mStabElapsed >= mStabLength) {
+                mStabElapsed = -1.0f;
+                Amount = 0.0f;
+            }
+            Amount = std::clamp(Amount, 0.0f, 1.0f);
+            Amount = Amount * Amount * (3.0f - 2.0f * Amount);   // 부드럽게 시작·끝(smoothstep)
+
+            // 손잡이를 중심으로 "위 → 앞" 방향으로 눕힙니다. 축의 부호는 실제로 위 벡터가 앞으로 가는지 확인해 고릅니다.
+            const float Radians{mTridentStabTilt * Amount * 3.14159265f / 180.0f};
+            FQuat Tilt{Right, Radians};
+            if (Tilt.RotateVector(Up).Dot(Forward) < 0.0f) Tilt = FQuat{Right, -Radians};
+            FTransform GripWorld{};
+            (mTridentGripLocal * BoneWorld).TryGetTransform(GripWorld);
+            const FVector Pivot{GripWorld.mLocation};
+            Stab = FTransform{FVector{0.0f, 0.0f, 0.0f} - Pivot, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
+                 * FTransform{FVector{0.0f, 0.0f, 0.0f}, Tilt, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix()
+                 * FTransform{Pivot + Forward * (mTridentStabReach * Amount), FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix();
         }
 
-        // 위치는 팔뼈를 따라가고(공격 때 휘두르는 움직임), 방향은 몸이 보는 쪽에 세워 둡니다(뼈 축 방향을 몰라도 항상 똑바로 섬).
-        // 예: 팔뼈 (1, 2, 0.8), 앞 (1,0,0), 오른쪽 (0,1,0), 오프셋 앞 0.1 → 손잡이 (1.1, 2, 0.8).
-        const FQuat Rotation{GetActorTransform().mRotation};
-        const FVector Forward{Rotation.ForwardVector()}, Right{Rotation.RightVector()}, Up{Rotation.UpVector()};
-        const FVector Grip{Bone.mLocation + Forward * mTridentOffset.x + Right * mTridentOffset.y + Up * mTridentOffset.z};
-        for (size_t Index{}; Index < mTridentParts.size() && Index < std::size(TridentPieces); ++Index) {
+        // 3) 조각 배치: 팔뼈를 따라간 뒤 찌르기를 얹습니다.
+        for (size_t Index{}; Index < mTridentParts.size() && Index < mTridentLocal.size(); ++Index) {
             auto* Part{mTridentParts[Index].Get()};
-            if (Part == nullptr || Part->IsPendingDestroy()) continue;
-            const FTridentPiece& Piece{TridentPieces[Index]};
-            const FVector Center{Grip + (Forward * Piece.Center.x + Right * Piece.Center.y + Up * Piece.Center.z) * mTridentScale};
-            Part->SetActorTransform({Center, Rotation, Piece.Size * mTridentScale});
+            FTransform PartWorld{};
+            if (Part == nullptr || Part->IsPendingDestroy() || !(mTridentLocal[Index] * BoneWorld * Stab).TryGetTransform(PartWorld)) continue;
+            Part->SetActorTransform(PartWorld);
         }
     }
 
@@ -1996,41 +2043,87 @@ namespace TowerDefense {
         return true;
     }
 
+    float ATDUnit::FindHandPeakTime() const {
+        const Engine::USkeletalMeshComponent* Mesh{GetMesh()};
+        const Asset::USkeleton* Skeleton{Mesh != nullptr ? Mesh->GetSkeleton() : nullptr};
+        const Asset::UAnimSequence* Clip{mAttackAnimation.empty() ? nullptr : LoadAnimation(mAttackAnimation)};
+        if (Skeleton == nullptr || Clip == nullptr || !Clip->IsValid()) {
+            return -1.0f;
+        }
+
+        // 트랙 이름 → 뼈 번호, 손뼈 번호들을 찾습니다.
+        const auto& Bones{Skeleton->GetBones()};
+        const auto& Tracks{Clip->GetDataModel().GetBoneAnimationTracks()};
+        std::vector<Int32> TrackToBone(Tracks.size(), -1);
+        for (size_t Track{}; Track < Tracks.size(); ++Track) {
+            for (size_t Bone{}; Bone < Bones.size(); ++Bone) {
+                if (Bones[Bone].GetName() == Tracks[Track].mName) { TrackToBone[Track] = static_cast<Int32>(Bone); break; }
+            }
+        }
+        std::vector<Int32> Hands{};
+        for (size_t Start{}; Start <= mLashHandBones.size();) {
+            const size_t Comma{std::min(mLashHandBones.find(',', Start), mLashHandBones.size())};
+            const Core::FString Name{mLashHandBones.substr(Start, Comma - Start)};
+            for (size_t Bone{}; Bone < Bones.size(); ++Bone) {
+                if (Bones[Bone].GetName() == Name) Hands.push_back(static_cast<Int32>(Bone));
+            }
+            Start = Comma + 1;
+        }
+        if (Hands.empty()) {
+            return -1.0f;
+        }
+
+        // 1/60초마다 포즈를 만들어(기준 포즈 위에 트랙을 덮고, 부모부터 곱해 내려감) 손이 몸 앞으로 나간 거리를 잽니다.
+        // 엔진과 같은 순서: 뼈 전역 = 로컬 × 부모 전역, 월드 = 전역 × 메시 월드. 예: 길이 1.4초 → 85번 재서 가장 큰 시각.
+        const FMatrix MeshWorld{Mesh->GetTransform().ToMatrix()};
+        const FVector Forward{GetActorTransform().mRotation.ForwardVector()};
+        const FVector Center{GetActorLocation()};
+        const double Length{Clip->GetPlayLength()};
+        Core::TArray<FTransform> TrackPose{};
+        std::vector<FMatrix> Globals(Bones.size(), FMatrix::Identity());
+        float BestTime{-1.0f}, BestReach{-1000.0f};
+        for (double Time{}; Time <= Length; Time += 1.0 / 60.0) {
+            Clip->GetTrackPose(Time, false, TrackPose);
+            Core::TArray<FTransform> Locals{Skeleton->GetReferencePose()};
+            for (size_t Track{}; Track < std::min(TrackPose.size(), TrackToBone.size()); ++Track) {
+                if (TrackToBone[Track] >= 0 && TrackToBone[Track] < static_cast<Int32>(Locals.size())) Locals[TrackToBone[Track]] = TrackPose[Track];
+            }
+            for (size_t Bone{}; Bone < Bones.size() && Bone < Locals.size(); ++Bone) {
+                const Int32 Parent{Bones[Bone].GetParentIndex()};
+                Globals[Bone] = Locals[Bone].ToMatrix() * (Parent >= 0 ? Globals[Parent] : FMatrix::Identity());
+            }
+            for (const Int32 Hand : Hands) {
+                FTransform World{};
+                if (!(Globals[Hand] * MeshWorld).TryGetTransform(World)) continue;
+                const float Reach{(World.mLocation - Center).Dot(Forward)};
+                if (Reach > BestReach) { BestReach = Reach; BestTime = static_cast<float>(Time); }
+            }
+        }
+        UE_LOG(LogTemp, Log, "[Lash] {}: hand reaches {:.2f}m at {:.2f}s of {:.2f}s", GetName(), BestReach, BestTime, Length);
+        return BestTime;
+    }
+
     void ATDUnit::UpdateLashArm(float DeltaTime) {
         if (!mLashArmed) {
             return;
         }
         mLashArmElapsed += DeltaTime;
-        const Engine::USkeletalMeshComponent* Mesh{GetMesh()};
-        if (Mesh == nullptr || mState == EUnitState::Dead) {
+        if (GetMesh() == nullptr || mState == EUnitState::Dead) {
             mLashArmed = false;
             return;
         }
 
-        // 손이 몸 앞쪽으로 나간 거리 = (손 − 몸 중심)·앞방향. 두 손 중 더 멀리 나간 쪽을 씁니다. 예: 0.2 → 0.45 → 0.6 → 0.55면 0.6에서 쏩니다.
-        const FVector Forward{GetActorTransform().mRotation.ForwardVector()};
-        float Reach{-1000.0f};
-        Core::FString Bones{mLashHandBones};
-        for (size_t Start{}; Start <= Bones.size();) {
-            const size_t Comma{std::min(Bones.find(',', Start), Bones.size())};
-            FTransform Hand{};
-            if (Comma > Start && Mesh->GetBoneWorldTransform(Mesh->GetBoneIndex(Bones.substr(Start, Comma - Start)), Hand)) {
-                Reach = std::max(Reach, (Hand.mLocation - GetActorLocation()).Dot(Forward));
-            }
-            Start = Comma + 1;
+        // 손이 가장 멀리 나가는 시각은 애니에서 한 번 미리 구해 둡니다. 그 시각이 되면 혀를 쏩니다.
+        // 예: 페페 공격 1.4초 중 손 최대 0.9초 → 공격 시작 0.9초 뒤 혀. 못 구했으면 공격 시작 0.5초 뒤.
+        if (mLashPeakTime < -1.5f) {
+            mLashPeakTime = FindHandPeakTime();
         }
-
-        // 손이 처음보다 10cm 넘게 나갔다가 1cm 넘게 되돌아오기 시작하면 정점입니다(뒤로 빼는 준비 동작은 건너뜀).
-        // 1.5초가 지나도록 정점을 못 찾았으면 그냥 쏩니다.
-        if (mLashStartReach <= -1000.0f) mLashStartReach = Reach;
-        const bool Peaked{mLashBestReach > mLashStartReach + 0.1f && Reach < mLashBestReach - 0.01f};
-        if (Peaked || mLashArmElapsed > 1.5f) {
+        const float FireTime{mLashPeakTime >= 0.0f ? mLashPeakTime : 0.5f};
+        if (mLashArmElapsed >= FireTime) {
             mLashArmed = false;
-            UE_LOG(LogTemp, Log, "[Lash] {}: hand peak {:.2f}m at {:.2f}s", GetName(), mLashBestReach, mLashArmElapsed);
+            PlayUnitSound(mAttackSound, Engine::ESoundKind::Combat);
             BeginLash(mLashArmTarget);
-            return;
         }
-        mLashBestReach = std::max(mLashBestReach, Reach);
     }
 
     void ATDUnit::UpdateAttackShake(float DeltaTime) {
