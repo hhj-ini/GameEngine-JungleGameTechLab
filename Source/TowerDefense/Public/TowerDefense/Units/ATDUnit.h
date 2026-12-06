@@ -166,6 +166,7 @@ namespace TowerDefense {
          */
         void FaceTarget(const Engine::AActor& Target);
         virtual void PlayAttackMotion(TowerDefense::UAttackComponent& Attack);
+        void FitAttackAnimationToCooldown();
 
     public:
         /** @brief 던지는 공격의 겉모습입니다. ATDLobProjectile이 날아갈 때 읽습니다. */
@@ -223,7 +224,8 @@ namespace TowerDefense {
         TowerDefense::UAttackComponent* GetAttackComponent() const;
         Engine::AActor* GetValidTarget() const;
         virtual void OnQuestionStun() {}
-        virtual bool UsesBasicAttack() const { return true; }
+        virtual bool CanAcquireTarget() const { return true; }
+        virtual void HandleAnimNotify(const Core::FString& Name);
 
     private:
         /**
@@ -385,11 +387,6 @@ namespace TowerDefense {
         void UpdateSkillEffects(float DeltaTime, bool Clear = false);
 
         /**
-         * @brief 애니 노티파이를 받습니다. "AttackHit"이면 UAttackComponent::Fire를 부릅니다.
-         */
-        virtual void HandleAnimNotify(const Core::FString& Name);
-
-        /**
          * @brief 피해를 받으면 피격 애니를 한 번 재생합니다.
          */
         void HandleDamaged(const TowerDefense::FDamageInfo& Info);
@@ -490,6 +487,7 @@ namespace TowerDefense {
         float mQuestionStunRemaining{};
         ECoachMark mStunMark{ECoachMark::Question};
         bool mInCoachAura{};
+        float mMinimumAttackClipRate{};
         float mCoachEntryTime{};
         void UpdateCoachAura(float DeltaTime);
         void UpdateAttackClipRate();

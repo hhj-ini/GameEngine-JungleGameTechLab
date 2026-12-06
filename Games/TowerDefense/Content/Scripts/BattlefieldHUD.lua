@@ -19,8 +19,8 @@ local placementMessages = {
     OUTSIDE = "배치 구역 안의 칸을 고르세요.",
     BLOCKED = "이 칸은 막혔습니다. 다른 칸을 고르세요.",
     -- 전장의 안개가 켜져 있으면 타워는 아군 시야가 닿는 칸에만 지을 수 있습니다.
-    ["NO SIGHT"] = "시야가 닿는 곳에만 지을 수 있습니다.",
-    FULL = "대기열 가득 참   주문을 눌러 취소",
+    ["NO SIGHT"] = "시야가 닿는 곳에만 지을 수 있습니다.",  
+    FULL = "대기열 가득 참 / 주문을 눌러 취소",
     ["NO GOLD"] = "골드가 부족합니다.",
     -- 설치 도중 선행 타워가 부서지면 나옵니다.
     LOCKED = "선행 타워가 없어 지을 수 없습니다.",
@@ -383,8 +383,9 @@ local function refreshSelectionPanel(selected)
         if friendlyUnits and healthTarget then
             local command = healthTarget:GetComponentByClass("UCommandableComponent")
             local attack = healthTarget:GetComponentByClass("UAttackComponent")
-            if command and command:GetProperty("HasQuestionCommand") then
-                detail = "기본 공격 없음\n5m 안 아군 공격 속도 +25%\nQ  적 유닛 기절 / 사거리 7m"
+            if attack and command and command:GetProperty("HasQuestionCommand") then
+                detail = string.format("근접 %gm / 피해 %g\n5m 안 아군 공격 속도 +25%%\nQ  2초 기절 / 사거리 7m",
+                    attack:GetProperty("Range"), attack:GetProperty("Damage"))
             elseif attack then
                 detail = string.format("기본 사거리 %gm\n공격 피해 %g", attack:GetProperty("Range"), attack:GetProperty("Damage"))
             end
@@ -559,7 +560,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
             -- 지금 연 맵을 다시 엽니다. 경로를 모르는 월드(파일에서 열지 않음)면 기본 맵 Main으로 갑니다.
             local scene = World.GetScenePath()
             if scene == "" then scene = "Maps/Main.masset" end
-            restartError = World.OpenScene(scene) and "" or "전장을 다시 열 수 없습니다"
+            restartError = World.OpenScene(scene) and "" or "전장을 다시 열 수 없습니다. 게임을 다시 실행하세요."
         end
         show("Notice", restartError)
         show("ResultTitle", victory and "승리" or "패배")
@@ -816,7 +817,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
             notice = updatePlacement(applySelection)
         end
         if controller:GetProperty("PlacementActive") and notice == "" then
-            notice = controller:GetProperty("TowerName") .. " 배치할 칸 클릭   우클릭으로 취소"
+            notice = controller:GetProperty("TowerName") .. " 배치할 칸 클릭 / 우클릭 취소"
         end
         show("Notice", notice)
         return true, true
@@ -825,7 +826,7 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     if controller:GetProperty("AttackTargeting") then
         orderNotice = ""
         local prompt = World.BattlefieldOrders and World.BattlefieldOrders.questionPrompt()
-        show("Notice", prompt or "목적지나 적 클릭   우클릭으로 취소")
+        show("Notice", prompt or "목적지나 적 클릭 / 우클릭 취소")
     else
         show("Notice", orderNotice ~= "" and orderNotice or notice)
     end

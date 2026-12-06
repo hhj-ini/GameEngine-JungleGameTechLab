@@ -127,7 +127,7 @@ namespace TowerDefense {
          */
         TowerDefense::UHealthComponent* GetBase(TowerDefense::ETeam Team) const;
 
-        bool HasCoachAuraAt(const FVector& Position) const;
+        bool HasCoachAuraAt(const FVector& Position, const TowerDefense::UHealthComponent* Recipient) const;
 
         /**
          * @brief 이 판의 전장의 안개를 등록합니다. AFogOfWar가 BeginPlay/EndPlay에서 스스로 부릅니다.

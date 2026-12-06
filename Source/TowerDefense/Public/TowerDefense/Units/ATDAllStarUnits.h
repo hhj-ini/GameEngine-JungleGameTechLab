@@ -55,7 +55,8 @@ namespace TowerDefense {
         bool CanAsk(const TowerDefense::ATDUnit* Target) const;
         bool TryAsk(TowerDefense::ATDUnit* Target);
     protected:
-        bool UsesBasicAttack() const override { return false; }
+        // 질문이 손을 떠나기 전에 자동 추적이 시전 동작을 끊지 않도록 한다.
+        bool CanAcquireTarget() const override { return !mQuestionTarget.Get(); }
     private:
         void HandleDeath(Engine::AActor* Killer) override;
         void HandleAnimNotify(const Core::FString& Name) override;
