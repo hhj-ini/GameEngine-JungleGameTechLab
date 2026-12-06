@@ -95,6 +95,35 @@ namespace TowerDefense::Combat {
         }
     }
 
+    void ApplyLineDamage(const Engine::AActor* WorldContext, const FVector& Origin, const FVector& Direction, float Length, float Width, TowerDefense::ETeam HitTeam, const TowerDefense::FDamageInfo& Info) {
+        const TowerDefense::ATDGameMode* GameMode{TowerDefense::ATDGameMode::Get(WorldContext)};
+
+        if (GameMode == nullptr || Length <= 0.0f || Width <= 0.0f) {
+            return;
+        }
+
+        // 피해로 대상이 죽으면 목록이 바뀌므로 먼저 대상을 모두 모은 뒤 줍니다(ApplyRadialDamage와 같은 순서).
+        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> Targets{};
+
+        for (const TowerDefense::UHealthComponent* Health : GameMode->GetCombatants()) {
+            if (Health == nullptr || Health->IsDead() || Health->GetTeam() != HitTeam) {
+                continue;
+            }
+
+            Engine::AActor* Owner{Health->GetOwner()};
+
+            if (Owner != nullptr && IsInBeam(Origin, Direction, Length, Width, Owner->GetActorLocation(), Health->GetHitRadius())) {
+                Targets.push_back(Owner);
+            }
+        }
+
+        for (const CoreUObject::TObjectRef<Engine::AActor>& Target : Targets) {
+            if (Engine::AActor* Alive{Target.Get()}) {
+                ApplyDamage(Alive, Info);
+            }
+        }
+    }
+
     Core::TArray<Engine::AActor*> FindTargets(const Engine::AActor* WorldContext, const FVector& Center, float Radius, TowerDefense::ETeam HitTeam) 
     {
         const auto Start{ std::chrono::steady_clock::now() };

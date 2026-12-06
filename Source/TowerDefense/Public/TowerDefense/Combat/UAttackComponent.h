@@ -96,6 +96,11 @@ namespace TowerDefense {
         void HandleAreaFireNotify(const Core::FString& Name);
         FVector GetBlastCenter() const;
 
+        /**
+         * @brief 주변 아군 유닛에게 공격력 증가 버프를 계속 걸고, 범위를 장판으로 보여 줍니다. AuraRadius가 0이면 아무것도 하지 않습니다.
+         */
+        void UpdateAura(float DeltaTime);
+
         /** 근거리 폭발의 중심입니다. 소유자 로컬 축 기준 미터이며, 영벡터면 조준한 대상 위치를 씁니다. */
         UPROPERTY(Edit, Serialize, Category = "Attack")
         FVector mBlastOffset{};
@@ -103,6 +108,29 @@ namespace TowerDefense {
         /** 타깃 없이 범위 공격을 발동할 노티파이입니다. AttackHit에서 Fire를 부르는 유닛은 비워 둡니다. */
         UPROPERTY(Edit, Serialize, Category = "Attack")
         Core::FString mAreaFireNotify{};
+
+        /**
+         * @brief 0보다 크면 이 공격은 빔입니다. 이 폭(m)의 띠로 앞쪽 사거리(Range)만큼 꿰뚫어, 띠 안의 적 모두에게 피해를 줍니다.
+         * @details 띠는 BlastOffset 위치(영벡터면 소유자 위치)에서 대상 쪽 수평 방향으로 뻗습니다. SplashRadius보다 먼저 봅니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Attack")
+        float mBeamWidth{};
+
+        /**
+         * @brief 0보다 크면 이 반경(m) 안의 아군 유닛에게 공격력 증가 버프를 계속 겁니다. 자기 자신은 제외입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Aura")
+        float mAuraRadius{};
+
+        /**
+         * @brief 오라 버프의 피해 배율입니다. 예: 1.5면 오라 안 아군이 주는 피해가 1.5배입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Aura")
+        float mAuraDamageMultiplier{1.5f};
+
+        // 오라를 다시 거는 남은 시간과, 범위를 보여 주는 장판 액터입니다.
+        float mAuraTimer{};
+        CoreUObject::TObjectRef<Engine::AActor> mAuraField{};
 
         UPROPERTY(Edit, Serialize, Category = "Attack")
         float mMuzzleHeight{ 1.5f };
