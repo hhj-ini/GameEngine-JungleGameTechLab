@@ -998,11 +998,13 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Audio["StopMusic"] = [] {
         StopLuaMusic();
     };
-    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Move.wav", 0.8, "Voice")
-    // 세 번째 값은 소리 종류(UI·Voice·Combat·Death·Alert)이고, 없으면 UI입니다. 종류마다 우선순위·동시 재생 수가 다릅니다.
+    // 짧은 효과음(wav)을 한 번 냅니다. 배경 음악과 따로 겹쳐 납니다. 예: Audio.PlaySound("Audio/Spawn.wav", 0.8, "Reply")
+    // 세 번째 값은 소리 종류(UI·Voice·Reply·Combat·Death·Warning·Alert)이고, 없으면 UI입니다. 클릭 응답은 Reply, 저절로 나는 대사는 Voice. 종류마다 우선순위·동시 재생 수가 다릅니다.
     const auto ToSoundKind = [](const sol::optional<Core::FString>& Kind) {
         const Core::FString Name{Kind.value_or("UI")};
         if (Name == "Voice") return Engine::ESoundKind::Voice;
+        if (Name == "Reply") return Engine::ESoundKind::Reply;
+        if (Name == "Warning") return Engine::ESoundKind::Warning;
         if (Name == "Combat") return Engine::ESoundKind::Combat;
         if (Name == "Death") return Engine::ESoundKind::Death;
         if (Name == "Alert") return Engine::ESoundKind::Alert;

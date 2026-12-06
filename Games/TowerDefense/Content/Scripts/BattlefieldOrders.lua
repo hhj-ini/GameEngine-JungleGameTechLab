@@ -143,7 +143,7 @@ local function reportOrder(action, count, target, sound)
     if World.BattlefieldHUD then
         World.BattlefieldHUD.showOrderResult(action, count, target, sound)
     elseif sound then
-        Audio.PlaySound(sound, 0.8, "Voice")
+        Audio.PlaySound(sound, 0.8, "Reply")
     end
 end
 
@@ -294,11 +294,9 @@ local function toggleStateText()
     end
 end
 
--- 우클릭 이동 명령 소리입니다. 유닛마다가 아니라 명령 한 번에 한 번만 냅니다(RTS의 "명령 확인" 소리). (B)
 -- 대답 소리 (스타크래프트처럼 "부대 하나에 목소리 하나")
 -- 대표 = 선택 목록에서 가장 먼저 고른 유닛(BattlefieldSelection이 매긴 order가 가장 작은 유닛). 늘 같은 유닛이 대답합니다.
--- 예: 페페 3을 고른 뒤 Shift로 포도 2를 더함 → 대표는 계속 먼저 고른 페페 → 이동하면 페페 소리 하나.
-local moveOrderSound = "Audio/Move.wav"
+-- 예: 페페 3을 고른 뒤 Shift로 포도 2를 더함 → 대표는 계속 먼저 고른 페페 → 선택 대답은 페페 소리 하나.
 local selectVoiceVolume = 0.7
 local selectVoiceCooldown = 0.5   -- 같은 대표를 연달아 클릭하면 이 시간(초) 안에는 다시 내지 않습니다.
 local selectVoiceRemaining, lastSelectLeader = 0, nil
@@ -319,21 +317,7 @@ local function nonEmpty(text)
     return text and text ~= "" and text or nil
 end
 
--- 대표의 이동 소리를 냅니다. 대표가 걷는 동안 스스로 소리를 내는 유닛(MoveLoopSound, 고양이)이면 명령 소리는 없습니다(nil).
--- 대표에게 이동 소리가 없으면(피카츄 등) 공용 Move.wav입니다.
-local function pickMoveSound(selected)
-    local leader = pickLeader(selected)
-    if not leader then
-        return nil
-    end
-    local sound = nonEmpty(leader:GetProperty("MoveSound"))
-    if sound then
-        return sound
-    end
-    return not nonEmpty(leader:GetProperty("MoveLoopSound")) and moveOrderSound or nil
-end
-
--- 선택이 바뀌면 대표가 등장 소리로 대답합니다(스타의 "What" 대사를 등장 소리로 대신 씀). 대답 종류(Voice)라 이전 대답은 끊깁니다.
+-- 선택이 바뀌면 대표가 클릭 소리(없으면 등장 소리)로 대답합니다(스타의 "What" 대사를 등장 소리로 대신 씀). 응답 종류(Reply)라 나는 중인 대사·응답을 끊습니다.
 local function playSelectVoice(selected)
     local leader = pickLeader(selected)
     if not leader then
@@ -343,9 +327,10 @@ local function playSelectVoice(selected)
     if leader.UUID == lastSelectLeader and selectVoiceRemaining > 0 then
         return
     end
-    local sound = nonEmpty(leader:GetProperty("SpawnSound"))
+    -- 클릭 소리(SelectSound)가 있으면 그것, 없으면 등장 소리. 예: 페페는 개굴 소리(0.3초).
+    local sound = nonEmpty(leader:GetProperty("SelectSound")) or nonEmpty(leader:GetProperty("SpawnSound"))
     if sound then
-        Audio.PlaySound(sound, selectVoiceVolume, "Voice")
+        Audio.PlaySound(sound, selectVoiceVolume, "Reply")
     end
     lastSelectLeader, selectVoiceRemaining = leader.UUID, selectVoiceCooldown
 end
@@ -389,7 +374,8 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             reportOrder("집중 공격", issued, target)
         else
             showMoveMarker(target)
-            reportOrder(attackMove and "공격 이동" or "이동", issued, nil, not attackMove and pickMoveSound(selected))
+            -- 우클릭 이동은 소리 없이 표시만 합니다(매번 들리면 거슬림). 고양이처럼 걷는 동안 나는 소리(MoveLoopSound)는 유닛이 따로 냅니다.
+            reportOrder(attackMove and "공격 이동" or "이동", issued, nil, nil)
         end
     end
 end
