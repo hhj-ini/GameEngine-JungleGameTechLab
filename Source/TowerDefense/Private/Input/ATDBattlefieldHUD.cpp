@@ -13,6 +13,7 @@
 #include "Core/Math/MathUtility.h"
 #include "Engine/FSceneView.h"
 #include "Engine/AStaticMeshActor.h"
+#include "Engine/Component/UCameraComponent.h"
 #include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
 #include "Engine/ACharacter.h"
@@ -1351,14 +1352,21 @@ namespace TowerDefense {
     }
 
     FVector2 ATDBattlefieldHUD::WorldToMap(const FVector2& WorldXY) const {
-        return {(WorldXY.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y),
-                (mMinimapBounds.z - WorldXY.x) / (mMinimapBounds.z - mMinimapBounds.x)};
+        const float U{(WorldXY.y - mMinimapBounds.y) / (mMinimapBounds.w - mMinimapBounds.y)};
+        const float V{(mMinimapBounds.z - WorldXY.x) / (mMinimapBounds.z - mMinimapBounds.x)};
+        switch (mMinimapQuarterTurns & 3) {
+            case 1: return {1.0f - V, U};
+            case 2: return {1.0f - U, 1.0f - V};
+            case 3: return {V, 1.0f - U};
+            default: return {U, V};
+        }
     }
 
     bool ATDBattlefieldHUD::SetMinimapBounds(const FVector4& Bounds) {
         mMinimapBounds = Bounds;
         mMinimapTerrain.reset();
         mMinimapImage = nullptr;
+        mMinimapQuarterTurns = 0;
         mFootprintView.reset();
         mMapTiles.clear();
         const float SpanX{Bounds.z - Bounds.x}, SpanY{Bounds.w - Bounds.y};
@@ -1366,7 +1374,7 @@ namespace TowerDefense {
             return true;
         }
 
-        // 모든 미니맵의 위는 전방(+X), 오른쪽은 +Y입니다. 클릭과 시야 윤곽도 이 축을 씁니다.
+        // 미리 구운 PNG 미니맵의 위는 전방(+X), 오른쪽은 +Y입니다.
         const auto Scene{Core::FilePath::FromUtf8(GetWorld()->GetScenePath())};
         if (auto* Assets{GetWorld()->GetAssets()}; Assets && !Scene.empty()) {
             auto Name{Scene.filename()};
@@ -1391,11 +1399,17 @@ namespace TowerDefense {
             return true;
         }
 
-        // 별도 배경이 없는 전장은 기존 방식으로 표시합니다.
-        // 미니맵의 긴 변을 기준으로 지형을 한 번 굽고, 프레임마다 같은 텍스처를 사용합니다.
+        // 별도 PNG가 없는 전장은 카메라 Yaw 방향에 맞춰 지형을 굽고 클릭·윤곽 축도 함께 맞춥니다.
+        const auto* Camera{GetWorld()->GetActiveCamera()};
+        const auto* CameraOwner{Camera ? Camera->GetOwner() : GetWorld()->FindActor("Command Camera")};
+        if (CameraOwner) {
+            const int Steps{static_cast<int>(std::llround(-CameraOwner->GetActorTransform().GetRotator().yaw / 90.0f))};
+            mMinimapQuarterTurns = ((Steps % 4) + 4) % 4;
+        }
+        const bool SwapAxes{(mMinimapQuarterTurns & 1) != 0};
         const float Scale{128.0f / std::max(SpanX, SpanY)};
-        const int Width{std::max(1, static_cast<int>(std::round(SpanY * Scale)))};
-        const int Height{std::max(1, static_cast<int>(std::round(SpanX * Scale)))};
+        const int Width{std::max(1, static_cast<int>(std::round((SwapAxes ? SpanX : SpanY) * Scale)))};
+        const int Height{std::max(1, static_cast<int>(std::round((SwapAxes ? SpanY : SpanX) * Scale)))};
         Core::TArray<float> Heights(Width * Height, -std::numeric_limits<float>::max());
         Core::TArray<Uint8> Pixels(Width * Height * 4, 0);
         auto Paint = [&](int X, int Y, float Z, const FVector4& Color) {
@@ -1411,7 +1425,17 @@ namespace TowerDefense {
             Pixels[Index * 4 + 3] = 255;
         };
         auto Project = [&](const FVector& P) {
-            return FVector{(P.y - Bounds.y) * Width / SpanY, (Bounds.z - P.x) * Height / SpanX, P.z};
+            const auto UV{WorldToMap({P.x, P.y})};
+            return FVector{UV.x * Width, UV.y * Height, P.z};
+        };
+        auto PixelToWorld = [&](int X, int Y) -> FVector2 {
+            const float U{(X + 0.5f) / Width}, V{(Y + 0.5f) / Height};
+            switch (mMinimapQuarterTurns & 3) {
+                case 1: return {Bounds.x + U * SpanX, Bounds.y + V * SpanY};
+                case 2: return {Bounds.x + V * SpanX, Bounds.w - U * SpanY};
+                case 3: return {Bounds.z - U * SpanX, Bounds.w - V * SpanY};
+                default: return {Bounds.z - V * SpanX, Bounds.y + U * SpanY};
+            }
         };
         auto Rasterize = [&](const FVector& A, const FVector& B, const FVector& C, const FVector4& Color) {
             const float Area{(B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x)};
@@ -1444,11 +1468,17 @@ namespace TowerDefense {
                         if (Tile->IsHiddenInGame()) {
                             continue;
                         }
+                        mMapTiles.push_back(CoreUObject::MakeObjectRef(const_cast<Engine::ULandscapeComponent*>(Tile)));
                         const auto Box{Tile->GetWorldBounds()};
                         const auto Low{Project(Box.mMinimum)}, High{Project(Box.mMaximum)};
-                        for (int Y = static_cast<int>(std::max(0.0f, High.y)); Y < std::min(float(Height), Low.y); ++Y) {
-                            for (int X = static_cast<int>(std::max(0.0f, Low.x)); X < std::min(float(Width), High.x); ++X) {
-                                const FVector Origin{Bounds.z - (Y + 0.5f) * SpanX / Height, Bounds.y + (X + 0.5f) * SpanY / Width, Box.mMaximum.z + 1};
+                        const int Y0{std::max(0, static_cast<int>(std::floor(std::min(Low.y, High.y))))};
+                        const int Y1{std::min(Height, static_cast<int>(std::ceil(std::max(Low.y, High.y))))};
+                        const int X0{std::max(0, static_cast<int>(std::floor(std::min(Low.x, High.x))))};
+                        const int X1{std::min(Width, static_cast<int>(std::ceil(std::max(Low.x, High.x))))};
+                        for (int Y = Y0; Y < Y1; ++Y) {
+                            for (int X = X0; X < X1; ++X) {
+                                const auto XY{PixelToWorld(X, Y)};
+                                const FVector Origin{XY.x, XY.y, Box.mMaximum.z + 1};
                                 float Distance{std::numeric_limits<float>::max()};
                                 if (Tile->Raycast({Origin, {0, 0, -1}}, Distance)) {
                                     const float Z{Origin.z - Distance};

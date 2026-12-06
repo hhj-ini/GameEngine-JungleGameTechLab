@@ -174,6 +174,9 @@ namespace TowerDefense {
         float mMinimapU{-1.0f};
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mMinimapV{};
+        /** @brief 동적 미니맵의 시계 방향 90도 회전 횟수입니다 (0=+X 위/+Y 오른쪽, 1=-90도 카메라 기준 -Y 위/+X 오른쪽). */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mMinimapQuarterTurns{};
 
         /** @brief Lua가 지정한 드래그 박스의 좌상단 픽셀 좌표와 폭·높이입니다. */
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))

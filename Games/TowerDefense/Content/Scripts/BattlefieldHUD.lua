@@ -829,8 +829,22 @@ function Tick(dt)
     if u >= 0 then
         if map and World.CenterBattlefieldCamera and not isLocked() then
             local v = Actor:GetProperty("MinimapV")
-            World.CenterBattlefieldCamera(map.max.x - v * (map.max.x - map.min.x),
-                map.min.y + u * (map.max.y - map.min.y))
+            local q = Actor:GetProperty("MinimapQuarterTurns") or 0
+            local wx, wy
+            if q == 1 then
+                wx = map.min.x + u * (map.max.x - map.min.x)
+                wy = map.min.y + v * (map.max.y - map.min.y)
+            elseif q == 2 then
+                wx = map.min.x + v * (map.max.x - map.min.x)
+                wy = map.max.y - u * (map.max.y - map.min.y)
+            elseif q == 3 then
+                wx = map.max.x - u * (map.max.x - map.min.x)
+                wy = map.max.y - v * (map.max.y - map.min.y)
+            else
+                wx = map.max.x - v * (map.max.x - map.min.x)
+                wy = map.min.y + u * (map.max.y - map.min.y)
+            end
+            World.CenterBattlefieldCamera(wx, wy)
         end
         Actor:SetFloatProperty("MinimapU", -1)
     end
