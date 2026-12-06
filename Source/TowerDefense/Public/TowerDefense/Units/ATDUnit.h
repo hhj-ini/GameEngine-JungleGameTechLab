@@ -107,6 +107,19 @@ namespace TowerDefense {
         bool IsQuestionStunned() const { return mQuestionStunRemaining > 0.0f; }
 
         /**
+         * @brief 내 공격에 맞은 상대가 날아갈 수평 방향입니다. 보통은 나 → 상대, 휘두르는 무기는 휘두르는 쪽으로 꺾습니다.
+         */
+        FVector GetKnockbackDirection(const Engine::AActor& Target) const;
+
+        /**
+         * @brief 넉백에 쓰는 질량(kg)입니다. mMass가 0이면 캡슐 반높이로 정합니다. 예: 피카츄 반높이 0.68 → 70 × 0.68³ ≈ 22kg.
+         */
+        float GetMass() const;
+
+        /** 맞아서 공중에 떠 있는 중인지입니다. */
+        bool IsKnockedAirborne() const { return mKnockAirborne; }
+
+        /**
          * @brief 이동 방식을 정합니다. 기본은 NavMesh, 적 웨이브는 플로우 필드로 바꿀 수 있습니다.
          */
         void SetMovementProvider(TowerDefense::IMovementProvider* Provider);
@@ -382,6 +395,16 @@ namespace TowerDefense {
          *          그 점에서 가장 가까운 물리 바디의 뼈를 맞은 뼈로 씁니다.
          */
         void PushRagdoll(const Engine::AActor& Killer);
+
+        /**
+         * @brief 맞은 충격으로 띄울지 정하고 띄웁니다. 속도 = 피해 × 공격자의 넉백 배율 ÷ 내 질량.
+         */
+        void ApplyKnockback(const TowerDefense::FDamageInfo& Info);
+
+        /**
+         * @brief 떠 있는 동안 포물선으로 옮깁니다. 떠 있으면 true를 돌려주어 그 프레임 AI(이동·공격)를 건너뜁니다.
+         */
+        bool UpdateKnockback(float DeltaTime);
 
 
         /**
@@ -838,6 +861,24 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Ragdoll")
         float mDeathPushSpeed{2.0f};
+
+        /**
+         * @brief 넉백 질량(kg)입니다. 0이면 몸 크기(캡슐 반높이)로 정합니다. 작을수록 잘 날아갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Knockback")
+        float mMass{0.0f};
+
+        /**
+         * @brief 내 공격 피해 1당 상대에게 주는 충격량(kg·m/s)입니다. 예: 피해 35, 배율 1 → 충격량 35 → 22kg 피카츄는 1.6m/s.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Knockback")
+        float mKnockbackPerDamage{1.0f};
+
+        FVector mKnockVelocity{};
+        float mKnockFloorZ{};
+        bool mKnockAirborne{};
+        /** 휘두르는 무기의 "손 → 바깥" 수평 방향(월드)입니다. 휘두르는 쪽은 그 반대입니다. */
+        FVector mSwingOutward{};
 
         /**
          * @brief 죽을 때 래그돌을 켤지입니다. 끄면 죽음 애니메이션만 재생합니다.
