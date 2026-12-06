@@ -93,8 +93,11 @@ namespace TowerDefense {
 
         void NotifyCombatantDied(const TowerDefense::UHealthComponent* Dead);
 
-        // 타워가 놓아질 수 있는지 검사하는 함수
-        bool CanPlaceTowerAt(const FVector& Location) const;
+        /**
+         * @brief 한 변 FootprintSize(m) 바닥을 차지하는 타워를 Location에 놓을 수 있는지 봅니다.
+         * @details 살아 있는 다른 타워의 바닥(ATDTower::GetFootprintSize)과 겹치거나, 중심이 mTowerSpacing보다 가까우면 false입니다.
+         */
+        bool CanPlaceTowerAt(const FVector& Location, float FootprintSize) const;
 
         /**
          * @brief Team이 지금 갖고 있는(살아 있는) TowerClass 타워 수입니다. 파생 클래스는 세지 않습니다.

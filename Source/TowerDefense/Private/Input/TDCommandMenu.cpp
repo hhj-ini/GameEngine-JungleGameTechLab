@@ -82,7 +82,7 @@ namespace TowerDefense {
         int v{};
         while (input >> key >> v) {
             if (key == "HUD")
-                mPreferences.HUD = v <= 92 ? 85 : v >= 108 ? 115 : 100;
+                mPreferences.HUD = v <= 100 - HUDSizeStep / 2 ? HUDSizeMin : v >= 100 + HUDSizeStep / 2 ? HUDSizeMax : 100;
             else if (key == "Speed")
                 mPreferences.Speed = std::clamp(v, 50, 150);
             else if (key == "Zoom")
@@ -325,7 +325,7 @@ namespace TowerDefense {
         if (!panel)
             return;
         const auto rect = panel->ComputeRect({0, 0, size.x, size.y});
-        const float scale = mDraft.HUD / 100.f;
+        const float scale = ToHUDScale(mDraft.HUD);
         const Engine::FWidgetRect preview{rect.mX + 36.f, rect.mY + 250.f, 452.f, 84.f};
         const float x = preview.mX + (preview.mWidth - 344.f * scale) * .5f;
         const float y = preview.mY + (preview.mHeight - 52.f * scale) * .5f;
@@ -889,7 +889,7 @@ namespace TowerDefense {
             mDisplayKept = false;
             break;
         case A::HUDSize:
-            mDraft.HUD = Cycle(mDraft.HUD, direction, 85, 115, 15);
+            mDraft.HUD = Cycle(mDraft.HUD, direction, HUDSizeMin, HUDSizeMax, HUDSizeStep);
             break;
         case A::Zoom:
             mDraft.Zoom = Cycle(mDraft.Zoom, direction, 50, 150, 25);

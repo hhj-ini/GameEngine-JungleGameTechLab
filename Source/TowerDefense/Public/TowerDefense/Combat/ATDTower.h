@@ -93,6 +93,15 @@ namespace TowerDefense {
              */
             static bool FindClassLayout(const CoreUObject::UClass* TowerClass, Int32 Level, FLevelLayout& Out);
 
+            /**
+             * @brief 땅에서 차지하는 정사각형 한 변(m)입니다. 최고 단계 외형이 이 안에 들어오게 정합니다.
+             * @details 설치할 때 이 칸끼리 겹치지 않게 검사합니다. 기본은 건설 한 칸(2m)입니다.
+             */
+            virtual float GetFootprintSize() const;
+
+            /** @brief 맵에 없는 TowerClass의 GetFootprintSize입니다. 종류마다 한 번만 재고 기억합니다. 타워 클래스가 아니면 0입니다. */
+            static float FindClassFootprintSize(const CoreUObject::UClass* TowerClass);
+
         protected:
             // 타워 종류마다 바꾸는 부분입니다. 기본은 적을 쏘는 경비탑입니다.
             virtual const TowerDefense::Balance::FTowerLevelStats* FindLevelStats(Int32 Level) const;

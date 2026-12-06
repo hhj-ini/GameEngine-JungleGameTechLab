@@ -62,9 +62,8 @@ namespace TowerDefense::Tech {
         // Tier 3 · 고급 무기 테크
         { "ATDDroneTower",   3, EBranch::Support, { { { "ATDHealingTower", 1 } } }, 0 },
         { "ATDLaserTower",   3, EBranch::Assault, { { { "ATDPoolTower", 1 } } }, 0 },
-        // 버프탑은 두 계열의 2단계(치유탑·장판탑)를 모두 갖춰야 열리는 합류 테크입니다(테크 조합 조건).
-        // 한쪽만 파고들던 플레이어가 다른 쪽에도 투자하게 만드는 보상입니다.
-        { "ATDBuffTower",    3, EBranch::Assault, { { { "ATDHealingTower", 1 }, { "ATDPoolTower", 1 } } }, 0 },
+        // 테크를 쉽게 타도록 모든 타워는 선행 건물 하나만 요구합니다. 버프탑은 공격 계열이라 장판탑 하나로 열립니다.
+        { "ATDBuffTower",    3, EBranch::Assault, { { { "ATDPoolTower", 1 } } }, 0 },
     } };
 
     /** @brief 클래스 이름의 테크 정보입니다. 표에 없으면 nullptr이고, 조건 없이 지을 수 있다고 봅니다. */

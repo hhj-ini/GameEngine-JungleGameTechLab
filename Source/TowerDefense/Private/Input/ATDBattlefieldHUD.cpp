@@ -156,7 +156,7 @@ namespace TowerDefense {
         if (Size.x <= 0 || Size.y <= 0) {
             return 1.0f;
         }
-        return std::min(Size.x / 1280.0f, Size.y / 720.0f) * (IsGameMenuOpen() ? 1.f : mPreferences.HUD / 100.f);
+        return std::min(Size.x / 1280.0f, Size.y / 720.0f) * (IsGameMenuOpen() ? 1.f : ToHUDScale(mPreferences.HUD));
     }
 
     void ATDBattlefieldHUD::CollectHUDDrawCommands(Engine::FWidgetDrawList& OutDrawList, const FVector2& ViewportSize, const Engine::FSceneView* View) const {
