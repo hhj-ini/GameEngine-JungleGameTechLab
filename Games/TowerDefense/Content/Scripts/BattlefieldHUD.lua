@@ -808,7 +808,7 @@ function BeginPlay()
         focusSelection = focusSelection,
         inspectEnemy = inspectEnemy,
         showOrderResult = showOrderResult,
-        showQuestionFailure = function(message)
+        showOrderFailure = function(message)
             orderNotice, orderTime = message, 1.6
             Actor:SetStringProperty("BattleCue", "Denied")
             show("Notice", orderNotice)

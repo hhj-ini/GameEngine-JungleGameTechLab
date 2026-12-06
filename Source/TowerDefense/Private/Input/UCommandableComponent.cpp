@@ -63,6 +63,7 @@ namespace TowerDefense {
             SetSelected(false);
             return false;
         }
+        if (const auto* Unit{CoreUObject::Cast<ATDUnit>(GetOwner())}; Unit && Unit->IsQuestionStunned()) return false;
 
         const auto* Controller{CoreUObject::Cast<ATDPlayerController>(World->GetFirstPlayerController())};
         return Controller != nullptr && Controller->GetInputState() == EInputState::Default;
@@ -83,7 +84,9 @@ namespace TowerDefense {
 
         mMoveDestination = Destination;
         IssueCommand({ECommandType::Move, Destination, {}});
-        return true;
+        // 동기 브로드캐스트 도중 첫 경로 요청이 실패하면 HandleCommand가 Idle로 돌아간다.
+        const auto* Unit{CoreUObject::Cast<ATDUnit>(GetOwner())};
+        return !Unit || Unit->GetState() == EUnitState::Move;
     }
 
     bool UCommandableComponent::TryIssueAttackMove(const FVector& Destination) {
@@ -92,7 +95,8 @@ namespace TowerDefense {
         }
 
         IssueCommand({ECommandType::AttackMove, Destination, {}});
-        return true;
+        const auto* Unit{CoreUObject::Cast<ATDUnit>(GetOwner())};
+        return !Unit || Unit->GetState() == EUnitState::Move;
     }
 
     bool UCommandableComponent::TryIssueStop(bool Requested) {
@@ -133,7 +137,8 @@ namespace TowerDefense {
             return coach->TryAsk(CoreUObject::Cast<ATDUnit>(Target.Get()));
         }
         IssueCommand({ECommandType::Attack, {}, Target});
-        return true;
+        const auto* Unit{CoreUObject::Cast<ATDUnit>(GetOwner())};
+        return !Unit || Unit->GetState() == EUnitState::Chase;
     }
 
     void TowerDefense::UCommandableComponent::SetSelected(bool Selected) {

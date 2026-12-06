@@ -335,7 +335,7 @@ end
 
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
-    local issued = 0
+    local issued, total = 0, 0
     local slots, beforeSlots = nil, nil
     if kind ~= "Attack" then
         slots, beforeSlots = assignFormationSlots(selected, target)
@@ -343,13 +343,14 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
     showFormationDebug(selected, slots, beforeSlots)
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
+            total = total + 1
+            focusByUnit[id] = nil
             if kind == "Attack" then
                 if unit.command:SetActorProperty("AttackTarget", target) then
                     focusByUnit[id] = {command = unit.command, health = unit.health, target = target, targetHealth = health}
                     issued = issued + 1
                 end
             elseif unit.command:SetVectorProperty(destinationProperty, (slots and slots[id]) or target) then
-                focusByUnit[id] = nil
                 issued = issued + 1
             end
         end
@@ -363,7 +364,15 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             hud.traceOrder(selected, "지면", attackMove and "공격 이동" or "이동", issued)
         end
     end
-    if issued > 0 then
+    if issued < total and hud then
+        showOrderFeedback(issued > 0 and kind ~= "Attack" and target or nil, attackMove)
+        local action = kind == "Attack" and "공격" or (attackMove and "공격 이동" or "이동")
+        local message = string.format("%s %d/%d기 / %d기 실패", action, issued, total, total - issued)
+        if issued == 0 then
+            message = kind == "Attack" and "공격 불가 / 대상과 사거리 확인" or "이동 불가 / 다른 지점을 고르세요."
+        end
+        hud.showOrderFailure(message)
+    elseif issued > 0 then
         if kind == "Attack" then
             showOrderFeedback(nil)
             reportOrder("집중 공격", issued, target)
@@ -470,7 +479,7 @@ local function handleTargeting(selected, command)
         local remaining = questionCooldown(selected)
         if remaining ~= nil then
             if remaining > 0 then
-                World.BattlefieldHUD.showQuestionFailure(string.format("질문 스턴 재사용까지 %d초", math.ceil(remaining)))
+                World.BattlefieldHUD.showOrderFailure(string.format("질문 스턴 재사용까지 %d초", math.ceil(remaining)))
             else
                 questionHint, questionTargetID = questionPrompt, nil
                 questionTargeting = controller:SetBoolProperty("AttackTargeting", true)
@@ -504,7 +513,7 @@ local function handleTargeting(selected, command)
                     questionHint = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
                         and "코치를 적 7m 안으로 옮기세요."
                         or "건물 제외 / 적 유닛을 클릭하세요."
-                    World.BattlefieldHUD.showQuestionFailure(questionHint)
+                    World.BattlefieldHUD.showOrderFailure(questionHint)
                     return true
                 end
                 reportOrder("질문 스턴 시전", issued)
