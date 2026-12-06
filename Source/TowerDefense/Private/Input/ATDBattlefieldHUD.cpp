@@ -687,8 +687,8 @@ namespace TowerDefense {
         const bool HasPrice{!Price.empty()};
         const auto Rect{Button->ComputeRect({})};
         const float CenterX{Rect.mX + Rect.mWidth * .5f};
-        const float ArtSize{HasPrice ? 22.f : 25.f};
-        const float ArtTop{Rect.mY + (HasPrice ? 2.f : 7.f)};
+        const float ArtSize{HasPrice ? 22.f : 26.f};
+        const float ArtTop{Rect.mY + (HasPrice ? 5.f : 8.f)};
         auto placeArt = [&](const char* Name, float VerticalCorrection) {
             if (auto* Image{FindWidget(Name)})
                 Image->SetOffsets(CenterX - ArtSize * .5f, ArtTop + VerticalCorrection, ArtSize, ArtSize);
@@ -701,7 +701,7 @@ namespace TowerDefense {
             placeArt("UpgradeActionIcon", ArtSize * .04f);
         }
         if (auto* Label{FindWidget(Prefix + "Caption")})
-            Label->SetOffsets(Rect.mX, Rect.mY + (HasPrice ? 24.f : 33.f), Rect.mWidth, 12.f);
+            Label->SetOffsets(Rect.mX + 2.f, Rect.mY + (HasPrice ? 29.f : 38.f), Rect.mWidth - 4.f, 14.f);
     }
 
     void ATDBattlefieldHUD::SetCommandPriceRow(const Core::FString& Prefix, const Core::FString& Price, const Engine::UWidget* Button, bool Muted) {
@@ -716,13 +716,14 @@ namespace TowerDefense {
             TintCommandPart(Label, Shortfall ? HUDPalette::Alert : (Muted ? HUDPalette::Sub : HUDPalette::Ink));
             // Bebas Neue digits share a 0.4 em advance in the bundled atlas.
             const float Advance{5.6f * static_cast<float>(Price.size())};
-            constexpr float CoinSize{11.f}, Gap{2.f};
+            constexpr float CoinSize{11.f}, Gap{3.f};
+            const float PriceTop{Rect.mY + Rect.mHeight - 18.f};
             const float GroupLeft{CenterX - (CoinSize + Gap + Advance) * .5f};
-            Label->SetOffsets(HasCoin ? GroupLeft + CoinSize + Gap : Rect.mX, Rect.mY + 36.f,
+            Label->SetOffsets(HasCoin ? GroupLeft + CoinSize + Gap : Rect.mX, PriceTop,
                               HasCoin ? Advance : Rect.mWidth, 14.f);
             if (HasCoin) {
                 if (auto* Coin{FindWidget(Prefix + "Coin")})
-                    Coin->SetOffsets(GroupLeft, Rect.mY + 37.8f, CoinSize, CoinSize);
+                    Coin->SetOffsets(GroupLeft, PriceTop + 1.5f, CoinSize, CoinSize);
             }
         }
     }
@@ -767,7 +768,7 @@ namespace TowerDefense {
         const bool Navigation{Text == "BACK" || Text == "CANCEL"};
         if (!Navigation) {
             auto* Button{mCommandButtons[3].Get()};
-            if (const auto* Slot{FindWidget("CommandSlot4")}; Button && Slot) {
+            if (const auto* Slot{FindWidget("CommandSlot11")}; Button && Slot) {
                 const auto Cell{Slot->ComputeRect({})};
                 Button->SetOffsets(Cell.mX + Cell.mWidth - 2.f, Cell.mY + Cell.mHeight - 2.f, Cell.mWidth - 4.f, Cell.mHeight - 4.f);
             }
@@ -988,7 +989,7 @@ namespace TowerDefense {
                 const auto& Slot{Icon->GetAnchorData()};
                 const bool Attack{IconName == "AttackMoveIcon"};
                 // The arrow on the target shifts the weighted center of its artwork.
-                const float CenterX{Rect.mX + (Attack && mPreferences.Keys ? 21.f : Rect.mWidth * .5f)};
+                const float CenterX{Rect.mX + Rect.mWidth * .5f};
                 Icon->SetOffsets(CenterX - Slot.mOffsetRight * (Attack ? .589f : .5f),
                     Rect.mY + Rect.mHeight * .5f - Slot.mOffsetBottom * (Attack ? .577f : .5f),
                     Slot.mOffsetRight, Slot.mOffsetBottom);
@@ -1956,7 +1957,8 @@ namespace TowerDefense {
         const auto Rect{Button->ComputeRect(Viewport)};
         // 버튼의 오른쪽 끝에 맞추되, 명령판 위에 열린 대기열과 알림도 비워 둡니다.
         float Top{Rect.mY};
-        for (const auto* Panel : {mCommandDeck.Get(), mArmyPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get()}) {
+        const Engine::UWidget* Panels[]{mCommandDeck.Get(), mArmyPanel.Get(), mProductionPanel.Get(), mNoticePanel.Get(), FindWidget("QueueOrder1")};
+        for (const auto* Panel : Panels) {
             if (Panel && Panel->IsRendered()) {
                 Top = std::min(Top, Panel->ComputeRect(Viewport).mY);
             }
