@@ -47,14 +47,48 @@
 
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <format>
 #include <limits>
+#include <span>
 
 namespace TowerDefense {
 
     DEFINE_LOG_CATEGORY_STATIC(LogBattlefieldHUD, Log, All);
 
     namespace {
+        /**
+         * @brief 미리 구운 미니맵 텍스처의 첫 밉을 CPU 픽셀로 꺼냅니다.
+         * @details 임포트한 PNG는 DDS(DX10 헤더)로 저장됩니다. 압축하지 않은 8비트 RGBA·BGRA만 읽습니다.
+         */
+        bool ReadMinimapPixels(const Asset::UTexture2D& Texture, Asset::ETextureFormat& Format, std::span<const Uint8>& Pixels) {
+            const size_t Size{static_cast<size_t>(Texture.GetSizeX()) * Texture.GetSizeY() * 4u};
+            Format = Texture.GetFormat();
+            if ((Format == Asset::ETextureFormat::RGBA8 || Format == Asset::ETextureFormat::BGRA8) && Texture.GetPixels().size() >= Size) {
+                Pixels = {Texture.GetPixels().data(), Size};
+                return true;
+            }
+            const auto& DDS{Texture.GetDDSData()};
+            constexpr size_t HeaderSize{4u + 124u + 20u}; // 매직, DDS_HEADER, DDS_HEADER_DXT10
+            if (DDS.size() < HeaderSize + Size || std::memcmp(DDS.data(), "DDS ", 4) != 0 || std::memcmp(DDS.data() + 84, "DX10", 4) != 0) {
+                return false;
+            }
+            Uint32 Height{}, Width{}, Dxgi{};
+            std::memcpy(&Height, DDS.data() + 12, 4);
+            std::memcpy(&Width, DDS.data() + 16, 4);
+            std::memcpy(&Dxgi, DDS.data() + 128, 4);
+            if (Width != Texture.GetSizeX() || Height != Texture.GetSizeY()) {
+                return false;
+            }
+            switch (Dxgi) {
+                case 28: case 29: Format = Asset::ETextureFormat::RGBA8; break; // R8G8B8A8_UNORM(_SRGB)
+                case 87: case 91: Format = Asset::ETextureFormat::BGRA8; break; // B8G8R8A8_UNORM(_SRGB)
+                default: return false;
+            }
+            Pixels = {DDS.data() + HeaderSize, Size};
+            return true;
+        }
+
         constexpr const char* CoachSkillName{"질문 스턴"};
         constexpr float WarningHealthFraction{0.25f};
         constexpr float ArmyRowPitch{63.f};
@@ -1436,7 +1470,15 @@ namespace TowerDefense {
             return true;
         }
 
-        // 미리 구운 PNG 미니맵의 위는 전방(+X), 오른쪽은 +Y입니다.
+        // 미니맵의 위가 카메라 정면이 되도록 카메라 Yaw를 90도 단위로 맞춥니다. 클릭과 시야 윤곽도 이 축을 씁니다.
+        const auto* Camera{GetWorld()->GetActiveCamera()};
+        const auto* CameraOwner{Camera ? Camera->GetOwner() : GetWorld()->FindActor("Command Camera")};
+        if (CameraOwner) {
+            const int Steps{static_cast<int>(std::llround(-CameraOwner->GetActorTransform().GetRotator().yaw / 90.0f))};
+            mMinimapQuarterTurns = ((Steps % 4) + 4) % 4;
+        }
+
+        // 미리 구운 PNG 미니맵의 위는 전방(+X), 오른쪽은 +Y입니다. 카메라가 돌아 있으면 같은 각도로 돌린 사본을 씁니다.
         const auto Scene{Core::FilePath::FromUtf8(GetWorld()->GetScenePath())};
         if (auto* Assets{GetWorld()->GetAssets()}; Assets && !Scene.empty()) {
             auto Name{Scene.filename()};
@@ -1444,7 +1486,42 @@ namespace TowerDefense {
             Core::FString Error;
             mMinimapImage = Assets->LoadTexture(std::filesystem::path{"UI/Minimaps"} / Name, Error);
         }
-        if (mMinimapImage.Get()) {
+        if (const auto* Source{mMinimapImage.Get()}; Source && (mMinimapQuarterTurns & 3) != 0) {
+            const Uint32 SourceWidth{Source->GetSizeX()}, SourceHeight{Source->GetSizeY()};
+            Asset::ETextureFormat Format{};
+            std::span<const Uint8> SourcePixels{};
+            const bool Readable{ReadMinimapPixels(*Source, Format, SourcePixels)};
+            auto Rotated{Readable ? CoreUObject::NewObject<Asset::UTexture2D>() : nullptr};
+            if (Rotated) {
+                const bool SwapAxes{(mMinimapQuarterTurns & 1) != 0};
+                const Uint32 Width{SwapAxes ? SourceHeight : SourceWidth}, Height{SwapAxes ? SourceWidth : SourceHeight};
+                Core::TArray<Uint8> Pixels(static_cast<size_t>(Width) * Height * 4u);
+                for (Uint32 Y{}; Y < Height; ++Y) {
+                    for (Uint32 X{}; X < Width; ++X) {
+                        // WorldToMap의 회전을 거꾸로 따라가 표시 픽셀이 가리키는 원본 픽셀을 찾습니다.
+                        Uint32 SourceX{X}, SourceY{Y};
+                        switch (mMinimapQuarterTurns & 3) {
+                            case 1: SourceX = Y; SourceY = SourceHeight - 1u - X; break;
+                            case 2: SourceX = SourceWidth - 1u - X; SourceY = SourceHeight - 1u - Y; break;
+                            default: SourceX = SourceWidth - 1u - Y; SourceY = X; break;
+                        }
+                        const size_t From{(static_cast<size_t>(SourceY) * SourceWidth + SourceX) * 4u};
+                        const size_t To{(static_cast<size_t>(Y) * Width + X) * 4u};
+                        std::copy_n(SourcePixels.begin() + From, 4, Pixels.begin() + To);
+                    }
+                }
+                Rotated->SetSRGB(Source->IsSRGB());
+                if (!Rotated->SetPixels(Width, Height, Format, std::move(Pixels))) {
+                    Rotated.reset();
+                }
+            }
+            // 픽셀을 읽을 수 없는 형식이면 아래에서 지형을 직접 굽습니다.
+            mMinimapImage = nullptr;
+            if (Rotated) {
+                mMinimapTerrain = std::move(Rotated);
+            }
+        }
+        if (mMinimapImage.Get() || mMinimapTerrain) {
             for (const auto* Level : GetWorld()->GetActiveLevels()) {
                 for (const auto& Actor : Level->GetActors()) {
                     if (!Actor->IsVisible() || Actor->IsPendingDestroy()) {
@@ -1461,13 +1538,7 @@ namespace TowerDefense {
             return true;
         }
 
-        // 별도 PNG가 없는 전장은 카메라 Yaw 방향에 맞춰 지형을 굽고 클릭·윤곽 축도 함께 맞춥니다.
-        const auto* Camera{GetWorld()->GetActiveCamera()};
-        const auto* CameraOwner{Camera ? Camera->GetOwner() : GetWorld()->FindActor("Command Camera")};
-        if (CameraOwner) {
-            const int Steps{static_cast<int>(std::llround(-CameraOwner->GetActorTransform().GetRotator().yaw / 90.0f))};
-            mMinimapQuarterTurns = ((Steps % 4) + 4) % 4;
-        }
+        // 별도 PNG가 없는 전장은 위에서 정한 회전에 맞춰 지형을 굽습니다.
         const bool SwapAxes{(mMinimapQuarterTurns & 1) != 0};
         const float Scale{128.0f / std::max(SpanX, SpanY)};
         const int Width{std::max(1, static_cast<int>(std::round((SwapAxes ? SpanX : SpanY) * Scale)))};
