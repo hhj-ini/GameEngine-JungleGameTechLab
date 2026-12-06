@@ -112,7 +112,7 @@ namespace TowerDefense {
         FVector GetKnockbackDirection(const Engine::AActor& Target) const;
 
         /**
-         * @brief 넉백에 쓰는 질량(kg)입니다. mMass가 0이면 캡슐 반높이로 정합니다. 예: 피카츄 반높이 0.68 → 70 × 0.68³ ≈ 22kg.
+         * @brief 넉백에 쓰는 질량(kg)입니다. mMass가 0이면 캡슐 반높이로 정합니다. 예: 피카츄 반높이 0.68 → 70 × 0.68⁶ ≈ 7kg.
          */
         float GetMass() const;
 
@@ -869,14 +869,18 @@ namespace TowerDefense {
         float mMass{0.0f};
 
         /**
-         * @brief 내 공격 피해 1당 상대에게 주는 충격량(kg·m/s)입니다. 예: 피해 35, 배율 1 → 충격량 35 → 22kg 피카츄는 1.6m/s.
+         * @brief 내 공격 피해 1당 상대에게 주는 충격량(kg·m/s)입니다. 예: 피해 21, 배율 1.5 → 충격량 31.5 → 6kg 치이카와는 5.4m/s.
          */
         UPROPERTY(Edit, Serialize, Category = "Knockback")
-        float mKnockbackPerDamage{1.0f};
+        float mKnockbackPerDamage{1.5f};
 
         FVector mKnockVelocity{};
         float mKnockFloorZ{};
         bool mKnockAirborne{};
+        /** 떠오르기 전 회전입니다. 공중에서 데굴데굴 구르다 착지하면 이 회전으로 돌아옵니다. */
+        FQuat mKnockBaseRotation{};
+        FVector mKnockSpinAxis{};
+        float mKnockSpinAngle{};
         /** 휘두르는 무기의 "손 → 바깥" 수평 방향(월드)입니다. 휘두르는 쪽은 그 반대입니다. */
         FVector mSwingOutward{};
 

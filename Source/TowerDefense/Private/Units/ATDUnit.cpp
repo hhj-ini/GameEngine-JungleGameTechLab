@@ -33,6 +33,7 @@
 #include "Engine/Component/USpringArmComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UCapsuleComponent.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
 #include "PhysicsRuntime/CollisionTypes.h"
 #include "PhysicsRuntime/UBodySetup.h"
 #include "PhysicsRuntime/UPhysicsAsset.h"
@@ -1812,16 +1813,24 @@ namespace TowerDefense {
 
     float TowerDefense::ATDUnit::GetMass() const {
         if (mMass > 0.0f) return mMass;
-        // 단순화: 몸 크기를 반높이 하나로 보고, 무게는 크기의 세제곱에 비례한다고 둡니다(반높이 1m = 70kg).
-        // 예: 피카츄 0.68 → 22kg, 치이카와 0.66 → 20kg, 사람 0.98 → 66kg, 히토리 1.06 → 83kg.
+        // 약한 적(로고 3종·공룡)은 몸 캡슐이 큰 적과 같아 크기로는 구분이 안 됩니다. 종류로 보고 피카츄·치이카와만큼 가볍게 둡니다.
+        if (CoreUObject::Cast<TowerDefense::ATDClaude>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDGemini>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDGPT>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr ||
+            CoreUObject::Cast<TowerDefense::ATDChromeDino>(const_cast<TowerDefense::ATDUnit*>(this)) != nullptr) {
+            return 6.5f;
+        }
+        // 단순화: 몸 크기를 반높이 하나로 봅니다. 세제곱(부피)으로는 작은 애와 큰 애 차이가 2.5배뿐이라, 6제곱으로 차이를 크게 벌립니다(반높이 1m = 70kg).
+        // 예: 치이카와 0.66 → 6kg, 피카츄 0.68 → 7kg, 적 0.9 → 37kg, 사람 0.98 → 62kg, 히토리 1.06 → 99kg.
         const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()};
         const float HalfHeight{Capsule != nullptr ? Capsule->GetScaledCapsuleHalfHeight().GetBase() : 1.0f};
-        return std::max(70.0f * HalfHeight * HalfHeight * HalfHeight, 1.0f);
+        const float Size3{HalfHeight * HalfHeight * HalfHeight};
+        return std::max(70.0f * Size3 * Size3, 1.0f);
     }
 
     void TowerDefense::ATDUnit::ApplyKnockback(const TowerDefense::FDamageInfo& Info) {
-        constexpr float MinLaunchSpeed{1.2f}; // 이보다 느리면 휘청이지도 않고 그 자리에 섭니다.
-        constexpr float MaxLaunchSpeed{7.0f};
+        constexpr float MinLaunchSpeed{3.0f}; // 이보다 느리면 띄우지 않습니다. 예: 37kg 적이 피해 60 × 1.5를 맞으면 2.4m/s라 버팁니다.
+        constexpr float MaxLaunchSpeed{8.0f}; // 예: 6.5kg 약한 적이 히토리(35 × 6)에 맞아도 8m/s, 약 15m까지만 날아갑니다.
 
         Engine::AActor* Attacker{Info.Instigator.Get()};
         const TowerDefense::UHealthComponent* Health{mHealth.Get()};
@@ -1829,7 +1838,8 @@ namespace TowerDefense {
             return;
         }
 
-        // 충격량 = 피해 × 공격자 배율. 속도 = 충격량 ÷ 내 질량. 예: 피해 35 × 4 = 140 → 51kg 적은 2.7m/s, 83kg 히토리는 1.7m/s.
+        // 충격량 = 피해 × 공격자 배율. 속도 = 충격량 ÷ 내 질량. 예: 피해 21 × 1.5 → 6kg 치이카와 5.4m/s(약 8m 날아감), 히토리 35 × 6 → 37kg 적 5.7m/s.
+        // 유닛이 아닌 공격자(타워·발사체 주인 없음)는 배율 1입니다.
         const auto* AttackerUnit{CoreUObject::Cast<TowerDefense::ATDUnit>(Attacker)};
         const float PerDamage{AttackerUnit != nullptr ? AttackerUnit->mKnockbackPerDamage : 1.0f};
         const float Mass{GetMass()};
@@ -1848,11 +1858,15 @@ namespace TowerDefense {
             Direction = Direction.LengthSquared() > 0.0001f ? Direction.Normalized() : FVector{1.0f, 0.0f, 0.0f};
         }
 
-        // 위로도 띄웁니다. 예: 수평 3m/s → 위 2 + 1.5 = 3.5m/s → 0.7초 떠서 약 2m 날아갑니다.
-        mKnockVelocity = Direction * Speed + FVector{0.0f, 0.0f, 2.0f + Speed * 0.5f};
+        // 위로 크게 띄웁니다. 예: 수평 5.4m/s → 위 3 + 4.3 = 7.3m/s → 1.5초 떠서 약 8m 날아갑니다.
+        mKnockVelocity = Direction * Speed + FVector{0.0f, 0.0f, 3.0f + Speed * 0.8f};
         if (!mKnockAirborne) {
             mKnockFloorZ = GetActorLocation().z;
+            mKnockBaseRotation = GetActorTransform().mRotation;
+            mKnockSpinAngle = 0.0f;
         }
+        // 날아가는 방향으로 앞구르기하도록, 위 × 방향 축으로 돌립니다.
+        mKnockSpinAxis = FVector{0.0f, 0.0f, 1.0f}.Cross(Direction);
         mKnockAirborne = true;
 
         // 이동 컴포넌트가 몸을 NavMesh 높이로 다시 붙이지 않게 잠시 끕니다.
@@ -1873,15 +1887,33 @@ namespace TowerDefense {
         mKnockVelocity.z += GravityZ * DeltaTime;
         FVector Next{GetActorLocation() + mKnockVelocity * DeltaTime};
 
-        // 뜬 높이로 다시 내려오면 착지합니다. 땅 높이 차이는 착지 뒤 NavMesh 걷기가 맞춥니다(단순화).
+        // 뜬 높이로 다시 내려오면 착지합니다(단순화: 땅 높이는 뜬 자리 높이로 봅니다).
         if (mKnockVelocity.z < 0.0f && Next.z <= mKnockFloorZ) {
             Next.z = mKnockFloorZ;
             mKnockAirborne = false;
         }
-        SetActorLocation(Next);
 
+        // 공중에서는 초당 1.5바퀴 구릅니다. 착지하면 원래 회전으로 돌아옵니다.
+        FTransform Transform{GetActorTransform()};
+        Transform.mLocation = Next;
         if (mKnockAirborne) {
+            mKnockSpinAngle += 3.0f * 3.14159265f * DeltaTime;
+            Transform.mRotation = mKnockSpinAxis.LengthSquared() > 0.0001f ? FQuat{mKnockSpinAxis.Normalized(), mKnockSpinAngle} * mKnockBaseRotation : mKnockBaseRotation;
+            SetActorTransform(Transform);
             return true;
+        }
+        Transform.mRotation = mKnockBaseRotation;
+        SetActorTransform(Transform);
+
+        // 멀리 날아가 바위 속이나 길 밖에 떨어질 수 있으니, 발 아래 가장 가까운 NavMesh 위 점(가로 5m, 세로 3m 안)으로 내려놓습니다.
+        const Engine::UWorld* World{GetWorld()};
+        const auto* Navigation{World != nullptr ? World->GetSubsystem<Engine::UNavigationSystem>() : nullptr};
+        if (const Engine::UCapsuleComponent* Capsule{GetCapsuleComponent()}; Navigation != nullptr && Capsule != nullptr) {
+            const float HalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+            FVector Ground{};
+            if (Navigation->ProjectPointToNavigation(Next - FVector{0.0f, 0.0f, HalfHeight}, 5.0f, 3.0f, Ground)) {
+                SetActorLocation(Ground + FVector{0.0f, 0.0f, HalfHeight});
+            }
         }
 
         if (Engine::UCharacterMovementComponent* Movement{GetCharacterMovement()}) {
