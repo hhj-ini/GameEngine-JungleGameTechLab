@@ -156,6 +156,7 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UImage> mMinimapSlot{};
         CoreUObject::TObjectRef<Engine::UImage> mMinimapFrame{};
         bool mDraggingMinimap{};
+        bool mRightPressed{};
 
         /** @brief 전장 지면의 최소 XY와 최대 XY입니다. */
         UPROPERTY(Transient, Setter = SetMinimapBounds, Meta = (LuaWritable = "true"))

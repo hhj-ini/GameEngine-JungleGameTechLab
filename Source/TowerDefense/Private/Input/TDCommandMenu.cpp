@@ -785,6 +785,9 @@ namespace TowerDefense {
     }
     bool ATDBattlefieldHUD::HandleMenuKeys(const Core::FInput& input) {
         using K = Core::EKey;
+        // 뷰포트가 HUD 위의 게임 포인터를 차단하기 전에 이번 프레임의 입력만 기억한다.
+        mRightPressed = !IsGameMenuOpen() && input.WasPressed(K::MouseRight, Core::EInputRoute::Game)
+            && !input.IsDown(K::MouseLeft) && !input.IsDown(K::MouseMiddle);
         if (!mMenuWidget.IsValid())
             return false;
         if (mMenu == EMenu::DisplayConfirm && Seconds() - mMenuOpenedAt >= 10) {

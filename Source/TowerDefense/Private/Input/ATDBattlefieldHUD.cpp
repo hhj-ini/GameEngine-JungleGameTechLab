@@ -1,4 +1,5 @@
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
+#include "TowerDefense/Input/ATDPlayerController.h"
 #include "TowerDefense/Input/TDHUDPalette.h"
 #include "TowerDefense/Units/ATDUnit.h"
 #include "TowerDefense/Units/ATDAllStarUnits.h"
@@ -2020,6 +2021,14 @@ namespace TowerDefense {
             }
             return true;
         }
+        if (mRightPressed && mResultTitle.empty()) {
+            const auto Rect{GetMinimapRect(ViewportSize)};
+            if (Rect.mWidth > 0 && Rect.Contains(Position.x, Position.y)) {
+                SetMinimapTarget(Position, Rect);
+                mPendingAction = "MinimapRight";
+                return true;
+            }
+        }
         const bool Handled{Engine::AGameHUD::HandlePointerMove(Position, ViewportSize)};
         Engine::UButton* Hovered{};
         for (const auto& Ref : mCommandButtons) {
@@ -2070,7 +2079,14 @@ namespace TowerDefense {
         }
         const auto Rect{GetMinimapRect(ViewportSize)};
         if (mResultTitle.empty() && Rect.mWidth > 0 && Rect.mHeight > 0 && Rect.Contains(Position.x, Position.y)) {
-            mDraggingMinimap = true;
+            const auto* Controller{CoreUObject::Cast<ATDPlayerController>(GetOwningPlayerController())};
+            if (Controller && Controller->IsPlacementActive()) return true;
+            if (Controller && Controller->IsAttackTargeting()) {
+                if (mQuestionTargeting) return true;
+                mPendingAction = "MinimapAttack";
+            } else {
+                mDraggingMinimap = true;
+            }
             SetMinimapTarget(Position, Rect);
             return true;
         }

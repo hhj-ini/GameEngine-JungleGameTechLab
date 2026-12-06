@@ -68,6 +68,7 @@ namespace TowerDefense {
          */
         void CancelPlacing();
         bool IsPlacementActive() const;
+        bool IsAttackTargeting() const { return mAttackTargeting; }
         bool SetPlacementActive(bool Active);
         bool BeginTraining(float UnitIndex);
         bool ResolveDeployment(const FVector& Anchor, Int32 Footprint, bool Tower, FVector& Center, Core::FString& Reason) const;

@@ -516,6 +516,8 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     end
 
     local pending = Actor:GetProperty("PendingAction")
+    local u = Actor:GetProperty("MinimapU")
+    if u >= 0 then Actor:SetFloatProperty("MinimapU", -1) end
     if pending ~= "" then
         Actor:SetStringProperty("PendingAction", "")
     end
@@ -632,6 +634,37 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
     end
 
     local placing = controller:GetProperty("PlacementActive")
+    local mapOrder
+    if u >= 0 and map then
+        local v = Actor:GetProperty("MinimapV")
+        local x, y = map.max.x - v * (map.max.x - map.min.x), map.min.y + u * (map.max.y - map.min.y)
+        if pending == "MinimapRight" or pending == "MinimapAttack" then
+            if trainMenu then
+                trainMenu = false
+            elseif placing then
+                controller:SetBoolProperty("PlacementActive", false)
+                hideMarks()
+            elseif pending == "MinimapRight" and controller:GetProperty("AttackTargeting") then
+                controller:SetBoolProperty("AttackTargeting", false)
+            else
+                local attack = pending == "MinimapAttack"
+                if attack then controller:SetBoolProperty("AttackTargeting", false) end
+                mapOrder = Vector.new(x, y, map.heightAt(x, y))
+                if next(selected) then
+                    World.BattlefieldOrders.issuePointerOrder(selected, attack, "Move", mapOrder)
+                    return true
+                end
+                if attack or not selectedBuilding or not selectedBuilding:GetProperty("IsBase") then return true end
+            end
+            if not mapOrder then
+                notice, orderNotice = "", ""
+                show("Notice", "")
+                return true
+            end
+        elseif World.CenterBattlefieldCamera then
+            World.CenterBattlefieldCamera(x, y)
+        end
+    end
     if inspectedHealth then
         if inspectedHealth:IsValid() and inspectedHealth:GetProperty("LivingEnemy") then
             show("Notice", orderNotice)
@@ -663,15 +696,16 @@ local function handleInput(selected, selectArmySlot, applySelection, recallGroup
         return true
     end
     if not placing and not trainMenu and selectedBuilding and selectedBuilding:GetProperty("IsBase")
-        and Input.WasPressed(Key.MouseRight) and not controller:GetProperty("AttackTargeting") then
+        and (mapOrder or Input.WasPressed(Key.MouseRight)) and not controller:GetProperty("AttackTargeting") then
         local production = selectedBuilding.Owner:GetComponentByClass("UProductionComponent")
         local origin, direction = Input.GetPointerRay()
-        if production and origin then
-            local hit = hitGround(map, origin, direction)
+        if production and (mapOrder or origin) then
+            local hit = not mapOrder and hitGround(map, origin, direction)
+            local point = mapOrder or (hit and hit.IsHit and hit.Position)
             if Input.IsDown(Key.Shift) then
                 production:SetBoolProperty("ClearRally", true)
                 orderNotice = "집결지 해제"
-            elseif hit and hit.IsHit and production:SetVectorProperty("RallyPoint", hit.Position) then
+            elseif point and production:SetVectorProperty("RallyPoint", point) then
                 orderNotice = "집결지 지정"
             else
                 orderNotice = "이동할 수 있는 땅을 고르세요."
@@ -833,16 +867,6 @@ function Tick(dt)
         else
             Actor:SetVector4Property("MinimapBounds", 0, 0, 0, 0)
         end
-    end
-
-    local u = Actor:GetProperty("MinimapU")
-    if u >= 0 then
-        if map and World.CenterBattlefieldCamera and not isLocked() then
-            local v = Actor:GetProperty("MinimapV")
-            World.CenterBattlefieldCamera(map.max.x - v * (map.max.x - map.min.x),
-                map.min.y + u * (map.max.y - map.min.y))
-        end
-        Actor:SetFloatProperty("MinimapU", -1)
     end
 
     if orderNotice ~= "" then

@@ -541,6 +541,7 @@ function BeginPlay()
         table.insert(freeMarkers, attackMarker)
     end
     World.BattlefieldOrders = {
+        issuePointerOrder = issuePointerOrder,
         questionCooldown = questionCooldown,
         questionPrompt = function() return questionTargeting and questionHint end,
         handlePointer = handlePointer, showCursor = showCursor,
