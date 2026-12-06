@@ -1116,6 +1116,7 @@ namespace TowerDefense {
         mSkillEffectDuration = Template.mSkillEffectDuration;
         mDeathSound = Template.mDeathSound;
         mSpawnSound = Template.mSpawnSound;
+        mSelectSound = Template.mSelectSound;
         mSpawnEffect = Template.mSpawnEffect;
         mHitEffect = Template.mHitEffect;
         mDeathEffect = Template.mDeathEffect;

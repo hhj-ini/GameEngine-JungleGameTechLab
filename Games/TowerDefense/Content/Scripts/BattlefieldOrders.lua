@@ -317,7 +317,7 @@ local function nonEmpty(text)
     return text and text ~= "" and text or nil
 end
 
--- 선택이 바뀌면 대표가 등장 소리로 대답합니다(스타의 "What" 대사를 등장 소리로 대신 씀). 응답 종류(Reply)라 나는 중인 대사·응답을 끊습니다.
+-- 선택이 바뀌면 대표가 클릭 소리(없으면 등장 소리)로 대답합니다(스타의 "What" 대사를 등장 소리로 대신 씀). 응답 종류(Reply)라 나는 중인 대사·응답을 끊습니다.
 local function playSelectVoice(selected)
     local leader = pickLeader(selected)
     if not leader then
@@ -327,7 +327,8 @@ local function playSelectVoice(selected)
     if leader.UUID == lastSelectLeader and selectVoiceRemaining > 0 then
         return
     end
-    local sound = nonEmpty(leader:GetProperty("SpawnSound"))
+    -- 클릭 소리(SelectSound)가 있으면 그것, 없으면 등장 소리. 예: 페페는 개굴 소리(0.3초).
+    local sound = nonEmpty(leader:GetProperty("SelectSound")) or nonEmpty(leader:GetProperty("SpawnSound"))
     if sound then
         Audio.PlaySound(sound, selectVoiceVolume, "Reply")
     end

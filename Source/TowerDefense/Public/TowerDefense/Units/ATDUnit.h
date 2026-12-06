@@ -544,6 +544,13 @@ namespace TowerDefense {
         Core::FString mSpawnSound{};
 
         /**
+         * @brief 내가 이 유닛을 클릭해 골랐을 때 내는 짧은 대답 소리입니다. 비어 있으면 등장 소리(mSpawnSound)를 씁니다.
+         * @details 예: 페페는 등장 소리(2.5초)가 길고 시끄러워서 개굴 소리(Pepe_Select.wav, 0.3초)를 둡니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
+        Core::FString mSelectSound{};
+
+        /**
          * @brief 걷기 동작 소리입니다. 지금은 캐릭터 시험 맵의 걷기 미리보기에서만 냅니다(우클릭 이동 명령은 소리 없음).
          */
         UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
