@@ -15,6 +15,7 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Fog/AFogOfWar.h"
 #include "CoreUObject/Reflection/Cast.h"
+#include "Core/Input.h"
 #include "Core/Math/FRay.h"
 #include "Engine/Landscape/ULandscapeComponent.h"
 #include "Engine/Component/UPrimitiveComponent.h"
@@ -354,6 +355,25 @@ namespace TowerDefense {
         }
         mAttackTargeting = Active;
         return true;
+    }
+
+    void ATDPlayerController::Input(const Core::FInput& Input, float DeltaTime) {
+        Engine::APlayerController::Input(Input, DeltaTime);
+
+        // 개발자 모드일 때만: Ctrl+Shift+V 승리 컷신, Ctrl+Shift+L 패배 컷신
+        using K = Core::EKey;
+        if (!Input.IsDown(K::Control) || !Input.IsDown(K::Shift)) {
+            return;
+        }
+        auto* Mode{ATDGameMode::Get(this)};
+        if (Mode == nullptr || !Mode->IsDevMode()) {
+            return;
+        }
+        if (Input.WasPressed(K::V)) {
+            Mode->DevPlayEndingCinematic(true);
+        } else if (Input.WasPressed(K::L)) {
+            Mode->DevPlayEndingCinematic(false);
+        }
     }
 
     bool ATDPlayerController::CancelPendingInput() {
