@@ -20,6 +20,7 @@
 #include "Engine/UWorld.h"
 
 #include <algorithm>
+#include <chrono>
 
 namespace TowerDefense {
 
@@ -118,6 +119,20 @@ namespace TowerDefense {
         mFlowProvider.reset();
         mFlowField.reset();
         Engine::AActor::EndPlay();
+    }
+
+    void TowerDefense::AWaveRunner::RefreshFlowField(const FBox& Area) {
+        const Engine::UWorld* World{GetWorld()};
+        if (mFlowField == nullptr || World == nullptr) {
+            return;
+        }
+
+        // 흐름장 이동을 쓰는 적들은 이 흐름장을 참조로 읽으므로, 다시 계산하면 다음 프레임부터 바로 새 방향을 따릅니다.
+        const auto Start{std::chrono::steady_clock::now()};
+        const Int32 Changed{mFlowField->RefreshArea(*World, Area)};
+        const double Milliseconds{std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Start).count()};
+        UE_LOG(LogTemp, Log, "[Flow] {}: rebuilt around {:.1f}x{:.1f}m, {} cells changed, {:.2f}ms", GetName(), Area.mMaximum.x - Area.mMinimum.x,
+            Area.mMaximum.y - Area.mMinimum.y, Changed, Milliseconds);
     }
 
     void TowerDefense::AWaveRunner::BuildFlowField() {

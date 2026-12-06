@@ -44,6 +44,14 @@ namespace TowerDefense {
         bool BuildGrid(const Engine::UWorld& World, float CellSize);
 
         /**
+         * @brief 바뀐 상자(예: 새 타워 자리) 안의 칸만 NavMesh 위인지 다시 보고, 거리·방향은 전체를 다시 계산합니다.
+         * @details 칸 검사는 칸마다 경로 요청을 여러 번 하는 무거운 일이라 바뀐 곳만 합니다. 예: 1.6m 타워 + 여유 1m → 약 16칸.
+         *          거리는 한 칸이 막혀도 그 뒤 먼 칸까지 바뀌므로 전체를 다시 퍼뜨립니다(칸마다 숫자 몇 개라 가볍습니다).
+         * @return 바뀐 칸 수입니다. 흐름장이 아직 없으면 -1.
+         */
+        Int32 RefreshArea(const Engine::UWorld& World, const FBox& Area);
+
+        /**
          * @brief 목표에서 아직 닿지 않은 칸의 거리 값입니다.
          */
         static constexpr std::uint16_t Unreached{0xFFFF};
@@ -149,6 +157,8 @@ namespace TowerDefense {
         float mCellSize{1.0f};   ///< 칸 한 변(m)입니다.
         Int32 mWidth{};          ///< X 방향 칸 수입니다.
         Int32 mHeight{};         ///< Y 방향 칸 수입니다.
+        float mProbeMinZ{};      ///< 바닥 높이를 찾는 범위(NavMesh 범위 상자의 Z)입니다. RefreshArea가 다시 씁니다.
+        float mProbeMaxZ{};
         std::vector<Uint8> mCost{};    ///< 칸 비용입니다. 1 = 걸을 수 있음, WallCost = 벽. 인덱스 = Y × mWidth + X.
         std::vector<float> mGroundZ{}; ///< 걸을 수 있는 칸의 바닥 높이(m)입니다.
         std::vector<std::uint16_t> mDistance{}; ///< 2단계 결과: 목표까지 칸 수입니다. 닿지 않으면 Unreached.

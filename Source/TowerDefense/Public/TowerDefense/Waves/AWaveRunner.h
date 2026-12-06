@@ -45,6 +45,12 @@ namespace TowerDefense {
          */
         void EndPlay() override;
 
+        /**
+         * @brief 타워가 서거나 부서져 NavMesh 타일을 다시 구운 뒤 부릅니다. 흐름장에서도 그 상자 안 칸만 다시 보고 거리·방향을 새로 냅니다.
+         * @details 흐름장이 아직 없으면(첫 웨이브 전) 할 일이 없습니다. 첫 웨이브 때 지금 NavMesh로 전체를 만듭니다.
+         */
+        void RefreshFlowField(const FBox& Area);
+
     private:
         /**
          * @brief 이름이 SpawnerName인 스포너를 찾습니다.
