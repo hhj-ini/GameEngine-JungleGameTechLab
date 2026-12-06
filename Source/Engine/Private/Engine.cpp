@@ -6,6 +6,7 @@
 
 #include "Core/Types.h"
 #include "Engine/Engine.h"
+#include "Engine/Audio/FSoundPlayer.h"
 #include "Core/FilePath.h"
 #include "Core/Log/Log.h"
 #include "Engine/SceneSerializer.h"
@@ -197,6 +198,10 @@ namespace Engine {
 
         mClothingSystem.ShutdownModule();
         mPhysicsRuntime.Shutdown();
+
+        // 월드를 다 내린 뒤(죽는 소리 등 마지막 재생 요청이 끝난 뒤) 오디오 장치를 닫습니다.
+        // 닫지 않으면 종료 때 정적 소멸자가 wav 버퍼를 먼저 해제하고, 아직 도는 XAudio2 스레드가 그 메모리를 읽어 터집니다.
+        Engine::FSoundPlayer::Shutdown();
 
         mUpdating = false;
         mCurrentWorld = {};
