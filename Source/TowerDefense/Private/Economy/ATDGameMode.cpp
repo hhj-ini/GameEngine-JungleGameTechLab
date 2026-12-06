@@ -273,6 +273,12 @@ namespace TowerDefense {
         }
 
         mOnGameOver.Broadcast(Victory);
+
+        // 엔딩 컷신: 이기면 Cine_Victory, 지면 Cine_Defeat 맵으로 넘어갑니다(요청만 하고 실제 전환은 다음 프레임).
+        const Core::FString& Cinematic{Victory ? mVictoryCinematic : mDefeatCinematic};
+        if (mPlayEndingCinematic && !Cinematic.empty() && GetWorld() != nullptr) {
+            GetWorld()->RequestLevelTransition(Cinematic);
+        }
     }
 
     void TowerDefense::ATDGameMode::RegisterCombatant(TowerDefense::UHealthComponent* Health) {
