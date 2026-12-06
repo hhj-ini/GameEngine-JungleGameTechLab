@@ -4,14 +4,15 @@ local panRate, zoomStep, minDistance = 28 / openingDistance, 2.5, 12
 local keepZoom
 local zoomTarget, zoomPoint, zoomRay
 local zoomRate = 22 -- 약 0.18초에 남은 거리의 98%를 이동한다.
--- 초점 높이는 주변 지면의 평균을 약 0.3초 시간상수로 따라가 언덕을 넘을 때 화면이 출렁이지 않게 한다.
-local heightRate, heightRadius = 3.5, 5
+-- 초점은 지형 높이와 무관한 고정 평면(본진 지면 높이)에 둔다. 언덕이나 맵 끝 지형 때문에
+-- 카메라가 오르내려 확대·축소된 것처럼 보이지 않게 한다.
+local planeZ
 -- 언덕 때문에 시야 폭을 줄이는 거리 변화도 약 0.25초 시간상수로 따라간다.
 local widthRate = 4
 local widthTarget
 -- 렌더러의 단정도 역투영 오차(먼 평면 10km)를 경계 안쪽으로 흡수한다.
 local boundaryMargin = 0.1
-local focusX, focusY, focusZ, targetZ, distance = 0, 0, nil, nil, openingDistance
+local focusX, focusY, focusZ, distance = 0, 0, nil, openingDistance
 local aimX, aimY, requestedDistance = 0, 0, distance
 local lens, rotation, forward, right, up, headingX, headingY
 local preferredFocal, appliedFocal, projection
@@ -34,13 +35,6 @@ local function edgeAxis(pixel, size, band)
         return 1
     end
     return 0
-end
-
--- 초점 주변 다섯 점의 평균 높이. 작은 둔덕마다 카메라가 오르내리지 않게 한다.
-local function smoothHeightAt(map, x, y)
-    local r = heightRadius
-    return (map.heightAt(x, y) * 2 + map.heightAt(x + r, y) + map.heightAt(x - r, y)
-        + map.heightAt(x, y + r) + map.heightAt(x, y - r)) / 6
 end
 
 -- 지면까지 높이 1m당 각 화면 모서리가 눈 위치에서 이동하는 XY 거리.
@@ -161,7 +155,7 @@ end
 local function openingLimit(map, fit)
     if not home then return openingDistance end
     if fit.homeDistance then return fit.homeDistance end
-    local z = map.heightAt(home.x, home.y)
+    local z = planeZ
     local limit = math.min(openingDistance, (fit.maxHeight - (z - map.floorZ)) / -forward.z)
     local function fits(d)
         local cx, cy = constrainedFocus(map, fit, home.x, home.y, z, d)
@@ -187,21 +181,6 @@ local function openingLimit(map, fit)
     return limit
 end
 
--- 지도 끝에서는 높이에 따라 허용되는 XY도 바뀐다. 이동 직후부터 보정한 초점과 지면을 맞춘다.
-local function groundedFocus(map, fit, x, y, z, d)
-    local low, high = map.floorZ, map.ceilingZ
-    for _ = 1, 12 do
-        local cx, cy = constrainedFocus(map, fit, x, y, z, d)
-        local ground = map.heightAt(cx, cy)
-        if math.abs(ground - z) < 0.005 then return cx, cy, z end
-        if ground > z then low = z else high = z end
-        -- 경사면에서 두 높이를 왕복할 때만 탐색 구간을 줄인다.
-        z = (ground > low and ground < high) and ground or (low + high) / 2
-    end
-    local cx, cy = constrainedFocus(map, fit, x, y, z, d)
-    return cx, cy, z
-end
-
 -- 화면 중앙 가로선 양 끝의 지형 교점을 수평면에 투영한 폭이다.
 local function groundWidth(map, fit, x, y, z, d)
     local eye = Vector.new(x - forward.x * d, y - forward.y * d, z - forward.z * d)
@@ -212,10 +191,10 @@ local function groundWidth(map, fit, x, y, z, d)
     return math.sqrt((a.x - b.x)^2 + (a.y - b.y)^2)
 end
 
-local function mapGameView(map, fit, x, y, z, d, snapHeight)
+local function mapGameView(map, fit, x, y, z, d)
     if home and not fit.homeWidth then
-        local hx, hy, hz = groundedFocus(map, fit, home.x, home.y, map.heightAt(home.x, home.y), fit.homeDistance)
-        fit.homeWidth = groundWidth(map, fit, hx, hy, hz, fit.homeDistance)
+        local hx, hy = constrainedFocus(map, fit, home.x, home.y, z, fit.homeDistance)
+        fit.homeWidth = groundWidth(map, fit, hx, hy, z, fit.homeDistance)
     end
 
     local function focusAt(candidate)
@@ -226,7 +205,6 @@ local function mapGameView(map, fit, x, y, z, d, snapHeight)
             ax = clamp(zoomPoint.x - zoomRay.x * t + forward.x * candidate, map.min.x, map.max.x)
             ay = clamp(zoomPoint.y - zoomRay.y * t + forward.y * candidate, map.min.y, map.max.y)
         end
-        if snapHeight then return groundedFocus(map, fit, ax, ay, z, candidate) end
         local cx, cy = constrainedFocus(map, fit, ax, ay, z, candidate)
         return cx, cy, z
     end
@@ -263,8 +241,6 @@ local function applyView(map, x, y, z, zoom, frameTarget, snapHeight, dt)
         local easing = widthTarget and math.abs(distance - widthTarget) > 0.001
         if not snapHeight and not easing and fit == previousFit and x == aimX and y == aimY
             and z == focusZ and zoom == requestedDistance then return end
-    elseif not targetZ or aimX ~= x or aimY ~= y then
-        targetZ = smoothHeightAt(map, x, y)
     end
     aimX, aimY = x, y
     local maxZoom = (fit.maxHeight - (z - map.floorZ)) / -forward.z
@@ -318,7 +294,7 @@ local function applyView(map, x, y, z, zoom, frameTarget, snapHeight, dt)
     if keepZoom then
         local snap = snapHeight or previousFit ~= fit
         local wantedX, wantedY = x, y
-        x, y, z, nextDistance = mapGameView(map, fit, x, y, z, nextDistance, snap)
+        x, y, z, nextDistance = mapGameView(map, fit, x, y, z, nextDistance)
         widthTarget = nextDistance
         -- 화면을 옮기다 언덕 때문에 바뀐 거리는 한 번에 건너뛰지 않고 따라간다.
         -- 휠 줌과 위치 이동(미니맵·본진)은 바로 맞춘다.
@@ -326,7 +302,6 @@ local function applyView(map, x, y, z, zoom, frameTarget, snapHeight, dt)
             nextDistance = nextDistance + (distance - nextDistance) * math.exp(-widthRate * dt)
             x, y = constrainedFocus(map, fit, wantedX, wantedY, z, nextDistance)
         end
-        targetZ = snap and z or smoothHeightAt(map, x, y)
         if zoomPoint then aimX, aimY = x, y end
     else
         x, y = constrainedFocus(map, fit, x, y, z, nextDistance)
@@ -395,8 +370,9 @@ function BeginPlay()
         local map = World.BattlefieldMap
         if not map then return end
         x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
-        targetZ, aimX, aimY = map.heightAt(x, y), x, y
-        applyView(map, x, y, targetZ, zoom or requestedDistance, frameTarget, true)
+        planeZ = planeZ or map.heightAt(x, y)
+        aimX, aimY = x, y
+        applyView(map, x, y, planeZ, zoom or requestedDistance, frameTarget, true)
     end
     World.CenterBattlefieldCamera = function(x, y, zoom)
         homeAnchorX, homeAnchorY = nil, nil
@@ -412,7 +388,11 @@ function BeginPlay()
         center(x, y, keepZoom and requestedDistance or distance, true)
     end
     World.FocusBattlefieldBase = function(actor)
-        if not home or home.id ~= actor.UUID then home = readHome(actor) end
+        if not home or home.id ~= actor.UUID then
+            home = readHome(actor)
+            local map = World.BattlefieldMap
+            if map then planeZ = map.heightAt(home.x, home.y) end
+        end
         homeAnchorX, homeAnchorY = home.x, home.y
         center(home.x, home.y, openingDistance, true)
     end
@@ -509,8 +489,7 @@ function Tick(dt)
     local speed = hud and hud:GetProperty("CameraSpeed") or 1
     local sensitivity = hud and hud:GetProperty("ZoomSpeed") or 1
     local step = distance * panRate * speed * dt / math.max(1, math.sqrt(x * x + y * y))
-    local z = targetZ + (focusZ - targetZ) * math.exp(-heightRate * dt)
-    if math.abs(targetZ - z) < 0.01 then z = targetZ end
+    local z = planeZ
     local zoom = requestedDistance
     if keepZoom then
         zoom = smoothZoom(map, wheel, sensitivity, dt)
@@ -525,7 +504,7 @@ function Tick(dt)
         cy = cy + (headingY * x + headingX * y) * step
     end
     applyView(map, cx, cy, z, zoom, nil, nil, dt)
-    if zoomPoint and not zoomTarget and focusZ == targetZ then
+    if zoomPoint and not zoomTarget then
         zoomPoint, zoomRay = nil, nil
     end
 end
