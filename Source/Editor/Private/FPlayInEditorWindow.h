@@ -129,6 +129,7 @@ namespace Editor {
 
         /**
          * @brief 별도 PIE 창이 게임 입력을 캡처했는지 나타냅니다.
+         * @note 커서를 보이는 게임에서는 커서를 창 안에 가두는지를 뜻합니다.
          */
         bool mInputCaptured{};
     };

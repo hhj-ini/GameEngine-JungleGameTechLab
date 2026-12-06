@@ -3,6 +3,7 @@
 #include "Engine/AGameHUD.h"
 #include "Core/Math/FMatrix.h"
 #include "TowerDefense/Audio/TDSoundBank.h"
+#include "TowerDefense/Economy/TDLeaderboard.h"
 #include <array>
 #include <deque>
 #include <set>
@@ -59,23 +60,27 @@ namespace TowerDefense {
         void DrawCombatantHUD(Engine::FWidgetDrawList& DrawList, const Engine::FSceneView& View) const;
 
     private:
-        enum class EMenu { Battle, Title, Intro, Pause, Help, Settings, Display, Sound, Controls, Credits, Result, Retry, Leave, DisplayConfirm };
-        enum class EMenuAction { None, Start, Continue, Resume, Help, Settings, Display, Sound, Controls, Credits, Back, Retry, Leave, ConfirmRetry, ConfirmLeave, Apply, Defaults, HUDSize, Speed, Edge, Zoom, Music, Effects, Keys, Motion, WindowMode, ConfirmDisplay };
+        enum class EMenu { Battle, Title, Intro, Pause, Help, Settings, Display, Sound, Controls, Credits, Result, Retry, Leave, DisplayConfirm, Leaderboard };
+        enum class EMenuAction { None, Start, Continue, Resume, Help, Settings, Display, Sound, Controls, Credits, Back, Retry, Leave, ConfirmRetry, ConfirmLeave, Apply, Defaults, HUDSize, Speed, Edge, Zoom, Music, Effects, Keys, Motion, WindowMode, ConfirmDisplay, Leaderboard };
         struct FPreferences {
             int HUD{100}, Speed{100}, Zoom{100}, Music{70}, Effects{80};
             bool Edge{true}, Keys{true}, Motion{true}, Borderless{};
         };
         FPreferences mPreferences{}, mDraft{};
         EMenu mMenu{EMenu::Battle}, mReturnMenu{EMenu::Title};
+        enum class EMusic { None, Title, Battle };
+        EMusic mMusic{EMusic::None};
+        void PlayMusic(EMusic Music);
         std::array<EMenuAction, 6> mRowActions{};
         int mFocusRow{};
         int mMenuCursorRow{-2}; // 커서 소리용으로 기억한 줄. -2는 메뉴를 막 연 상태라 소리를 내지 않는다.
         bool mKeyboardFocus{};
-        CoreUObject::TObjectRef<Engine::UUserWidget> mBattleWidget{}, mMenuWidget{}, mGuideWidget{}, mResultWidget{};
+        CoreUObject::TObjectRef<Engine::UUserWidget> mBattleWidget{}, mMenuWidget{}, mTitleWidget{}, mGuideWidget{}, mResultWidget{};
         CoreUObject::TObjectRef<Engine::UPanelWidget> mMenuPanel{};
         void InitializeMenu(Engine::UUserWidget* Battle);
         void OpenMenu(EMenu Page);
         void RefreshMenu();
+        void UpdateTitleIntro();
         void ActivateMenuRow(int Index, int Direction = 1);
         void BackFromMenu();
         void RestartBattle(bool ToTitle);
@@ -138,6 +143,12 @@ namespace TowerDefense {
         void RefreshMenuFocus();
         void DrawCombatRecords(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         CoreUObject::TObjectRef<Asset::UTexture2D> mMvpPortrait{};
+        void DrawLeaderboard(Engine::FWidgetDrawList& List, const FVector2& Size) const;
+        FTDLeaderboard mLeaderboard{};
+        Int32 mLeaderboardRank{};      // 방금 끝난 판의 순위. 0이면 상위권 밖이거나 기록하지 않은 판입니다.
+        bool mLeaderboardSkipped{};     // 개발자 모드를 켠 판이라 기록하지 않았습니다.
+        bool mLeaderboardSaveFailed{};
+        void SubmitMatchRecord(bool Victory);
         void DrawSettingsPreview(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         float GetHUDScale(const FVector2& Size) const;
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))

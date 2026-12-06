@@ -119,6 +119,7 @@ namespace TowerDefense {
 
     bool TowerDefense::ATDGameMode::SetDevMode(bool Enabled) {
         mDevMode = Enabled;
+        mDevModeUsed = mDevModeUsed || Enabled;
         UE_LOG(LogTemp, Log, "[Dev] 개발자 모드 {}", Enabled ? "켜짐" : "꺼짐");
 
         // 개발자 모드를 끄면 배속도 원래대로 돌립니다.

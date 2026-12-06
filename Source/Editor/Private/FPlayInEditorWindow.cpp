@@ -147,12 +147,6 @@ namespace Editor {
     }
 
     bool FPlayInEditorWindow::HasInputFocus(bool VisiblePointer) {
-        if (VisiblePointer) {
-            ReleaseInput();
-
-            return mPlatform.GetInput().IsFocused();
-        }
-
         const Core::FInput& Input{mPlatform.GetInput()};
 
         if (!Input.IsFocused() || (Input.IsDown(Core::EKey::Shift) && Input.WasPressed(Core::EKey::F1))) {
@@ -160,6 +154,16 @@ namespace Editor {
         } else if (Input.WasPressed(Core::EKey::MouseLeft)) {
             mInputCaptured = true;
         }
+
+        if (VisiblePointer) {
+            // 커서를 보이는 게임은 상대 캡처 대신 커서를 창 안에 가두고, Shift+F1로 풀어 에디터로 나갈 수 있게 합니다.
+            mPlatform.ReleaseMouseCapture();
+            mPlatform.SetCursorConfined(mInputCaptured);
+
+            return Input.IsFocused();
+        }
+
+        mPlatform.SetCursorConfined(false);
 
         if (mInputCaptured) {
             const RECT Bounds{0, 0, static_cast<LONG>(mPlatform.GetWidth()), static_cast<LONG>(mPlatform.GetHeight())};
@@ -178,6 +182,7 @@ namespace Editor {
     void FPlayInEditorWindow::ReleaseInput() {
         mInputCaptured = false;
         mPlatform.ReleaseMouseCapture();
+        mPlatform.SetCursorConfined(false);
     }
 
 }

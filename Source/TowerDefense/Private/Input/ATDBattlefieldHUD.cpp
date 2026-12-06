@@ -171,6 +171,7 @@ namespace TowerDefense {
         if (IsGameMenuOpen()) {
             DrawSettingsPreview(OutDrawList, LayoutSize);
             if (mMenu == EMenu::Result) DrawCombatRecords(OutDrawList, LayoutSize);
+            if (mMenu == EMenu::Leaderboard) DrawLeaderboard(OutDrawList, LayoutSize);
             OutDrawList.ScaleCommandsFrom(First, Scale);
             return;
         }
@@ -531,6 +532,8 @@ namespace TowerDefense {
         if (!Engine::AGameHUD::InitializeDefaultComponents()) {
             return false;
         }
+        // 타이틀 등장 연출은 메뉴로 월드가 정지한 동안 진행된다.
+        GetPrimaryActorTick().SetTickEvenWhenPaused(true);
         auto Script{CoreUObject::NewObject<Engine::ULuaScriptComponent>()};
         Script->SetName("Battlefield HUD");
         Script->SetScriptPath("Scripts/BattlefieldHUD.lua");
@@ -2038,9 +2041,21 @@ namespace TowerDefense {
             }
             mFootprintView = View.mViewProjection;
         }
-        for (const auto& Ground : mFootprintWorld) {
-            Footprint[Count++] = ToMinimap(Ground);
+        // 원근 때문에 바닥 시야는 먼 쪽이 넓은 사다리꼴이지만, 미니맵에는 위·아래 끝은 그대로 두고
+        // 가로폭을 먼 변과 가까운 변의 평균으로 맞춘 사각형을 그립니다(넓이가 같음).
+        // 화면 모서리 순서: 좌상, 우상, 우하, 좌하.
+        std::array<FVector2, 4> Trapezoid{};
+        for (size_t I = 0; I < Trapezoid.size(); ++I) {
+            Trapezoid[I] = ToMinimap(mFootprintWorld[I]);
         }
+        const float Left{(Trapezoid[0].x + Trapezoid[3].x) * 0.5f};
+        const float Right{(Trapezoid[1].x + Trapezoid[2].x) * 0.5f};
+        const float Top{(Trapezoid[0].y + Trapezoid[1].y) * 0.5f};
+        const float Bottom{(Trapezoid[2].y + Trapezoid[3].y) * 0.5f};
+        Footprint[Count++] = {Left, Top};
+        Footprint[Count++] = {Right, Top};
+        Footprint[Count++] = {Right, Bottom};
+        Footprint[Count++] = {Left, Bottom};
 
         const FVector4 Outline{HUDPalette::Key};
         // 카메라가 맵 끝을 넘으면 전장과 겹치는 시야의 둘레를 표시합니다.
@@ -2082,6 +2097,11 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::Tick(float DeltaTime) {
+        // 메뉴가 열리면 월드가 정지 틱만 돈다. 정지 중에는 타이틀 등장 연출만 진행하고 나머지 갱신은 예전처럼 쉰다.
+        if (IsGameMenuOpen() || GetWorld()->GetPlayState() != Engine::EWorldPlayState::Playing) {
+            UpdateTitleIntro();
+            return;
+        }
         Engine::AGameHUD::Tick(DeltaTime);
         UpdateFighterBanner(mAllyBanner, DeltaTime, -480.f);
         UpdateFighterBanner(mEnemyBanner, DeltaTime, 480.f);
