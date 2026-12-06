@@ -92,29 +92,7 @@ namespace TowerDefense {
 
     void ATDBattlefieldHUD::SetCommandTexture(const Core::FString& Widget, const Core::FString& Path) {
         auto* Icon{CoreUObject::Cast<Engine::UImage>(FindWidget(Widget))};
-        auto* Assets{GetWorld()->GetAssets()};
-        if (Icon && Assets) {
-            Core::FString Error;
-            Icon->SetTexture(Assets->LoadTexture(Core::FilePath::FromUtf8(Path), Error));
-            // Source-alpha centroids and square UV spans keep interchangeable silhouettes at the
-            // same optical center and approximately 88% of the assigned image slot.
-            struct FIconFrame { const char* Path; float CenterX, CenterY, Span; };
-            static constexpr FIconFrame Frames[]{
-                {"UI/Icons/Tower.png", .521f, .497f, 1.039f},
-                {"UI/Icons/Deploy.png", .497f, .494f, .977f},
-                {"UI/Icons/Back.png", .518f, .465f, .852f},
-                {"UI/Icons/Cancel.png", .502f, .508f, .888f}
-            };
-            FVector4 UV{0, 0, 1, 1};
-            for (const auto& Frame : Frames) {
-                if (Path == Frame.Path) {
-                    const float Half{Frame.Span * .5f};
-                    UV = {Frame.CenterX - Half, Frame.CenterY - Half, Frame.CenterX + Half, Frame.CenterY + Half};
-                    break;
-                }
-            }
-            Icon->SetUVRect(UV);
-        }
+        if (Icon) Icon->SetTexture(LoadPortrait(Path));
     }
 
     void ATDBattlefieldHUD::BindDeploymentControls() {
