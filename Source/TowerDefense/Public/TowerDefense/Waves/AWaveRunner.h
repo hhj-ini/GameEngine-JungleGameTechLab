@@ -39,6 +39,7 @@ namespace TowerDefense {
         Int32 GetPendingWave() const { return mStarted || mFinished ? 0 : mWaveIndex; }
         float GetDelayRemaining() const { return (mWaveIndex == 1 ? mStartDelay : mWaveBreak) - mElapsed; }
         Core::TArray<Core::FString> GetPendingTemplates() const;
+        Int32 GetRemainingEnemies() const;
 
         /**
          * @brief 러너가 사라지면 흐름장도 사라지므로, 아직 살아 있는 적을 NavMesh 이동으로 돌려 둡니다.
@@ -56,11 +57,6 @@ namespace TowerDefense {
          * @brief 이름이 SpawnerName인 스포너를 찾습니다.
          */
         TowerDefense::AWaveSpawner* FindSpawner() const;
-
-        /**
-         * @brief 이번 웨이브로 나온 적이 모두 죽거나 사라졌는지 확인합니다.
-         */
-        bool AreAllSpawnedDead() const;
 
         /** @brief 지금 웨이브에 나올 적 수입니다. 예: 3웨이브 = 5 + 2 × 2 = 9마리. */
         Int32 GetWaveCount() const;

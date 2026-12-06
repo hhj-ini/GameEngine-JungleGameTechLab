@@ -73,6 +73,7 @@ local function updateFocusMarkers(selected)
     end
 end
 
+local questionTargeting, questionTargetID = false, nil
 local function updateHoverMarker()
     local controller = World.GetPlayerController()
     local target
@@ -86,7 +87,7 @@ local function updateHoverMarker()
     end
 
     local health = target and target:GetComponentByClass("UHealthComponent")
-    if not isLivingEnemy(health) then
+    if not isLivingEnemy(health) or (questionTargeting and questionTargetID ~= target.UUID) then
         if hoverTargetID and hoverMarker and hoverMarker:IsValid() then
             hoverMarker:SetVisible(false)
         end
@@ -370,7 +371,7 @@ end
 
 local function issuePointerOrder(selected, attackMove, kind, target, health)
     local destinationProperty = attackMove and "AttackMoveDestination" or "MoveDestination"
-    local issued = 0
+    local issued, total = 0, 0
     local slots, beforeSlots = nil, nil
     if kind ~= "Attack" then
         slots, beforeSlots = assignFormationSlots(selected, target)
@@ -378,13 +379,14 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
     showFormationDebug(selected, slots, beforeSlots)
     for id, unit in pairs(selected) do
         if unit.command:IsValid() then
+            total = total + 1
+            focusByUnit[id] = nil
             if kind == "Attack" then
                 if unit.command:SetActorProperty("AttackTarget", target) then
                     focusByUnit[id] = {command = unit.command, health = unit.health, target = target, targetHealth = health}
                     issued = issued + 1
                 end
             elseif unit.command:SetVectorProperty(destinationProperty, (slots and slots[id]) or target) then
-                focusByUnit[id] = nil
                 issued = issued + 1
             end
         end
@@ -398,7 +400,15 @@ local function issuePointerOrder(selected, attackMove, kind, target, health)
             hud.traceOrder(selected, "지면", attackMove and "공격 이동" or "이동", issued)
         end
     end
-    if issued > 0 then
+    if issued < total and hud then
+        showOrderFeedback(issued > 0 and kind ~= "Attack" and target or nil, attackMove)
+        local action = kind == "Attack" and "공격" or (attackMove and "공격 이동" or "이동")
+        local message = string.format("%s %d/%d기 / %d기 실패", action, issued, total, total - issued)
+        if issued == 0 then
+            message = kind == "Attack" and "공격 불가 / 대상과 사거리 확인" or "이동 불가 / 다른 지점을 고르세요."
+        end
+        hud.showOrderFailure(message)
+    elseif issued > 0 then
         if kind == "Attack" then
             showOrderFeedback(nil)
             reportOrder("집중 공격", issued, target)
@@ -453,8 +463,8 @@ local function showCursor(kind, x, y, target)
     end
 end
 
-local questionTargeting = false
-local questionHint
+local questionPrompt = "7m 안 적 유닛 클릭 / 우클릭 취소"
+local questionHint = questionPrompt
 local function questionCooldown(selected)
     local remaining
     for _, unit in pairs(selected) do
@@ -505,9 +515,9 @@ local function handleTargeting(selected, command)
         local remaining = questionCooldown(selected)
         if remaining ~= nil then
             if remaining > 0 then
-                World.BattlefieldHUD.showQuestionFailure(string.format("질문 스턴 재사용까지 %d초", math.ceil(remaining)))
+                World.BattlefieldHUD.showOrderFailure(string.format("질문 스턴 재사용까지 %d초", math.ceil(remaining)))
             else
-                questionHint = "7m 안의 적 클릭 (우클릭 취소)"
+                questionHint, questionTargetID = questionPrompt, nil
                 questionTargeting = controller:SetBoolProperty("AttackTargeting", true)
             end
             return true
@@ -537,9 +547,9 @@ local function handleTargeting(selected, command)
                 end
                 if issued == 0 then
                     questionHint = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
-                        and "코치를 적에게 더 가까이 옮겨 주세요"
-                        or "적 유닛을 클릭하세요"
-                    World.BattlefieldHUD.showQuestionFailure(questionHint)
+                        and "코치를 적 7m 안으로 옮기세요."
+                        or "건물 제외 / 적 유닛을 클릭하세요."
+                    World.BattlefieldHUD.showOrderFailure(questionHint)
                     return true
                 end
                 reportOrder("질문 스턴 시전", issued)
@@ -549,8 +559,22 @@ local function handleTargeting(selected, command)
             controller:SetBoolProperty("AttackTargeting", false)
         elseif questionTargeting then
             local kind, target = pickOrderTarget()
-            local enemy = kind == "Attack" and not target:GetComponentByClass("UTDBuildingComponent")
-            return true, "Attack", x, y, enemy and target or nil
+            questionTargetID, questionHint = nil, questionPrompt
+            if kind == "Attack" then
+                if target:GetComponentByClass("UTDBuildingComponent") then
+                    questionHint = "건물 제외 / 적 유닛을 클릭하세요."
+                else
+                    questionHint = "코치를 적 7m 안으로 옮기세요."
+                    for _, unit in pairs(selected) do
+                        if unit.command:IsValid() and unit.command:GetProperty("HasQuestionCommand")
+                            and unit.command:SetActorProperty("QuestionPreview", target) then
+                            questionTargetID, questionHint = target.UUID, questionPrompt
+                            break
+                        end
+                    end
+                end
+            end
+            return true, "Attack", x, y, questionTargetID and target or nil
         end
     end
     return true
@@ -562,6 +586,7 @@ function BeginPlay()
         table.insert(freeMarkers, attackMarker)
     end
     World.BattlefieldOrders = {
+        issuePointerOrder = issuePointerOrder,
         questionCooldown = questionCooldown,
         questionPrompt = function() return questionTargeting and questionHint end,
         handlePointer = handlePointer, showCursor = showCursor,

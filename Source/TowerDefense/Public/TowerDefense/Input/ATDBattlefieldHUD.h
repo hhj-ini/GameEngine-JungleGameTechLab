@@ -80,6 +80,7 @@ namespace TowerDefense {
         void OnMatchEnded(bool Victory);
         struct FFighterNotice {
             Core::FString Name, Portrait;
+            Core::FString Detail{};
         };
         struct FFighterBanner {
             CoreUObject::TObjectRef<Engine::UUserWidget> Widget{};
@@ -156,6 +157,7 @@ namespace TowerDefense {
         CoreUObject::TObjectRef<Engine::UImage> mMinimapSlot{};
         CoreUObject::TObjectRef<Engine::UImage> mMinimapFrame{};
         bool mDraggingMinimap{};
+        bool mRightPressed{};
 
         /** @brief 전장 지면의 최소 XY와 최대 XY입니다. */
         UPROPERTY(Transient, Setter = SetMinimapBounds, Meta = (LuaWritable = "true"))
@@ -174,6 +176,9 @@ namespace TowerDefense {
         float mMinimapU{-1.0f};
         UPROPERTY(Transient, Meta = (LuaReadable = "true"))
         float mMinimapV{};
+        /** @brief 동적 미니맵의 시계 방향 90도 회전 횟수입니다 (0=+X 위/+Y 오른쪽, 1=-90도 카메라 기준 -Y 위/+X 오른쪽). */
+        UPROPERTY(Transient, Meta = (LuaReadable = "true"))
+        Int32 mMinimapQuarterTurns{};
 
         /** @brief Lua가 지정한 드래그 박스의 좌상단 픽셀 좌표와 폭·높이입니다. */
         UPROPERTY(Transient, Meta = (LuaWritable = "true"))
@@ -224,6 +229,11 @@ namespace TowerDefense {
         bool SetTowerSelected(bool Selected);
         bool SetBaseSelected(bool Selected);
         bool SetNotice(const Core::FString& Text);
+        void QueueBattleTip(const char* Key, const char* Text);
+        void UpdateBattleTip(float DeltaTime);
+        std::deque<Core::FString> mBattleTips{};
+        std::set<Core::FString> mSeenTips{};
+        float mTipRemaining{};
         void DrawCommandTooltip(Engine::FWidgetDrawList& DrawList, const FVector2& ViewportSize) const;
         static constexpr Int32 TrainSlots{9};
         // 0 공격 이동, 1 정지, 2 건물 동작, 3 경비탑, 4 치유탑, 5 벌레탑, 6 레이저탑, 7 장판탑, 8 몸빵탑, 9 버프탑 건설

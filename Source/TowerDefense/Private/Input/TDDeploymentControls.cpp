@@ -5,6 +5,10 @@
 #include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Combat/UHealthComponent.h"
+#include "TowerDefense/Combat/CombatLibrary.h"
+#include "TowerDefense/Combat/UAttackComponent.h"
+#include "TowerDefense/Units/ATDAllStarUnits.h"
+#include <format>
 #include "Asset/FAssetManager.h"
 #include "Asset/UTexture2D.h"
 #include "Core/FilePath.h"
@@ -166,6 +170,7 @@ namespace TowerDefense {
             }
         }
         if (ShowRoster != mRosterVisible || Gold != mRosterGold || Count != mRosterQueueCount) {
+            if (Count > 0) QueueBattleTip("TD.Hint.Queue", "주문 클릭으로 취소 / 전액 환불");
             mRosterGold = Gold;
             mRosterVisible = ShowRoster;
             mRosterQueueCount = Count;
@@ -231,7 +236,20 @@ namespace TowerDefense {
             if (mCommandButtons[FirstTrainButton + I].Get() == Button) {
                 const auto& Stats{Balance::ProducibleUnits[I]};
                 Title = Stats.DisplayName;
-                Detail = std::to_string(Stats.Cost) + "골드   생산 " + std::to_string(static_cast<int>(Stats.BuildTime)) + "초\n생산이 끝나면 본진에서 출격합니다.";
+                Detail = std::format("{}골드   생산 {:g}초\n{}", Stats.Cost, Stats.BuildTime, Stats.Role);
+                const auto* Unit{GetWorld()->FindActor(Stats.TemplateName)};
+                if (CoreUObject::Cast<ATDCoach>(Unit)) {
+                    Detail += std::format("\n{:g}m 안 아군 공격 속도 +{:.0f}%", Balance::CoachAuraRadius, (Balance::CoachAuraAttackRate - 1.f) * 100);
+                } else if (const auto* Attack{Combat::FindAttack(Unit)}) {
+                    Detail += std::format("\n기본 사거리 {:g}m   피해 {:g}", Attack->GetRange(), Attack->GetDamage());
+                }
+                const auto* Mode{ATDGameMode::Get(this)};
+                const auto* Production{HUDProduction(Mode)};
+                if (Production && static_cast<Int32>(Production->GetQueue().size()) >= Production->GetMaxQueueSize()) {
+                    Detail += "\n대기열 가득 참 / 주문을 눌러 취소";
+                } else if (Mode && Mode->GetGold() < Stats.Cost) {
+                    Detail += std::format("\n{}골드 부족", Stats.Cost - Mode->GetGold());
+                }
                 return true;
             }
         }
@@ -242,7 +260,8 @@ namespace TowerDefense {
                 const auto& Order{Production->GetQueue()[I]};
                 const auto* Stats{Balance::FindProducibleUnit(Order.UnitIndex)};
                 Title = std::to_string(I + 1) + ". " + (Stats ? Stats->DisplayName : "");
-                Detail = "클릭하면 생산 취소 (" + std::to_string(Order.Cost) + "골드 환불)";
+                if (I == 0 && Order.Remaining <= 0) Detail = "출격 대기 / 본진 앞을 비워 주세요.\n";
+                Detail += std::format("클릭하면 취소 / {}골드 전액 환불", Order.Cost);
                 return true;
             }
         }

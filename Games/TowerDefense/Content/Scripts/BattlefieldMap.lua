@@ -92,8 +92,15 @@ function BeginPlay()
     World.BattlefieldMap = {ground = Actor, min = low, max = high, cameraMin = low, cameraMax = high, height = height}
     -- World XY in metres. The fixed-tower exclusion keeps the base exit open for moving troops.
     if Actor:GetName() == "Battlefield Ground" then
-        World.BattlefieldMap.deployment = {-100, -86, -60, -54}
-        World.BattlefieldMap.protectedLane = {-86, -74, -60, -70}
+        local base = World.FindActor("Training Base")
+        local basePos = base and base:GetActorLocation()
+        if basePos and basePos.y > 40 then
+            World.BattlefieldMap.deployment = {-84, 72, -52, 92}
+            World.BattlefieldMap.protectedLane = {-74, 72, -62, 86}
+        else
+            World.BattlefieldMap.deployment = {-100, -86, -60, -54}
+            World.BattlefieldMap.protectedLane = {-86, -74, -60, -70}
+        end
     elseif Actor:GetName() == "Training Field" then
         World.BattlefieldMap.deployment = {-16, -20, 6, 4}
         World.BattlefieldMap.protectedLane = {-4, -10, 6, -6}
