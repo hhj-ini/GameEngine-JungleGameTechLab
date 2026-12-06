@@ -121,14 +121,16 @@ namespace TowerDefense {
         constexpr float LeaveRangeMargin{0.3f};
 
         /**
-         * @brief AttackMove 중 이 반경(m) 안의 적을 발견하면 교전합니다. 임시 값이며 나중에 유닛별 시야로 옮길 수 있습니다.
+         * @brief AttackMove 중 이 반경(m) 안의 적을 발견하면 교전합니다. 서 있는 유닛도 같은 반경을 씁니다.
+         * @details 6m였을 때는 가장 긴 사거리(마카우 6m)와 같아 옆을 지나가는 적을 그냥 지나쳤습니다. 12m면 화면 폭의 약 1/5입니다.
+         *          언리얼 AI 시야(UAISenseConfig_Sight)도 "발견 반경"과 그보다 큰 "놓침 반경" 두 개를 씁니다.
          */
-        constexpr float AcquireRadius{6.0f};
+        constexpr float AcquireRadius{12.0f};
 
         /**
-         * @brief AttackMove 중 쫓던 목표가 이만큼(m) 멀어지면 포기하고 원래 목적지로 다시 걷습니다. 예: 발견 6m → 9m 넘게 도망가면 포기.
+         * @brief AttackMove 중 쫓던 목표가 이만큼(m) 멀어지면 포기하고 원래 목적지로 다시 걷습니다. 예: 발견 12m → 16m 넘게 도망가면 포기.
          */
-        constexpr float ChaseGiveUpRadius{9.0f};
+        constexpr float ChaseGiveUpRadius{16.0f};
 
         /**
          * @brief AttackMove 중 막혀서 선 유닛이 원래 목적지로 다시 출발해 보는 간격(초)입니다.
@@ -563,7 +565,7 @@ namespace TowerDefense {
                 break;
 
             case TowerDefense::EUnitState::Idle:
-                // 서 있는 유닛도 AcquireRadius(6m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다.
+                // 서 있는 유닛도 AcquireRadius(12m) 안에 적이 들어오면 스스로 쫓아가 싸웁니다. 찾으면 Chase로 바뀝니다.
                 if (TryAcquireTarget()) {
                     break;
                 }

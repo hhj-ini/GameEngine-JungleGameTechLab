@@ -336,15 +336,15 @@ local selectVoiceCooldown = 0.5   -- 같은 대표를 연달아 클릭하면 이
 local selectVoiceRemaining, lastSelectLeader = 0, nil
 
 local function pickLeader(selected)
-    local leader, leaderOrder
+    local leader, leaderOrder, leaderCommand
     for _, unit in pairs(selected) do
         local owner = unit.command:IsValid() and unit.command.Owner
         local order = unit.order or math.huge
         if owner and owner:IsValid() and (not leaderOrder or order < leaderOrder) then
-            leader, leaderOrder = owner, order
+            leader, leaderOrder, leaderCommand = owner, order, unit.command
         end
     end
-    return leader
+    return leader, leaderCommand
 end
 
 local function nonEmpty(text)
@@ -353,7 +353,7 @@ end
 
 -- 선택이 바뀌면 대표가 클릭 소리(없으면 등장 소리)로 대답합니다(스타의 "What" 대사를 등장 소리로 대신 씀). 응답 종류(Reply)라 나는 중인 대사·응답을 끊습니다.
 local function playSelectVoice(selected)
-    local leader = pickLeader(selected)
+    local leader, leaderCommand = pickLeader(selected)
     if not leader then
         lastSelectLeader = nil
         return
@@ -365,6 +365,10 @@ local function playSelectVoice(selected)
     local sound = nonEmpty(leader:GetProperty("SelectSound")) or nonEmpty(leader:GetProperty("SpawnSound"))
     if sound then
         Audio.PlaySound(sound, selectVoiceVolume, "Reply")
+    else
+        -- 교육생처럼 소리를 C++에서 정하는 유닛(SetSelectionVoice)은 클릭할 때와 같은 선택 음성을 요청합니다.
+        -- 예전엔 이 경우 드래그 선택이 무음이었습니다(클릭 때만 요청).
+        leaderCommand:SetBoolProperty("SelectionVoiceRequested", true)
     end
     lastSelectLeader, selectVoiceRemaining = leader.UUID, selectVoiceCooldown
 end
