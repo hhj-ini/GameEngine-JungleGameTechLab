@@ -688,7 +688,7 @@ namespace TowerDefense {
             sprite->SetName("ReplyBubble");
             sprite->SetRaycastEnabled(false);
             sprite->SetCollisionPreset(PhysicsRuntime::ECollisionPreset::NoCollision);
-            sprite->SetSize({2.72f, 1.06f});
+            sprite->SetSize({2.04f, .795f});
             sprite->SetHiddenInGame(true);
             return owner.AddComponent(std::move(part)) ? sprite : nullptr;
         }
@@ -700,7 +700,7 @@ namespace TowerDefense {
         mDraft = AddReplyBillboard(*this);
         if (auto* draft = mDraft.Get()) {
             draft->SetAttachParent(GetRootComponent());
-            draft->SetTransform({GetActorLocation() + FVector{0, 0, 1.52f}, FQuat{}, {1,1,1}});
+            draft->SetTransform({GetActorLocation() + FVector{0, 0, 1.39f}, FQuat{}, {1,1,1}});
         }
         if (auto* attack = GetAttackComponent()) attack->SetProjectileClass(ATDGPTReply::StaticClass());
     }
