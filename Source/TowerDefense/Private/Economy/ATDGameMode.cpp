@@ -265,8 +265,11 @@ namespace TowerDefense {
         ++mTowersBuilt;
 
         // 4) 타워가 선 자리 근처 NavMesh 타일만 다시 구워, 유닛이 타워를 돌아가는 길을 찾게 합니다.
-        if (const auto* Placed{CoreUObject::Cast<TowerDefense::ATDTower>(Tower)}) {
+        //    건설 현장도 실제 장애물이자 전투 대상이라 설치 즉시 길을 막습니다.
+        if (auto* Placed{CoreUObject::Cast<TowerDefense::ATDTower>(Tower)}) {
             Placed->RebuildNavigationAround(Placed->GetObstacleBounds());
+            // 5) 바로 완성하지 않고 건설 시간 동안 아래부터 지어 올립니다.
+            Placed->BeginConstruction(Placed->GetConstructionSeconds());
         }
 
         return Tower;
@@ -283,6 +286,12 @@ namespace TowerDefense {
             const Engine::AActor* Owner{ Health != nullptr ? Health->GetOwner() : nullptr };
 
             if (Owner != nullptr && Owner->GetClass() == TowerClass && Health->GetTeam() == Team && !Health->IsDead() && !Owner->IsPendingDestroy()) {
+                // 다 짓기 전의 타워는 선행 건물로 치지 않습니다.
+                const auto* Tower{CoreUObject::Cast<TowerDefense::ATDTower>(Owner)};
+                if (Tower != nullptr && Tower->IsUnderConstruction()) {
+                    continue;
+                }
+
                 ++Count;
             }
         }

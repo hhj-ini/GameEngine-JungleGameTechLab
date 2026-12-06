@@ -41,6 +41,8 @@ namespace Renderer {
     public:
         Renderer::FObjectConstants mObject{};
         FVector4 mParticleColor{1.0f, 1.0f, 1.0f, 1.0f};
+        // 월드 높이로 표면을 잘라 내는 값입니다. Engine::FPrimitiveSceneProxy::mHeightClip과 같은 뜻이며 Y가 0이면 끕니다.
+        FVector4 mHeightClip{};
     };
 
     static_assert(sizeof(FMatrix) == 64 && alignof(FMatrix) == 16 && std::is_trivially_copyable_v<FMatrix>);

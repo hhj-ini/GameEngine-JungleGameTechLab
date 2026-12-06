@@ -222,6 +222,7 @@ namespace Engine {
         Proxy.mMesh = GetStaticMesh();
         Proxy.mUVScale = mUVScale;
         Proxy.mUVOffset = mUVOffset;
+        Proxy.mHeightClip = mHeightClip;
         Proxy.mCastShadow = mCastShadow;
         Proxy.mCastFarShadow = mCastFarShadow;
         Proxy.mReceiveShadow = mReceiveShadow;
@@ -308,6 +309,29 @@ namespace Engine {
      */
     const FVector2& Engine::UPrimitiveComponent::GetUVOffset() const {
         return mUVOffset;
+    }
+
+    /**
+     * @brief 월드 높이 자르기 값을 바꿉니다. 값이 같으면 렌더 상태를 다시 만들지 않습니다.
+     */
+    void Engine::UPrimitiveComponent::SetHeightClip(const FVector4& HeightClip) {
+        if (!std::isfinite(HeightClip.x) || !std::isfinite(HeightClip.y) || !std::isfinite(HeightClip.z) || !std::isfinite(HeightClip.w)) {
+            return;
+        }
+
+        if (mHeightClip.x != HeightClip.x || mHeightClip.y != HeightClip.y || mHeightClip.z != HeightClip.z || mHeightClip.w != HeightClip.w) {
+            mHeightClip = HeightClip;
+
+            MarkRenderStateDirty();
+        }
+    }
+
+    void Engine::UPrimitiveComponent::ClearHeightClip() {
+        SetHeightClip(FVector4{0.0f, 0.0f, 0.0f, 0.0f});
+    }
+
+    const FVector4& Engine::UPrimitiveComponent::GetHeightClip() const {
+        return mHeightClip;
     }
 
     /**

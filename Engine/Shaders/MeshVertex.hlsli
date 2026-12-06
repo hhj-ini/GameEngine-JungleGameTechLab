@@ -147,6 +147,11 @@ struct FMeshVertexInput {
      */
     float4 mUVTransform : INSTANCE_UV;
 
+    /**
+     * @brief 인스턴스의 월드 높이 자르기 값입니다. Y가 0이면 끕니다.
+     */
+    float4 mHeightClip : INSTANCE_HEIGHT_CLIP;
+
 #ifdef MACAW_PARTICLE_COLOR
     float4 mParticleColor : INSTANCE_PARTICLE_COLOR;
 #endif
@@ -183,6 +188,10 @@ FPixelInput BuildPixelInput(FMeshVertexInput Input) {
     Output.mTangent = float4(SafeNormal(mul(Input.mTangent.xyz, (float3x3)ObjectWorld)), Input.mTangent.w * (determinant((float3x3)ObjectWorld) < 0.0f ? -1.0f : 1.0f));
     Output.mUV = Input.mUV * ObjectUV.xy + ObjectUV.zw;
     Output.mColor = Input.mColor;
+
+#ifdef MacawInstanced
+    Output.mHeightClip = Input.mHeightClip;
+#endif
 
 #if defined(MacawInstanced) && defined(MACAW_PARTICLE_COLOR)
     Output.mColor *= Input.mParticleColor;

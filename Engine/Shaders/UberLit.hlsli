@@ -27,8 +27,31 @@ struct FSurfaceMaterial {
  * @param IsFrontFace 카메라를 향한 앞면이면 true입니다. 양면 재질의 뒷면이면 false입니다.
  * @return 조명 계산에 쓸 표면 값입니다.
  */
+/**
+ * @brief 높이 자르기가 켜진 표면에서 남길 쪽이 아닌 픽셀을 버리고, 기준선 바로 아래에 더할 빛을 돌려줍니다.
+ * @details 건설 중인 건물이 아래부터 드러나는 연출에 씁니다. Y가 0이면 아무것도 하지 않습니다.
+ */
+float3 ApplyHeightClip(FPixelInput Input) {
+    const float4 HeightClip = {Input.mHeightClip};
+
+    if (HeightClip.y == 0.0f) {
+        return float3(0.0f, 0.0f, 0.0f);
+    }
+
+    const float Below = {HeightClip.x - Input.mWorldPosition.z};
+    clip(Below * HeightClip.y);
+
+    if (HeightClip.y > 0.0f && HeightClip.z > 0.0f) {
+        const float Edge = {saturate(1.0f - Below / HeightClip.z)};
+        return float3(1.0f, 0.55f, 0.15f) * (Edge * Edge * HeightClip.w);
+    }
+
+    return float3(0.0f, 0.0f, 0.0f);
+}
+
 FSurfaceMaterial ReadSurfaceMaterial(FPixelInput Input, bool IsFrontFace) {
     FSurfaceMaterial Surface = {(FSurfaceMaterial)0};
+    const float3 ClipGlow = {ApplyHeightClip(Input)};
 #if defined(MACAW_LANDSCAPE_SPLAT) && !defined(MACAW_MATERIAL_GRAPH)
     if (LandscapeWeightmapEnabled != 0u) {
         float3 Albedo;
@@ -98,6 +121,8 @@ FSurfaceMaterial ReadSurfaceMaterial(FPixelInput Input, bool IsFrontFace) {
 #endif
 #endif
 #endif
+
+    Surface.mEmissive += ClipGlow;
 
     return Surface;
 }

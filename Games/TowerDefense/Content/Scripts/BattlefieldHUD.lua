@@ -162,6 +162,13 @@ local function updateBuilding(building, placing)
         title = "본진"
         show("UpgradeInfo", not placing and not trainMenu and "[X] 생산 목록\n우클릭  집결지 지정\nShift + 우클릭  해제" or "")
         action = nil
+    elseif building:GetProperty("ConstructionProgress") < 1 then
+        -- 건설 중에는 강화 버튼 대신 진행도를 보여 준다.
+        local progress = building:GetProperty("ConstructionProgress")
+        local remaining = building:GetProperty("ConstructionRemaining")
+        title = string.format("%s   건설 중 %d%%", title, math.floor(progress * 100))
+        show("UpgradeInfo", not placing and string.format("완성까지 %d초\n건설 중에는 공격·강화할 수 없습니다.", math.ceil(remaining)) or "")
+        action = nil
     else
         local level = building:GetProperty("Level")
         title = string.format("%s   LV.%d", title, level)

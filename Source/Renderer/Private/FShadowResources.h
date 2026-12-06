@@ -235,6 +235,15 @@ namespace Renderer {
         void Build(const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family, RenderCore::FRenderStats& Stats);
 
         /**
+         * @brief 현재 아틀라스 크기로 그림자 타일을 한 번 배치합니다.
+         * @param[in] Scene 광원과 그림자 생성 프리미티브를 조회할 렌더 장면입니다.
+         * @param[in] Family 장면·카메라·출력 타깃·표시 플래그를 묶은 현재 뷰 요청입니다.
+         * @param[in,out] Stats 그림자 패스의 드로·할당 결과를 누적할 렌더 통계입니다.
+         * @return 아틀라스 공간이 모자라 해상도를 줄이거나 광원을 뺐으면 true입니다.
+         */
+        bool BuildTiles(const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family, RenderCore::FRenderStats& Stats);
+
+        /**
          * @brief 광원의 그림자 맵이 현재 뷰의 화면에 영향을 줄 수 있는지 검사합니다.
          * @param[in] Light 검사할 광원입니다.
          * @param[in] Receivers 카메라에 보이고 그림자를 받는 프리미티브의 월드 경계 상자 목록입니다.
@@ -277,9 +286,16 @@ namespace Renderer {
         std::unique_ptr<Asset::UTexture2D> mPreview{};
 
         /**
+         * @brief 그림자 아틀라스 한 변의 픽셀 수입니다. 작게 시작해 타일이 들어가지 않을 때만 두 배로 키웁니다.
+         * @details 처음부터 최대 크기(16384², 약 1GB)로 만들면 VRAM에 남지 못하고 공유 시스템 메모리로 밀려나,
+         *          그림자 깊이 기록과 지우기가 PCIe 대역폭에 묶여 프레임 대부분을 차지합니다.
+         */
+        Uint32 mAtlasSize{4096};
+
+        /**
          * @brief 그림자 맵 타일의 아틀라스 공간 할당기입니다.
          */
-        Renderer::FShadowAtlasAllocator mAllocator{};
+        Renderer::FShadowAtlasAllocator mAllocator{4096};
 
         /**
          * @brief 현재 뷰에서 렌더링할 GPU 그림자 맵 정보입니다.
