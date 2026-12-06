@@ -6,6 +6,8 @@
 
 #include "TowerDefense/Combat/ATDLaserTower.h"
 #include "CoreUObject/Reflection/Cast.h"
+#include "Core/Math/FTransform.h"
+#include "Engine/Component/UStaticMeshComponent.h"
 #include "Engine/UWorld.h"
 #include "TowerDefense/Combat/ATDLaserBeam.h"
 #include "TowerDefense/Combat/CombatLibrary.h"
@@ -18,26 +20,35 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 
 namespace {
-    // 옛 키트 몸통 위에 새 키트 뾰족 지붕(tower-top)을 얹어 경비탑·치유탑·벌레탑과 구분합니다.
-    namespace LaserMesh {
-        constexpr const char* Base{ "Meshes/Castle/Ally/SM_TowerBase.masset" };
-        constexpr const char* Mid{ "Meshes/Castle/Ally/SM_TowerMidWindows.masset" };
-        constexpr const char* Top{ "Meshes/Castle/Models/FBX format/tower-top/tower-top.masset" };
-    }
+    // 레이저탑은 판다 한 마리입니다. 단계가 오를수록 크기만 커집니다.
+    constexpr const char* PandaMesh{ "Meshes/tower/Panda/Panda.masset" };
 
     constexpr std::array<TowerDefense::ATDTower::FTowerPieces, 3> LaserLevelPieces{ {
-        { LaserMesh::Base, LaserMesh::Top, nullptr, nullptr },
-        { LaserMesh::Base, LaserMesh::Mid, LaserMesh::Top, nullptr },
-        { LaserMesh::Base, LaserMesh::Mid, LaserMesh::Mid, LaserMesh::Top },
+        { PandaMesh, nullptr, nullptr, nullptr },
+        { PandaMesh, nullptr, nullptr, nullptr },
+        { PandaMesh, nullptr, nullptr, nullptr },
     } };
+
+    // 판다 원본은 높이 1.07m, 폭 0.8m입니다. 단계별 배율입니다.
+    constexpr std::array<float, 3> PandaScales{ 2.2f, 2.6f, 3.0f };
+    static_assert(PandaScales.size() == LaserLevelPieces.size(), "단계 수와 크기표 수가 같아야 합니다.");
+
+    // 판다 메시는 +Y를 봅니다. 두 눈 앞면 가운데(메시 좌표, 배율 1)에서 빔이 나갑니다.
+    constexpr std::array<float, 2> EyeSideX{ -0.113f, 0.113f };
+    constexpr float EyeFrontY{ 0.31f };
+    constexpr float EyeHeight{ 0.808f };
+
+    // 쉴 때는 전장 카메라(Yaw 0, +X를 봄) 쪽을 보도록 Z축으로 90도 돌려 둡니다. +Y가 -X로 갑니다.
+    constexpr float IdleYaw{ std::numbers::pi_v<float> * 0.5f };
+    // 대상 쪽으로 고개를 돌리는 빠르기(라디안/초)입니다.
+    constexpr float TurnRate{ std::numbers::pi_v<float> * 3.0f };
+    constexpr const char* BodyComponentName{ "Piece0" };
 
     static_assert(LaserLevelPieces.size() == TowerDefense::Balance::LaserTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
 
-    // 타워 조각 한 칸 높이(1m x 1.6배)입니다. 빔은 맨 위 칸 지붕 아래에서 나갑니다.
-    constexpr float FloorHeight{ 1.6f };
-    constexpr float MuzzleBelowTop{ 0.5f };
     // 유닛 발밑이 액터 위치이므로 몸 가운데쯤을 겨눕니다.
     constexpr float AimHeight{ 0.6f };
 
@@ -46,6 +57,15 @@ namespace {
     constexpr float BeamMaxWidth{ 1.8f };
     constexpr float BeamFlicker{ 0.12f };
     constexpr float FlickerRate{ 37.0f };
+    // 눈 두 개에서 나가므로 빔 하나는 원래 굵기보다 가늘게 씁니다.
+    constexpr float EyeBeamWidth{ 0.6f };
+
+    // 각도 차이를 -pi..pi로 맞춥니다.
+    float WrapAngle(float Radians) {
+        constexpr float Turn{ 2.0f * std::numbers::pi_v<float> };
+        Radians = std::fmod(Radians + std::numbers::pi_v<float>, Turn);
+        return (Radians < 0.0f ? Radians + Turn : Radians) - std::numbers::pi_v<float>;
+    }
 
     TowerDefense::ETeam GetOpposingTeam(TowerDefense::ETeam Team) {
         switch (Team) {
@@ -80,10 +100,12 @@ namespace TowerDefense {
 
     void ATDLaserTower::EndPlay() {
         // 타워가 부서지거나 맵이 닫히면 빔 액터도 함께 지웁니다.
-        if (Engine::AActor * Beam{ mBeam.Get() }) {
-            Beam->Destroy();
+        for (auto& BeamRef : mBeams) {
+            if (Engine::AActor * Beam{ BeamRef.Get() }) {
+                Beam->Destroy();
+            }
+            BeamRef = {};
         }
-        mBeam = {};
 
         ATDTower::EndPlay();
     }
@@ -98,6 +120,11 @@ namespace TowerDefense {
         if (Health == nullptr || Health->IsDead() || (GameMode != nullptr && GameMode->IsGameOver())) {
             ReleaseTarget();
         }
+
+        // 지질 대상이 없으면 다시 카메라 쪽을 봅니다. 대상이 있을 때는 TickTower가 고개를 돌립니다.
+        if (mTarget.Get() == nullptr) {
+            TurnToward(IdleYaw, DeltaTime);
+        }
     }
 
     const TowerDefense::Balance::FTowerLevelStats* ATDLaserTower::FindLevelStats(Int32 Level) const {
@@ -110,6 +137,40 @@ namespace TowerDefense {
         }
 
         return &LaserLevelPieces[static_cast<std::size_t>(Level - 1)];
+    }
+
+    float ATDLaserTower::GetPieceScale(Int32 Level) const {
+        const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(PandaScales.size())) - 1 };
+        return PandaScales[static_cast<std::size_t>(Index)];
+    }
+
+    bool ATDLaserTower::GetLevelLayout(Int32 Level, FLevelLayout& Out) const {
+        if (!ATDTower::GetLevelLayout(Level, Out)) {
+            return false;
+        }
+
+        // 설치 미리보기와 처음 지었을 때는 카메라 쪽을 봅니다.
+        Out[0].Yaw = IdleYaw * 180.0f / std::numbers::pi_v<float>;
+        return true;
+    }
+
+    FQuat ATDLaserTower::GetFacing() const {
+        return GetActorTransform().mRotation * FQuat{ FVector{ 0.0f, 0.0f, 1.0f }, mYaw };
+    }
+
+    void ATDLaserTower::TurnToward(float DesiredYaw, float DeltaTime) {
+        const float Step{ TurnRate * DeltaTime };
+        const float Delta{ WrapAngle(DesiredYaw - mYaw) };
+        mYaw = WrapAngle(mYaw + std::clamp(Delta, -Step, Step));
+
+        // 강화하면 조각 회전이 기본값으로 돌아가므로 매번 다시 줍니다.
+        auto* Body{ CoreUObject::Cast<Engine::UStaticMeshComponent>(FindDefaultComponent(Engine::UStaticMeshComponent::StaticClass(), Core::FName{ BodyComponentName })) };
+
+        if (Body != nullptr) {
+            FTransform Transform{ Body->GetTransform() };
+            Transform.mRotation = GetFacing();
+            Body->SetTransform(Transform);
+        }
     }
 
     const char* ATDLaserTower::GetPowerLabel() const {
@@ -152,9 +213,20 @@ namespace TowerDefense {
         mDamageTimer += DeltaTime;
         mFlickerTime += DeltaTime;
 
-        const FVector Muzzle{ GetActorLocation() + FVector{ 0.0f, 0.0f, FloorHeight * static_cast<float>(GetLevel() + 1) - MuzzleBelowTop } };
         const FVector HitPoint{ Target->GetActorLocation() + FVector{ 0.0f, 0.0f, AimHeight } };
-        ShowBeam(Muzzle, HitPoint);
+
+        // 판다가 대상 쪽으로 고개를 돌립니다. 메시 앞(+Y)이 Yaw만큼 돌면 (-sin, cos)를 보므로 그 역입니다.
+        const FVector ToTarget{ HitPoint - GetActorLocation() };
+        TurnToward(std::atan2(-ToTarget.x, ToTarget.y), DeltaTime);
+
+        // 두 눈에서 같은 점으로 모이는 빔을 쏩니다.
+        const FQuat Facing{ GetFacing() };
+        const float Scale{ GetPieceScale(GetLevel()) };
+
+        for (std::size_t Eye{}; Eye < EyeSideX.size(); ++Eye) {
+            const FVector Offset{ Facing.RotateVector(FVector{ EyeSideX[Eye], EyeFrontY, EyeHeight } * Scale) };
+            ShowBeam(Eye, GetActorLocation() + Offset, HitPoint);
+        }
 
         // 초당 피해를 짧은 간격으로 나눠 넣습니다. 오래 붙어 있을수록 배율이 오릅니다.
         const float Interval{ std::max(Stats->GetCooldown(), 0.02f) };
@@ -176,8 +248,8 @@ namespace TowerDefense {
         TowerDefense::Combat::ApplyDamage(Target, Info);
     }
 
-    void ATDLaserTower::ShowBeam(const FVector& From, const FVector& To) {
-        auto* Beam{ CoreUObject::Cast<TowerDefense::ATDLaserBeam>(mBeam.Get()) };
+    void ATDLaserTower::ShowBeam(std::size_t Eye, const FVector& From, const FVector& To) {
+        auto* Beam{ CoreUObject::Cast<TowerDefense::ATDLaserBeam>(mBeams[Eye].Get()) };
 
         // 처음 쏠 때 빔 액터를 만듭니다.
         if (Beam == nullptr) {
@@ -188,17 +260,19 @@ namespace TowerDefense {
                 return;
             }
 
-            mBeam = Beam;
+            mBeams[Eye] = Beam;
         }
 
         const float Heat{ std::min(mLockSeconds / TowerDefense::Balance::LaserRampSeconds, 1.0f) };
         const float Width{ BeamMinWidth + (BeamMaxWidth - BeamMinWidth) * Heat + BeamFlicker * std::sin(mFlickerTime * FlickerRate) };
-        Beam->ShowBeam(From, To, Width);
+        Beam->ShowBeam(From, To, Width * EyeBeamWidth);
     }
 
     void ATDLaserTower::HideBeam() {
-        if (auto* Beam{ CoreUObject::Cast<TowerDefense::ATDLaserBeam>(mBeam.Get()) }) {
-            Beam->HideBeam();
+        for (const auto& BeamRef : mBeams) {
+            if (auto* Beam{ CoreUObject::Cast<TowerDefense::ATDLaserBeam>(BeamRef.Get()) }) {
+                Beam->HideBeam();
+            }
         }
     }
 
