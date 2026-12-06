@@ -36,8 +36,9 @@ namespace TowerDefense {
 
     bool ATDTankTower::GetLevelLayout(Int32 Level, FLevelLayout& Out) const {
         if (!ATDTower::GetLevelLayout(Level, Out)) return false;
-        // 전장 카메라에서 책 표지가 보이도록 미리보기와 완성된 탑을 함께 돌립니다.
-        Out[0].Yaw = 90.0f;
+        // 책 메시의 앞표지(Cover_Front)는 +Y를 향합니다. 게임 맵(MapGame·Map_Blood) 카메라는 Yaw -90으로 -Y를 보므로,
+        // 돌리지 않아야 앞표지가 카메라 쪽(+Y)을 봅니다. 미리보기와 완성된 탑이 이 값을 함께 씁니다.
+        Out[0].Yaw = 0.0f;
         return true;
     }
 
