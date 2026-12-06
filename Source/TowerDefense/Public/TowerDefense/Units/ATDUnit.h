@@ -709,7 +709,7 @@ namespace TowerDefense {
         float mTridentStabReach{0.5f};
 
         UPROPERTY(Edit, Serialize, Category = "Trident")
-        float mTridentStabTilt{75.0f};
+        float mTridentStabTilt{0.0f};
 
         /** 탈것 스켈레탈 메시입니다. 비우면 걸어 다닙니다. 예: 히토리 → 말(FarmHorseRig). */
         UPROPERTY(Edit, Serialize, Category = "Mount")
