@@ -160,7 +160,7 @@ local function updateBuilding(building, placing)
     local cost = building:GetProperty("ActionCost")
     if building:GetProperty("IsBase") then
         title = "본진"
-        show("UpgradeInfo", not placing and not trainMenu and "[X] 생산 목록" or "")
+        show("UpgradeInfo", not placing and not trainMenu and "[X] 생산 목록\n우클릭  집결지 지정\nShift + 우클릭  해제" or "")
         action = nil
     else
         local level = building:GetProperty("Level")
@@ -641,6 +641,24 @@ local function handleInput(selected, selectArmySlot, applySelection)
         trainMenu = false
         orderNotice, notice = "", ""
         show("Notice", "")
+        return true
+    end
+    if not placing and not trainMenu and selectedBuilding and selectedBuilding:GetProperty("IsBase")
+        and Input.WasPressed(Key.MouseRight) and not controller:GetProperty("AttackTargeting") then
+        local production = selectedBuilding.Owner:GetComponentByClass("UProductionComponent")
+        local origin, direction = Input.GetPointerRay()
+        if production and origin then
+            local hit = hitGround(map, origin, direction)
+            if Input.IsDown(Key.Shift) then
+                production:SetBoolProperty("ClearRally", true)
+                orderNotice = "집결지 해제"
+            elseif hit and hit.IsHit and production:SetVectorProperty("RallyPoint", hit.Position) then
+                orderNotice = "집결지 지정"
+            else
+                orderNotice = "이동할 수 있는 땅을 고르세요."
+            end
+            orderTime = 1.4
+        end
         return true
     end
     if pending == "Build" or pending == "BuildHeal" or pending == "BuildDrone" or pending == "BuildLaser" or pending == "BuildPool" or pending == "BuildTank" or pending == "BuildBuff" then

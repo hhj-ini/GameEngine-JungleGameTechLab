@@ -88,6 +88,11 @@ namespace TowerDefense {
         };
         FFighterBanner mAllyBanner{}, mEnemyBanner{};
         CoreUObject::TObjectRef<UProductionComponent> mBannerProduction{};
+        struct FNewArrival {
+            CoreUObject::TObjectRef<Engine::AActor> Unit;
+            float Until{};
+        };
+        Core::TArray<FNewArrival> mNewArrivals{};
         std::shared_ptr<Asset::UTexture2D> mCommandRing{};
         void DrawOrderMarkers(Engine::FWidgetDrawList& List, const Engine::FSceneView& View) const;
         bool SetOrderFeedback(const FVector4& Value);

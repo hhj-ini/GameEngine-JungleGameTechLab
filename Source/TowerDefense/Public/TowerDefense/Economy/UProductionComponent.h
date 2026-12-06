@@ -88,7 +88,19 @@ namespace TowerDefense {
         FQueueChangedDelegate& GetOnQueueChanged();
         FUnitProducedDelegate& GetOnUnitProduced();
 
+        const FVector* GetRallyPoint() const { return mHasRallyPoint ? &mRallyPoint : nullptr; }
+
     private:
+        bool SetRallyPoint(const FVector& Point);
+        bool ClearRallyPoint(bool Clear);
+
+        UPROPERTY(Transient, Setter = ClearRallyPoint, Meta = (LuaWritable = "true"))
+        bool mClearRally{};
+
+        bool mHasRallyPoint{};
+        UPROPERTY(Transient, Setter = SetRallyPoint, Meta = (LuaWritable = "true"))
+        FVector mRallyPoint{};
+
         /**
          * @brief 동시에 줄 세울 수 있는 최대 개수입니다.
          */

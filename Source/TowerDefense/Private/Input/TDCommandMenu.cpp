@@ -519,6 +519,7 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::OnAllyProduced(Engine::AActor* unit) {
+        mNewArrivals.push_back({CoreUObject::MakeObjectRef(unit), GetWorld()->GetTimeSeconds() + 2.f});
         // 정글러의 소속은 생산이 끝난 뒤 카드 이름으로 구분할 수 있습니다.
         for (const auto& part : unit->GetComponents()) {
             const auto* command = CoreUObject::Cast<UCommandableComponent>(part.get());

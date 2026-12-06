@@ -17,6 +17,7 @@
 #include "Engine/AActor.h"
 #include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
+#include "Engine/Navigation/UNavigationSystem.h"
 #include <algorithm>
 
 namespace TowerDefense {
@@ -78,6 +79,20 @@ namespace TowerDefense {
         }
 
         mOnQueueChanged.Broadcast();
+    }
+
+    bool UProductionComponent::ClearRallyPoint(bool Clear) {
+        if (Clear) mHasRallyPoint = false;
+        return Clear;
+    }
+
+    bool UProductionComponent::SetRallyPoint(const FVector& Point) {
+        const auto* nav = GetOwner()->GetWorld()->GetSubsystem<Engine::UNavigationSystem>();
+        FVector target;
+        if (!nav || !Point.IsFinite() || !nav->ProjectPointToNavigation(Point, 2.f, 4.f, target)) return false;
+        mRallyPoint = target;
+        mHasRallyPoint = true;
+        return true;
     }
 
     bool UProductionComponent::TryQueueUnit(Int32 UnitIndex) {
@@ -174,6 +189,14 @@ namespace TowerDefense {
                 }
             }
             Unit->FinishSpawning();
+            if (mHasRallyPoint) {
+                for (const auto& part : Unit->GetComponents()) {
+                    if (auto* command = CoreUObject::Cast<UCommandableComponent>(part.get())) {
+                        command->IssueCommand({ECommandType::Move, mRallyPoint, {}});
+                        break;
+                    }
+                }
+            }
             UE_LOG(LogTemp, Log, "[Production] {}: produced {} from {}", Owner->GetName(), Unit->GetName(), TemplateName);
             return Unit;
         }

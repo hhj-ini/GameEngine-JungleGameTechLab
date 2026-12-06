@@ -33,6 +33,7 @@
 #include "TowerDefense/Combat/UHealthComponent.h"
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/ATDBase.h"
+#include "TowerDefense/Economy/UProductionComponent.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
@@ -1278,12 +1279,22 @@ namespace TowerDefense {
                 List.AddSolidRect({R.mX + R.mWidth * .10f, R.mY + R.mHeight * .18f,
                                    R.mWidth * .065f, R.mHeight * .42f}, Slot.LabStripeColor, Layer);
             }
-            if (!Slot.Selected) continue;
+            const auto arrival = std::find_if(mNewArrivals.begin(), mNewArrivals.end(),
+                [&](const auto& entry) { return entry.Unit.Get() == Slot.Unit.Get(); });
+            if (!Slot.Selected && arrival == mNewArrivals.end()) continue;
+            const bool fresh = arrival != mNewArrivals.end();
+            auto edge = fresh ? HUDPalette::Gold : HUDPalette::Mint;
+            if (fresh) {
+                const float remaining = arrival->Until - GetWorld()->GetTimeSeconds();
+                if (mPreferences.Motion && !Slot.Selected) edge.w = std::clamp(remaining * 2.f, 0.f, 1.f);
+                if (R.mWidth >= 36)
+                    DrawChevron(List, R, {R.mX + R.mWidth - 9, R.mY + 6}, -10, edge, Layer);
+            }
             const float W{std::min(2.f, R.mWidth * .06f)};
-            List.AddSolidRect({R.mX, R.mY, R.mWidth, W}, HUDPalette::Mint, Layer);
-            List.AddSolidRect({R.mX, R.mY + R.mHeight - W, R.mWidth, W}, HUDPalette::Mint, Layer);
-            List.AddSolidRect({R.mX, R.mY, W, R.mHeight}, HUDPalette::Mint, Layer);
-            List.AddSolidRect({R.mX + R.mWidth - W, R.mY, W, R.mHeight}, HUDPalette::Mint, Layer);
+            List.AddSolidRect({R.mX, R.mY, R.mWidth, W}, edge, Layer);
+            List.AddSolidRect({R.mX, R.mY + R.mHeight - W, R.mWidth, W}, edge, Layer);
+            List.AddSolidRect({R.mX, R.mY, W, R.mHeight}, edge, Layer);
+            List.AddSolidRect({R.mX + R.mWidth - W, R.mY, W, R.mHeight}, edge, Layer);
         }
     }
 
@@ -1482,7 +1493,16 @@ namespace TowerDefense {
             List.AddTexturedRect({p.x - size * .5f, p.y - size * tilt * .5f, size, size * tilt},
                                  mCommandRing.get(), {0, 0, 1, 1}, tint, -2);
         };
+        const auto* production = mBannerProduction.Get();
+        const auto* rally = production && mBaseSelected ? production->GetRallyPoint() : nullptr;
         FVector2 p{};
+        if (rally && project(*rally, p)) {
+            const float rise = mPreferences.Motion ? 2.5f * std::sin(now * 3.6f) : 0.f;
+            ring(p, 48.f, HUDPalette::MintHover);
+            DrawChevron(List, clip, {p.x, p.y - 9.f + rise}, 18, HUDPalette::MintHover, -1);
+            DrawChevron(List, clip, {p.x, p.y - 18.f + rise}, 18, HUDPalette::Key, -1);
+        }
+
         const float t = (now - mOrderFeedbackStart) / .52f;
         if (mOrderFeedback.w == 0 || t < 0 || t >= 1 ||
             !project({mOrderFeedback.x, mOrderFeedback.y, mOrderFeedback.z}, p)) return;
@@ -1590,6 +1610,12 @@ namespace TowerDefense {
             }
         }
 
+        if (const auto* production = mBannerProduction.Get(); production && production->GetRallyPoint()) {
+            const auto p = ToMinimap(*production->GetRallyPoint());
+            DrawChevron(DrawList, Rect, p, 10, HUDPalette::MintHover, Depth);
+            DrawChevron(DrawList, Rect, p + FVector2{0,-5}, 10, HUDPalette::Key, Depth);
+        }
+
         const FVector2 Pixels[]{{0, 0}, {View.mSize.x, 0}, View.mSize, {0, View.mSize.y}};
         std::array<FVector2, 8> Footprint{};
         size_t Count{};
@@ -1680,47 +1706,51 @@ namespace TowerDefense {
             mHomeHealthPercent = Percent;
         }
         RefreshDeploymentControls();
+        if (!IsGameMenuOpen()) {
+            const float now = GetWorld()->GetTimeSeconds();
+            std::erase_if(mNewArrivals, [now](const auto& entry) { return !entry.Unit.IsValid() || entry.Until <= now; });
+        }
         RefreshArmyGrid();
         const auto* Deck{mCommandDeck.Get()};
         float Top{Deck ? Deck->ComputeRect({}).mY : -8.0f};
-        if (const auto* Queue{FindWidget("QueueOrder1")}; Queue && Queue->IsRendered()) {
-            Top = Queue->ComputeRect({}).mY;
-        }
         if (const auto* Army{mArmyPanel.Get()}) Top = std::min(Top, Army->ComputeRect({}).mY);
-        auto Stack = [&](Engine::UImage* Panel, std::initializer_list<const char*> Children) {
-            if (!Panel || !Panel->IsRendered()) {
-                return;
-            }
-            const float Bottom{Top - 4.0f};
-            const auto Slot{Panel->GetAnchorData()};
-            const float Delta{Bottom - Slot.mOffsetTop};
-            if (Delta != 0) {
-                Panel->SetOffsets(Slot.mOffsetLeft, Bottom, Slot.mOffsetRight, Slot.mOffsetBottom);
-                for (const char* Name : Children) {
-                    if (auto* Child{FindWidget(Name)}) {
-                        const auto& Insets{Child->GetAnchorData()};
-                        Child->SetOffsets(Insets.mOffsetLeft, Insets.mOffsetTop + Delta, Insets.mOffsetRight, Insets.mOffsetBottom);
+        // 대기열이 비는 순간에도 포인터 아래의 뒤로 버튼은 움직이지 않는다.
+        const bool Navigation{mBuildInfo == "BACK" || mBuildInfo == "CANCEL"};
+        constexpr float Right{-16.f}, Width{72.f}, Gap{4.f};
+        const float NavBottom = Top - Gap;
+        const auto* Queue{FindWidget("QueueOrder1")};
+        const bool HasOrders{Queue && Queue->IsRendered()};
+        const float Edge = Navigation || HasOrders ? Right - Width - Gap : Right;
+        if (HasOrders) {
+            Top = std::min(Top, Queue->ComputeRect({}).mY);
+        }
+        auto* Production = mProductionPanel.Get();
+        if (Production && Production->IsRendered()) {
+            const auto slot = Production->GetAnchorData();
+            const float Bottom{Top - Gap};
+            const float dx = Edge - slot.mOffsetLeft, dy = Bottom - slot.mOffsetTop;
+            if (dx != 0 || dy != 0) {
+                Production->SetOffsets(Edge, Bottom, slot.mOffsetRight, slot.mOffsetBottom);
+                for (const char* name : {"ProductionInfo", "WaitingInfo", "QueueInfantryIcon", "WaitingInfantryIcon", "ProductionBar"}) {
+                    if (auto* child = FindWidget(name)) {
+                        const auto a = child->GetAnchorData();
+                        child->SetOffsets(a.mOffsetLeft + dx, a.mOffsetTop + dy, a.mOffsetRight, a.mOffsetBottom);
                     }
                 }
             }
-            Top = Bottom - Slot.mOffsetBottom;
-        };
-        Stack(mProductionPanel.Get(), {"ProductionInfo", "WaitingInfo", "QueueInfantryIcon", "WaitingInfantryIcon", "ProductionBar"});
-        // 생산 목록의 아홉 칸은 그대로 두고 뒤로·취소는 대기열 위 안내문 옆에 둔다.
-        const bool Navigation{mBuildInfo == "BACK" || mBuildInfo == "CANCEL"};
+            Top = Bottom - slot.mOffsetBottom;
+        }
         auto* Notice{mNoticePanel.Get()};
         if (auto* Label{FindWidget("ActionNotice")}; Notice && Label && (Notice->IsRendered() || Navigation)) {
-            constexpr float Right{-16.f}, Width{72.f}, Gap{4.f};
             const float Bottom{Top - Gap};
-            const float Edge{Navigation ? Right - Width - Gap : Right};
             const auto& Slot{Notice->GetAnchorData()};
             Notice->SetOffsets(Edge, Bottom, Slot.mOffsetRight, Slot.mOffsetBottom);
             const auto& TextSlot{Label->GetAnchorData()};
             Label->SetOffsets(Edge - 9.f, Bottom, TextSlot.mOffsetRight, TextSlot.mOffsetBottom);
             if (Navigation) {
-                if (auto* Button{mCommandButtons[3].Get()}) Button->SetOffsets(Right, Bottom, Width, Slot.mOffsetBottom);
-                if (auto* Icon{FindWidget("TowerIcon")}) Icon->SetOffsets(Right - Width + 10.f, Bottom - 22.f, 17.f, 17.f);
-                if (auto* Caption{FindWidget("BuildCaption")}) Caption->SetOffsets(Right - 45.f, Bottom - 27.f, 40.f, 27.f);
+                if (auto* Button{mCommandButtons[3].Get()}) Button->SetOffsets(Right, NavBottom, Width, Slot.mOffsetBottom);
+                if (auto* Icon{FindWidget("TowerIcon")}) Icon->SetOffsets(Right - Width + 10.f, NavBottom - 22.f, 17.f, 17.f);
+                if (auto* Caption{FindWidget("BuildCaption")}) Caption->SetOffsets(Right - 45.f, NavBottom - 27.f, 40.f, 27.f);
             }
         }
         const auto* Button{mHoveredCommand.Get()};
