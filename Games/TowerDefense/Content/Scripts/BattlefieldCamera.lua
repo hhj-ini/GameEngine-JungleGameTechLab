@@ -172,11 +172,32 @@ local function openingLimit(map, fit)
     return limit
 end
 
-local function applyView(map, x, y, z, zoom, frameTarget)
+-- 지도 끝에서는 높이에 따라 허용되는 XY도 바뀐다. 이동 직후부터 보정한 초점과 지면을 맞춘다.
+local function groundedFocus(map, fit, x, y, z, d)
+    local low, high = map.floorZ, map.ceilingZ
+    for _ = 1, 12 do
+        local cx, cy = constrainedFocus(map, fit, x, y, z, d)
+        local ground = map.heightAt(cx, cy)
+        if math.abs(ground - z) < 0.005 then return cx, cy, z end
+        if ground > z then low = z else high = z end
+        -- 경사면에서 두 높이를 왕복할 때만 탐색 구간을 줄인다.
+        z = (ground > low and ground < high) and ground or (low + high) / 2
+    end
+    local cx, cy = constrainedFocus(map, fit, x, y, z, d)
+    return cx, cy, z
+end
+
+local function applyView(map, x, y, z, zoom, frameTarget, snapHeight)
+    local previousFit = projection
     local fit = updateProjection(map, z)
     if not fit then return end
     x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
-    if not targetZ or aimX ~= x or aimY ~= y then targetZ = map.heightAt(x, y) end
+    if keepZoom then
+        if not snapHeight and fit == previousFit and x == aimX and y == aimY
+            and z == focusZ and zoom == requestedDistance then return end
+    elseif not targetZ or aimX ~= x or aimY ~= y then
+        targetZ = map.heightAt(x, y)
+    end
     aimX, aimY = x, y
     local maxZoom = (fit.maxHeight - (z - map.floorZ)) / -forward.z
     -- 좁은 전장의 모서리는 일반 줌 하한에서도 본진이 화면 끝에 걸릴 수 있다.
@@ -226,7 +247,13 @@ local function applyView(map, x, y, z, zoom, frameTarget)
             nextDistance = accepted
         end
     end
-    x, y = constrainedFocus(map, fit, x, y, z, nextDistance)
+    if keepZoom and (snapHeight or previousFit ~= fit) then
+        x, y, z = groundedFocus(map, fit, x, y, z, nextDistance)
+        targetZ = z
+    else
+        x, y = constrainedFocus(map, fit, x, y, z, nextDistance)
+        if keepZoom then targetZ = map.heightAt(x, y) end
+    end
     local eyeZ = z - forward.z * nextDistance
     if focusX == x and focusY == y and focusZ == z and distance == nextDistance then return end
     focusX, focusY, focusZ, distance = x, y, z, nextDistance
@@ -292,7 +319,7 @@ function BeginPlay()
         if not map then return end
         x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
         targetZ, aimX, aimY = map.heightAt(x, y), x, y
-        applyView(map, x, y, targetZ, zoom or (keepZoom and distance or requestedDistance), frameTarget)
+        applyView(map, x, y, targetZ, zoom or (keepZoom and distance or requestedDistance), frameTarget, true)
     end
     World.CenterBattlefieldCamera = function(x, y, zoom)
         homeAnchorX, homeAnchorY = nil, nil
