@@ -9,6 +9,7 @@
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/ACharacter.h"
+#include "Engine/Component/UActorComponent.h"
 #include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "TowerDefense/Core/TowerDefenseTypes.h"
@@ -79,6 +80,18 @@ namespace TowerDefense {
 
         void BeginPlay() override;
         void Tick(float DeltaTime) override;
+
+        /**
+         * @brief 애니가 이번 프레임 뼈 포즈를 다 정한 뒤(PostUpdateWork) 한 번: 혀·삼지창·말처럼 뼈를 따라가는 것을 옮깁니다.
+         * @details 유닛 Tick은 메시 애니보다 먼저 돌아서, 거기서 뼈 위치를 읽으면 지난 프레임 포즈라 한 박자 늦게 따라옵니다.
+         */
+        void LateTick(float DeltaTime);
+
+        /** @brief 공격 시작: 목표(없으면 앞) 쪽으로 돌진을 켭니다. */
+        void BeginCharge();
+
+        /** @brief 방금 튼 공격 애니를 mAttackStartTime부터 재생하도록 건너뜁니다. */
+        void SkipAttackStart();
         void EndPlay() override;
 
         /**
@@ -158,6 +171,30 @@ namespace TowerDefense {
 
         /** @brief 매 프레임: 혀 길이를 뻗기→멈춤→돌아오기 순서로 바꾸고, 끝나면 지웁니다. */
         void UpdateLash(float DeltaTime);
+
+        /** @brief 공격 동작 시작: 손뼈(mLashHandBones)가 있으면 손이 가장 멀리 뻗는 순간 혀를 쏘도록 대기합니다. 없으면 false. */
+        bool ArmLash(const FVector& Target);
+
+        /** @brief 매 프레임: 대기 중이면 손이 앞으로 나간 거리를 재다가, 줄어들기 시작하면(= 최대로 뻗은 순간) 혀를 쏩니다. */
+        void UpdateLashArm(float DeltaTime);
+
+        /** @brief 공격 애니를 1/60초씩 미리 훑어 손이 가장 멀리 앞으로 나가는 시각(초)을 구합니다. 못 구하면 −1. */
+        float FindHandPeakTime() const;
+
+        /** @brief 입 위치: 머리뼈(mLashMouthBone)가 있으면 그 앞, 없으면 발에서 mLashHeight 위. */
+        FVector GetLashMouth() const;
+
+        /** @brief 매 프레임: 손에 든 삼지창(정육면체 조각들)을 처음 한 번 만들고, 팔뼈 위치를 따라 옮깁니다. */
+        void UpdateTrident(float DeltaTime);
+
+        /** @brief 매 프레임: 탈것(말)을 처음 한 번 만들고, 내 발밑을 따라가며 달리기/서기 애니를 바꿉니다. 나는 말 등 높이로 올라갑니다. */
+        void UpdateMount();
+
+        /** @brief 공격 시작: 삼지창 찌르기를 켭니다. AttackHit 시각에 가장 깊이 찌르고 애니 끝에 돌아옵니다. */
+        void BeginTridentStab();
+
+        /** @brief 미리보기 공격이 맞는 순간(AttackHit): 소리, 앞 이펙트, 혀, 던지는 유닛은 발사체를 띄웁니다. 피해는 없습니다. */
+        void PlayPreviewAttackHit();
 
         /** @brief 매 프레임: 떨기 시간이 남았으면 메시를 조금씩 흔들고, 끝나면 원래 자리로 돌려놓습니다. */
         void UpdateAttackShake(float DeltaTime);
@@ -483,6 +520,34 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Animation")
         float mAttackHitRatio{0.4f};
 
+        /** 공격 애니를 이 시각(초)부터 틉니다. 앞쪽 준비 동작이 길 때 잘라 공격 주기를 줄입니다. 예: 페페 3.37초 중 1.5초부터 → 1.87초. */
+        UPROPERTY(Edit, Serialize, Category = "Animation")
+        float mAttackStartTime{0.0f};
+
+        /**
+         * @brief 0보다 크면 공격할 때 목표 쪽으로 이 거리(m)까지 돌진합니다(목표 뒤 1.5m에서 멈춤). 예: 히토리 말 돌격 5m.
+         * @details 피해는 공격 컴포넌트의 빔 폭(BeamWidth)으로 앞쪽 띠 안의 적 모두에게 들어갑니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Charge")
+        float mChargeDistance{0.0f};
+
+        /**
+         * @brief 래그돌 뼈 바디의 회전 감쇠(1/s)입니다. 0이면 물리 에셋 값 그대로. 예: 피카츄 꼬리처럼 가벼운 바디가 펄럭이면 6.
+         * @details 언리얼 물리 에셋의 바디별 Angular Damping과 같습니다. 이 이름이 들어간 뼈에만 줄 수도 있습니다(mRagdollDampBones, 쉼표 구분, 비우면 전체).
+         */
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        float mRagdollAngularDamping{0.0f};
+
+        UPROPERTY(Edit, Serialize, Category = "Ragdoll")
+        Core::FString mRagdollDampBones{};
+
+        /** 돌진에 걸리는 시간(초)입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Charge")
+        float mChargeTime{0.4f};
+
+        FVector mChargeVelocity{};
+        float mChargeRemaining{};
+
         /**
          * @brief 스킬 애니입니다. 비어 있으면 스킬이 없는 유닛입니다. 예: 피카츄 백만볼트 = Spell_Simple_Shoot.
          * @details 언리얼 GAS의 어빌리티처럼 기본 공격과 따로 쿨다운을 가지며, 준비되면 기본 공격보다 먼저 자동으로 씁니다.
@@ -608,9 +673,109 @@ namespace TowerDefense {
         UPROPERTY(Edit, Serialize, Category = "Lash")
         float mLashTime{0.3f};
 
+        /** 혀가 나오는 머리뼈 이름입니다. 비우면 발에서 mLashHeight 위를 입으로 씁니다. 예: 페페 "mixamorig:Head". */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        Core::FString mLashMouthBone{};
+
+        /** 머리뼈에서 입까지: 몸 앞쪽(m), 위쪽(m)입니다. 예: 앞 0.15, 위 0.0. */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        float mLashMouthForward{0.15f};
+
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        float mLashMouthUp{0.0f};
+
+        /** 손뼈 이름들(쉼표로 구분)입니다. 있으면 혀를 AttackHit이 아니라 손이 가장 멀리 뻗은 순간에 쏩니다. */
+        UPROPERTY(Edit, Serialize, Category = "Lash")
+        Core::FString mLashHandBones{};
+
+        /** 삼지창을 들 뼈 이름입니다. 비우면 삼지창이 없습니다. 예: 치이카와 "arm_R". */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mTridentBone{};
+
+        /** 삼지창 재질입니다. 예: Materials/TridentPink.masset. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mTridentMaterial{};
+
+        /** 뼈에서 손잡이까지 몸 기준 (앞, 오른쪽, 위) 거리(m)입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        FVector mTridentOffset{0.1f, 0.0f, 0.0f};
+
+        /** 삼지창 크기 배율입니다. 1이면 전체 길이 약 1.3m. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mTridentScale{1.0f};
+
+        /** 찌를 때 앞으로 내미는 거리(m)와 앞으로 눕히는 각도(도)입니다. 예: 0.5m, 75도 → 창끝이 적을 향함. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mTridentStabReach{0.5f};
+
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mTridentStabTilt{0.0f};
+
+        /** 무기 모양입니다. 비우면 두 갈래 창, "Guitar"면 일렉 기타(목을 쥐고 휘두름). */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mWeaponShape{};
+
+        /** 무기 금속 부품(브리지·픽업·노브) 재질입니다. 비우면 본체 재질. 예: Materials/GuitarMetal.masset. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        Core::FString mWeaponAccentMaterial{};
+
+        /** 0보다 크면 찌르기 대신 오른쪽에서 앞을 지나 왼쪽으로 쓸어 휘두르는 각도(도)입니다. 예: 160. */
+        UPROPERTY(Edit, Serialize, Category = "Trident")
+        float mWeaponSwing{0.0f};
+
+        /** 탈것 스켈레탈 메시입니다. 비우면 걸어 다닙니다. 예: 히토리 → 말(FarmHorseRig). */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountMesh{};
+
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountIdleAnimation{};
+
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountRunAnimation{};
+
+        /** 탈것 크기 배율입니다. */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        float mMountScale{1.0f};
+
+        /** 탈것 방향 보정(도)입니다. 내 메시 보정(MeshYawOffset)에 더합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        float mMountYawOffset{0.0f};
+
+        /** 탈것의 이 뼈 높이에 내 다리뼈(mMountRiderBone)를 맞춰 앉힙니다. 예: 말 "torso", 히토리 "Leg_L". */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountSeatBone{};
+
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        Core::FString mMountRiderBone{};
+
+        /** 위 높이 맞춤에 더하는 값(m)입니다. 안장 두께. */
+        UPROPERTY(Edit, Serialize, Category = "Mount")
+        float mMountSeatUp{0.1f};
+
+        CoreUObject::TObjectRef<Engine::AActor> mMount{};
+        bool mMountBuilt{};
+        bool mMountRunning{};
+        bool mMountSeated{};
+        Int32 mMountSeatTries{};
+
+        Core::TArray<CoreUObject::TObjectRef<Engine::AActor>> mTridentParts{};
+        Core::TArray<FMatrix> mTridentLocal{};   ///< 조각마다 "팔뼈 기준" 변환. 월드 = 로컬 × 팔뼈 월드.
+        FMatrix mTridentGripLocal{};             ///< 손잡이 위치의 팔뼈 기준 변환(찌를 때 회전 중심).
+        bool mTridentBuilt{};
+        float mStabElapsed{-1.0f};
+        float mStabHitTime{};
+        float mStabLength{};
+
         CoreUObject::TObjectRef<Engine::AActor> mLash{};
         FVector mLashTarget{};
         float mLashElapsed{};
+        bool mLashArmed{};
+        FVector mLashArmTarget{};
+        float mLashArmElapsed{};
+        float mLashBestReach{-1000.0f};
+        float mLashStartReach{-1000.0f};
+        float mLashPeakTime{-2.0f};   ///< 공격 애니에서 손이 가장 멀리 나가는 시각(초). −2 = 아직 안 구함, −1 = 못 구함.
+        bool mPreviewAttackPending{};
 
         /**
          * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.
@@ -771,6 +936,16 @@ namespace TowerDefense {
          */
         UPROPERTY(Edit, Serialize, Category = "Mesh")
         float mMeshYawOffset{90.0f};
+    };
+
+
+    /** @brief 유닛의 LateTick을 PostUpdateWork 단계에 불러 주는 작은 컴포넌트입니다(언리얼 AddTickPrerequisite 대신 틱 그룹만 늦춤). */
+    UCLASS()
+    class UTDUnitLateTickComponent : public Engine::UActorComponent {
+        GENERATED_BODY()
+    public:
+        UTDUnitLateTickComponent();
+        void Tick(float DeltaTime) override;
     };
 
 }

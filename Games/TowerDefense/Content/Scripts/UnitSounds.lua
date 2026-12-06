@@ -55,9 +55,12 @@ local lastPos, clock = nil, 0
 local moveNext, alwaysNext = 0, 0
 local dead = false
 
-local function play(entry)
+-- 유닛 위치에서 난 소리로 냅니다. 화면 중앙에서 15m 안은 100%, 40m 밖은 내지 않습니다(다른 유닛 소리와 같은 규칙).
+-- 예전에는 Audio.PlaySound(위치 없음)라 맵 반대편 Opus의 공격도 화면 앞에서 나는 것처럼 들렸습니다.
+-- 종류: 죽음은 "Death", 나머지(공격·걷기·떠다니기)는 "Combat". 같은 종류끼리 동시 재생 수를 나눠 씁니다.
+local function play(entry, kind)
     if entry == nil then return end
-    local ok = Audio.PlaySound(entry[1], entry[2] or 1.0)
+    local ok = Audio.PlaySoundAt(entry[1], Actor:GetActorLocation(), entry[2] or 1.0, kind or "Combat")
     if DEBUG then print(("[UnitSounds] %s %s -> %s"):format(Actor:GetName(), entry[1], tostring(ok))) end
 end
 
@@ -87,7 +90,7 @@ function Tick(dt)
 
     if not dead and health ~= nil and health:GetProperty("HP") <= 0 then
         dead = true
-        play(set.die)
+        play(set.die, "Death")
     end
     if dead then return end
 
