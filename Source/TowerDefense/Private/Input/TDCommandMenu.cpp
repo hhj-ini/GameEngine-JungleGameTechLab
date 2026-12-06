@@ -427,8 +427,8 @@ namespace TowerDefense {
             break;
         case P::Leaderboard:
             title = "LEADERBOARD";
-            if (mLeaderboard.GetEntries(GetWorld()->GetScenePath()).empty())
-                body = "아직 이 전장의 기록이 없습니다.\n전투를 끝내면 점수가 상위 10위까지 기록됩니다.";
+            if (mLeaderboard.GetEntries().empty())
+                body = "아직 기록이 없습니다.\n전투를 끝내면 모든 맵을 합쳐 상위 10위까지 기록됩니다.";
             row(A::Back, "BACK");
             break;
         case P::Result: {
@@ -606,7 +606,7 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::DrawLeaderboard(Engine::FWidgetDrawList& list, const FVector2& size) const {
         const auto* panel = Child(mMenuPanel.Get(), "MenuPanel");
         if (!panel) return;
-        const auto rows = mLeaderboard.GetEntries(GetWorld()->GetScenePath());
+        const auto& rows = mLeaderboard.GetEntries();
         if (rows.empty()) return;
         Core::FString lastRecord;
         if (auto* session = GetWorld()->GetGameInstance()) session->TryGetSessionValue("TD.LastRecord", lastRecord);
@@ -618,9 +618,9 @@ namespace TowerDefense {
         using H = Engine::EWidgetHorizontalAlignment;
         using V = Engine::EWidgetVerticalAlignment;
         struct FColumn { float Left, Width; const char* Label; H Align; };
-        constexpr std::array<FColumn, 6> columns{{
-            {0, 34, "#", H::Center}, {40, 80, "SCORE", H::Right}, {136, 78, "결과", H::Center},
-            {220, 58, "처치", H::Right}, {284, 58, "웨이브", H::Right}, {356, 97, "날짜", H::Right}}};
+        constexpr std::array<FColumn, 7> columns{{
+            {0, 26, "#", H::Center}, {28, 64, "SCORE", H::Right}, {100, 62, "결과", H::Center}, {170, 110, "맵", H::Left},
+            {282, 40, "처치", H::Right}, {326, 46, "웨이브", H::Right}, {376, 77, "날짜", H::Right}}};
         for (const auto& column : columns)
             list.AddText({x + column.Left, y, column.Width, 20}, column.Label, 13.f, HUDPalette::Sub, column.Align, V::Center, layer + 2);
         list.AddSolidRect({x, y + 21, width, 1}, HUDPalette::Line, layer);
@@ -636,13 +636,16 @@ namespace TowerDefense {
             std::tm local{};
             const std::time_t time{static_cast<std::time_t>(row.RecordedAt)};
             const bool hasDate = localtime_s(&local, &time) == 0;
-            const std::array<Core::FString, 6> cells{
-                std::to_string(i + 1), std::to_string(row.Score), row.Victory ? "VICTORY" : "DEFEAT", std::to_string(row.Kills),
+            // "Maps/Test_Stress.masset"에서 "Test_Stress"만 보여 주고, 칸을 넘지 않게 자른다.
+            Core::FString map{std::filesystem::path{row.Map}.stem().string()};
+            if (map.size() > 14) map = map.substr(0, 13) + "..";
+            const std::array<Core::FString, 7> cells{
+                std::to_string(i + 1), std::to_string(row.Score), row.Victory ? "VICTORY" : "DEFEAT", map, std::to_string(row.Kills),
                 std::to_string(row.Waves),
                 hasDate ? std::format("{:02}/{:02} {:02}:{:02}", local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min) : Core::FString{"-"}};
             for (size_t c = 0; c < columns.size(); ++c) {
-                const auto& cellColor = c == 2 ? (row.Victory ? HUDPalette::Mint : HUDPalette::Alert) : color;
-                list.AddText({x + columns[c].Left, top, columns[c].Width, rowHeight}, cells[c], c == 1 ? 17.f : 14.f, cellColor,
+                const auto& cellColor = c == 2 ? (row.Victory ? HUDPalette::Mint : HUDPalette::Alert) : c == 3 ? HUDPalette::Sub : color;
+                list.AddText({x + columns[c].Left, top, columns[c].Width, rowHeight}, cells[c], c == 1 ? 17.f : 13.f, cellColor,
                              columns[c].Align, V::Center, layer + 2, c == 1 ? "BebasNeue" : "");
             }
         }

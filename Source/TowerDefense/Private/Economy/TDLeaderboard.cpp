@@ -48,41 +48,21 @@ namespace TowerDefense {
             mEntries.push_back(std::move(entry));
         }
         std::stable_sort(mEntries.begin(), mEntries.end(), Ranks);
+        if (mEntries.size() > MaxEntries)
+            mEntries.resize(MaxEntries);
     }
 
     Int32 FTDLeaderboard::Submit(const FTDLeaderboardEntry& Entry, bool& Saved) {
         Load();
         const auto at{std::upper_bound(mEntries.begin(), mEntries.end(), Entry, Ranks)};
-        const auto inserted{mEntries.insert(at, Entry)};
+        const size_t index{static_cast<size_t>(at - mEntries.begin())};
+        mEntries.insert(at, Entry);
 
-        // 같은 맵에서 상위 MaxEntries개를 넘는 기록은 버립니다.
-        Int32 rank{};
-        size_t kept{};
-        Core::TArray<FTDLeaderboardEntry> trimmed;
-        for (auto it{mEntries.begin()}; it != mEntries.end(); ++it) {
-            if (it->Map != Entry.Map) {
-                trimmed.push_back(*it);
-                continue;
-            }
-            if (kept == MaxEntries)
-                continue;
-            ++kept;
-            if (it == inserted)
-                rank = static_cast<Int32>(kept);
-            trimmed.push_back(*it);
-        }
-        mEntries = std::move(trimmed);
+        // 이전처럼 맵별로 저장한 파일도 모든 맵을 합친 상위 MaxEntries개만 남깁니다.
+        if (mEntries.size() > MaxEntries)
+            mEntries.resize(MaxEntries);
         Saved = Save();
-        return rank;
-    }
-
-    Core::TArray<FTDLeaderboardEntry> FTDLeaderboard::GetEntries(const Core::FString& Map) const {
-        Core::TArray<FTDLeaderboardEntry> result;
-        for (const auto& entry : mEntries) {
-            if (entry.Map == Map)
-                result.push_back(entry);
-        }
-        return result;
+        return index < MaxEntries ? static_cast<Int32>(index + 1) : 0;
     }
 
     bool FTDLeaderboard::Save() const {
