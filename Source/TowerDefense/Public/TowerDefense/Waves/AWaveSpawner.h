@@ -27,6 +27,7 @@ namespace TowerDefense {
 
     public:
         AWaveSpawner();
+        const Core::FString& GetUpcomingTemplate(size_t Offset) const;
         ~AWaveSpawner() override;
 
         /**

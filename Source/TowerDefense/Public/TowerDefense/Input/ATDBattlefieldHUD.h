@@ -27,6 +27,7 @@ namespace Engine {
 namespace TowerDefense {
 
     class UProductionComponent;
+    class AWaveRunner;
 
     UCLASS()
     class ATDBattlefieldHUD : public Engine::AGameHUD {
@@ -93,6 +94,14 @@ namespace TowerDefense {
             float Until{};
         };
         Core::TArray<FNewArrival> mNewArrivals{};
+        struct FWavePortrait {
+            CoreUObject::TObjectRef<Asset::UTexture2D> Image;
+            Int32 Count{};
+        };
+        CoreUObject::TObjectRef<AWaveRunner> mWaveRunner{};
+        Core::TArray<FWavePortrait> mWavePortraits{};
+        Int32 mPreviewWave{};
+        void RefreshWavePreview();
         void DrawBattleUpdates(Engine::FWidgetDrawList& List, const FVector2& Size) const;
         std::shared_ptr<Asset::UTexture2D> mCommandRing{};
         void DrawOrderMarkers(Engine::FWidgetDrawList& List, const Engine::FSceneView& View) const;

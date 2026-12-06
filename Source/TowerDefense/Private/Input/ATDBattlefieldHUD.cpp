@@ -34,6 +34,7 @@
 #include "TowerDefense/Economy/ATDGameMode.h"
 #include "TowerDefense/Economy/ATDBase.h"
 #include "TowerDefense/Economy/UProductionComponent.h"
+#include "TowerDefense/Waves/AWaveRunner.h"
 #include "TowerDefense/Economy/TowerDefenseBalance.h"
 #include "TowerDefense/Input/UCommandableComponent.h"
 #include "TowerDefense/Input/UTDBuildingComponent.h"
@@ -468,6 +469,14 @@ namespace TowerDefense {
 
         mRootPanel = CoreUObject::MakeObjectRef(Panel);
         mCommandRing = MakeCommandRing();
+        if (const auto* level = GetWorld()->GetPersistentLevel()) {
+            for (const auto& actor : level->GetActors()) {
+                if (auto* runner = CoreUObject::Cast<AWaveRunner>(actor.get())) {
+                    mWaveRunner = CoreUObject::MakeObjectRef(runner);
+                    break;
+                }
+            }
+        }
         for (const auto& Child : Panel->GetChildren()) {
             auto* Button{CoreUObject::Cast<Engine::UButton>(Child.get())};
             if (!Button) {
@@ -641,7 +650,7 @@ namespace TowerDefense {
             PlayCue(L"Wave.wav");
         }
         mStatusInfo = Text;
-        SetWidgetText("BattleStatus", Text);
+        if (!mPreviewWave) SetWidgetText("BattleStatus", Text);
         return true;
     }
 
@@ -1482,6 +1491,30 @@ namespace TowerDefense {
         return true;
     }
 
+    void ATDBattlefieldHUD::RefreshWavePreview() {
+        const auto* runner = mWaveRunner.Get();
+        const int wave = runner ? runner->GetPendingWave() : 0;
+        if (wave == mPreviewWave) return;
+        mPreviewWave = wave;
+        SetWidgetText("BattleStatus", wave ? std::format("WAVE {}", wave) : mStatusInfo);
+        mWavePortraits.clear();
+        if (!wave) return;
+        // 같은 병종은 첫 등장 순서를 유지하며 한 번만 그린다.
+        Core::TArray<Core::FString> names;
+        for (const auto& name : runner->GetPendingTemplates()) {
+            auto it = std::find(names.begin(), names.end(), name);
+            if (it != names.end()) {
+                ++mWavePortraits[it - names.begin()].Count;
+                continue;
+            }
+            const auto* actor = GetWorld()->FindActor(name);
+            const auto* path = actor ? FindCombatPortrait(*actor) : nullptr;
+            auto* image = LoadPortrait(path ? path : "UI/Portraits/HeavyInfantry.png");
+            names.push_back(name);
+            mWavePortraits.push_back({CoreUObject::MakeObjectRef(image), 1});
+        }
+    }
+
     // 0~9는 부대 번호, 10은 본진 경고. 그리기와 클릭에 같은 논리 좌표를 쓴다.
     Engine::FWidgetRect ATDBattlefieldHUD::BattleUpdateRect(int Key, const FVector2& Size) const {
         const auto* map = mMinimapFrame.Get();
@@ -1513,6 +1546,23 @@ namespace TowerDefense {
     void ATDBattlefieldHUD::DrawBattleUpdates(Engine::FWidgetDrawList& List, const FVector2& Size) const {
         using H = Engine::EWidgetHorizontalAlignment;
         using V = Engine::EWidgetVerticalAlignment;
+        const Engine::FWidgetRect viewport{0, 0, Size.x, Size.y};
+        if (const auto* runner = mWaveRunner.Get(); runner && mPreviewWave && mStatusPanel.IsValid()) {
+            const auto status = mStatusPanel.Get()->ComputeRect(viewport);
+            const float left = status.mX - 8.f - 72.f - mWavePortraits.size() * 58.f;
+            const float y = status.mY;
+            List.AddSolidRect({left, y, status.mX - 8.f - left, 38}, HUDPalette::Frame, 2);
+            const int seconds = std::max(0, static_cast<int>(std::ceil(runner->GetDelayRemaining())));
+            List.AddText({left, y, 72, 38}, std::format("{}초 후", seconds), 16, HUDPalette::Gold, H::Center, V::Center, 3);
+            float x = left + 72;
+            for (const auto& item : mWavePortraits) {
+                List.AddSolidRect({x, y + 3, 32, 32}, HUDPalette::Enemy, 3);
+                if (auto* image = item.Image.Get())
+                    List.AddTexturedRect({x, y + 3, 32, 32}, image, {0, 0, 1, 1}, {1, 1, 1, 1}, 4);
+                List.AddText({x + 32, y, 24, 38}, std::to_string(item.Count), 15, HUDPalette::Key, H::Center, V::Center, 3);
+                x += 58;
+            }
+        }
         for (int key = 0; key < 10; ++key) {
             if (!mGroupSizes[key]) continue;
             const auto box = BattleUpdateRect(key, Size);
@@ -1781,6 +1831,7 @@ namespace TowerDefense {
         }
         RefreshDeploymentControls();
         if (!IsGameMenuOpen()) {
+            RefreshWavePreview();
             const float now = GetWorld()->GetTimeSeconds();
             std::erase_if(mNewArrivals, [now](const auto& entry) { return !entry.Unit.IsValid() || entry.Until <= now; });
         }
