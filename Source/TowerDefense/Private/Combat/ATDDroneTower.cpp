@@ -78,7 +78,7 @@ namespace TowerDefense {
 
     float ATDDroneTower::GetEnemyPieceScale(Int32 Level) const {
         // 아군은 조각 수로 키가 자라지만 SF 격납고는 한 덩어리라 단계마다 배율로 키웁니다.
-        constexpr std::array<float, 3> Scales{ 3.2f, 4.0f, 4.8f };
+        constexpr std::array<float, 3> Scales{ 2.4f, 3.0f, 3.6f };
         const Int32 Index{ std::clamp(Level, 1, static_cast<Int32>(Scales.size())) - 1 };
         return Scales[static_cast<std::size_t>(Index)];
     }

@@ -31,7 +31,7 @@ namespace {
 
     // 컵 원본은 실제 크기(폭 0.1m, 높이 0.2m)입니다. 1단계 폭이 다른 탑(1.6m)과 비슷하도록 키우고, 단계마다 더 키웁니다.
     // 폭/높이(m): 1단계 1.5/3.0, 2단계 1.75/3.5, 3단계 2.0/4.0
-    constexpr std::array<float, 3> DrinkScales{ 30.0f, 35.0f, 40.0f };
+    constexpr std::array<float, 3> DrinkScales{ 22.5f, 26.25f, 30.0f };
 
     static_assert(BuffLevelPieces.size() == TowerDefense::Balance::BuffTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
     static_assert(DrinkScales.size() == TowerDefense::Balance::BuffTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");

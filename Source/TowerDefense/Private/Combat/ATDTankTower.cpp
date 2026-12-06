@@ -21,11 +21,11 @@ namespace {
         { BookMesh, nullptr, nullptr, nullptr },
     } };
 
-    // 다른 타워(2배)보다 더 커 보이게 원래 크기의 3배로 키운 값입니다.
-    // 예전 10.5배에서 책 폭이 2m 안이었으므로, 31.5배에서는 6m 안에 들어옵니다.
-    constexpr std::array<float, 3> BookScales{ 27.0f, 29.25f, 31.5f };
-    // 최고 단계 책이 다 들어가는 바닥 크기(m)입니다. 건설 격자 3 × 3칸입니다.
-    constexpr float BookFootprintSize{ 6.0f };
+    // 다른 타워(1.5배)보다 더 커 보이게 원래 크기의 2배로 키운 값입니다.
+    // 예전 10.5배에서 책 폭이 2m 안이었으므로, 21배에서는 4m 안에 들어옵니다.
+    constexpr std::array<float, 3> BookScales{ 18.0f, 19.5f, 21.0f };
+    // 최고 단계 책이 다 들어가는 바닥 크기(m)입니다. 건설 격자 2 × 2칸입니다.
+    constexpr float BookFootprintSize{ 4.0f };
 
     static_assert(TankLevelPieces.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 조각표 수가 같아야 합니다.");
     static_assert(BookScales.size() == TowerDefense::Balance::TankTowerLevels.size(), "단계 수와 크기표 수가 같아야 합니다.");
