@@ -51,7 +51,7 @@ namespace TowerDefense {
         void Tick(float DeltaTime) override;
         void HandleCommand(const TowerDefense::FUnitCommand& Command) override;
         float GetQuestionCooldown() const { return mQuestionCooldown; }
-        static constexpr float QuestionRange{7.f};
+        static constexpr float QuestionRange{14.f};
         bool CanAsk(const TowerDefense::ATDUnit* Target) const;
         bool TryAsk(TowerDefense::ATDUnit* Target);
     protected:
