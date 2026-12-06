@@ -9,6 +9,7 @@
 #include "CoreUObject/Reflection/TNativeEnum.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Engine/ACharacter.h"
+#include "Engine/Audio/FSoundPlayer.h"
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "TowerDefense/Core/TowerDefenseTypes.h"
 #include "ATDUnit.generated.h"
@@ -284,11 +285,17 @@ namespace TowerDefense {
         /** @brief 스킬 애니의 "SkillHit" 순간에 목표 주변에 범위 피해를 넣습니다. */
         void ApplySkill();
 
-        /** @brief 유닛 효과음을 냅니다. 경로가 비었으면 아무것도 하지 않습니다. */
-        void PlayUnitSound(const Core::FString& Path) const;
+        /** @brief 유닛 효과음을 냅니다. Kind는 우선순위·동시 재생 수 규칙을 고릅니다(FSoundPlayer::GetKindRule). 경로가 비었으면 아무것도 하지 않습니다. */
+        void PlayUnitSound(const Core::FString& Path, Engine::ESoundKind Kind) const;
 
         /** @brief 목표 머리 위 mSkillEffectHeight(m)에 스킬 파티클을 띄웁니다. 경로가 비었으면 아무것도 하지 않습니다. */
         void SpawnSkillEffect(const FVector& TargetLocation);
+
+        /** @brief Location에 파티클(Content 기준 경로)을 띄우고 Duration초 뒤 지웁니다. 경로가 비었으면 아무것도 하지 않습니다. */
+        void SpawnEffectAt(const Core::FString& Path, const FVector& Location, float Duration);
+
+        /** @brief 캡슐 바닥(발밑) 위치입니다. 예: 캡슐 중심 z 1.0, 반높이 0.9면 z 0.1. */
+        FVector GetFootLocation() const;
 
         /** @brief 띄운 스킬 파티클의 남은 시간을 줄이고, 다 된 것은 지웁니다. Clear면 남은 시간과 상관없이 모두 지웁니다. */
         void UpdateSkillEffects(float DeltaTime, bool Clear = false);
@@ -495,6 +502,27 @@ namespace TowerDefense {
         float mSkillEffectDuration{0.5f};
 
         /**
+         * @brief 모든 유닛이 같이 쓰는 공통 이펙트입니다(Content 기준 경로). 비우면 그 이펙트만 끕니다.
+         * @details 등장은 발밑, 피격은 몸 가운데, 죽음은 발밑에 띄웁니다. 색이 1을 넘는 부분은 블룸으로 번집니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        Core::FString mSpawnEffect{"Particles/PS_UnitSpawn.masset"};
+
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        Core::FString mHitEffect{"Particles/PS_UnitHit.masset"};
+
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        Core::FString mDeathEffect{"Particles/PS_UnitDeath.masset"};
+
+        /**
+         * @brief 캐릭터마다 다른 공격 이펙트입니다(맵 템플릿에서 정함). 비어 있으면 없습니다.
+         * @details 공격이 맞는 프레임(AttackHit)에 목표 몸 가운데에 띄웁니다. 예: 피카츄는 노란 전기, 포도는 보라 즙.
+         *          CharacterTest의 Q(헛스윙)에서는 목표가 없으니 내 앞 1.2m에 띄웁니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Effect")
+        Core::FString mAttackEffect{};
+
+        /**
          * @brief 효과음(Content 기준 wav 경로)입니다. 비어 있으면 소리를 내지 않습니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Sound")
@@ -512,7 +540,7 @@ namespace TowerDefense {
         /**
          * @brief 본진에서 생산되어 나올 때 내는 소리입니다. 맵에 처음부터 놓인 유닛은 내지 않습니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Sound")
+        UPROPERTY(Edit, Serialize, Category = "Sound", Meta = (LuaReadable = "true"))
         Core::FString mSpawnSound{};
 
         /**
