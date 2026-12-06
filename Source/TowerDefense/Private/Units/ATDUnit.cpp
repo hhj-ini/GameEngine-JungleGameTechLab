@@ -17,6 +17,7 @@
 #include "TowerDefense/Input/ATDBattlefieldHUD.h"
 #include "Asset/Animation/UAnimSequence.h"
 #include "Asset/USkeleton.h"
+#include "Asset/USkeletalMesh.h"
 #include "Asset/FAssetManager.h"
 #include "Core/FilePath.h"
 #include "Core/Math/FBox.h"
@@ -1954,11 +1955,14 @@ namespace TowerDefense {
         const FVector Mouth{GetLashMouth()};
 
         // 목표가 살아 있으면 지금 위치로 갱신합니다(쏠 때 저장한 위치는 그새 움직였거나 다른 적일 수 있음).
+        // 목표가 없으면(미리보기 헛스윙, 목표가 막 죽음) 지금 입 앞 2.5m를 겨눕니다. 저장한 점을 쓰면 걷던 중에 쏜 혀가
+        // 공격 시작 때 서 있던 자리 기준이라 옆이나 뒤로 날아갑니다.
+        const FVector Forward{GetActorTransform().mRotation.ForwardVector()};
         if (const Engine::AActor* Target{GetValidTarget()}) mLashTarget = Target->GetActorLocation();
+        else mLashTarget = Mouth + Forward * 2.5f;
 
         // 목표 점이 입보다 뒤에 있으면(가까이 붙은 적의 몸 중심을 머리가 지나침) 혀가 뒤통수로 나갑니다.
         // 앞방향 성분이 0.3m보다 작으면 0.3m 앞으로 밀어 냅니다. 예: 앞 −0.2m → 0.3m.
-        const FVector Forward{GetActorTransform().mRotation.ForwardVector()};
         FVector ToTarget{mLashTarget - Mouth};
         if (const float Along{ToTarget.Dot(Forward)}; Along < 0.3f) ToTarget = ToTarget + Forward * (0.3f - Along);
         const float Length{std::max(ToTarget.Length() * Reach, 0.01f)};
@@ -2099,7 +2103,34 @@ namespace TowerDefense {
                 return;
             }
             mTridentBuilt = true;
-            const FVector Grip{Bone.mLocation + Forward * mTridentOffset.x + Right * mTridentOffset.y + Up * mTridentOffset.z};
+
+            // 손잡이는 팔뼈 시작점(어깨)이 아니라 팔 끝(손)에 둡니다. 치이카와는 손뼈가 없어서, 팔뼈에 붙은 정점 중
+            // 어깨에서 가장 먼 쪽 정점들의 평균을 손 위치로 씁니다. 예: 팔 정점 120개 중 먼 10% → 팔뼈 기준 (0.18, 0.02, 0).
+            // 어깨에 붙이면 걸을 때 팔 끝은 흔들리는데 삼지창은 어깨 근처에 남아 손에서 떨어져 보였습니다.
+            FVector HandLocal{};
+            const Int32 BoneIndex{static_cast<Int32>(Mesh->GetBoneIndex(mTridentBone))};
+            const Asset::USkeletalMesh* MeshAsset{Mesh->GetSkeletalMesh()};
+            const Asset::USkeleton* Skeleton{Mesh->GetSkeleton()};
+            if (MeshAsset != nullptr && Skeleton != nullptr && BoneIndex >= 0 && BoneIndex < static_cast<Int32>(Skeleton->GetInverseBindPoses().size())) {
+                const FMatrix& InverseBind{Skeleton->GetInverseBindPoses()[BoneIndex]};
+                const auto& Positions{MeshAsset->GetMeshData().GetPositions()};
+                const auto& Weights{MeshAsset->GetSkinWeights()};
+                std::vector<FVector> ArmPoints{};
+                for (size_t Vertex{}; Vertex < Positions.size() && Vertex < Weights.size(); ++Vertex) {
+                    for (size_t Slot{}; Slot < Asset::FMeshImportSkinWeight::MaxInfluences; ++Slot) {
+                        if (static_cast<Int32>(Weights[Vertex].GetBoneIndices()[Slot]) == BoneIndex && Weights[Vertex].GetWeights()[Slot] > 0.6f) {
+                            ArmPoints.push_back(InverseBind.TransformPosition(Positions[Vertex]));
+                        }
+                    }
+                }
+                std::sort(ArmPoints.begin(), ArmPoints.end(), [](const FVector& A, const FVector& B) { return A.LengthSquared() > B.LengthSquared(); });
+                const size_t Count{std::max<size_t>(1, ArmPoints.size() / 10)};
+                for (size_t Index{}; Index < Count && Index < ArmPoints.size(); ++Index) HandLocal = HandLocal + ArmPoints[Index] / static_cast<float>(Count);
+                UE_LOG(LogTemp, Log, "[Trident] {}: {} arm vertices, hand at ({:.2f}, {:.2f}, {:.2f}) from {}", GetName(), ArmPoints.size(), HandLocal.x, HandLocal.y, HandLocal.z, mTridentBone);
+            }
+            FTransform HandWorld{};
+            (FTransform{HandLocal, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneWorld).TryGetTransform(HandWorld);
+            const FVector Grip{HandWorld.mLocation + Forward * mTridentOffset.x + Right * mTridentOffset.y + Up * mTridentOffset.z};
             mTridentGripLocal = FTransform{Grip, FQuat{}, FVector{1.0f, 1.0f, 1.0f}}.ToMatrix() * BoneInverse;
             for (const FTridentPiece& Piece : TridentPieces) {
                 auto* Part{CoreUObject::Cast<Engine::AStaticMeshActor>(World->SpawnActor(Engine::AStaticMeshActor::StaticClass()))};
