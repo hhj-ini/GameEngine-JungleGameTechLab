@@ -2,7 +2,7 @@
 local openingDistance = 26
 local panRate, zoomStep, minDistance = 28 / openingDistance, 2.5, 12
 local keepZoom
-local zoomTarget
+local zoomTarget, zoomPoint, zoomRay
 local zoomRate = 22 -- 약 0.18초에 남은 거리의 98%를 이동한다.
 -- 렌더러의 단정도 역투영 오차(먼 평면 10km)를 경계 안쪽으로 흡수한다.
 local boundaryMargin = 0.1
@@ -257,6 +257,10 @@ local function readHome(actor)
     return {id = actor.UUID, x = pos.x, y = pos.y, corners = corners}
 end
 
+local function stopZoom()
+    zoomTarget, zoomPoint, zoomRay = nil, nil, nil
+end
+
 local function groundUnderPointer()
     local origin, direction = Input.GetPointerRay()
     if not origin or direction.z >= 0 then return end
@@ -283,7 +287,7 @@ function BeginPlay()
     end
     local function center(x, y, zoom, frameTarget)
         grabX, grabY = nil, nil
-        zoomTarget = nil
+        stopZoom()
         local map = World.BattlefieldMap
         if not map then return end
         x, y = clamp(x, map.min.x, map.max.x), clamp(y, map.min.y, map.max.y)
@@ -327,6 +331,10 @@ local function smoothZoom(map, wheel, sensitivity, dt)
         if (start - distance) * wheel > 0 then start = distance end
         local limit = openingLimit(map, projection)
         zoomTarget = clamp(start - wheel * zoomStep * sensitivity, minDistance, limit)
+        local origin, ray = Input.GetPointerRay()
+        local hit = origin and ray.z < 0 and zoomTarget ~= distance and map.raycast(origin, ray)
+        zoomPoint = hit and hit.IsHit and hit.Position or nil
+        zoomRay = zoomPoint and ray or nil
     end
     if not zoomTarget then return requestedDistance end
     local nextDistance = zoomTarget + (distance - zoomTarget) * math.exp(-zoomRate * dt)
@@ -342,13 +350,13 @@ function Tick(dt)
     if not map or not focusZ then return end
     if not Input.IsWorldInputActive() or (World.BattlefieldHUD and World.BattlefieldHUD.isLocked()) then
         grabX, grabY = nil, nil
-        zoomTarget = nil
+        stopZoom()
         applyView(map, aimX, aimY, focusZ, requestedDistance)
         return
     end
 
     if Input.IsDown(Key.MouseMiddle) then
-        zoomTarget = nil
+        stopZoom()
         local x, y = groundUnderPointer()
         if not x then
             grabX, grabY = nil, nil
@@ -405,6 +413,20 @@ function Tick(dt)
         local notch = zoomStep + math.max(0, distance - 40) * 0.2
         zoom = distance - wheel * notch * sensitivity
     end
-    applyView(map, (homeAnchorX or aimX) + (headingX * x - headingY * y) * step, (homeAnchorY or aimY) + (headingY * x + headingX * y) * step,
-        z, zoom)
+    local cx, cy = homeAnchorX or aimX, homeAnchorY or aimY
+    if x ~= 0 or y ~= 0 then
+        zoomPoint, zoomRay = nil, nil
+        cx = cx + (headingX * x - headingY * y) * step
+        cy = cy + (headingY * x + headingX * y) * step
+    elseif zoomPoint then
+        -- 휠 입력 때의 지형 교점과 광선으로 새 눈높이에서 같은 픽셀을 바라볼 초점을 구한다.
+        local eyeZ = z - forward.z * zoom
+        local t = (zoomPoint.z - eyeZ) / zoomRay.z
+        cx = zoomPoint.x - zoomRay.x * t + forward.x * zoom
+        cy = zoomPoint.y - zoomRay.y * t + forward.y * zoom
+    end
+    applyView(map, cx, cy, z, zoom)
+    if zoomPoint and not zoomTarget and focusZ == targetZ then
+        zoomPoint, zoomRay = nil, nil
+    end
 end
