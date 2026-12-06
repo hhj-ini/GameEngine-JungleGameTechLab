@@ -51,6 +51,11 @@ namespace TowerDefense {
         void SetMaxHP(float MaxHP);
         /** @brief 최대 HP를 넘지 않게 회복합니다. 이미 죽었으면 무시합니다. */
         void Heal(float Amount);
+        /**
+         * @brief 피해·사망 알림 없이 현재 HP를 정합니다. 건설을 막 시작한 건물처럼 처음부터 덜 찬 체력에 씁니다.
+         * @details 살아 있는 대상만 바꾸며, 이 함수로는 죽지 않도록 최소 1(최대 HP가 더 작으면 최대 HP)을 남깁니다.
+         */
+        void SetHP(float HP);
 
         Int32 GetBounty() const;
         bool IsDead() const;

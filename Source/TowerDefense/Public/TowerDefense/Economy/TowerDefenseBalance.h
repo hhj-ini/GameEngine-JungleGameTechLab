@@ -23,6 +23,11 @@ namespace TowerDefense::Balance
 
     inline constexpr Int32 TowerBuildCost{ 100 };
 
+    // 설치한 타워가 다 지어지기까지 걸리는 시간(초)입니다. 건설 중에는 공격·강화하지 않고 맞으면 부서질 수 있습니다.
+    inline constexpr float TowerConstructionSeconds{ 8.0f };
+    // 건설을 막 시작했을 때 채워 둘 체력 비율입니다. 나머지는 진행도만큼 차오릅니다.
+    inline constexpr float TowerConstructionStartHP{ 0.1f };
+
 
     inline constexpr std::array<FTowerLevelStats, 3> TowerLevels{ {
         { 0,   6.0f, 10.0f, 1.0f,  1.0f },
