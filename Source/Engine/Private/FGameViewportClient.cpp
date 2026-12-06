@@ -104,6 +104,10 @@ namespace Engine {
 		mShowWorldPartitionCells = Enabled;
 	}
 
+    void Engine::FGameViewportClient::SetGameShapesView(bool Enabled) {
+        mShowGameShapes = Enabled;
+    }
+
     /**
      * @brief 게임 뷰포트가 커서를 표시하고 UI 입력을 받는지 확인합니다.
      */
@@ -288,24 +292,26 @@ namespace Engine {
 					}
 				}
 
-				// 인게임 표시가 허용된 볼륨 셰이프의 와이어프레임 선을 수집
+				// 인게임 표시가 허용된 볼륨 셰이프의 와이어프레임 선을 수집합니다. 에디터 PIE에서만 켜며 게임 빌드는 건너뜁니다.
 				bool HasVisibleGameShapes{};
 
-				for (const Engine::ULevel* Level : World->GetActiveLevels()) {
-					if (Level == nullptr) {
-						continue;
-					}
-
-					for (const auto& Actor : Level->GetActors()) {
-						if (Actor == nullptr || Actor->IsPendingDestroy() || !Actor->IsVisible()) {
+				if (mShowGameShapes) {
+					for (const Engine::ULevel* Level : World->GetActiveLevels()) {
+						if (Level == nullptr) {
 							continue;
 						}
 
-						for (const auto& Component : Actor->GetComponents()) {
-							if (const Engine::UShapeComponent* Shape{CoreUObject::Cast<Engine::UShapeComponent>(Component.get())}) {
-								if (!Shape->IsHiddenInGame()) {
-									Shape->DrawDebug(DrawInterface);
-									HasVisibleGameShapes = true;
+						for (const auto& Actor : Level->GetActors()) {
+							if (Actor == nullptr || Actor->IsPendingDestroy() || !Actor->IsVisible()) {
+								continue;
+							}
+
+							for (const auto& Component : Actor->GetComponents()) {
+								if (const Engine::UShapeComponent* Shape{CoreUObject::Cast<Engine::UShapeComponent>(Component.get())}) {
+									if (!Shape->IsHiddenInGame()) {
+										Shape->DrawDebug(DrawInterface);
+										HasVisibleGameShapes = true;
+									}
 								}
 							}
 						}

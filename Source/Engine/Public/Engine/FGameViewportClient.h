@@ -58,6 +58,12 @@ namespace Engine {
 		void SetWorldPartitionCellsView(bool Enabled);
 
         /**
+         * @brief HiddenInGame이 꺼진 셰이프 컴포넌트(볼륨·경계 상자 등)의 와이어프레임을 그릴지 설정합니다.
+         * @param[in] Enabled 참이면 그립니다. 기본값은 거짓이라 게임 빌드에서는 그리지 않고, 에디터 PIE만 켭니다.
+         */
+        void SetGameShapesView(bool Enabled);
+
+        /**
          * @brief 게임 뷰포트가 연결된 월드에 프레임 입력을 전달합니다.
          * @param[in] Input 키·마우스 상태를 조회할 공통 입력입니다.
          * @param[in] DeltaTime 프레임에서 진행할 초 단위 시간입니다.
@@ -96,6 +102,7 @@ namespace Engine {
         float mMovementPathLineThickness{};
         float mPhysicsBodyLineThickness{};
 		bool mShowWorldPartitionCells{};
+        bool mShowGameShapes{};
 		Engine::FSceneView mPresentedView{};
 		bool mHasPresentedView{};
 		bool mHUDOwnsPress{};
