@@ -303,7 +303,7 @@ namespace TowerDefense {
         switch (mMenu) {
         case P::Title:
             title = "TOWER DEFENSE";
-            body = "적 본진을 파괴하면 승리합니다.\n\n본진에서 TRAIN을 눌러 교육생이나 코치를 소환하세요.\nBUILD로 타워를 세울 수 있습니다.";
+            body = "적 본진을 파괴하면 승리합니다.\n\n본진에서 생산 목록을 열어 아군을 훈련하세요.\n타워를 세워 본진을 지키세요.";
             row(A::Start, "START");
             row(A::Help, "HOW TO PLAY");
             row(A::Settings, "SETTINGS");
@@ -313,7 +313,7 @@ namespace TowerDefense {
         case P::Help:
             title = "FIELD GUIDE";
             body = "아군을 클릭하거나 드래그해 선택하세요.\n땅을 우클릭하면 이동하고 적을 우클릭하면 공격합니다.\n"
-                   "훈련은 TRAIN에서 병종을 고른 뒤 빈칸을 클릭하세요.\n타워는 BUILD를 누른 뒤 빈칸을 클릭하세요.\n우클릭하면 배치를 취소합니다.";
+                   "본진에서 생산 목록을 열어 병종을 고르세요.\n유닛이나 타워를 고른 뒤 빈칸을 클릭하세요.\n우클릭하면 배치를 취소합니다.";
             row(mMenu == P::Intro ? A::Continue : A::Back, mMenu == P::Intro ? "START BATTLE" : "BACK");
             break;
         case P::Pause:
