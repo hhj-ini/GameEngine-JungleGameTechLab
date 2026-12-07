@@ -101,6 +101,8 @@ namespace TowerDefense {
             float Remaining{};
         };
         FFighterBanner mAllyBanner{}, mEnemyBanner{};
+        std::set<Core::FString> mBannerWaveSeen{};   // 이번 웨이브에 나온 적 종류입니다.
+        int mBannerWave{-1};
         CoreUObject::TObjectRef<UProductionComponent> mBannerProduction{};
         struct FNewArrival {
             CoreUObject::TObjectRef<Engine::AActor> Unit;

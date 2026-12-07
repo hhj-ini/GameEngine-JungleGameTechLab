@@ -345,6 +345,27 @@ local function pickLeader(selected)
     return leader, leaderCommand
 end
 
+-- 여럿을 고르면 대표만 대답해서 늘 맨 앞의 SW-AI랩 대사만 났습니다. 대표와 같은 병종이면 소속(카드 이름)을 바꿔 가며 대답합니다.
+-- 예: 세 랩 교육생을 드래그 → 직전에 대답한 랩을 뺀 두 랩 중 하나.
+local lastVoiceCard
+local function pickVoiceCommand(selected, leaderCommand)
+    local name = leaderCommand:GetProperty("UnitName")
+    local byCard, cards = {}, {}
+    for _, unit in pairs(selected) do
+        if unit.command:IsValid() and unit.command:GetProperty("UnitName") == name then
+            local card = unit.command:GetProperty("CardName")
+            if not byCard[card] then table.insert(cards, card) end
+            byCard[card] = unit.command
+        end
+    end
+    if #cards <= 1 then return leaderCommand end
+    for i = #cards, 1, -1 do
+        if cards[i] == lastVoiceCard then table.remove(cards, i) end
+    end
+    lastVoiceCard = cards[math.random(#cards)]
+    return byCard[lastVoiceCard]
+end
+
 local function nonEmpty(text)
     return text and text ~= "" and text or nil
 end
@@ -366,7 +387,7 @@ local function playSelectVoice(selected)
     else
         -- 교육생처럼 소리를 C++에서 정하는 유닛(SetSelectionVoice)은 클릭할 때와 같은 선택 음성을 요청합니다.
         -- 예전엔 이 경우 드래그 선택이 무음이었습니다(클릭 때만 요청).
-        leaderCommand:SetBoolProperty("SelectionVoiceRequested", true)
+        pickVoiceCommand(selected, leaderCommand):SetBoolProperty("SelectionVoiceRequested", true)
     end
     lastSelectLeader, selectVoiceRemaining = leader.UUID, selectVoiceCooldown
 end

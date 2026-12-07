@@ -735,7 +735,16 @@ namespace TowerDefense {
     }
 
     void ATDBattlefieldHUD::OnEnemySummoned(const Core::FString& templateName, const Core::FString& displayName) {
-        if (!mEnemyBanner.Seen.insert(templateName).second) return;
+        // 처음 보는 적은 모두, 이미 본 적도 웨이브마다 두 종류까지 다시 알린다. 예: 4종을 다 본 2웨이브에도 배너 2개.
+        constexpr size_t BannersPerWave{2};
+        const auto* mode = ATDGameMode::Get(this);
+        const int wave = mode ? mode->GetCurrentWave() : 0;
+        if (mBannerWave != wave) {
+            mBannerWave = wave;
+            mBannerWaveSeen.clear();
+        }
+        if (!mBannerWaveSeen.insert(templateName).second) return;
+        if (!mEnemyBanner.Seen.insert(templateName).second && mBannerWaveSeen.size() > BannersPerWave) return;
         const auto* actor = GetWorld()->FindActor(templateName);
         if (CoreUObject::Cast<ATDChromeDino>(actor))
             QueueBattleTip("TD.Hint.Dino", "돌진 경로 회피 / 코치 Q로 기절");
