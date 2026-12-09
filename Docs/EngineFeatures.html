@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macaw 엔진 기능 안내</title>
+  <script>
+    // 저장된 선택 → 없으면 운영체제 설정
+    (() => {
+      let saved = null;
+      try { saved = localStorage.getItem('theme'); } catch (e) {}
+      const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/joungkyun/font-d2coding/d2coding.css">
+<style>
+  :root {
+    --font-sans: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+    --font-mono: "D2Coding", Consolas, "Malgun Gothic", monospace;
+    --bg: #ffffff;
+    --bg-soft: #f5f7f8;
+    --fg: #1d2327;
+    --fg-muted: #5f6b73;
+    --line: #e1e6e9;
+    --accent: #0f8b8d;
+    --accent-soft: #e3f3f3;
+    --warn: #b7791f;
+    --warn-soft: #fdf4e3;
+    --chip: #eef1f3;
+    --on-accent: #ffffff;
+  }
+  :root[data-theme="dark"] {
+    --bg: #15191c;
+    --bg-soft: #1c2226;
+    --fg: #e4e8ea;
+    --fg-muted: #9aa6ad;
+    --line: #2c3439;
+    --accent: #3cc2c4;
+    --accent-soft: #173335;
+    --warn: #e0a84a;
+    --warn-soft: #33291a;
+    --chip: #252d32;
+    --on-accent: #0f1416;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.6;
+    color: var(--fg);
+    background: var(--bg);
+    word-break: keep-all;
+  }
+  .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+  nav {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    padding: 28px 18px; border-right: 1px solid var(--line); background: var(--bg-soft);
+  }
+  nav .brand { font-weight: 700; font-size: 17px; margin-bottom: 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .theme-toggle { font: inherit; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg-muted); cursor: pointer; }
+  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+  .theme-toggle::after { content: "어둡게"; }
+  [data-theme="dark"] .theme-toggle::after { content: "밝게"; }
+  html { transition: background-color .2s; }
+  nav .sub { color: var(--fg-muted); font-size: 13px; margin-bottom: 24px; }
+  nav ol { list-style: none; margin: 0; padding: 0; }
+  nav li { margin: 2px 0; }
+  nav a {
+    display: block; padding: 6px 10px; border-radius: 6px;
+    color: var(--fg); text-decoration: none; font-size: 14.5px;
+  }
+  nav a:hover { background: var(--chip); }
+  nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  nav a.todo { color: var(--fg-muted); }
+  nav .group { margin-top: 18px; font-size: 12px; color: var(--fg-muted); padding-left: 10px; }
+  main { padding: 48px 56px 96px; max-width: 920px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; }
+  h3 { font-size: 18px; margin: 0 0 10px; }
+  .lead { color: var(--fg-muted); margin: 0 0 28px; }
+  .chapter + .chapter { border-top: 1px solid var(--line); margin-top: 72px; padding-top: 48px; }
+  h1 { display: flex; align-items: baseline; gap: 12px; }
+  h1 .num { color: var(--accent); font-size: 34px; font-weight: 800; line-height: 1; }
+  pre, code { font-family: var(--font-mono); }
+  pre {
+    background: var(--bg-soft); border: 1px solid var(--line); border-radius: 8px;
+    padding: 14px 16px; font-size: 14px; line-height: 1.55; overflow-x: auto; margin: 12px 0;
+  }
+  code { font-size: 0.92em; background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .card {
+    border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; margin: 18px 0;
+    background: var(--bg);
+  }
+  .card .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .tag {
+    font-size: 12.5px; padding: 2px 9px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent); font-weight: 600;
+  }
+  .row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 14px; margin: 8px 0; }
+  .row > .k { color: var(--fg-muted); font-size: 14px; padding-top: 1px; }
+  .row > .v { min-width: 0; }
+  .path {
+    display: inline-block; font-family: var(--font-mono); font-size: 13px;
+    background: var(--chip); color: var(--fg-muted); padding: 2px 8px; border-radius: 5px; margin: 2px 4px 2px 0;
+  }
+  .timeline { list-style: none; padding: 0; margin: 12px 0; border-left: 2px solid var(--line); }
+  .timeline li { position: relative; padding: 4px 0 10px 18px; }
+  .timeline li::before {
+    content: ""; position: absolute; left: -6px; top: 11px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--accent);
+  }
+  .timeline .d { font-family: var(--font-mono); font-size: 13.5px; color: var(--accent); margin-right: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; margin: 10px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { color: var(--fg-muted); font-weight: 600; font-size: 13.5px; }
+  /* 코드 색: 주석·식별자·타입·문자열·숫자 */
+  pre .cm { color: #6f8f5e; font-style: italic; }
+  pre .id { color: #1f5fa8; }
+  pre .ty { color: #0f8b8d; font-weight: 600; }
+  pre .mc { color: #9b3fa8; font-weight: 600; }
+  pre .kw { color: #1f5fa8; }
+  pre .st { color: #b3541e; }
+  pre .nu { color: #a2611b; font-weight: 600; }
+  [data-theme="dark"] pre .cm { color: #8fb27f; }
+  [data-theme="dark"] pre .id { color: #79b2ff; }
+  [data-theme="dark"] pre .ty { color: #4fd1c5; }
+  [data-theme="dark"] pre .mc { color: #d58fe6; }
+  [data-theme="dark"] pre .kw { color: #79b2ff; }
+  [data-theme="dark"] pre .st { color: #e9a273; }
+  [data-theme="dark"] pre .nu { color: #f0b86e; }
+  .row > .v b, .lead b, .timeline b { font-weight: 700; }
+  .foot { color: var(--fg-muted); font-size: 14px; margin-top: 32px; }
+  .row { grid-template-columns: 64px minmax(0, 1fr); }
+
+  .note {
+    margin: 12px 0 0; padding: 8px 12px; border-radius: 6px;
+    background: var(--bg-soft); color: var(--fg-muted); font-size: 14.5px;
+  }
+  /* 주석 열 맞춤: 왼쪽 코드 칸을 고정 폭으로 */
+  pre.cols .c1 { display: inline-block; width: var(--w); white-space: pre; vertical-align: top; }
+  .card .why { margin: 0 0 4px; font-size: 16px; }
+  .card .ex { margin: 12px 0 10px; }
+  .card .ref { margin: 0; font-size: 13.5px; color: var(--fg-muted); }
+  .card .ref .path { margin: 0; }
+  .card:not(.open) .ex, .card:not(.open) .ref { display: none; }
+  /* 한눈에 보기: 카드와 다르게 옅은 배경, 테두리 없음 */
+  .overview {
+    display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); gap: 28px;
+    background: var(--accent-soft); border-radius: 12px; padding: 22px 24px; margin: 8px 0 20px;
+  }
+  .ov-title { font-size: 13px; font-weight: 700; color: var(--accent); margin-bottom: 10px; }
+  .ov-cap { font-size: 12.5px; color: var(--fg-muted); margin-top: 8px; }
+  .stack { display: flex; flex-direction: column; gap: 4px; }
+  .layer {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+    background: var(--bg); border-radius: 6px; padding: 7px 12px; font-size: 14px;
+  }
+  .layer span { color: var(--fg-muted); font-size: 12.5px; text-align: right; }
+  .layer.base { box-shadow: inset 0 -3px 0 var(--accent); }
+  .flow { display: flex; align-items: stretch; gap: 6px; }
+  .step {
+    flex: 1; background: var(--bg); border-radius: 8px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 4px; font-size: 13.5px;
+  }
+  .step.wide { flex: 1.6; }
+  .step b { font-size: 14.5px; }
+  .step ul { margin: 0; padding-left: 16px; }
+  .step .links { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .step .links a {
+    font-size: 12px; color: var(--accent); text-decoration: none;
+    border: 1px solid var(--accent); border-radius: 999px; padding: 0 8px;
+  }
+  .step .links a:hover { background: var(--accent); color: var(--on-accent); }
+  .arrow { align-self: center; color: var(--accent); font-weight: 700; }
+  /* 화면 구성: 에디터 창 배치를 칸으로 */
+  .screen {
+    display: grid; grid-template-columns: 0.8fr 1.6fr 0.8fr; grid-template-rows: 70px 34px; gap: 4px;
+  }
+  .pane {
+    background: var(--bg); border-radius: 6px; padding: 6px 8px; font-size: 13px;
+    color: var(--fg); text-decoration: none; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center;
+  }
+  a.pane:hover { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
+  .pane span { font-size: 11.5px; color: var(--fg-muted); }
+  .pane.outliner { color: var(--fg-muted); }
+  .pane.viewport { font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
+  .pane.browser { grid-column: 1 / 3; }
+  /* 파일 모양: 앞에서부터 붙은 바이트 띠 */
+  .bytes { display: flex; gap: 3px; }
+  .seg {
+    background: var(--bg); padding: 10px 8px; font-size: 13px; font-weight: 700;
+    color: var(--fg); text-decoration: none; display: flex; flex-direction: column; gap: 3px;
+  }
+  .seg span { font-size: 11.5px; font-weight: 400; color: var(--fg-muted); }
+  .seg:hover { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); }
+  .seg.head { flex: 1.5; border-radius: 6px 0 0 6px; box-shadow: inset 0 -3px 0 var(--accent); }
+  .seg.body { flex: 2; }
+  .seg.thumb { flex: 0.9; border-radius: 0 6px 6px 0; }
+  /* 포함 관계: 바깥 상자가 안쪽 상자를 품음 */
+  .nest { display: flex; flex-direction: column; gap: 4px; background: var(--bg); border-radius: 8px; padding: 6px 8px 8px; }
+  .nest .nest { background: var(--accent-soft); margin-left: 10px; }
+  .nest .nest .nest { background: var(--bg); }
+  .nest > a { font-size: 13px; color: var(--fg-muted); text-decoration: none; }
+  .nest > a b { color: var(--fg); margin-right: 4px; }
+  .nest > a:hover, .nest > a:hover b { color: var(--accent); }
+  /* 애니 ↔ 물리: 한쪽 끝에서 다른 끝으로 이어진 막대 */
+  .scale { position: relative; padding-top: 8px; height: 68px; }
+  .scale-bar { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--bg), var(--accent)); }
+  .scale-ticks a {
+    position: absolute; top: 2px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
+    font-size: 11.5px; color: var(--fg-muted); text-decoration: none; text-align: center; white-space: nowrap;
+  }
+  .scale-ticks a::before { content: ""; width: 3px; height: 20px; background: var(--fg); border-radius: 2px; margin-bottom: 6px; }
+  .scale-ticks a b { font-size: 13px; color: var(--fg); }
+  .scale-ticks a:first-child { transform: none; align-items: flex-start; text-align: left; }
+  .scale-ticks a:last-child { transform: translateX(-100%); align-items: flex-end; text-align: right; }
+  .scale-ticks a:hover, .scale-ticks a:hover b { color: var(--accent); }
+  .scale-ends { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--fg-muted); }
+  /* 부록 타임라인 */
+  .appendix { border-top: 1px solid var(--line); margin-top: 72px; padding-top: 48px; }
+  .appendix h1 .num { font-size: 22px; }
+  .tl-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; position: sticky; top: 0; z-index: 10; padding: 10px 0; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  .tl-filter button { font: inherit; font-size: 13.5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+  .tl-filter button:hover { border-color: var(--accent); }
+  .tl-filter button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tl { list-style: none; padding: 0; margin: 0; }
+  .tl-era { margin: 22px 0 6px; font-weight: 700; font-size: 15px; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+  .tl-era span { font-weight: 400; font-size: 13px; color: var(--fg-muted); margin-left: 8px; }
+  .tl-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; padding: 5px 0; font-size: 14.5px; }
+  .tl-row .d { font-family: var(--font-mono); font-size: 13.5px; color: var(--fg-muted); padding-top: 2px; }
+  .tl-items { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .tl-g { display: inline-flex; align-items: baseline; gap: 6px; }
+  .tl-g a { color: var(--fg); text-decoration: none; border-bottom: 1px dotted var(--fg-muted); }
+  .tl-g a:hover { color: var(--accent); border-color: var(--accent); }
+  .tl-tag { font-size: 12px; font-weight: 600; padding: 0 7px; border-radius: 5px; background: var(--chip); color: var(--fg-muted); white-space: nowrap; }
+  .tl-row.hide, .tl-g.hide, .tl-era.hide { display: none; }
+  /* 엔진 지도: 모듈 층 단면도 */
+  .map-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .map-filter button { font: inherit; font-size: 13.5px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+  .map-filter button:hover { border-color: var(--accent); }
+  .map-filter button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .map { background: var(--accent-soft); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+  .map-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; align-items: stretch; }
+  .map-label { font-size: 12.5px; color: var(--accent); font-weight: 700; align-self: center; }
+  .map-cells { display: flex; gap: 6px; }
+  .mod {
+    flex: 1; background: var(--bg); border-radius: 7px; padding: 8px 12px; text-decoration: none; color: var(--fg);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px;
+    transition: opacity .15s, box-shadow .15s;
+  }
+  .mod b { font-size: 14.5px; }
+  .mod span { grid-column: 1; font-size: 12.5px; color: var(--fg-muted); }
+  .mod em { grid-column: 2; grid-row: 1 / 3; align-self: center; font-style: normal; display: flex; gap: 3px; }
+  .mod em i { font-style: normal; font-size: 11.5px; font-weight: 600; background: var(--chip); color: var(--fg-muted); border-radius: 5px; padding: 0 6px; }
+  a.mod:hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .mod.base { box-shadow: inset 0 -3px 0 var(--accent); }
+  .map.filtering .mod { opacity: .35; }
+  .map.filtering .mod.lit { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent); }
+  .map-notes { margin: 18px 0 0; padding-left: 18px; font-size: 14.5px; }
+  .map-notes li { margin: 4px 0; }
+  @media (max-width: 900px) { .overview { grid-template-columns: 1fr; } }
+  /* 1. 상단 고정 바로가기 칩 */
+  .jumpbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    margin: 0 0 8px; padding: 10px 0;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line);
+  }
+  .jumpbar a {
+    font-size: 13.5px; padding: 4px 11px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--fg); text-decoration: none; background: var(--bg);
+  }
+  .jumpbar a:hover { border-color: var(--accent); }
+  .jumpbar a.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .jumpbar .spacer { flex: 1; }
+  .jumpbar button {
+    font: inherit; font-size: 13px; color: var(--fg-muted); background: none;
+    border: none; cursor: pointer; padding: 4px 6px;
+  }
+  .jumpbar button:hover { color: var(--accent); }
+  .card { scroll-margin-top: 64px; }
+
+  /* 3. 카드 접기 — 접힌 상태에서는 제목·꼬리표·"하는 일"만 보임 */
+  .card h3 {
+    display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;
+  }
+  .card h3::after {
+    content: "펼치기 ▾"; margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--fg-muted);
+  }
+  .card.open h3::after { content: "접기 ▴"; }
+  .card h3:hover::after { color: var(--accent); }
+  .card:not(.open) .row ~ .row,
+  .card:not(.open) .note { display: none; }
+
+  /* 4. 맨 위로 버튼 */
+  .to-top {
+    position: fixed; right: 24px; bottom: 24px; z-index: 20;
+    width: 42px; height: 42px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+    font-size: 18px; cursor: pointer; box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+    opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .to-top.show { opacity: 1; pointer-events: auto; }
+  .to-top:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* 인쇄: 목차·버튼 숨기고, 카드 전부 펼치고, 항상 밝은 색 */
+  @page { size: A4; margin: 14mm 12mm; }
+  @media print {
+    :root[data-theme] {
+      --bg: #ffffff; --bg-soft: #f5f7f8; --fg: #1d2327; --fg-muted: #5f6b73; --line: #e1e6e9;
+      --accent: #0f8b8d; --accent-soft: #e3f3f3; --warn: #b7791f; --warn-soft: #fdf4e3; --chip: #eef1f3; --on-accent: #ffffff;
+    }
+    [data-theme] pre .cm { color: #6f8f5e; } [data-theme] pre .id { color: #1f5fa8; } [data-theme] pre .ty { color: #0f8b8d; }
+    [data-theme] pre .mc { color: #9b3fa8; } [data-theme] pre .kw { color: #1f5fa8; } [data-theme] pre .st { color: #b3541e; }
+    [data-theme] pre .nu { color: #a2611b; }
+    html { scroll-behavior: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-size: 14px; }
+    nav, .jumpbar, .to-top, .toggle-all, .map-filter, .tl-filter, .theme-toggle { display: none !important; }
+    .layout { display: block; }
+    main { padding: 0; max-width: none; }
+    .card:not(.open) .ex, .card:not(.open) .ref, .card:not(.open) .note { display: block !important; }
+    .card .row { display: grid !important; }
+    .card h3::after, .card.open h3::after { content: none !important; }
+    .map + .ov-cap { display: none; }
+    .card, .overview, .map, .map-row, .tl-row, pre { break-inside: avoid; }
+    h1, h2, .tl-era { break-after: avoid; }
+    .chapter + .chapter, .appendix { break-before: page; border-top: none; margin-top: 0; padding-top: 0; }
+    pre { font-size: 12px; }
+    .tl-row.hide, .tl-g.hide, .tl-era.hide { display: revert !important; }
+    .map.filtering .mod { opacity: 1; }
+    a { color: inherit; text-decoration: none; }
+  }
+
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    main { padding: 28px 20px 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav>
+    <div class="brand">Macaw 엔진<button type="button" class="theme-toggle" aria-label="밝게 · 어둡게 전환" title="밝게 · 어둡게 전환"></button></div>
+    <ol>
+      <li><a class="active" href="#map">엔진 지도</a></li>
+      <li><a href="#ch1">1. 기반</a></li>
+      <li><a href="#ch2">2. 에디터</a></li>
+      <li><a href="#ch3">3. 에셋</a></li>
+      <li><a href="#ch4">4. 렌더링</a></li>
+      <li><a href="#ch5">5. 애니메이션</a></li>
+      <li><a href="#ch6">6. 이펙트</a></li>
+      <li><a href="#ch7">7. 물리</a></li>
+      <li><a href="#ch8">8. 월드</a></li>
+    </ol>
+    <div class="group">부록</div>
+    <ol><li><a href="#timeline">기능 타임라인</a></li></ol>
+  </nav>
+
+  <main>
+    <section id="map" class="chapter">
+      <h1><span class="num">0</span>엔진 지도</h1>
+      <p class="lead">모듈을 층으로 쌓은 그림. <b>위층은 아래층을 쓰고, 아래층은 위층을 모름</b>.</p>
+
+      <div class="map-filter">
+        <button type="button" data-ch="1">1 기반</button>
+        <button type="button" data-ch="2">2 에디터</button>
+        <button type="button" data-ch="3">3 에셋</button>
+        <button type="button" data-ch="4">4 렌더링</button>
+        <button type="button" data-ch="5">5 애니메이션</button>
+        <button type="button" data-ch="6">6 이펙트</button>
+        <button type="button" data-ch="7">7 물리</button>
+        <button type="button" data-ch="8">8 월드</button>
+      </div>
+
+      <div class="map">
+        <div class="map-row"><span class="map-label">도구</span><div class="map-cells"><a class="mod" data-chs="2" href="#ch2"><b>Editor</b><span>에디터 화면 · 편집기들</span><em><i>2</i></em></a></div></div>
+        <div class="map-row"><span class="map-label">그리기</span><div class="map-cells"><a class="mod" data-chs="4 6" href="#ch4"><b>Renderer</b><span>G버퍼 · 그림자 · 파티클 그리기</span><em><i>4</i><i>6</i></em></a><div class="mod" data-chs=""><b>Viewer</b><span>에셋 미리보기 장면</span><em></em></div></div></div>
+        <div class="map-row"><span class="map-label">실행</span><div class="map-cells"><a class="mod" data-chs="5 6 8" href="#ch8"><b>Engine</b><span>월드 · 액터 · 애니 실행 · 파티클</span><em><i>5</i><i>6</i><i>8</i></em></a></div></div>
+        <div class="map-row"><span class="map-label">파일</span><div class="map-cells"><a class="mod" data-chs="3 5" href="#ch3"><b>Asset</b><span>.masset · 가져오기 · 애니 데이터</span><em><i>3</i><i>5</i></em></a></div></div>
+        <div class="map-row"><span class="map-label"></span><div class="map-cells"><a class="mod" data-chs="1" href="#ch1"><b>Serialization</b><span>저장 · 불러오기</span><em><i>1</i></em></a><a class="mod" data-chs="4" href="#ch4"><b>RenderCore</b><span>GPU 버퍼 · 셰이더</span><em><i>4</i></em></a><a class="mod" data-chs="7" href="#ch7"><b>PhysicsRuntime</b><span>PhysX · 천</span><em><i>7</i></em></a></div></div>
+        <div class="map-row"><span class="map-label"></span><div class="map-cells"><a class="mod" data-chs="1" href="#ch1"><b>CoreUObject</b><span>UObject · 핸들 · 리플렉션</span><em><i>1</i></em></a><div class="mod" data-chs=""><b>Platform</b><span>창 · 스플래시</span><em></em></div><a class="mod" data-chs="8" href="#lua"><b>Script</b><span>Lua</span><em><i>8</i></em></a></div></div>
+        <div class="map-row"><span class="map-label">바닥</span><div class="map-cells"><a class="mod base" data-chs="1" href="#ch1"><b>Core</b><span>메모리 · FName · 아카이브</span><em><i>1</i></em></a></div></div>
+      </div>
+      <div class="ov-cap">장 버튼을 누르면 그 장이 사는 칸이 켜짐 · 칸을 누르면 그 장으로</div>
+
+      <ul class="map-notes">
+        <li><b>Renderer가 Engine 위.</b> Engine은 렌더러를 모르고, 렌더러가 장면 정보를 읽어 그림 (언리얼도 같음)</li>
+        <li><b>Script는 Core만 씀.</b> Lua를 엔진에 붙이는 쪽은 Engine</li>
+      </ul>
+    </section>
+
+    <section id="ch1" class="chapter">
+      <h1><span class="num">1</span>기반</h1>
+      <p class="lead">객체를 <b>만들고 · 가리키고 · 저장</b>하는 바닥층.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">쌓인 순서</div>
+          <div class="stack">
+            <div class="layer"><b>Engine · Editor</b><span>게임·에디터 전부</span></div>
+            <div class="layer"><b>Serialization</b><span>JSON 저장</span></div>
+            <div class="layer"><b>CoreUObject</b><span>UObject · 핸들 · 리플렉션</span></div>
+            <div class="layer base"><b>Core</b><span>메모리 · FName · 아카이브</span></div>
+          </div>
+          <div class="ov-cap">아래층 위에 위층이 쌓임</div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">객체의 일생</div>
+          <div class="flow">
+            <div class="step">
+              <b>만들기</b>
+              <code>NewObject</code>
+              <div class="links"><a href="#memory">메모리</a><a href="#uobject">UObject</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step wide">
+              <b>살아 있는 동안</b>
+              <ul><li>다른 객체가 가리킴</li><li>저장 · 불러오기</li></ul>
+              <div class="links"><a href="#handle">세대 핸들</a><a href="#serialization">직렬화</a><a href="#reflection">리플렉션</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>지우기</b>
+              <code>unique_ptr</code> 소멸
+              <div class="links"><a href="#lifetime">생성·수명</a></div>
+            </div>
+          </div>
+          <div class="ov-cap">가운데 일은 순서 없이 언제든 일어남</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#memory">메모리</a>
+        <a href="#uobject">UObject</a>
+        <a href="#handle">세대 핸들</a>
+        <a href="#lifetime">생성·수명</a>
+        <a href="#reflection">리플렉션</a>
+        <a href="#serialization">직렬화</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="memory">
+        <h3>메모리</h3>
+        <p class="why">객체가 제대로 지워졌는지 <b>숫자로 확인</b></p>
+<pre class="ex cols" style="--w: 36ch"><code><span class="ln"><span class="c1"><span class="kw">auto</span> <span class="id">Stats</span> = <span class="ty">FMemory</span>::<span class="id">GetStats</span>();</span></span>
+<span class="ln"><span class="c1"><span class="id">Stats</span>.<span class="id">mLiveObjects</span>;</span><span class="cm">// 살아 있는 객체 수</span></span>
+<span class="ln"><span class="c1"><span class="id">Stats</span>.<span class="id">mHeapBytes</span>;</span><span class="cm">// 쓰고 있는 메모리</span></span>
+<span class="ln"><span class="cm">// 레벨을 나갔는데 숫자가 그대로 → 안 지워진 것</span></span></code></pre>
+        <p class="ref">언리얼 <code>FMemory</code> · <span class="path">Core/Public/Core/Memory.h:48</span></p>
+      </div>
+
+      <div class="card open" id="uobject">
+        <h3>UObject</h3>
+        <p class="why">수많은 객체를 <b>이름으로 찾기</b></p>
+<pre class="ex cols" style="--w: 39ch"><code><span class="ln"><span class="c1"><span class="id">Body</span>-&gt;<span class="id">SetName</span>(<span class="st">"Body"</span>);</span></span>
+<span class="ln"><span class="c1"><span class="id">Body</span>-&gt;<span class="id">GetPathName</span>();</span><span class="cm">// 바깥 객체부터 점으로 이은 경로</span></span>
+<span class="ln"><span class="c1"><span class="id">Registry</span>-&gt;<span class="id">FindObject</span>(<span class="st">"Body"</span>, <span class="id">Actor</span>);</span><span class="cm">// 액터 안에서 이름으로 찾기</span></span></code></pre>
+        <p class="ref">언리얼 UObject · <span class="path">CoreUObject/Public/CoreUObject/UObject.h:33</span></p>
+      </div>
+
+      <div class="card open" id="handle">
+        <h3>세대 핸들</h3>
+        <p class="why">지워진 액터를 계속 가리켜도 <b>크래시 없이 nullptr</b></p>
+<pre class="ex cols" style="--w: 37ch"><code><span class="ln"><span class="c1"><span class="ty">TObjectRef</span>&lt;<span class="ty">AActor</span>&gt; <span class="id">Target</span> = <span class="id">Actor</span>;</span><span class="cm">// 주소 대신 (슬롯, 세대) 저장</span></span>
+<span class="ln"><span class="cm">// 액터가 지워지고, 같은 슬롯을 새 액터가 재사용</span></span>
+<span class="ln"><span class="c1"><span class="kw">if</span> (<span class="ty">AActor</span>* <span class="id">A</span> = <span class="id">Target</span>.<span class="id">Get</span>())</span><span class="cm">// 세대가 달라서 nullptr</span></span>
+<span class="ln"><span class="c1">    <span class="id">Use</span>(<span class="id">A</span>);</span><span class="cm">// 엉뚱한 새 액터를 건드리지 않음</span></span></code></pre>
+        <p class="ref">언리얼 FWeakObjectPtr · <span class="path">CoreUObject/Public/CoreUObject/TObjectRef.h:115</span></p>
+      </div>
+
+      <div class="card open" id="lifetime">
+        <h3>생성 · 수명</h3>
+        <p class="why">누가 지울지 <b>코드만 보고</b> 알 수 있음</p>
+<pre class="ex cols" style="--w: 51ch"><code><span class="ln"><span class="c1"><span class="kw">auto</span> <span class="id">Mesh</span> = <span class="id">NewObject</span>&lt;<span class="ty">USkeletalMeshComponent</span>&gt;();</span><span class="cm">// unique_ptr</span></span>
+<span class="ln"><span class="c1"><span class="id">AddComponent</span>(<span class="id">std</span>::<span class="id">move</span>(<span class="id">Mesh</span>));</span><span class="cm">// 이제 캐릭터가 주인</span></span>
+<span class="ln"><span class="cm">// 캐릭터가 지워지면 Mesh도 같이 지워짐</span></span></code></pre>
+        <p class="ref">언리얼은 GC가 지움 · <span class="path">Engine/Private/ACharacter.cpp:48</span></p>
+      </div>
+
+      <div class="card open" id="reflection">
+        <h3>리플렉션</h3>
+        <p class="why">변수 한 줄로 <b>에디터 표시 + 저장</b>까지</p>
+<pre class="ex cols" style="--w: 27ch"><code><span class="ln"><span class="c1"><span class="mc">UPROPERTY</span>(<span class="id">Edit</span>, <span class="id">Serialize</span>, <span class="id">Category</span> = <span class="st">"Light"</span>)</span></span>
+<span class="ln"><span class="c1"><span class="kw">bool</span> <span class="id">mCastShadows</span>{<span class="kw">true</span>};</span><span class="cm">// 디테일 패널에 체크박스, 맵에 저장됨</span></span></code></pre>
+        <p class="ref">언리얼 UnrealHeaderTool · <span class="path">Engine/Public/Engine/Component/ULightComponent.h:144</span></p>
+      </div>
+
+      <div class="card open" id="serialization">
+        <h3>직렬화</h3>
+        <p class="why">저장과 불러오기를 <b>함수 하나로</b></p>
+<pre class="ex cols" style="--w: 52ch"><code><span class="ln"><span class="c1"><span class="kw">void</span> <span class="ty">UWidgetAsset</span>::<span class="id">Serialize</span>(<span class="ty">FArchive</span>&amp; <span class="id">Ar</span>) {</span></span>
+<span class="ln"><span class="c1">    <span class="id">Ar</span>.<span class="id">Serialize</span>(<span class="st">"WidgetAssetVersion"</span>, <span class="id">Version</span>);</span><span class="cm">// 저장 땐 쓰고, 불러올 땐 읽음</span></span>
+<span class="ln"><span class="c1">}</span></span></code></pre>
+        <p class="ref">언리얼 <code>FArchive</code> · <span class="path">Engine/Private/UI/UWidgetAsset.cpp:462</span></p>
+      </div>
+
+      <p class="foot">되돌리기 → <a href="#undo">2장</a> · 세부 함수 → <a href="Index.html">API 문서</a></p>
+    </section>
+
+    <section id="ch2" class="chapter">
+      <h1><span class="num">2</span>에디터</h1>
+      <p class="lead">맵을 <b>고치고 · 돌려 보고 · 내보내는</b> 작업대.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">화면 구성</div>
+          <div class="screen">
+            <div class="pane outliner">아웃라이너</div>
+            <a class="pane viewport" href="#gizmo">뷰포트<span>기즈모로 옮기기</span></a>
+            <a class="pane detailsp" href="#details">디테일</a>
+            <a class="pane browser" href="#assetedit">콘텐츠 브라우저</a>
+            <a class="pane console" href="#console">콘솔</a>
+          </div>
+          <div class="ov-cap">칸을 누르면 해당 카드로</div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">작업 흐름</div>
+          <div class="flow">
+            <div class="step wide">
+              <b>편집</b>
+              <ul><li>끌어서 옮기기 · 값 고치기</li><li>잘못하면 Ctrl+Z</li></ul>
+              <div class="links"><a href="#gizmo">기즈모</a><a href="#details">디테일</a><a href="#undo">되돌리기</a><a href="#assetedit">에셋 편집기</a><a href="#console">콘솔</a></div>
+            </div>
+            <div class="arrow">⇄</div>
+            <div class="step">
+              <b>돌려 보기</b>
+              복사한 월드에서 플레이
+              <div class="links"><a href="#pie">PIE</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>내보내기</b>
+              <code>.exe</code> 폴더
+              <div class="links"><a href="#export">내보내기</a></div>
+            </div>
+          </div>
+          <div class="ov-cap">편집과 돌려 보기는 여러 번 오감</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#gizmo">기즈모</a>
+        <a href="#undo">되돌리기</a>
+        <a href="#details">디테일</a>
+        <a href="#pie">PIE</a>
+        <a href="#assetedit">에셋 편집기</a>
+        <a href="#console">콘솔</a>
+        <a href="#export">내보내기</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="gizmo">
+        <h3>기즈모</h3>
+        <p class="why">액터를 <b>마우스로 끌어서</b> 배치</p>
+<pre class="ex cols" style="--w: 47ch"><code><span class="ln"><span class="c1"><span class="id">mPivotOnly</span> = <span class="id">Input</span>.<span class="id">mMiddlePressed</span> &amp;&amp; …;</span><span class="cm">// 가운데 버튼: 중심점만 옮김</span></span>
+<span class="ln"><span class="c1"><span class="id">mDuplicationState</span> = <span class="id">Input</span>.<span class="id">mAlt</span> &amp;&amp; …;</span><span class="cm">// Alt+끌기: 복제해서 옮김</span></span>
+<span class="ln"><span class="c1"><span class="id">mSceneEditToken</span> = <span class="id">mContext</span>-&gt;<span class="id">BeginSceneEdit</span>();</span><span class="cm">// 끌기 시작 = 되돌리기 한 칸</span></span></code></pre>
+        <p class="ref">언리얼 이동 기즈모 · <span class="path">Editor/Private/Gizmo.cpp:102</span></p>
+      </div>
+
+      <div class="card open" id="undo">
+        <h3>되돌리기</h3>
+        <p class="why">잘못 옮긴 액터를 <b>Ctrl+Z 한 번</b>에 원래대로</p>
+<pre class="ex cols" style="--w: 35ch"><code><span class="ln"><span class="c1"><span class="ty">AStaticMeshActor</span>* <span class="id">SpawnPrimitive</span>(…) {</span></span>
+<span class="ln"><span class="c1">    <span class="ty">FSceneEditScope</span> <span class="id">Edit</span>{*<span class="kw">this</span>};</span><span class="cm">// 시작: 장면 전체를 바이트로 찍음</span></span>
+<span class="ln"><span class="c1">    …</span><span class="cm">// 액터 생성</span></span>
+<span class="ln"><span class="c1">}</span><span class="cm">// 끝: 한 번 더 찍음 → Ctrl+Z 한 칸</span></span></code></pre>
+        <p class="ref">언리얼 <code>FScopedTransaction</code> · <span class="path">Editor/Private/FEditorContext.cpp:639</span></p>
+        <p class="note">장면을 통째로 찍음. 언리얼은 바뀐 속성만 기록</p>
+      </div>
+
+      <div class="card open" id="details">
+        <h3>디테일 패널</h3>
+        <p class="why">코드 수정 없이 <b>값을 바로</b> 고쳐 보기</p>
+<pre class="ex cols" style="--w: 26ch"><code><span class="ln"><span class="c1"><span class="mc">UPROPERTY</span>(<span class="id">Edit</span>, …, <span class="id">Meta</span> = (<span class="id">AssetType</span> = <span class="st">"Texture"</span>))</span></span>
+<span class="ln"><span class="c1"><span class="ty">FString</span> <span class="id">mTexturePath</span>{};</span><span class="cm">// 글자 칸 대신 텍스처 고르는 칸</span></span>
+<span class="ln"><span class="cm">// 에디터가 Meta를 읽고 알맞은 입력 칸을 만듦</span></span></code></pre>
+        <p class="ref">언리얼 디테일 패널 · <span class="path">Engine/Public/Engine/Component/UDecalComponent.h:161</span></p>
+      </div>
+
+      <div class="card open" id="pie">
+        <h3>에디터에서 플레이 (PIE)</h3>
+        <p class="why">플레이해도 <b>편집 중인 맵은 그대로</b></p>
+<pre class="ex cols" style="--w: 53ch"><code><span class="ln"><span class="c1"><span class="id">mPlayWorld</span> = <span class="id">mEngine</span>-&gt;<span class="id">DuplicateWorld</span>(<span class="id">Edit</span>, <span class="id">PIE</span>, …);</span><span class="cm">// 편집 월드를 복사</span></span>
+<span class="ln"><span class="c1"><span class="id">World</span>-&gt;<span class="id">BeginPlay</span>();</span><span class="cm">// 복사본에서만 플레이 시작</span></span>
+<span class="ln"><span class="cm">// 중지하면 복사본만 버림 → 플레이 중 바뀐 것이 맵에 안 남음</span></span></code></pre>
+        <p class="ref">언리얼도 월드를 복제 · <span class="path">Editor/Private/FPlayInEditorSession.cpp:184</span></p>
+      </div>
+
+      <div class="card open" id="assetedit">
+        <h3>에셋 편집기</h3>
+        <p class="why">에셋을 더블클릭하면 <b>종류에 맞는 편집기</b></p>
+<pre class="ex cols" style="--w: 50ch"><code><span class="ln"><span class="c1"><span class="kw">if</span> (<span class="id">Type</span> == <span class="ty">EAssetType</span>::<span class="id">Material</span>)</span><span class="cm">// 머티리얼 → 노드 그래프</span></span>
+<span class="ln"><span class="c1">    <span class="id">Toolkit</span> = <span class="id">make_unique</span>&lt;<span class="ty">FMaterialEditorToolkit</span>&gt;(…);</span></span>
+<span class="ln"><span class="c1"><span class="kw">else if</span> (<span class="id">Type</span> == <span class="ty">EAssetType</span>::<span class="id">Texture</span>)</span><span class="cm">// 텍스처 → 이미지 편집</span></span>
+<span class="ln"><span class="c1">    <span class="id">Toolkit</span> = <span class="id">make_unique</span>&lt;<span class="ty">FTextureEditorToolkit</span>&gt;(…);</span></span>
+<span class="ln"><span class="cm">// 메시·파티클·애니메이션·물리 에셋도 같은 방식</span></span></code></pre>
+        <p class="ref">언리얼 <code>FAssetEditorToolkit</code> · <span class="path">Editor/Private/FAssetEditorManager.cpp:646</span></p>
+      </div>
+
+      <div class="card open" id="console">
+        <h3>콘솔 명령</h3>
+        <p class="why">메뉴 없이 <b>한 줄로 기능 실행</b></p>
+<pre class="ex cols" style="--w: 47ch"><code><span class="ln"><span class="c1"><span class="id">Register</span>({<span class="st">"spawn"</span>, <span class="st">"&lt;plane/cube/sphere&gt;"</span>,</span></span>
+<span class="ln"><span class="c1">          {<span class="st">"plane"</span>, <span class="st">"cube"</span>, <span class="st">"sphere"</span>}, …});</span><span class="cm">// 인자 후보 → Tab 자동 완성</span></span>
+<span class="ln"><span class="cm">// 콘솔에 "spawn cube" → 상자 하나 생성</span></span></code></pre>
+        <p class="ref">언리얼 콘솔 명령 · <span class="path">Editor/Private/FEditorConsoleCommands.cpp:120</span></p>
+      </div>
+
+      <div class="card open" id="export">
+        <h3>게임 내보내기</h3>
+        <p class="why">에디터 없이 <b>혼자 실행되는 게임 폴더</b></p>
+<pre class="ex cols" style="--w: 50ch"><code><span class="ln"><span class="c1"><span class="ty">FGameExporter</span>::<span class="id">Export</span>(<span class="id">Project</span>, <span class="id">RuntimeDir</span>, <span class="id">Dest</span>, <span class="id">Error</span>);</span></span>
+<span class="ln"><span class="cm">// exe · DLL · Content를 한 폴더로 복사</span></span>
+<span class="ln"><span class="cm">// 시작 장면에 카메라가 없으면 아무것도 복사 안 함</span></span></code></pre>
+        <p class="ref">언리얼 프로젝트 패키징 · <span class="path">Editor/Public/Editor/FGameExporter.h:38</span></p>
+      </div>
+
+      <p class="foot">애니메이션 · 파티클 · 물리 편집기 → 각 장</p>
+    </section>
+
+    <section id="ch3" class="chapter">
+      <h1><span class="num">3</span>에셋</h1>
+      <p class="lead">원본 파일을 <b>가져오고 · 담아 두고 · 불러오는</b> 창고.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">.masset 파일 한 개</div>
+          <div class="bytes">
+            <a class="seg head" href="#masset">머리말<span>이름표 · 버전 · 종류 · 길이 · GUID</span></a>
+            <a class="seg body" href="#masset">본문<span>메시 · 텍스처 …</span></a>
+            <a class="seg thumb" href="#thumbnail">썸네일</a>
+          </div>
+          <div class="ov-cap">앞에서부터 이 순서로 붙어 있음</div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">원본이 게임에 쓰이기까지</div>
+          <div class="flow">
+            <div class="step">
+              <b>가져오기</b>
+              원본 → <code>.masset</code>
+              <div class="links"><a href="#import">메시 가져오기</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step wide">
+              <b>창고에 있는 동안</b>
+              <ul><li>다른 에셋이 GUID로 가리킴</li><li>옮기면 옛 자리에 안내 파일</li></ul>
+              <div class="links"><a href="#masset">.masset</a><a href="#guid">GUID 참조</a><a href="#redirector">리다이렉터</a><a href="#thumbnail">썸네일</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>불러오기</b>
+              한 번 읽고 재사용
+              <div class="links"><a href="#cache">캐시</a><a href="#levelcache">맵 전환 정리</a></div>
+            </div>
+          </div>
+          <div class="ov-cap">불러온 에셋은 맵이 바뀔 때 비움</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#import">메시 가져오기</a>
+        <a href="#masset">.masset</a>
+        <a href="#guid">GUID 참조</a>
+        <a href="#redirector">리다이렉터</a>
+        <a href="#thumbnail">썸네일</a>
+        <a href="#cache">캐시</a>
+        <a href="#levelcache">맵 전환 정리</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="import">
+        <h3>메시 가져오기</h3>
+        <p class="why">확장자만 보고 <b>알맞은 가져오기 도구</b> 선택</p>
+<pre class="ex cols" style="--w: 56ch"><code><span class="ln"><span class="c1">{<span class="st">L".obj"</span>,  &amp;<span class="id">CreateAssimp</span>}, {<span class="st">L".fbx"</span>, &amp;<span class="id">CreateFBX</span>},</span><span class="cm">// fbx만 FBX SDK</span></span>
+<span class="ln"><span class="c1">{<span class="st">L".gltf"</span>, &amp;<span class="id">CreateAssimp</span>}, {<span class="st">L".glb"</span>, &amp;<span class="id">CreateAssimp</span>}</span><span class="cm">// 나머지는 Assimp</span></span>
+<span class="ln"><span class="cm">// 캐릭터 FBX: 뼈 · 애니메이션까지 옵션으로 함께 가져옴</span></span></code></pre>
+        <p class="ref">언리얼 FBX 가져오기 · <span class="path">Asset/Private/Import/IMeshImporter.cpp:264</span></p>
+      </div>
+
+      <div class="card open" id="masset">
+        <h3>.masset 파일</h3>
+        <p class="why">깨진 파일은 <b>열기 전에 거부</b></p>
+<pre class="ex cols" style="--w: 56ch"><code><span class="ln"><span class="c1"><span class="kw">if</span> (<span class="id">Magic</span> != <span class="id">AssetMagic</span> || …</span><span class="cm">// 앞 8글자가 "MACAWAST"인지</span></span>
+<span class="ln"><span class="c1">    || <span class="id">FileSize</span> != <span class="id">HeaderSize</span> + <span class="id">Size</span> + <span class="id">ThumbnailSize</span>)</span><span class="cm">// 적힌 길이 = 실제 길이인지</span></span>
+<span class="ln"><span class="c1">    <span class="kw">return</span> <span class="kw">false</span>;</span></span>
+<span class="ln"><span class="cm">// 길이 값 하나만 틀려도 불러오기 실패</span></span></code></pre>
+        <p class="ref">언리얼 .uasset 머리말 · <span class="path">Asset/Private/FAssetFile.cpp:95</span></p>
+        <p class="note">본문은 에셋마다 이진 또는 JSON</p>
+      </div>
+
+      <div class="card open" id="guid">
+        <h3>GUID 참조</h3>
+        <p class="why">파일 이름을 바꿔도 <b>참조가 안 끊김</b></p>
+<pre class="ex cols" style="--w: 43ch"><code><span class="ln"><span class="c1"><span class="ty">TObjectRef</span>&lt;<span class="ty">UShader</span>&gt; <span class="id">mShader</span>{};</span><span class="cm">// 파일엔 경로 대신 GUID 저장</span></span>
+<span class="ln"><span class="c1"><span class="id">Assets</span>.<span class="id">ResolveReference</span>(<span class="id">mShader</span>, <span class="id">Error</span>);</span><span class="cm">// GUID로 지금 위치를 찾아 연결</span></span>
+<span class="ln"><span class="cm">// 셰이더 파일 이름을 바꿔도 머티리얼이 그대로 동작</span></span></code></pre>
+        <p class="ref">언리얼은 경로로 참조 · <span class="path">Asset/Private/UMaterial.cpp:248</span></p>
+      </div>
+
+      <div class="card open" id="redirector">
+        <h3>리다이렉터</h3>
+        <p class="why">폴더를 옮겨도 <b>옛 경로로 열림</b></p>
+<pre class="ex cols" style="--w: 43ch"><code><span class="ln"><span class="c1"><span class="id">LoadMesh</span>(<span class="st">"Characters/Old/Hero.masset"</span>);</span><span class="cm">// 옛 경로로 불러도</span></span>
+<span class="ln"><span class="cm">// 옛 자리에 남은 안내 파일이 새 경로를 알려 줌</span></span>
+<span class="ln"><span class="cm">// 폴더째 옮기면 폴더에 .redirector.masset 하나</span></span></code></pre>
+        <p class="ref">언리얼 <code>UObjectRedirector</code> · <span class="path">Asset/Private/FAssetManager.cpp:1154</span></p>
+      </div>
+
+      <div class="card open" id="thumbnail">
+        <h3>썸네일</h3>
+        <p class="why">에셋을 <b>열지 않고 미리보기</b></p>
+<pre class="ex cols" style="--w: 50ch"><code><span class="ln"><span class="c1"><span class="ty">FAssetFile</span>::<span class="id">LoadThumbnail</span>(<span class="id">Path</span>, <span class="id">Type</span>, <span class="id">Pixels</span>);</span><span class="cm">// 파일 끝의 그림만 읽음</span></span>
+<span class="ln"><span class="cm">// 콘텐츠 브라우저에 캐릭터 수십 개를 띄워도 빠름</span></span></code></pre>
+        <p class="ref">언리얼도 .uasset 안에 저장 · <span class="path">Asset/Public/Asset/FAssetFile.h:133</span></p>
+      </div>
+
+      <div class="card open" id="cache">
+        <h3>캐시</h3>
+        <p class="why">같은 경로는 <b>한 번만</b> 읽음</p>
+<pre class="ex cols" style="--w: 39ch"><code><span class="ln"><span class="c1"><span class="kw">auto</span> <span class="id">Existing</span> = <span class="id">mTextures</span>.<span class="id">find</span>(<span class="id">Key</span>);</span><span class="cm">// 경로를 키로 찾아서</span></span>
+<span class="ln"><span class="c1"><span class="kw">if</span> (<span class="id">Existing</span> != <span class="id">mTextures</span>.<span class="kw">end</span>()) {</span></span>
+<span class="ln"><span class="c1">    <span class="id">AssetCacheHits</span>.<span class="id">Add</span>();</span><span class="cm">// 있으면 적중 1 (통계)</span></span>
+<span class="ln"><span class="c1">    <span class="kw">return</span> <span class="id">Existing</span>-&gt;<span class="id">second</span>.<span class="id">get</span>();</span><span class="cm">// 파일을 다시 읽지 않음</span></span>
+<span class="ln"><span class="c1">}</span></span>
+<span class="ln"><span class="cm">// 없을 때만 파일에서 읽고 넣어 둠</span></span></code></pre>
+        <p class="ref">언리얼 에셋 관리자 · <span class="path">Asset/Private/FAssetManager.cpp:1771</span></p>
+        <p class="note">.png처럼 가져오지 않은 원본도 바로 읽음</p>
+      </div>
+
+      <div class="card open" id="levelcache">
+        <h3>맵 전환 정리</h3>
+        <p class="why">맵을 넘어가도 <b>메모리가 쌓이지 않음</b></p>
+<pre class="ex cols" style="--w: 37ch"><code><span class="ln"><span class="c1"><span class="kw">if</span> (!<span class="id">HasOtherActiveWorld</span>)</span><span class="cm">// 다른 월드가 없으면</span></span>
+<span class="ln"><span class="c1">    <span class="id">Assets</span>-&gt;<span class="id">ReleaseLevelCaches</span>();</span><span class="cm">// 이전 맵의 에셋을 비움</span></span>
+<span class="ln"><span class="cm">// 메뉴 맵 → 다음 맵: 메뉴 에셋이 남지 않음</span></span></code></pre>
+        <p class="ref">언리얼은 GC가 정리 · <span class="path">Engine/Private/Engine.cpp:662</span></p>
+      </div>
+
+      <p class="foot">머티리얼 → <a href="#matgraph">4장</a> · 애니메이션 에셋 → <a href="#sequence">5장</a> · 물리 에셋 → <a href="#physasset">7장</a></p>
+    </section>
+
+    <section id="ch4" class="chapter">
+      <h1><span class="num">4</span>렌더링</h1>
+      <p class="lead">장면을 <b>모으고 · 빛을 입히고 · 다듬어</b> 화면에 그림.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">G버퍼 6장</div>
+          <div class="stack">
+            <div class="layer"><b>색</b><span>표면 기본색</span></div>
+            <div class="layer"><b>노멀</b><span>표면 방향</span></div>
+            <div class="layer"><b>반사광</b><span>반짝임 세기</span></div>
+            <div class="layer"><b>발광</b><span>스스로 빛남</span></div>
+            <div class="layer"><b>주변광 · 반사</b><span>2장</span></div>
+            <div class="layer base"><b>깊이 · 스텐실</b><span>거리 · 데칼 받기 표시</span></div>
+          </div>
+          <div class="ov-cap">조명은 이 그림들만 읽고 계산</div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">한 프레임 그리는 순서</div>
+          <div class="flow">
+            <div class="step">
+              <b>그림자</b>
+              빛에서 본 깊이
+              <div class="links"><a href="#shadow">그림자 캐시</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>G버퍼 기록</b>
+              물체 정보만 적음
+              <div class="links"><a href="#drawsort">드로 정렬</a><a href="#matgraph">머티리얼</a><a href="#decal">데칼</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>조명 합성</b>
+              픽셀마다 한 번
+              <div class="links"><a href="#deferred">디퍼드</a><a href="#tilelight">타일 광원</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>마무리</b>
+              반투명 · 후처리
+              <div class="links"><a href="#postprocess">후처리</a></div>
+            </div>
+          </div>
+          <div class="ov-cap">데칼은 조명 전에 G버퍼에 섞음</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#deferred">디퍼드</a>
+        <a href="#tilelight">타일 광원</a>
+        <a href="#shadow">그림자 캐시</a>
+        <a href="#decal">데칼</a>
+        <a href="#matgraph">머티리얼 그래프</a>
+        <a href="#drawsort">드로 정렬</a>
+        <a href="#postprocess">후처리</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="deferred">
+        <h3>디퍼드 조명</h3>
+        <p class="why">물체가 수백이어도 조명은 <b>화면 픽셀 수만큼만</b></p>
+<pre class="ex cols" style="--w: 37ch"><code><span class="ln"><span class="cm">// 물체를 그릴 땐 G버퍼에 정보만 적어 둠</span></span>
+<span class="ln"><span class="c1"><span class="id">mDecalPass</span>-&gt;<span class="id">Render</span>(…);</span><span class="cm">// G버퍼 위에 데칼을 섞고</span></span>
+<span class="ln"><span class="c1"><span class="id">mDeferredLightingPass</span>-&gt;<span class="id">Render</span>(…);</span><span class="cm">// 픽셀마다 조명을 한 번 계산</span></span></code></pre>
+        <p class="ref">언리얼 디퍼드 셰이딩 · <span class="path">Renderer/Private/Renderer.cpp:542</span></p>
+      </div>
+
+      <div class="card open" id="tilelight">
+        <h3>타일 광원 컬링</h3>
+        <p class="why">광원이 많아도 픽셀마다 <b>가까운 광원만</b> 계산</p>
+<pre class="ex cols" style="--w: 58ch"><code><span class="ln"><span class="c1"><span class="id">Tile</span>  = <span class="id">Pixel</span> / <span class="id">TileDimensions</span>.<span class="id">z</span>;</span><span class="cm">// 속한 16×16 칸</span></span>
+<span class="ln"><span class="c1"><span class="id">Range</span> = <span class="id">TileRanges</span>[<span class="id">Tile</span>.<span class="id">y</span> * <span class="id">TileDimensions</span>.<span class="id">x</span> + <span class="id">Tile</span>.<span class="id">x</span>];</span><span class="cm">// 그 칸의 광원 목록</span></span>
+<span class="ln"><span class="c1"><span class="kw">for</span> (<span class="id">Offset</span> = <span class="nu">0</span>; <span class="id">Offset</span> &lt; <span class="id">Range</span>.<span class="id">y</span>; ++<span class="id">Offset</span>)</span><span class="cm">// 그 광원만 돎</span></span>
+<span class="ln"><span class="cm">// 1920×1080 → 120×68칸. 칸마다 광원 목록은 GPU가 미리 계산</span></span></code></pre>
+        <p class="ref">언리얼 타일 · 클러스터 조명 · <span class="path">Engine/Shaders/PixelLighting.hlsli:20</span></p>
+      </div>
+
+      <div class="card open" id="shadow">
+        <h3>그림자 캐시</h3>
+        <p class="why">안 움직이는 그림자는 <b>다시 그리지 않음</b></p>
+<pre class="ex cols" style="--w: 55ch"><code><span class="ln"><span class="c1"><span class="kw">if</span> (<span class="id">mShadowResources</span>-&gt;<span class="id">IsTileCurrent</span>(<span class="id">Index</span>, <span class="id">Stamp</span>)) {</span><span class="cm">// 입력이 지난번과 같으면</span></span>
+<span class="ln"><span class="c1">    ++<span class="id">mStats</span>.<span class="id">mShadowCachedTiles</span>;</span></span>
+<span class="ln"><span class="c1">    <span class="kw">continue</span>;</span><span class="cm">// 그려 둔 그림자를 그대로 씀</span></span>
+<span class="ln"><span class="c1">}</span></span>
+<span class="ln"><span class="cm">// 건물 · 지형 그림자는 한 번만 그림</span></span></code></pre>
+        <p class="ref">언리얼 그림자 캐시 · <span class="path">Renderer/Private/Renderer.cpp:2026</span></p>
+        <p class="note">그림자 맵은 한 장의 큰 텍스처(아틀라스)를 칸으로 나눠 씀. 해 그림자는 거리별 캐스케이드</p>
+      </div>
+
+      <div class="card open" id="decal">
+        <h3>데칼</h3>
+        <p class="why">그림자 대신 <b>발밑에 동그란 그림</b></p>
+<pre class="ex cols" style="--w: 52ch"><code><span class="ln"><span class="c1"><span class="kw">auto</span> <span class="id">Decal</span>{<span class="id">NewObject</span>&lt;<span class="ty">UDecalComponent</span>&gt;()};</span></span>
+<span class="ln"><span class="c1"><span class="id">Decal</span>-&gt;<span class="id">SetTexturePath</span>(<span class="st">"Textures/BlobShadow.png"</span>);</span><span class="cm">// 바닥에 찍을 그림</span></span>
+<span class="ln"><span class="c1"><span class="id">Decal</span>-&gt;<span class="id">SetOpacity</span>(<span class="nu">0.75f</span>);</span></span>
+<span class="ln"><span class="cm">// 캐릭터 수백 개도 진짜 그림자보다 훨씬 쌈</span></span></code></pre>
+        <p class="ref">언리얼 데칼 · <span class="path">Engine/Private/Component/UDecalComponent.cpp:36</span></p>
+      </div>
+
+      <div class="card open" id="matgraph">
+        <h3>머티리얼 그래프</h3>
+        <p class="why">노드를 이어서 <b>셰이더 코드 없이</b> 재질 만들기</p>
+<pre class="ex cols" style="--w: 36ch"><code><span class="ln"><span class="c1"><span class="ty">FString</span> <span class="id">Hlsl</span> = <span class="id">Generate</span>(<span class="id">Program</span>);</span><span class="cm">// 노드 그래프 → HLSL 글자</span></span>
+<span class="ln"><span class="c1"><span class="id">FindErrorExpression</span>(<span class="id">Program</span>, …);</span><span class="cm">// 컴파일 에러 → 문제 노드 찾기</span></span></code></pre>
+        <p class="ref">언리얼 머티리얼 에디터 · <span class="path">Renderer/Private/MaterialGraph/MaterialGraphShader.h:6</span></p>
+        <p class="note">머티리얼 인스턴스: 같은 그래프에 값만 바꿔 여러 색</p>
+      </div>
+
+      <div class="card open" id="drawsort">
+        <h3>드로 정렬</h3>
+        <p class="why">같은 메시 50개는 <b>붙여서 그림</b></p>
+<pre class="ex cols" style="--w: 45ch"><code><span class="ln"><span class="c1"><span class="id">stable_sort</span>(<span class="id">Commands</span>, [](<span class="id">First</span>, <span class="id">Second</span>) {</span></span>
+<span class="ln"><span class="c1">    <span class="id">First</span>.<span class="id">mPipeline</span> != <span class="id">Second</span>.<span class="id">mPipeline</span> …</span><span class="cm">// 1순위: 셰이더</span></span>
+<span class="ln"><span class="c1">    <span class="id">First</span>.<span class="id">mMaterial</span> != <span class="id">Second</span>.<span class="id">mMaterial</span> …</span><span class="cm">// 2순위: 머티리얼</span></span>
+<span class="ln"><span class="c1">    <span class="id">First</span>.<span class="id">mMesh</span>     != <span class="id">Second</span>.<span class="id">mMesh</span>     …</span><span class="cm">// 3순위: 메시</span></span>
+<span class="ln"><span class="c1">});</span><span class="cm">// GPU 상태 바꾸는 횟수가 줄어듦</span></span></code></pre>
+        <p class="ref">언리얼 메시 드로 커맨드 · <span class="path">Renderer/Private/FMeshPass.cpp:187</span></p>
+        <p class="note">반투명은 이 정렬에서 빠짐</p>
+      </div>
+
+      <div class="card open" id="postprocess">
+        <h3>후처리</h3>
+        <p class="why">다 그린 화면에 <b>안개 · 블룸 · 초점 흐림</b></p>
+<pre class="ex cols" style="--w: 49ch"><code><span class="ln"><span class="c1"><span class="mc">UPROPERTY</span>(<span class="kw">Edit</span>, <span class="kw">Serialize</span>, <span class="kw">Category</span> = <span class="st">"Camera"</span>, …)</span></span>
+<span class="ln"><span class="c1"><span class="ty">FDepthOfFieldSettings</span> <span class="id">mDepthOfFieldSettings</span>{};</span><span class="cm">// 카메라마다 초점 거리</span></span>
+<span class="ln"><span class="cm">// 컷신 카메라: 인물만 또렷, 배경은 흐리게</span></span></code></pre>
+        <p class="ref">언리얼 포스트 프로세스 · <span class="path">Engine/Public/Engine/Component/UCameraComponent.h:136</span></p>
+      </div>
+
+      <p class="foot">지형 LOD → <a href="#landscape">8장</a></p>
+    </section>
+
+    <section id="ch5" class="chapter">
+      <h1><span class="num">5</span>애니메이션</h1>
+      <p class="lead">뼈의 자세를 <b>고르고 · 섞고 · 피부에 입히는</b> 과정.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">애님 그래프 안의 포함 관계</div>
+          <div class="nest">
+            <a href="#statemachine"><b>상태 머신</b> Locomotion</a>
+            <div class="nest">
+              <a href="#statemachine"><b>상태</b> 걷기 · 점프 …</a>
+              <div class="nest">
+                <a href="#blendspace"><b>블렌드 스페이스</b> BS_FarmHorse</a>
+                <div class="nest">
+                  <a href="#sequence"><b>시퀀스</b> Idle · Walk · Run</a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ov-cap">바깥이 안쪽을 품음 (말 캐릭터 예)</div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">매 프레임</div>
+          <div class="flow">
+            <div class="step">
+              <b>자세 계산</b>
+              CPU · 뼈마다 변환
+              <div class="links"><a href="#sequence">키 보간</a><a href="#blendspace">블렌드</a><a href="#statemachine">상태 머신</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>게임에 알림</b>
+              타격 순간 · 이동량
+              <div class="links"><a href="#notify">노티파이</a><a href="#rootmotion">루트 모션</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>피부 입히기</b>
+              GPU · 정점마다
+              <div class="links"><a href="#skinning">스키닝</a></div>
+            </div>
+          </div>
+          <div class="ov-cap">그래프 없이 <code>PlayAnimation</code>으로 한 개만 재생하기도 함</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#skinning">스키닝</a>
+        <a href="#sequence">키 보간</a>
+        <a href="#blendspace">블렌드 스페이스</a>
+        <a href="#statemachine">상태 머신</a>
+        <a href="#rootmotion">루트 모션</a>
+        <a href="#notify">노티파이</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="skinning">
+        <h3>스키닝</h3>
+        <p class="why">뼈가 움직이면 <b>피부가 따라 휨</b></p>
+<pre class="ex cols" style="--w: 29ch"><code><span class="ln"><span class="c1"><span class="id">Result</span> += <span class="id">mul</span>(<span class="id">Position</span>, <span class="id">SkinBones</span>[<span class="id">BoneIndices</span>[<span class="id">Slot</span>]].<span class="id">mTransform</span>)</span></span>
+<span class="ln"><span class="c1">          * <span class="id">Weights</span>[<span class="id">Slot</span>];</span><span class="cm">// 뼈마다 옮긴 위치 × 영향</span></span>
+<span class="ln"><span class="cm">// 정점 하나에 뼈 최대 4개. 팔꿈치 = 윗팔 0.5 + 아랫팔 0.5</span></span></code></pre>
+        <p class="ref">언리얼 GPU 스키닝 · <span class="path">Engine/Shaders/Skinning.hlsl:49</span></p>
+      </div>
+
+      <div class="card open" id="sequence">
+        <h3>키 보간</h3>
+        <p class="why">30fps로 찍은 동작을 <b>144Hz에서도 부드럽게</b></p>
+<pre class="ex cols" style="--w: 56ch"><code><span class="ln"><span class="c1"><span class="id">PosKeys</span>[<span class="id">Key</span>] + (<span class="id">PosKeys</span>[<span class="id">Next</span>] - <span class="id">PosKeys</span>[<span class="id">Key</span>]) * <span class="id">Alpha</span></span><span class="cm">// 위치: 직선으로 섞기</span></span>
+<span class="ln"><span class="c1"><span class="id">RotKeys</span>[<span class="id">Key</span>].<span class="id">Slerp</span>(<span class="id">RotKeys</span>[<span class="id">Next</span>], <span class="id">Alpha</span>)</span><span class="cm">// 회전: 구 위에서 섞기</span></span>
+<span class="ln"><span class="cm">// 두 키 사이 0.4 지점 → 앞 키 60% + 뒤 키 40%</span></span></code></pre>
+        <p class="ref">언리얼 <code>UAnimSequence</code> · <span class="path">Asset/Private/Animation/UAnimSequence.cpp:30</span></p>
+      </div>
+
+      <div class="card open" id="blendspace">
+        <h3>블렌드 스페이스</h3>
+        <p class="why">속도 숫자 하나로 <b>서기 · 걷기 · 뛰기</b>를 이어 붙임</p>
+<pre class="ex cols" style="--w: 53ch"><code><span class="ln"><span class="c1"><span class="id">Mesh</span>-&gt;<span class="id">SetAnimGraphFloat</span>(<span class="st">"Speed"</span>, <span class="id">HorizontalSpeed</span>);</span><span class="cm">// 매 프레임 속도를 넘김</span></span>
+<span class="ln"><span class="cm">// BS_FarmHorse: 0 → Idle, 중간 → Walk, 빠름 → Run</span></span>
+<span class="ln"><span class="cm">// 그 사이 속도는 가까운 두 동작을 비율로 섞음</span></span></code></pre>
+        <p class="ref">언리얼 블렌드 스페이스 · <span class="path">Engine/Private/ATestCharacter.cpp:421</span></p>
+      </div>
+
+      <div class="card open" id="statemachine">
+        <h3>상태 머신</h3>
+        <p class="why">조건이 맞으면 <b>다음 동작으로 섞으며 넘어감</b></p>
+<pre class="ex cols" style="--w: 36ch"><code><span class="ln"><span class="c1"><span class="kw">struct</span> <span class="ty">FAnimTransitionData</span> {</span></span>
+<span class="ln"><span class="c1">    <span class="ty">Int32</span> <span class="id">mFromState</span>{};</span><span class="cm">// 걷기에서</span></span>
+<span class="ln"><span class="c1">    <span class="ty">Int32</span> <span class="id">mToState</span>{};</span><span class="cm">// 점프로</span></span>
+<span class="ln"><span class="c1">    <span class="ty">FTime</span> <span class="id">mDuration</span>{…};</span><span class="cm">// 이 시간 동안 섞으며</span></span>
+<span class="ln"><span class="c1">    <span class="ty">FAnimTransitionGraph</span> <span class="id">mRule</span>{};</span><span class="cm">// 조건: VerticalSpeed &gt; 0 등</span></span>
+<span class="ln"><span class="c1">};</span></span></code></pre>
+        <p class="ref">언리얼 애님 상태 머신 · <span class="path">Asset/Public/Asset/Animation/FAnimStateMachineData.h:357</span></p>
+      </div>
+
+      <div class="card open" id="rootmotion">
+        <h3>루트 모션</h3>
+        <p class="why">애니가 움직인 만큼 <b>캐릭터도 이동</b> → 발이 안 미끄러짐</p>
+<pre class="ex cols" style="--w: 60ch"><code><span class="ln"><span class="c1"><span class="id">RootMotion</span> = <span class="id">mAnimInstance</span>-&gt;<span class="id">ConsumeExtractedRootMotion</span>();</span><span class="cm">// 이번 프레임 이동량</span></span>
+<span class="ln"><span class="c1"><span class="kw">if</span> (!<span class="id">ShouldSimulateBodies</span>())</span><span class="cm">// 래그돌 중이 아니면</span></span>
+<span class="ln"><span class="c1">    <span class="id">ApplyRootMotion</span>(<span class="id">RootMotion</span>);</span><span class="cm">// 액터를 그만큼 옮김</span></span></code></pre>
+        <p class="ref">언리얼 루트 모션 · <span class="path">Engine/Private/Component/USkeletalMeshComponent.cpp:1671</span></p>
+      </div>
+
+      <div class="card open" id="notify">
+        <h3>노티파이</h3>
+        <p class="why">휘두르는 <b>바로 그 순간</b>에 이펙트 · 피해</p>
+<pre class="ex cols" style="--w: 48ch"><code><span class="ln"><span class="c1"><span class="kw">for</span> (<span class="kw">const</span> <span class="ty">FString</span>&amp; <span class="id">Name</span> : <span class="id">Notifies</span>)</span><span class="cm">// 이번 프레임에 지나친 표시</span></span>
+<span class="ln"><span class="c1">    <span class="id">Owner</span>-&gt;<span class="id">GetOnAnimNotify</span>().<span class="id">Broadcast</span>(<span class="id">Name</span>);</span><span class="cm">// 액터에 알림</span></span>
+<span class="ln"><span class="cm">// 받는 쪽 예: 뼈에 붙은 이펙트</span></span>
+<span class="ln"><span class="c1"><span class="kw">if</span> (<span class="id">Name</span> == <span class="id">mNotifyName</span>) <span class="id">Trigger</span>();</span><span class="cm">// 칼끝에서 불꽃</span></span></code></pre>
+        <p class="ref">언리얼 애님 노티파이 · <span class="path">Engine/Private/Component/USkeletalMeshComponent.cpp:1682</span></p>
+        <p class="note">Lua도 <code>OnAnimNotify</code>로 받음</p>
+      </div>
+
+      <p class="foot">애니메이션 편집기 → <a href="#assetedit">2장</a> · 래그돌 · 천 → <a href="#ragdoll">7장</a></p>
+    </section>
+
+    <section id="ch6" class="chapter">
+      <h1><span class="num">6</span>이펙트</h1>
+      <p class="lead">작은 입자를 <b>뿌리고 · 바꾸고 · 지우는</b> 파티클 시스템.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">파티클 시스템 안의 포함 관계</div>
+          <div class="nest">
+            <a href="#gameuse"><b>시스템</b> Thunderbolt.masset</a>
+            <div class="nest">
+              <a href="#typedata"><b>이미터</b> 번개 줄기 (빔)</a>
+              <div class="nest">
+                <a href="#plod"><b>LOD 단계</b> 0 · 1 …</a>
+                <div class="nest">
+                  <a href="#module"><b>모듈</b> 수명 · 색 · 크기 · 속도</a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ov-cap">이미터는 여러 개 둘 수 있음</div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">입자 하나의 일생</div>
+          <div class="flow">
+            <div class="step">
+              <b>태어남</b>
+              모듈의 <code>Spawn</code>
+              <div class="links"><a href="#module">모듈</a><a href="#distribution">분포</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>사는 동안</b>
+              매 프레임 <code>Update</code>
+              <div class="links"><a href="#module">모듈</a><a href="#typedata">그리는 방식</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>죽음</b>
+              수명 끝 · 충돌
+              <div class="links"><a href="#pevent">이벤트</a></div>
+            </div>
+          </div>
+          <div class="ov-cap">죽거나 부딪힐 때 다른 이미터를 깨울 수 있음</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#module">모듈</a>
+        <a href="#distribution">분포</a>
+        <a href="#typedata">그리는 방식</a>
+        <a href="#pevent">이벤트</a>
+        <a href="#plod">거리 LOD</a>
+        <a href="#gameuse">켜고 끄기</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="module">
+        <h3>모듈</h3>
+        <p class="why">기능 조각을 <b>골라 붙여서</b> 이펙트 만들기</p>
+<pre class="ex cols" style="--w: 38ch"><code><span class="ln"><span class="c1"><span class="kw">void</span> <span class="id">Spawn</span>(…) {</span><span class="cm">// 태어날 때 한 번</span></span>
+<span class="ln"><span class="c1">    <span class="id">Particle</span>.<span class="id">mColor</span> = <span class="id">Evaluate</span>(…);</span></span>
+<span class="ln"><span class="c1">}</span></span>
+<span class="ln"><span class="c1"><span class="kw">void</span> <span class="id">Update</span>(…) {</span><span class="cm">// 매 프레임, 입자마다</span></span>
+<span class="ln"><span class="c1">    <span class="id">Particle</span>.<span class="id">mColor</span> = <span class="id">Evaluate</span>(…);</span><span class="cm">// 수명 비율에 맞는 색</span></span>
+<span class="ln"><span class="c1">}</span></span>
+<span class="ln"><span class="cm">// PS_UnitDeath: 처음엔 밝게, 사라질 땐 투명하게</span></span></code></pre>
+        <p class="ref">언리얼 Cascade 모듈 · <span class="path">Engine/Private/Particles/Module/UParticleModuleColorOverLife.cpp:23</span></p>
+      </div>
+
+      <div class="card open" id="distribution">
+        <h3>분포</h3>
+        <p class="why">값 하나를 <b>고정 · 무작위 · 곡선</b> 중에서 고름</p>
+<pre class="ex cols" style="--w: 16ch"><code><span class="ln"><span class="c1"><span class="kw">enum class</span> <span class="ty">EDistributionMode</span> {</span></span>
+<span class="ln"><span class="c1">    <span class="id">Constant</span>,</span><span class="cm">// 항상 같은 값</span></span>
+<span class="ln"><span class="c1">    <span class="id">Uniform</span>,</span><span class="cm">// 최솟값~최댓값 사이 무작위</span></span>
+<span class="ln"><span class="c1">    <span class="id">Curve</span></span><span class="cm">// 수명에 따라 곡선</span></span>
+<span class="ln"><span class="c1">};</span></span></code></pre>
+        <p class="ref">언리얼 Distribution · <span class="path">Engine/Public/Engine/Particles/FParticleDistribution.h:23</span></p>
+        <p class="note">곡선은 미리 표로 구워 두고 매 프레임 표에서 찾음</p>
+      </div>
+
+      <div class="card open" id="typedata">
+        <h3>그리는 방식</h3>
+        <p class="why">같은 모듈에 <b>종류 하나만</b> 바꿔 번개 · 궤적</p>
+<pre class="ex cols" style="--w: 32ch"><code><span class="ln"><span class="c1"><span class="ty">UParticleModuleTypeDataBeam</span></span><span class="cm">// 빔: 두 점 사이를 잇는 번개</span></span>
+<span class="ln"><span class="c1"><span class="ty">UParticleModuleTypeDataRibbon</span></span><span class="cm">// 리본: 지나간 자리를 띠로</span></span>
+<span class="ln"><span class="c1"><span class="ty">UParticleModuleTypeDataMesh</span></span><span class="cm">// 메시: 입자 하나하나가 3D 모델</span></span>
+<span class="ln"><span class="cm">// 아무것도 없으면 사각형 스프라이트</span></span></code></pre>
+        <p class="ref">언리얼 TypeData · <span class="path">Engine/Public/Engine/Particles/Module/UParticleModuleTypeDataBeam.h:38</span></p>
+      </div>
+
+      <div class="card open" id="pevent">
+        <h3>이벤트</h3>
+        <p class="why">입자가 부딪히면 <b>그 자리에서 다른 이펙트</b></p>
+<pre class="ex cols" style="--w: 39ch"><code><span class="ln"><span class="c1"><span class="ty">EParticleEventType</span> <span class="id">mType</span>{<span class="id">Collision</span>};</span><span class="cm">// 부딪히면</span></span>
+<span class="ln"><span class="c1"><span class="ty">FString</span> <span class="id">mCustomName</span>{};</span><span class="cm">// 이 이름으로 알림</span></span>
+<span class="ln"><span class="c1"><span class="kw">bool</span> <span class="id">mFirstTimeOnly</span>{};</span><span class="cm">// 첫 충돌만</span></span>
+<span class="ln"><span class="cm">// 받는 이미터(EventReceiverSpawn): 그 위치에 입자 생성</span></span></code></pre>
+        <p class="ref">언리얼 파티클 이벤트 · <span class="path">Engine/Public/Engine/Particles/Module/UParticleModuleEventGenerator.h:26</span></p>
+      </div>
+
+      <div class="card open" id="plod">
+        <h3>거리 LOD</h3>
+        <p class="why">멀리 있는 이펙트는 <b>입자를 줄여서</b></p>
+<pre class="ex cols" style="--w: 66ch"><code><span class="ln"><span class="c1"><span class="kw">for</span> (<span class="id">Index</span> = <span class="id">Distances</span>.<span class="id">size</span>(); <span class="id">Index</span>-- &gt; <span class="nu">1</span>;)</span></span>
+<span class="ln"><span class="c1">    <span class="kw">if</span> (<span class="id">DistanceSquared</span> &gt;= <span class="id">Distances</span>[<span class="id">Index</span>] * <span class="id">Distances</span>[<span class="id">Index</span>])</span><span class="cm">// 이만큼 멀면</span></span>
+<span class="ln"><span class="c1">        <span class="kw">return</span> <span class="id">Index</span>;</span><span class="cm">// 가벼운 단계로</span></span></code></pre>
+        <p class="ref">언리얼 파티클 LOD · <span class="path">Engine/Private/Component/UParticleSystemComponent.cpp:389</span></p>
+      </div>
+
+      <div class="card open" id="gameuse">
+        <h3>켜고 끄기</h3>
+        <p class="why">필요할 때만 <b>보이게</b></p>
+<pre class="ex cols" style="--w: 34ch"><code><span class="ln"><span class="c1"><span class="id">Effect</span>-&gt;<span class="id">SetAutoActivate</span>(<span class="kw">false</span>);</span><span class="cm">// 처음엔 꺼 둠</span></span>
+<span class="ln"><span class="c1">…</span></span>
+<span class="ln"><span class="c1"><span class="id">Effect</span>-&gt;<span class="id">ActivateSystem</span>(<span class="kw">true</span>);</span><span class="cm">// 켤 때: 남은 입자 버리고 처음부터</span></span></code></pre>
+        <p class="ref">언리얼 UParticleSystemComponent · <span class="path">Engine/Private/Component/UParticleSystemComponent.cpp:114</span></p>
+      </div>
+
+      <p class="foot">파티클 편집기 → <a href="#assetedit">2장</a> · 반투명 그리기 → <a href="#ch4">4장</a></p>
+    </section>
+
+    <section id="ch7" class="chapter">
+      <h1><span class="num">7</span>물리</h1>
+      <p class="lead">PhysX로 <b>부딪히고 · 넘어지고 · 펄럭이는</b> 것.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">위치를 누가 정하나</div>
+          <div class="scale">
+            <div class="scale-bar"></div>
+            <div class="scale-ticks">
+              <a href="#sweep" style="left: 4%"><b>캡슐 이동</b>애니 · 코드</a>
+              <a href="#cloth" style="left: 50%"><b>천</b>애니 근처에서 물리</a>
+              <a href="#ragdoll" style="left: 96%"><b>래그돌</b>물리</a>
+            </div>
+          </div>
+          <div class="scale-ends"><span>애니가 정함</span><span>물리가 정함</span></div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">캐릭터 하나와 물리</div>
+          <div class="flow">
+            <div class="step">
+              <b>살아 있는 동안</b>
+              캡슐로 움직이고 벽 검사
+              <div class="links"><a href="#preset">충돌 프리셋</a><a href="#sweep">스윕</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>죽는 순간</b>
+              뼈마다 바디로 바꿔 밀기
+              <div class="links"><a href="#physasset">물리 에셋</a><a href="#ragdoll">래그돌</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>몇 초 뒤</b>
+              시체 제거
+            </div>
+          </div>
+          <div class="ov-cap">옷자락 · 머리카락은 살아 있는 동안 천으로 따로</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#preset">충돌 프리셋</a>
+        <a href="#sweep">스윕</a>
+        <a href="#physasset">물리 에셋</a>
+        <a href="#ragdoll">래그돌</a>
+        <a href="#cloth">천</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="preset">
+        <h3>충돌 프리셋</h3>
+        <p class="why">캐릭터는 <b>캡슐만</b> 부딪히고 메시는 빠짐</p>
+<pre class="ex cols" style="--w: 59ch"><code><span class="ln"><span class="c1"><span class="id">Capsule</span>-&gt;<span class="id">SetCollisionPreset</span>(<span class="ty">ECollisionPreset</span>::<span class="id">BlockAll</span>);</span><span class="cm">// 몸통: 벽에 막힘</span></span>
+<span class="ln"><span class="c1"><span class="id">Mesh</span>-&gt;<span class="id">SetCollisionPreset</span>(<span class="ty">ECollisionPreset</span>::<span class="id">NoCollision</span>);</span><span class="cm">// 겉모습: 물리에 안 넣음</span></span>
+<span class="ln"><span class="c1"><span class="id">Mesh</span>-&gt;<span class="id">SetGenerateOverlapEvents</span>(<span class="kw">false</span>);</span><span class="cm">// 겹침 검사도 끔</span></span>
+<span class="ln"><span class="cm">// 부딪히는 건 캡슐 하나 → PhysX가 계산할 물체가 줄어듦</span></span></code></pre>
+        <p class="ref">언리얼 콜리전 프리셋 · <span class="path">Engine/Private/ACharacter.cpp:33</span></p>
+      </div>
+
+      <div class="card open" id="sweep">
+        <h3>스윕</h3>
+        <p class="why">움직이기 전에 <b>미리 밀어 봐서</b> 벽 앞에서 멈춤</p>
+<pre class="ex cols" style="--w: 56ch"><code><span class="ln"><span class="c1"><span class="kw">if</span> (!<span class="id">mBodyInstance</span>.<span class="id">Sweep</span>(<span class="id">Delta</span>, <span class="id">Hit</span>, <span class="id">IgnoreOwnActor</span>))</span><span class="cm">// 모양째 미리 밀어 봄</span></span>
+<span class="ln"><span class="c1">    <span class="kw">return</span> <span class="id">ApplyTransform</span>(<span class="id">Delta</span>);</span><span class="cm">// 안 막히면 그대로 이동</span></span>
+<span class="ln"><span class="c1"><span class="kw">constexpr</span> <span class="ty">FLength</span> <span class="id">PullBackDistance</span>{<span class="nu">1_cm</span>};</span><span class="cm">// 막히면 1cm 앞까지만</span></span></code></pre>
+        <p class="ref">언리얼 Sweep · <span class="path">Engine/Private/Component/UPrimitiveComponent.cpp:565</span></p>
+        <p class="note">자기 액터의 바디는 무시</p>
+      </div>
+
+      <div class="card open" id="physasset">
+        <h3>물리 에셋</h3>
+        <p class="why">뼈마다 <b>충돌 모양과 관절</b>을 정해 둠</p>
+<pre class="ex cols" style="--w: 26ch"><code><span class="ln"><span class="c1"><span class="id">mSkeletalBodySetups</span></span><span class="cm">// 뼈마다 캡슐 · 상자 · 구</span></span>
+<span class="ln"><span class="c1"><span class="id">mConstraintSetup</span></span><span class="cm">// 뼈 사이 관절과 꺾이는 한계</span></span>
+<span class="ln"><span class="c1"><span class="id">mCollisionDisabledPairs</span></span><span class="cm">// 서로 안 부딪힐 뼈 쌍</span></span></code></pre>
+        <p class="ref">언리얼 <code>UPhysicsAsset</code> · <span class="path">PhysicsRuntime/Public/PhysicsRuntime/UPhysicsAsset.h:88</span></p>
+      </div>
+
+      <div class="card open" id="ragdoll">
+        <h3>래그돌</h3>
+        <p class="why">죽으면 <b>맞은 방향으로</b> 넘어짐</p>
+<pre class="ex cols" style="--w: 67ch"><code><span class="ln"><span class="c1"><span class="id">Mesh</span>-&gt;<span class="id">SetAllBodiesSimulatePhysics</span>(<span class="kw">true</span>);</span><span class="cm">// 모든 뼈를 물리에 넘김</span></span>
+<span class="ln"><span class="c1"><span class="kw">for</span> (<span class="kw">const</span> <span class="kw">auto</span>&amp; <span class="id">Body</span> : <span class="id">PhysicsAsset</span>-&gt;<span class="id">mSkeletalBodySetups</span>)</span></span>
+<span class="ln"><span class="c1">    <span class="id">Mesh</span>-&gt;<span class="id">AddImpulseToBody</span>(<span class="id">Body</span>-&gt;<span class="id">GetBoneName</span>(), <span class="id">Velocity</span>, <span class="kw">true</span>);</span><span class="cm">// 뼈마다 같은 속도</span></span>
+<span class="ln"><span class="cm">// 무거운 몸통도 가벼운 손도 같은 속도 → 한 덩어리로 쓰러짐</span></span></code></pre>
+        <p class="ref">언리얼 래그돌 · <span class="path">Engine/Private/Component/USkeletalMeshComponent.cpp:659</span></p>
+      </div>
+
+      <div class="card open" id="cloth">
+        <h3>천</h3>
+        <p class="why">몸에 붙은 곳은 고정, <b>끝자락만 펄럭임</b></p>
+<pre class="ex cols" style="--w: 73ch"><code><span class="ln"><span class="c1"><span class="id">MotionConstraints</span>[<span class="id">i</span>] = <span class="id">PxVec4</span>{<span class="id">SkinnedPos</span>[<span class="id">i</span>], <span class="id">MaxDistances</span>[<span class="id">i</span>] * <span class="id">Scale</span>};</span><span class="cm">// 애니 위치 + 반경</span></span>
+<span class="ln"><span class="cm">// 어깨 0m → 몸에 붙음, 치맛단 0.3m → 자유롭게</span></span></code></pre>
+        <p class="ref">언리얼 4 NvCloth · <span class="path">PhysicsRuntime/Private/FClothingSimulationNv.cpp:165</span></p>
+      </div>
+
+      <p class="foot">물리 에셋 편집기 → <a href="#assetedit">2장</a></p>
+    </section>
+
+    <section id="ch8" class="chapter">
+      <h1><span class="num">8</span>월드</h1>
+      <p class="lead">액터를 <b>담고 · 돌리고 · 넓은 맵을 나눠 싣는</b> 무대.</p>
+
+      <div class="overview">
+        <div class="ov-col">
+          <div class="ov-title">포함 관계</div>
+          <div class="nest">
+            <a href="#transition"><b>게임 인스턴스</b> 맵이 바뀌어도 남음</a>
+            <div class="nest">
+              <a href="#transition"><b>월드</b> 지금 맵 하나</a>
+              <div class="nest">
+                <a href="#partition"><b>레벨 · 셀</b> 칸 단위로 싣고 내림</a>
+                <div class="nest">
+                  <a href="#tick"><b>액터</b> 캐릭터 · 조명 · 지형</a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ov-cap">액터 안에 컴포넌트 (<a href="#lifetime">1장</a>)</div>
+        </div>
+
+        <div class="ov-col">
+          <div class="ov-title">월드의 한 프레임</div>
+          <div class="flow">
+            <div class="step">
+              <b>액터 Tick</b>
+              판단 · 이동
+              <div class="links"><a href="#tick">틱 그룹</a><a href="#lua">Lua</a><a href="#nav">길찾기</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>물리</b>
+              PhysX 한 스텝
+              <div class="links"><a href="#ch7">7장</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>마무리 Tick</b>
+              뼈에 붙은 것 맞춤
+              <div class="links"><a href="#tick">틱 그룹</a></div>
+            </div>
+            <div class="arrow">→</div>
+            <div class="step">
+              <b>그리기</b>
+              지형은 거리별 LOD
+              <div class="links"><a href="#landscape">지형 LOD</a></div>
+            </div>
+          </div>
+          <div class="ov-cap">그 사이 카메라 주변 칸을 조금씩 불러옴</div>
+        </div>
+      </div>
+
+      <div class="jumpbar">
+        <a href="#tick">틱 그룹</a>
+        <a href="#lua">Lua</a>
+        <a href="#nav">길찾기</a>
+        <a href="#landscape">지형 LOD</a>
+        <a href="#partition">월드 파티션</a>
+        <a href="#transition">레벨 전환</a>
+        <span class="spacer"></span>
+        <button type="button" class="toggle-all">모두 펼치기</button>
+      </div>
+
+      <div class="card open" id="tick">
+        <h3>틱 그룹</h3>
+        <p class="why">뼈가 다 움직인 <b>뒤에</b> 붙은 이펙트를 맞춤</p>
+<pre class="ex cols" style="--w: 51ch"><code><span class="ln"><span class="c1"><span class="ty">UBoneParticleComponent</span>() {</span></span>
+<span class="ln"><span class="c1">    <span class="id">SetTickGroup</span>(<span class="ty">ETickingGroup</span>::<span class="id">PostUpdateWork</span>);</span><span class="cm">// 애니 · 물리가 다 끝난 뒤에 Tick</span></span>
+<span class="ln"><span class="c1">}</span></span>
+<span class="ln"><span class="cm">// 그룹을 안 나누면 칼끝 불꽃이 한 프레임 늦게 따라옴</span></span></code></pre>
+        <p class="ref">언리얼 틱 그룹 · <span class="path">Engine/Private/Component/UBoneParticleComponent.cpp:55</span></p>
+        <p class="note">스켈레탈 메시 · 스프링 암은 물리 다음(<code>PostPhysics</code>)</p>
+      </div>
+
+      <div class="card open" id="lua">
+        <h3>Lua 스크립트</h3>
+        <p class="why">빌드 없이 <b>게임 로직</b>을 고쳐 봄</p>
+<pre class="ex cols" style="--w: 52ch"><code><span class="ln"><span class="c1"><span class="id">Execution</span>.<span class="id">Invoke</span>(<span class="ty">ELuaCallback</span>::<span class="id">AnimNotify</span>, <span class="id">Name</span>);</span><span class="cm">// 스크립트의 OnAnimNotify</span></span>
+<span class="ln"><span class="c1"><span class="id">Execution</span>.<span class="id">Invoke</span>(<span class="ty">ELuaCallback</span>::<span class="id">Tick</span>, <span class="id">DeltaTime</span>);</span><span class="cm">// 스크립트의 Tick(dt)</span></span>
+<span class="ln"><span class="cm">// 스크립트 쪽은 function Tick(dt) … end 만 쓰면 됨</span></span></code></pre>
+        <p class="ref">언리얼은 블루프린트 · <span class="path">Engine/Private/FLuaRuntime.cpp:123</span></p>
+        <p class="note">C++ 변수는 <code>Meta = (LuaReadable = "true")</code>로 Lua에 공개</p>
+      </div>
+
+      <div class="card open" id="nav">
+        <h3>길찾기</h3>
+        <p class="why">장애물을 놓으면 <b>그 자리만</b> 다시 구움</p>
+<pre class="ex cols" style="--w: 62ch"><code><span class="ln"><span class="c1"><span class="id">Navigation</span>-&gt;<span class="id">RebuildNavigationInArea</span>(<span class="id">Area</span>, <span class="id">Error</span>);</span><span class="cm">// 상자에 닿는 타일만</span></span>
+<span class="ln"><span class="c1"><span class="id">Navigation</span>-&gt;<span class="id">ProjectPointToNavigation</span>(<span class="id">Point</span>, <span class="nu">2</span>.<span class="id">f</span>, <span class="nu">4</span>.<span class="id">f</span>, <span class="id">Out</span>);</span><span class="cm">// 아무 점 → 걸을 수 있는 점</span></span>
+<span class="ln"><span class="cm">// 맵 전체를 다시 굽지 않아서 멈칫하지 않음</span></span></code></pre>
+        <p class="ref">언리얼 내비 메시 (Recast · Detour) · <span class="path">Engine/Private/Navigation/UNavigationSystem.cpp:83</span></p>
+      </div>
+
+      <div class="card open" id="landscape">
+        <h3>지형 LOD</h3>
+        <p class="why">먼 땅은 <b>격자를 성기게</b></p>
+<pre class="ex cols" style="--w: 52ch"><code><span class="ln"><span class="c1"><span class="id">ScreenSize</span> = <span class="id">Radius</span> * <span class="id">ProjectionScale</span> / <span class="id">Distance</span>;</span><span class="cm">// 화면에서 차지하는 크기</span></span>
+<span class="ln"><span class="c1"><span class="id">Lod</span> = <span class="id">log2</span>(<span class="nu">1.0f</span> / <span class="id">ScreenSize</span>);</span><span class="cm">// 절반이 될 때마다 한 단계</span></span>
+<span class="ln"><span class="cm">// 화면 크기 1 → LOD 0, 0.5 → 1, 0.25 → 2</span></span></code></pre>
+        <p class="ref">언리얼 랜드스케이프 LOD · <span class="path">Renderer/Private/FLandscapeRenderSystem.cpp:31</span></p>
+        <p class="note">이웃 칸과 단계가 다르면 경계를 맞춰 틈을 막음</p>
+      </div>
+
+      <div class="card open" id="partition">
+        <h3>월드 파티션</h3>
+        <p class="why">넓은 맵을 <b>칸으로 나눠</b> 가까운 곳만 실음</p>
+<pre class="ex cols" style="--w: 34ch"><code><span class="ln"><span class="c1"><span class="ty">float</span> <span class="id">mCellSize</span>{<span class="nu">128.0f</span>};</span><span class="cm">// 128m 칸으로 나눔</span></span>
+<span class="ln"><span class="c1"><span class="ty">float</span> <span class="id">mActivationRange</span>{<span class="nu">256.0f</span>};</span><span class="cm">// 256m 안: 켜서 움직임</span></span>
+<span class="ln"><span class="c1"><span class="ty">float</span> <span class="id">mLoadRange</span>{<span class="nu">384.0f</span>};</span><span class="cm">// 384m 안: 미리 읽어 둠</span></span>
+<span class="ln"><span class="c1"><span class="ty">float</span> <span class="id">mUnloadRange</span>{<span class="nu">512.0f</span>};</span><span class="cm">// 512m 밖: 메모리에서 내림</span></span>
+<span class="ln"><span class="c1"><span class="ty">float</span> <span class="id">mStreamingBudgetMs</span>{<span class="nu">3.0f</span>};</span><span class="cm">// 한 프레임에 3ms까지만</span></span></code></pre>
+        <p class="ref">언리얼 월드 파티션 · <span class="path">Engine/Public/Engine/WorldPartition/FWorldPartitionTypes.h:54</span></p>
+        <p class="note">싣는 거리와 내리는 거리를 다르게 둬서 경계에서 깜빡이지 않음</p>
+      </div>
+
+      <div class="card open" id="transition">
+        <h3>레벨 전환</h3>
+        <p class="why"><b>다음 맵</b>으로 넘어가기</p>
+<pre class="ex cols" style="--w: 53ch"><code><span class="ln"><span class="c1"><span class="id">World</span>-&gt;<span class="id">RequestLevelTransition</span>(<span class="st">"Maps/Next.masset"</span>);</span><span class="cm">// 바로 바꾸지 않고 요청만</span></span>
+<span class="ln"><span class="cm">// 프레임 끝에 로딩 화면을 띄우고 새 맵을 조금씩 불러옴</span></span></code></pre>
+        <p class="ref">언리얼 <code>OpenLevel</code> · <span class="path">Engine/Private/UWorld.cpp:101</span></p>
+        <p class="note">이전 맵 에셋은 이때 비움 (<a href="#levelcache">3장</a>)</p>
+      </div>
+
+      <p class="foot">사운드 · 시퀀서는 이번 문서에서 제외</p>
+    </section>
+
+    <section id="timeline" class="appendix">
+      <h1><span class="num">부록</span>기능 타임라인</h1>
+      <p class="lead">초기 커밋부터 <b>무엇이 언제</b> 생겼는지. 이름을 누르면 해당 카드로.</p>
+
+      <div class="tl-filter">
+        <button type="button" class="on" data-ch="all">전체</button>
+        <button type="button" data-ch="1">1 기반</button>
+        <button type="button" data-ch="2">2 에디터</button>
+        <button type="button" data-ch="3">3 에셋</button>
+        <button type="button" data-ch="4">4 렌더링</button>
+        <button type="button" data-ch="5">5 애니메이션</button>
+        <button type="button" data-ch="6">6 이펙트</button>
+        <button type="button" data-ch="7">7 물리</button>
+        <button type="button" data-ch="8">8 월드</button>
+      </div>
+
+      <ol class="tl">
+        <li class="tl-era">첫 버전 <span>기반 · 에디터 뼈대</span></li>
+        <li class="tl-row" data-chs="0"><span class="d">09/04</span><span class="tl-items"><span class="tl-g" data-ch="0">초기 커밋 (빈 프로젝트)</span></span></li>
+        <li class="tl-row" data-chs="1 2"><span class="d">09/05</span><span class="tl-items"><span class="tl-g" data-ch="1"><span class="tl-tag">1 기반</span><a href="#uobject">UObject</a> · <a href="#memory">메모리</a></span><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span><a href="#undo">되돌리기 기본</a></span></span></li>
+        <li class="tl-row" data-chs="1"><span class="d">09/07</span><span class="tl-items"><span class="tl-g" data-ch="1"><span class="tl-tag">1 기반</span><a href="#serialization">직렬화</a></span></span></li>
+        <li class="tl-row" data-chs="2"><span class="d">09/09</span><span class="tl-items"><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span><a href="#gizmo">기즈모</a> · <a href="#details">디테일 패널</a></span></span></li>
+        <li class="tl-row" data-chs="1 3"><span class="d">09/11</span><span class="tl-items"><span class="tl-g" data-ch="1"><span class="tl-tag">1 기반</span><a href="#uobject">FName</a></span><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span>텍스처</span></span></li>
+        <li class="tl-row" data-chs="2"><span class="d">09/15</span><span class="tl-items"><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span>아웃라이너</span></span></li>
+        <li class="tl-row" data-chs="4"><span class="d">09/17</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span>조명</span></span></li>
+        <li class="tl-row" data-chs="3"><span class="d">09/22</span><span class="tl-items"><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#thumbnail">썸네일</a></span></span></li>
+        <li class="tl-row" data-chs="8"><span class="d">10/05</span><span class="tl-items"><span class="tl-g" data-ch="8"><span class="tl-tag">8 월드</span><a href="#tick">액터 · 컴포넌트 Tick</a></span></span></li>
+        <li class="tl-row" data-chs="2"><span class="d">10/14</span><span class="tl-items"><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span><a href="#pie">PIE 기반</a></span></span></li>
+        <li class="tl-era">다시 시작 <span>핸들 · .masset · 에디터 재작성</span></li>
+        <li class="tl-row" data-chs="1 2"><span class="d">10/22</span><span class="tl-items"><span class="tl-g" data-ch="1"><span class="tl-tag">1 기반</span><a href="#handle">세대 핸들</a> · <a href="#serialization">JSON 저장</a></span><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span><a href="#undo">에디터 다시 작성 · 장면 스냅샷 되돌리기</a></span></span></li>
+        <li class="tl-row" data-chs="3 8"><span class="d">10/25</span><span class="tl-items"><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#import">Assimp 가져오기</a></span><span class="tl-g" data-ch="8"><span class="tl-tag">8 월드</span><a href="#lua">Lua</a></span></span></li>
+        <li class="tl-row" data-chs="3"><span class="d">10/26</span><span class="tl-items"><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#masset">.masset</a> · <a href="#cache">에셋 관리자</a></span></span></li>
+        <li class="tl-row" data-chs="2 3"><span class="d">10/30</span><span class="tl-items"><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span><a href="#export">게임 내보내기</a></span><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#import">FBX 가져오기</a></span></span></li>
+        <li class="tl-row" data-chs="4"><span class="d">10/31</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#shadow">그림자 캐시</a> · <a href="#drawsort">드로 정렬</a></span></span></li>
+        <li class="tl-era">렌더링 · 애니메이션</li>
+        <li class="tl-row" data-chs="3 5"><span class="d">11/01</span><span class="tl-items"><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#import">가져오기 옵션</a></span><span class="tl-g" data-ch="5"><span class="tl-tag">5 애니메이션</span><a href="#skinning">스켈레톤 · GPU 스키닝</a></span></span></li>
+        <li class="tl-row" data-chs="8"><span class="d">11/02</span><span class="tl-items"><span class="tl-g" data-ch="8"><span class="tl-tag">8 월드</span>시퀀서</span></span></li>
+        <li class="tl-row" data-chs="4"><span class="d">11/03</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#tilelight">타일 광원 컬링</a></span></span></li>
+        <li class="tl-row" data-chs="2 4"><span class="d">11/04</span><span class="tl-items"><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span><a href="#console">콘솔 명령</a></span><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#shadow">PCF · PCSS 그림자</a></span></span></li>
+        <li class="tl-row" data-chs="1"><span class="d">11/06</span><span class="tl-items"><span class="tl-g" data-ch="1"><span class="tl-tag">1 기반</span><a href="#reflection">리플렉션</a></span></span></li>
+        <li class="tl-row" data-chs="4"><span class="d">11/08</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#decal">데칼</a></span></span></li>
+        <li class="tl-row" data-chs="4 5"><span class="d">11/09</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#deferred">디퍼드 조명</a></span><span class="tl-g" data-ch="5"><span class="tl-tag">5 애니메이션</span><a href="#sequence">애니메이션 시퀀스</a></span></span></li>
+        <li class="tl-row" data-chs="5"><span class="d">11/10</span><span class="tl-items"><span class="tl-g" data-ch="5"><span class="tl-tag">5 애니메이션</span><a href="#blendspace">블렌드 스페이스</a> · <a href="#statemachine">애님 그래프</a></span></span></li>
+        <li class="tl-row" data-chs="5"><span class="d">11/12</span><span class="tl-items"><span class="tl-g" data-ch="5"><span class="tl-tag">5 애니메이션</span><a href="#statemachine">상태 머신</a> · <a href="#rootmotion">루트 모션</a></span></span></li>
+        <li class="tl-row" data-chs="1 4"><span class="d">11/14</span><span class="tl-items"><span class="tl-g" data-ch="1"><span class="tl-tag">1 기반</span><a href="#handle">TObjectRef</a></span><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#shadow">캐스케이드 그림자</a> · 불투명 · 반투명 패스 분리</span></span></li>
+        <li class="tl-row" data-chs="2 3"><span class="d">11/17</span><span class="tl-items"><span class="tl-g" data-ch="2"><span class="tl-tag">2 에디터</span><a href="#assetedit">에셋 편집기 · 콘텐츠 브라우저</a></span><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#guid">GUID 참조</a></span></span></li>
+        <li class="tl-era">물리 · 이펙트</li>
+        <li class="tl-row" data-chs="7"><span class="d">11/19</span><span class="tl-items"><span class="tl-g" data-ch="7"><span class="tl-tag">7 물리</span>PhysX 5.5</span></span></li>
+        <li class="tl-row" data-chs="7 8"><span class="d">11/21</span><span class="tl-items"><span class="tl-g" data-ch="7"><span class="tl-tag">7 물리</span><a href="#physasset">물리 에셋</a></span><span class="tl-g" data-ch="8"><span class="tl-tag">8 월드</span><a href="#tick">틱 그룹</a></span></span></li>
+        <li class="tl-row" data-chs="4 7"><span class="d">11/24</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#postprocess">피사계 심도</a></span><span class="tl-g" data-ch="7"><span class="tl-tag">7 물리</span><a href="#sweep">스윕</a> · <a href="#cloth">천</a> · 차량</span></span></li>
+        <li class="tl-row" data-chs="3 6 7"><span class="d">11/25</span><span class="tl-items"><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#thumbnail">썸네일을 .masset 안으로</a></span><span class="tl-g" data-ch="6"><span class="tl-tag">6 이펙트</span><a href="#module">파티클 시스템</a></span><span class="tl-g" data-ch="7"><span class="tl-tag">7 물리</span>애님 그래프 강체 노드</span></span></li>
+        <li class="tl-row" data-chs="3 7"><span class="d">11/26</span><span class="tl-items"><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#redirector">리다이렉터</a></span><span class="tl-g" data-ch="7"><span class="tl-tag">7 물리</span><a href="#ragdoll">래그돌</a></span></span></li>
+        <li class="tl-era">월드 <span>지형 · 길찾기 · 맵 전환</span></li>
+        <li class="tl-row" data-chs="8"><span class="d">11/28</span><span class="tl-items"><span class="tl-g" data-ch="8"><span class="tl-tag">8 월드</span><a href="#landscape">지형</a></span></span></li>
+        <li class="tl-row" data-chs="4 8"><span class="d">11/30</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#matgraph">머티리얼 그래프</a></span><span class="tl-g" data-ch="8"><span class="tl-tag">8 월드</span><a href="#nav">길찾기</a> · <a href="#landscape">지형 LOD</a></span></span></li>
+        <li class="tl-row" data-chs="3 8"><span class="d">12/01</span><span class="tl-items"><span class="tl-g" data-ch="3"><span class="tl-tag">3 에셋</span><a href="#levelcache">맵 전환 정리</a></span><span class="tl-g" data-ch="8"><span class="tl-tag">8 월드</span><a href="#partition">월드 파티션</a> · <a href="#transition">레벨 전환</a> · 게임 모드</span></span></li>
+        <li class="tl-row" data-chs="5"><span class="d">12/03</span><span class="tl-items"><span class="tl-g" data-ch="5"><span class="tl-tag">5 애니메이션</span><a href="#notify">노티파이</a></span></span></li>
+        <li class="tl-row" data-chs="4 6"><span class="d">12/05</span><span class="tl-items"><span class="tl-g" data-ch="4"><span class="tl-tag">4 렌더링</span><a href="#postprocess">HDR · 블룸</a></span><span class="tl-g" data-ch="6"><span class="tl-tag">6 이펙트</span>파티클 최적화</span></span></li>
+      </ol>
+    </section>
+
+  </main>
+</div>
+<button type="button" class="to-top" aria-label="맨 위로" title="맨 위로">↑</button>
+<script>
+  const cards = [...document.querySelectorAll('.card')];
+  const chips = [...document.querySelectorAll('.jumpbar a')];
+  const chapters = [...document.querySelectorAll('.chapter')].filter(ch => ch.querySelector('.toggle-all'));
+
+  // 장마다 "모두 펼치기" 버튼은 그 장의 카드만 다룸
+  function syncToggle(ch) {
+    const own = [...ch.querySelectorAll('.card')];
+    ch.querySelector('.toggle-all').textContent = own.every(c => c.classList.contains('open')) ? '모두 접기' : '모두 펼치기';
+  }
+  function syncAll() { chapters.forEach(syncToggle); }
+  cards.forEach(card => {
+    card.querySelector('h3').addEventListener('click', () => {
+      card.classList.toggle('open');
+      syncToggle(card.closest('.chapter'));
+    });
+  });
+  chapters.forEach(ch => {
+    ch.querySelector('.toggle-all').addEventListener('click', () => {
+      const own = [...ch.querySelectorAll('.card')];
+      const openAll = !own.every(c => c.classList.contains('open'));
+      own.forEach(c => c.classList.toggle('open', openAll));
+      syncToggle(ch);
+    });
+  });
+
+  // 칩·링크로 카드에 가면 그 카드를 펼침
+  function openFromHash() {
+    const card = document.getElementById(location.hash.slice(1));
+    if (card && card.classList.contains('card')) { card.classList.add('open'); syncAll(); }
+  }
+  window.addEventListener('hashchange', openFromHash);
+  openFromHash();
+  syncAll();
+
+  // 지금 보고 있는 카드의 칩에 색 표시
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      chips.forEach(chip => chip.classList.toggle('on', chip.getAttribute('href') === '#' + entry.target.id));
+    });
+  }, { rootMargin: '-80px 0px -60% 0px' });
+  cards.forEach(card => observer.observe(card));
+
+  // 지금 보고 있는 장을 왼쪽 목차에 표시
+  const navLinks = [...document.querySelectorAll('nav a[href^="#"]')];
+  const chapterObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id));
+    });
+  }, { rootMargin: '-40% 0px -55% 0px' });
+  [document.getElementById('map'), ...chapters, document.getElementById('timeline')].forEach(ch => chapterObserver.observe(ch));
+
+  // 맨 위로 버튼: 400px 넘게 내려가면 나타남
+  const toTop = document.querySelector('.to-top');
+  window.addEventListener('scroll', () => toTop.classList.toggle('show', scrollY > 400), { passive: true });
+  toTop.addEventListener('click', () => scrollTo({ top: 0 }));
+  // 부록: 장 꼬리표로 거르기
+  const filterButtons = [...document.querySelectorAll('.tl-filter button')];
+  filterButtons.forEach(btn => btn.addEventListener('click', () => {
+    const ch = btn.dataset.ch;
+    filterButtons.forEach(b => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.tl-row').forEach(row => {
+      let any = false;
+      row.querySelectorAll('.tl-g').forEach(g => {
+        const show = ch === 'all' || g.dataset.ch === ch || g.dataset.ch === '0';
+        g.classList.toggle('hide', !show);
+        any = any || (show && g.dataset.ch !== '0') || ch === 'all';
+      });
+      row.classList.toggle('hide', !any);
+    });
+    // 아래에 보이는 줄이 없는 시기 제목은 숨김
+    document.querySelectorAll('.tl-era').forEach(era => {
+      let next = era.nextElementSibling, any = false;
+      while (next && !next.classList.contains('tl-era')) { any = any || !next.classList.contains('hide'); next = next.nextElementSibling; }
+      era.classList.toggle('hide', !any);
+    });
+  }));
+  // 엔진 지도: 장 버튼으로 그 장이 사는 칸 켜기 (다시 누르면 해제)
+  const mapEl = document.querySelector('.map');
+  const mapButtons = [...document.querySelectorAll('.map-filter button')];
+  mapButtons.forEach(btn => btn.addEventListener('click', () => {
+    const off = btn.classList.contains('on');
+    mapButtons.forEach(b => b.classList.toggle('on', !off && b === btn));
+    mapEl.classList.toggle('filtering', !off);
+    mapEl.querySelectorAll('.mod').forEach(m => m.classList.toggle('lit', !off && m.dataset.chs.split(' ').includes(btn.dataset.ch)));
+  }));
+  // 밝게 · 어둡게 전환
+  document.querySelector('.theme-toggle').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) {}
+  });
+</script>
+</body>
+</html>
