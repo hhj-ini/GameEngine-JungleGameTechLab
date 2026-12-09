@@ -311,13 +311,32 @@
   .to-top.show { opacity: 1; pointer-events: auto; }
   .to-top:hover { color: var(--accent); border-color: var(--accent); }
 
-  /* 인쇄: 목차·칩·버튼 숨기고 카드 전부 펼침 */
+  /* 인쇄: 목차·버튼 숨기고, 카드 전부 펼치고, 항상 밝은 색 */
+  @page { size: A4; margin: 14mm 12mm; }
   @media print {
-    nav, .jumpbar, .to-top { display: none !important; }
+    :root[data-theme] {
+      --bg: #ffffff; --bg-soft: #f5f7f8; --fg: #1d2327; --fg-muted: #5f6b73; --line: #e1e6e9;
+      --accent: #0f8b8d; --accent-soft: #e3f3f3; --warn: #b7791f; --warn-soft: #fdf4e3; --chip: #eef1f3; --on-accent: #ffffff;
+    }
+    [data-theme] pre .cm { color: #6f8f5e; } [data-theme] pre .id { color: #1f5fa8; } [data-theme] pre .ty { color: #0f8b8d; }
+    [data-theme] pre .mc { color: #9b3fa8; } [data-theme] pre .kw { color: #1f5fa8; } [data-theme] pre .st { color: #b3541e; }
+    [data-theme] pre .nu { color: #a2611b; }
+    html { scroll-behavior: auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-size: 14px; }
+    nav, .jumpbar, .to-top, .toggle-all, .map-filter, .tl-filter, .theme-toggle { display: none !important; }
     .layout { display: block; }
+    main { padding: 0; max-width: none; }
+    .card:not(.open) .ex, .card:not(.open) .ref, .card:not(.open) .note { display: block !important; }
     .card .row { display: grid !important; }
-    .card h3::after { content: none; }
-    .card { break-inside: avoid; }
+    .card h3::after, .card.open h3::after { content: none !important; }
+    .map + .ov-cap { display: none; }
+    .card, .overview, .map, .map-row, .tl-row, pre { break-inside: avoid; }
+    h1, h2, .tl-era { break-after: avoid; }
+    .chapter + .chapter, .appendix { break-before: page; border-top: none; margin-top: 0; padding-top: 0; }
+    pre { font-size: 12px; }
+    .tl-row.hide, .tl-g.hide, .tl-era.hide { display: revert !important; }
+    .map.filtering .mod { opacity: 1; }
+    a { color: inherit; text-decoration: none; }
   }
 
   @media (max-width: 760px) {
