@@ -14,7 +14,7 @@
 | 2주차 | [`week2`](../../tree/week2) | D3D11 렌더러, 3D 피킹, 선택 아웃라인, 리소스 매니저 | Seokwon-Park/Techlab4_Week02_Team10 · `dev` |
 | 3주차 | [`week3`](../../tree/week3) | 텍스트 렌더링(MSDF 한글 폰트), DDS 텍스처 | Kimyoungkyun-jg/week3_team9 · `main` |
 | 4주차 | [`week4`](../../tree/week4) | 4분할 멀티 뷰포트, 스플리터 | tiresomenist/GameTechLabWeek4 · `Development` |
-| 5주차 | [`week5`](../../tree/week5) | 프러스텀 컬링, BVH | Lemonade8080/Macaw · `master` |
+| 5주차 | [`week5`](../../tree/week5) | 프러스텀 컬링, BVH | Lemonade8080/Macaw · `Develop_` |
 | 6주차 | [`week6`](../../tree/week6) | PIE, 다중 월드, 무브먼트 컴포넌트 | hhj-ini/Newtori · `main` |
 | 7주차 | [`week7`](../../tree/week7) | ImGui 서브모듈 정리 | VirtualExplorer7613/Techlab4_Week07_Team2 · `master` |
 | 8주차 | [`week8`](../../tree/week8) | 섀도우 아틀라스 | 808Jade/Techlab4_Week8 · `main` |
@@ -34,5 +34,4 @@
   git log week9 --author="HYEJIN HWANG" --no-merges
   ```
 
-- 5주차 브랜치(`week5`)에는 제 커밋이 없습니다. 5주차에 한 프러스텀 컬링·BVH 작업은 `week15` 브랜치의 이력에 들어 있습니다.
 - 일부 브랜치에는 50MB가 넘는 에셋 파일이 들어 있어서 내려받는 데 시간이 걸릴 수 있습니다. `week15`는 압축한 크기만 2GB가 넘습니다.
