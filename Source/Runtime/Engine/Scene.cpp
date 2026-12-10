@@ -117,6 +117,9 @@ void FScene::UpdateAllTransforms()
 	{
 		BVH.Refit();
 	}
+
+	UpdateDirtyFogs();
+	UpdateDirtyLights();
 }
 
 void FScene::BuildBVH()
@@ -148,3 +151,176 @@ void FScene::MarkRenderStateDirty(FPrimitiveSceneProxy* Proxy)
 	Proxy->bRenderStateQueued = true;
 	RenderStateDirtyProxies.Add(Proxy);
 }
+
+void FScene::MarkFogDirty(uint32 ComponentId)
+{
+	if (!FogComponentMap.Contains(ComponentId)) return; // 등록되지 않은 안개 컴포넌트인지 확인
+	if (DirtyFogIds.Find(ComponentId) != INDEX_NONE) return; // 이미 대기열에 있는지 확인
+
+	DirtyFogIds.Add(ComponentId);
+}
+
+void FScene::UpdateDirtyFogs()
+{
+	for (uint32 id : DirtyFogIds)
+	{
+		if (UExponentialHeightFogComponent** Fog = FogComponentMap.FindOrNull(id))
+		{
+			for (FFogSceneEntry& Entry : ExponentialFogs)
+			{
+				if (Entry.Id == id)
+				{
+					Entry.Info.UpdateFromComponent(**Fog);
+					break;
+				}
+			}
+		}
+	}
+
+	DirtyFogIds.Reset();
+}
+
+void FScene::AddExponentialHeightFog(UExponentialHeightFogComponent* Fog)
+{
+	if (!Fog) return;
+
+	const uint32 Id = Fog->GetUUID();
+
+	if (FogComponentMap.Contains(Id))
+	{
+		// 이미 등록된 안개 컴포넌트라면 갱신
+		for (FFogSceneEntry& Entry : ExponentialFogs)
+		{
+			if (Entry.Id == Id)
+			{
+				Entry.Info = FExponentialHeightFogSceneInfo(Fog);
+				return;
+			}
+		}
+	}
+	else
+	{
+		FogComponentMap.Add(Id, Fog);
+		ExponentialFogs.Add(FFogSceneEntry{ Id, FExponentialHeightFogSceneInfo(Fog) });
+	}	
+}
+
+void FScene::RemoveExponentialHeightFog(UExponentialHeightFogComponent* Fog)
+{
+	if (!Fog) return;
+
+	const uint32 Id = Fog->GetUUID();
+	FogComponentMap.Remove(Id);
+
+	if(DirtyFogIds.Find(Id) != INDEX_NONE)
+	{
+		DirtyFogIds.RemoveAt(DirtyFogIds.Find(Id), 1);
+	}
+
+	// 이미 등록된 안개 컴포넌트라면 갱신
+	for (int i = 0; i < ExponentialFogs.Num(); i++)
+	{
+		const FFogSceneEntry& Entry = ExponentialFogs[i];
+		if (Entry.Id == Id)
+		{
+			ExponentialFogs.RemoveAt(i, 1);
+			return;
+		}
+	}
+
+}
+
+void FScene::RemoveAllExponentialHeightFogs()
+{
+	ExponentialFogs.Reset();
+	FogComponentMap.Reset();
+	DirtyFogIds.Reset();
+}
+
+// ----------Light----------
+
+void FScene::AddLight(ULightComponent* Light)
+{
+	if (!Light) return;
+
+	const uint32 Id = Light->GetUUID();
+
+	if (LightComponentMap.Contains(Id)) return;
+
+	FLightSceneEntry Entry{ Id, MakeUnique<FLightSceneProxy>(Light) };
+
+	LightComponentMap.Add(Id, Light);
+	Light->SetSceneProxy(Entry.Proxy.get());
+
+	Lights.Add(std::move(Entry));
+}
+
+void FScene::MarkLightDirty(uint32 ComponentId)
+{
+	if (!LightComponentMap.Contains(ComponentId)) return;
+	if (DirtyLightIds.Find(ComponentId) != INDEX_NONE) return;
+
+	DirtyLightIds.Add(ComponentId);
+}
+
+void FScene::UpdateDirtyLights()
+{
+	for (uint32 Id : DirtyLightIds)
+	{
+		ULightComponent** Found = LightComponentMap.FindOrNull(Id);
+		if (!Found || !*Found) continue;
+
+		for (FLightSceneEntry& Entry : Lights)
+		{
+			if (Entry.Id == Id && Entry.Proxy)
+			{
+				Entry.Proxy->UpdateFromComponent(**Found);
+				break;
+			}
+		}
+	}
+
+	DirtyLightIds.Reset();
+}
+
+void FScene::RemoveLight(ULightComponent* Light)
+{
+	if (!Light) return;
+
+	const uint32 Id = Light->GetUUID();
+	ULightComponent** Found = LightComponentMap.FindOrNull(Id);
+
+	if (!Found || *Found != Light) return;
+
+	Light->SetSceneProxy(nullptr);
+	LightComponentMap.Remove(Id);
+
+	const int32 DirtyIndex = DirtyLightIds.Find(Id);
+	if (DirtyIndex != INDEX_NONE)
+		DirtyLightIds.RemoveAt(DirtyIndex, 1);
+
+	for (int32 Index = 0; Index < Lights.Num(); ++Index)
+	{
+		if (Lights[Index].Id == Id)
+		{
+			// 현재 RemoveAtSwap()은 복사 방식이라 사용하지 않는다.
+			Lights.RemoveAt(Index, 1);
+			break;
+		}
+	}
+}
+
+void FScene::RemoveAllLights()
+{
+	for (const auto& Pair : LightComponentMap)
+	{
+		if (Pair.second)
+			Pair.second->SetSceneProxy(nullptr);
+	}
+
+	DirtyLightIds.Reset();
+	LightComponentMap.Reset();
+	Lights.Reset();
+}
+
+

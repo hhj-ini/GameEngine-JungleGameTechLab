@@ -1,4 +1,4 @@
-﻿#include "EnginePCH.h"
+#include "EnginePCH.h"
 #include "Editor/Viewports/ViewportsPanel.h"
 #include "Editor/LevelEditor/MultipleViewports/Adapter/MultipleViewportsAdapter.h"
 
@@ -11,6 +11,7 @@
 #include <format>
 
 #include "Core/Stats/EditorStats.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -25,7 +26,7 @@ constexpr float StatOverlayPadding = 6.0f;
 constexpr ImU32 StatOverlayBackgroundColor = IM_COL32(0, 0, 0, 140);
 constexpr ImU32 TitleColor = IM_COL32(255, 210, 60, 255);
 constexpr ImU32 ValueColor = IM_COL32(235, 235, 235, 255);
-}
+} // namespace
 
 // 네 View의 렌더 타깃을 최소 크기로 초기화한다.
 bool FViewportsPanel::Init()
@@ -132,14 +133,23 @@ bool FViewportsPanel::ConsumeCameraPresetRequest(int32& OutViewIndex, EMultipleV
 	return true;
 }
 
+const FRenderingInfo& FViewportsPanel::GetFogRenderingInfo(int32 ViewIndex) const
+{
+	return Slots[ViewIndex].FogRenderingInfo;
+}
+
+FTexture2D* FViewportsPanel::GetFogColor(int32 ViewIndex) const
+{
+	return Slots[ViewIndex].FogColor.get();
+}
+
 // View Texture와 Splitter·Layout·Preset UI를 그리고 요청을 기록한다.
 void FViewportsPanel::OnRender()
 {
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
 	ImGui::Begin("Viewports", nullptr,
 		ImGuiWindowFlags_NoScrollbar |
-		ImGuiWindowFlags_NoScrollWithMouse |
-		ImGuiWindowFlags_NoTitleBar);
+		ImGuiWindowFlags_NoScrollWithMouse);
 
 	ContentOrigin = ImGui::GetCursorScreenPos();
 	ContentSize = ImGui::GetContentRegionAvail();
@@ -155,16 +165,22 @@ void FViewportsPanel::OnRender()
 	ImDrawList* DrawList = ImGui::GetWindowDrawList();
 	DrawList->PushClipRect(ContentOrigin,
 		{ContentOrigin.x + ContentSize.x, ContentOrigin.y + ContentSize.y}, true);
+
 	for (int32 ViewIndex = 0; ViewIndex < 4; ++ViewIndex)
 	{
 		const FViewSlot& Slot = Slots[ViewIndex];
+		
 		if (!Slot.bActive || !Slot.ColorTarget)
+		{
 			continue;
+		}
 
 		const ImVec2 ViewMin{ContentOrigin.x + Slot.Rect.X, ContentOrigin.y + Slot.Rect.Y};
 		const ImVec2 ViewMax{ViewMin.x + Slot.Rect.Width, ViewMin.y + Slot.Rect.Height};
+
 		DrawList->AddImage(Slot.ColorTarget->GetSRV(), ViewMin, ViewMax);
 	}
+
 	DrawList->PopClipRect();
 
 	if (Slots[1].bActive || Slots[2].bActive || Slots[3].bActive)
@@ -223,30 +239,75 @@ void FViewportsPanel::OnRender()
 
 	for (int32 ViewIndex = 0; ViewIndex < 4; ++ViewIndex)
 	{
+		EWorldType WorldType = ViewportAdapter->GetViewportWorld(ViewIndex)->GetWorldType();
+		if (EWorldType::PIE == WorldType && Slots[ViewIndex].bActive)
+		{
+			continue;
+		}
+
 		if (!Slots[ViewIndex].bActive)
 			continue;
-		ImGui::SetCursorScreenPos({
-			ContentOrigin.x + Slots[ViewIndex].Rect.X + 8.0f,
-			ContentOrigin.y + Slots[ViewIndex].Rect.Y + 8.0f});
+		const float ToolbarLeft = ContentOrigin.x + Slots[ViewIndex].Rect.X + 8.0f;
+		const float ToolbarWidth = std::max(1.0f, Slots[ViewIndex].Rect.Width - 16.0f);
+		ImVec2 ToolbarCursor{ToolbarLeft,
+			ContentOrigin.y + Slots[ViewIndex].Rect.Y + 8.0f};
+		// View를 줄여도 컨트롤이 옆 View로 넘어가거나 오른쪽에서 잘리지 않도록 줄바꿈한다.
+		auto PlaceToolbarItem = [&](float PreferredWidth)
+		{
+			const float Width = std::min(PreferredWidth, ToolbarWidth);
+			if (ToolbarCursor.x > ToolbarLeft && ToolbarCursor.x + Width > ToolbarLeft + ToolbarWidth)
+			{
+				ToolbarCursor.x = ToolbarLeft;
+				ToolbarCursor.y += ImGui::GetFrameHeightWithSpacing();
+			}
+			ImGui::SetCursorScreenPos(ToolbarCursor);
+			ImGui::SetNextItemWidth(Width);
+			ToolbarCursor.x += Width + ImGui::GetStyle().ItemSpacing.x;
+		};
+		auto ComboWidth = [](const char* LongestLabel)
+		{
+			return ImGui::CalcTextSize(LongestLabel).x + ImGui::GetFrameHeight() +
+				   ImGui::GetStyle().FramePadding.x * 2.0f;
+		};
 		ImGui::PushID(100 + ViewIndex);
 		int SelectedPreset = static_cast<int>(CurrentCameraPresets[ViewIndex]);
-		ImGui::SetNextItemWidth(120.0f);
+		PlaceToolbarItem(ComboWidth("Ortho (Current)"));
 		if (ImGui::Combo("##CameraPreset", &SelectedPreset, CameraPresetLabels, IM_ARRAYSIZE(CameraPresetLabels)))
 		{
 			PendingCameraPresetViewIndex = ViewIndex;
 			PendingCameraPreset = static_cast<EMultipleViewportsCameraPreset>(SelectedPreset);
 		}
-		ImGui::SameLine();
+
 		// 레이아웃과 독립적으로 각 View의 장면 Fill Mode를 편집한다.
         if (ViewportAdapter)
         {
             int Mode = ViewportAdapter->IsViewWireframe(ViewIndex) ? 1 : 0;
             const char* Labels[] = {"Solid", "Wireframe"};
-            ImGui::SetNextItemWidth(100.0f);
+			PlaceToolbarItem(ComboWidth("Wireframe"));
             if (ImGui::Combo("##FillMode", &Mode, Labels, 2))
                 ViewportAdapter->SetViewWireframe(ViewIndex, Mode == 1);
-            ImGui::SameLine();
         }
+
+		int DisplayMode = static_cast<int>(Slots[ViewIndex].DisplayMode);
+		const char* DisplayModeLabels[] =
+		{
+			"Scene Color",
+			"Scene Depth"
+		};
+
+		PlaceToolbarItem(ComboWidth("Scene Depth"));
+		if (ImGui::Combo(
+			"##DisplayMode",
+			&DisplayMode,
+			DisplayModeLabels,
+			IM_ARRAYSIZE(DisplayModeLabels)))
+		{
+			Slots[ViewIndex].DisplayMode =
+				static_cast<EViewportDisplayMode>(DisplayMode);
+		}
+
+		PlaceToolbarItem(ImGui::CalcTextSize("Single").x + ImGui::GetStyle().FramePadding.x * 2.0f);
+
         if (CurrentLayoutMode == ELayoutMode::QuadSplit)
 		{
 			if (ImGui::SmallButton("Single"))
@@ -262,12 +323,13 @@ void FViewportsPanel::OnRender()
 			RequestedSingleViewIndex = ViewIndex;
 			bHasLayoutRequest = true;
 		}
+
 		if (ViewportAdapter && ViewIndex == ViewportAdapter->GetEditorViewIndex() &&
 			FStatOverlay::IsAnyEnabled() &&
 			(FStatOverlay::IsEnabled(EStatFlags::Profile) ||
 				FStatRegistry::Find(EditorStats::STAT_PickingTime)))
 		{
-			ImGui::SameLine();
+			PlaceToolbarItem(ImGui::CalcTextSize("Reset Stats").x + ImGui::GetStyle().FramePadding.x * 2.0f);
 			if (ImGui::SmallButton("Reset Stats"))
 				FStatRegistry::Reset();
 			StatResetButtonMin = ImGui::GetItemRectMin();
@@ -443,18 +505,63 @@ void FViewportsPanel::ResizeSlot(FViewSlot& Slot, const uint32 Width, const uint
 	Desc.Usage = D3D11_USAGE_DEFAULT;
 	Desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
 	Slot.ColorTarget = RenderCommand::CreateTexture2D(Desc);
+	Slot.SceneColor = RenderCommand::CreateTexture2D(Desc);
+	Slot.FogColor = RenderCommand::CreateTexture2D(Desc); // RGBA8, RTV + SRV
 
-	Desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-	Desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+	Desc.Format = DXGI_FORMAT_R24G8_TYPELESS;
+	Desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
 	Slot.DepthTarget = RenderCommand::CreateTexture2D(Desc);
 
-	Slot.Width = Width;
 	Slot.Height = Height;
 	Slot.RenderingInfo.ColorRenderTargets.Reset();
 	Slot.RenderingInfo.ViewportSetting.Width = Width;
 	Slot.RenderingInfo.ViewportSetting.Height = Height;
+	
 	FRenderingDesc ColorDesc{};
-	ColorDesc.Texture = Slot.ColorTarget.get();
+	// Todo: Post process
+	//ColorDesc.Texture = Slot.ColorTarget.get();
+	ColorDesc.Texture = Slot.SceneColor.get();
+
 	Slot.RenderingInfo.ColorRenderTargets.Add(ColorDesc);
 	Slot.RenderingInfo.DepthStencil.Texture = Slot.DepthTarget.get();
+
+	Slot.FogRenderingInfo.ColorRenderTargets.Reset();
+	Slot.FogRenderingInfo.ViewportSetting = Slot.RenderingInfo.ViewportSetting;
+
+	FRenderingDesc FogColorDesc{};
+	FogColorDesc.Texture = Slot.FogColor.get();
+	FogColorDesc.LoadOp = ERenderTargetLoadOp::Clear;
+	Slot.FogRenderingInfo.ColorRenderTargets.Add(FogColorDesc);
+	Slot.FogRenderingInfo.DepthStencil.Texture = nullptr;
+
+	Slot.PostProcessRenderingInfo.ColorRenderTargets.Reset();
+
+	Slot.PostProcessRenderingInfo.ViewportSetting.Width = Width;
+	Slot.PostProcessRenderingInfo.ViewportSetting.Height = Height;
+
+	FRenderingDesc PostProcessColorDesc{};
+	PostProcessColorDesc.Texture = Slot.ColorTarget.get();
+	Slot.PostProcessRenderingInfo.ColorRenderTargets.Add(PostProcessColorDesc);
+
+	// Todo: Use depth buffer later
+	Slot.PostProcessRenderingInfo.DepthStencil.Texture = nullptr;
+}
+
+
+// Todo: Post process
+const FRenderingInfo& FViewportsPanel::GetPostProcessRenderingInfo(int32 ViewIndex) const
+{
+	return Slots[ViewIndex].PostProcessRenderingInfo;
+}
+
+FTexture2D* FViewportsPanel::GetSceneColor(int32 ViewIndex) const
+{
+	return Slots[ViewIndex].SceneColor.get();
+}
+
+EViewportDisplayMode FViewportsPanel::GetDisplayMode(int32 ViewIndex) const
+{
+	//assert(ViewIndex >= 0 && ViewIndex < 4);
+
+	return Slots[ViewIndex].DisplayMode;
 }

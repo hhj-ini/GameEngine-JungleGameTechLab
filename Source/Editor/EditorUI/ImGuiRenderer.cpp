@@ -22,56 +22,92 @@ namespace
 		ImGuiStyle* style = &ImGui::GetStyle();
 		ImVec4* colors = style->Colors;
 
-		colors[ImGuiCol_Text] = ImVec4(1.000f, 1.000f, 1.000f, 1.000f);
-		colors[ImGuiCol_TextDisabled] = ImVec4(0.500f, 0.500f, 0.500f, 1.000f);
-		colors[ImGuiCol_WindowBg] = ImVec4(0.180f, 0.180f, 0.180f, 1.000f);
-		colors[ImGuiCol_ChildBg] = ImVec4(0.280f, 0.280f, 0.280f, 0.000f);
-		colors[ImGuiCol_PopupBg] = ImVec4(0.313f, 0.313f, 0.313f, 1.000f);
-		colors[ImGuiCol_Border] = ImVec4(0.266f, 0.266f, 0.266f, 1.000f);
-		colors[ImGuiCol_BorderShadow] = ImVec4(0.000f, 0.000f, 0.000f, 0.000f);
-		colors[ImGuiCol_FrameBg] = ImVec4(0.160f, 0.160f, 0.160f, 1.000f);
-		colors[ImGuiCol_FrameBgHovered] = ImVec4(0.200f, 0.200f, 0.200f, 1.000f);
-		colors[ImGuiCol_FrameBgActive] = ImVec4(0.280f, 0.280f, 0.280f, 1.000f);
-		colors[ImGuiCol_TitleBg] = ImVec4(0.148f, 0.148f, 0.148f, 1.000f);
-		colors[ImGuiCol_TitleBgActive] = ImVec4(0.148f, 0.148f, 0.148f, 1.000f);
-		colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.148f, 0.148f, 0.148f, 1.000f);
-		colors[ImGuiCol_MenuBarBg] = ImVec4(0.195f, 0.195f, 0.195f, 1.000f);
-		colors[ImGuiCol_ScrollbarBg] = ImVec4(0.160f, 0.160f, 0.160f, 1.000f);
-		colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.277f, 0.277f, 0.277f, 1.000f);
-		colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.300f, 0.300f, 0.300f, 1.000f);
-		colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_CheckMark] = ImVec4(1.000f, 1.000f, 1.000f, 1.000f);
-		colors[ImGuiCol_SliderGrab] = ImVec4(0.391f, 0.391f, 0.391f, 1.000f);
-		colors[ImGuiCol_SliderGrabActive] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_Button] = ImVec4(0.650f, 0.300f, 0.450f, 0.800f);        
-		colors[ImGuiCol_ButtonHovered] = ImVec4(0.750f, 0.400f, 0.550f, 1.000f); 
-		colors[ImGuiCol_ButtonActive] = ImVec4(0.550f, 0.200f, 0.350f, 1.000f);  
-		colors[ImGuiCol_Header] = ImVec4(0.313f, 0.313f, 0.313f, 1.000f);
-		colors[ImGuiCol_HeaderHovered] = ImVec4(0.469f, 0.469f, 0.469f, 1.000f);
-		colors[ImGuiCol_HeaderActive] = ImVec4(0.469f, 0.469f, 0.469f, 1.000f);
-		colors[ImGuiCol_Separator] = colors[ImGuiCol_Border];
-		colors[ImGuiCol_SeparatorHovered] = ImVec4(0.391f, 0.391f, 0.391f, 1.000f);
-		colors[ImGuiCol_SeparatorActive] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_ResizeGrip] = ImVec4(1.000f, 1.000f, 1.000f, 0.250f);
-		colors[ImGuiCol_ResizeGripHovered] = ImVec4(1.000f, 1.000f, 1.000f, 0.670f);
-		colors[ImGuiCol_ResizeGripActive] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_Tab] = ImVec4(0.098f, 0.098f, 0.098f, 1.000f);
-		colors[ImGuiCol_TabHovered] = ImVec4(0.352f, 0.352f, 0.352f, 1.000f);
-		colors[ImGuiCol_TabActive] = ImVec4(0.195f, 0.195f, 0.195f, 1.000f);
-		colors[ImGuiCol_TabUnfocused] = ImVec4(0.098f, 0.098f, 0.098f, 1.000f);
-		colors[ImGuiCol_TabUnfocusedActive] = ImVec4(0.195f, 0.195f, 0.195f, 1.000f);
-		colors[ImGuiCol_DockingPreview] = ImVec4(1.000f, 0.391f, 0.000f, 0.781f);
-		colors[ImGuiCol_DockingEmptyBg] = ImVec4(0.180f, 0.180f, 0.180f, 1.000f);
-		colors[ImGuiCol_PlotLines] = ImVec4(0.469f, 0.469f, 0.469f, 1.000f);
-		colors[ImGuiCol_PlotLinesHovered] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_PlotHistogram] = ImVec4(0.586f, 0.586f, 0.586f, 1.000f);
-		colors[ImGuiCol_PlotHistogramHovered] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_TextSelectedBg] = ImVec4(1.000f, 1.000f, 1.000f, 0.156f);
-		colors[ImGuiCol_DragDropTarget] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_NavHighlight] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_NavWindowingHighlight] = ImVec4(1.000f, 0.391f, 0.000f, 1.000f);
-		colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.000f, 0.000f, 0.000f, 0.586f);
-		colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.000f, 0.000f, 0.000f, 0.586f);
+		// Neutral background
+		const ImVec4 Black = ImVec4(0.095f, 0.095f, 0.100f, 1.000f);
+		const ImVec4 DarkGray = ImVec4(0.145f, 0.145f, 0.155f, 1.000f);
+		const ImVec4 Gray = ImVec4(0.220f, 0.220f, 0.235f, 1.000f);
+		const ImVec4 LightGray = ImVec4(0.400f, 0.400f, 0.420f, 1.000f);
+
+		// GWJNS accent
+		const ImVec4 Navy = ImVec4(0.153f, 0.200f, 0.424f, 1.000f);		 // #27336C
+		const ImVec4 Blue = ImVec4(0.282f, 0.329f, 0.518f, 1.000f);		 // #485484
+		const ImVec4 SoftBlue = ImVec4(0.443f, 0.486f, 0.647f, 1.000f);	 // #717CA5
+		const ImVec4 LightBlue = ImVec4(0.741f, 0.839f, 0.941f, 1.000f); // #BDD6F0
+		const ImVec4 White = ImVec4(0.945f, 0.965f, 0.973f, 1.000f);
+
+		colors[ImGuiCol_Text] = White;
+		colors[ImGuiCol_TextDisabled] = LightGray;
+
+		// 배경은 검정/회색 유지
+		colors[ImGuiCol_WindowBg] = ImVec4(0.110f, 0.110f, 0.115f, 1.000f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+		colors[ImGuiCol_PopupBg] = DarkGray;
+
+		colors[ImGuiCol_Border] = Gray;
+		colors[ImGuiCol_BorderShadow] = ImVec4(0, 0, 0, 0);
+
+		colors[ImGuiCol_FrameBg] = Black;
+		colors[ImGuiCol_FrameBgHovered] = DarkGray;
+		colors[ImGuiCol_FrameBgActive] = Gray;
+
+		colors[ImGuiCol_TitleBg] = Black;
+		colors[ImGuiCol_TitleBgActive] = DarkGray;
+		colors[ImGuiCol_TitleBgCollapsed] = Black;
+
+		colors[ImGuiCol_MenuBarBg] = DarkGray;
+
+		colors[ImGuiCol_ScrollbarBg] = Black;
+		colors[ImGuiCol_ScrollbarGrab] = Gray;
+		colors[ImGuiCol_ScrollbarGrabHovered] = LightGray;
+		colors[ImGuiCol_ScrollbarGrabActive] = Blue;
+
+		// 포인트 색
+		colors[ImGuiCol_CheckboxSelectedBg] = Navy;
+		colors[ImGuiCol_CheckMark] = White;
+
+		colors[ImGuiCol_SliderGrab] = Blue;
+		colors[ImGuiCol_SliderGrabActive] = LightBlue;
+
+		colors[ImGuiCol_Button] = Navy;
+		colors[ImGuiCol_ButtonHovered] = Blue;
+		colors[ImGuiCol_ButtonActive] = SoftBlue;
+
+		// 리스트/트리 기본은 회색, interaction만 파랑
+		colors[ImGuiCol_Header] = Gray;
+		colors[ImGuiCol_HeaderHovered] = Blue;
+		colors[ImGuiCol_HeaderActive] = Navy;
+
+		colors[ImGuiCol_Separator] = Gray;
+		colors[ImGuiCol_SeparatorHovered] = Blue;
+		colors[ImGuiCol_SeparatorActive] = LightBlue;
+
+		colors[ImGuiCol_ResizeGrip] = ImVec4(1, 1, 1, 0.20f);
+		colors[ImGuiCol_ResizeGripHovered] = ImVec4(LightBlue.x, LightBlue.y, LightBlue.z, 0.65f);
+		colors[ImGuiCol_ResizeGripActive] = LightBlue;
+
+		// 탭도 배경은 검정
+		colors[ImGuiCol_Tab] = Black;
+		colors[ImGuiCol_TabHovered] = Blue;
+		colors[ImGuiCol_TabActive] = DarkGray;
+		colors[ImGuiCol_TabUnfocused] = Black;
+		colors[ImGuiCol_TabUnfocusedActive] = DarkGray;
+
+		colors[ImGuiCol_DockingPreview] = ImVec4(LightBlue.x, LightBlue.y, LightBlue.z, 0.70f);
+		colors[ImGuiCol_DockingEmptyBg] = Black;
+
+		colors[ImGuiCol_PlotLines] = LightGray;
+		colors[ImGuiCol_PlotLinesHovered] = LightBlue;
+		colors[ImGuiCol_PlotHistogram] = SoftBlue;
+		colors[ImGuiCol_PlotHistogramHovered] = LightBlue;
+
+		colors[ImGuiCol_TextSelectedBg] = ImVec4(Blue.x, Blue.y, Blue.z, 0.60f);
+
+		colors[ImGuiCol_DragDropTarget] = LightBlue;
+		colors[ImGuiCol_NavHighlight] = LightBlue;
+		colors[ImGuiCol_NavWindowingHighlight] = LightBlue;
+
+		colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0, 0, 0, 0.586f);
+		colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.586f);
 
 		style->ChildRounding = 4.0f;
 		style->FrameBorderSize = 1.0f;
@@ -107,15 +143,14 @@ bool FImGuiRenderer::Init(HWND WindowHandle, ID3D11Device* Device, ID3D11DeviceC
 
 	ApplyDefaultStyle();
 
-	//// 프로세스가 Per-Monitor DPI Aware라 창이 실제 픽셀 크기로 잡힌다. 모니터 배율(예: 150%)만큼 UI를 키운다.
-	//// 1.92+ 동적 폰트 아틀라스라 FontScaleDpi로 키워도 글자가 해당 크기로 다시 래스터화되어 흐려지지 않는다.
-	//const float DpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(WindowHandle);
-	//ImGuiStyle& Style = ImGui::GetStyle();
-	//Style.ScaleAllSizes(DpiScale);     // 패딩·간격·스크롤바 등 크기 (ApplyDefaultStyle 이후에 적용)
-	//Style.FontScaleDpi = DpiScale;     // 글자 크기
-	//// 다른 배율의 모니터로 창을 옮기면 글자 배율을 자동으로 갱신한다.
-	//io.ConfigDpiScaleFonts = true;
-	//io.ConfigDpiScaleViewports = true;
+	const float DpiScale = ImGui_ImplWin32_GetDpiScaleForHwnd(WindowHandle);
+
+	ImGuiStyle& Style = ImGui::GetStyle();
+	Style.ScaleAllSizes(DpiScale);
+	Style.FontScaleDpi = DpiScale;
+
+	io.ConfigDpiScaleFonts = true;
+	io.ConfigDpiScaleViewports = true;
 
 	return true;
 }

@@ -20,6 +20,14 @@ class UBillboardComponent;
 
 struct FLODViewContext;
 
+enum class EWorldType
+{
+	Editor,
+	EditorPreview,
+	PIE,
+	Game,
+};
+
 struct FRenderStats
 {
 	uint32 TotalPrimitives = 0;
@@ -42,7 +50,8 @@ public:
 	UWorld() = default;
 	virtual ~UWorld();
 
-	bool Init();
+	bool Init(EWorldType InType);
+
 	/*UPrimitiveComponent* SpawnPrimitive(FClass* Class);*/
 	AActor* SpawnActor(UClass* Class, FName InName = NAME_None, const FTransform* Transform = nullptr);
 
@@ -58,9 +67,8 @@ public:
 
 	void GatherRenderPackets(FRenderQueue& RenderArray, const FLODViewContext* LODView = nullptr, const FFrustumPlanes* Frustum = nullptr, FRenderer* Renderer = nullptr);
 
+	// 카메라
 	void CreateMainCamera();
-
-	// 카메라 Get/Set
 	void SetMainCamera(ACameraActor* Camera);
 	ACameraActor* GetMainCamera() const { return MainCamera; }
 
@@ -74,22 +82,28 @@ public:
 	FPathTracker& GetPathTracker() { return PathTracker; }
 
 	int32 GetActorNum();
-
+	
 	bool DestroyActor(AActor* Actor);
 
 	// View별 Billboard 행렬 공급자는 이 동기 호출 동안만 사용하며 저장하지 않는다.
 	using FBillboardTraceTransform = FMatrix(*)(const UBillboardComponent&, const void*);
+
 	// 현재 World의 Component에 Ray를 전달하고 가장 가까운 유효 교차를 반환한다.
 	bool LineTraceSingle(const FRay& WorldRay, FHitResult& OutHit,
 		FBillboardTraceTransform ResolveBillboard = nullptr, const void* ViewContext = nullptr);
 
 	void BeginPlay();
 	void EndPlay();
+	bool HasBegunPlay() const { return bHasBegunPlay; }
+	bool IsGameWorld() const { return WorldType == EWorldType::PIE || WorldType == EWorldType::Game; }
 
 	FScene& GetScene() { return Scene; }
 	FTickTaskManager& GetTickTaskManager() { return TickTaskManager; }
 
 	const FRenderStats& GetRenderStats() const { return RenderStats; }
+
+	EWorldType GetWorldType() { return WorldType; }
+
 private:
 	struct alignas(64) FGatherChunk
 	{
@@ -126,4 +140,9 @@ private:
     TArray<uint8> SelectedLODs;
 
 	FRenderStats RenderStats;
+
+	// 월드타입 저장변수
+	EWorldType WorldType = EWorldType::Editor;
+	bool bHasBegunPlay = false;
+	bool bHasEndedPlay = false;
 };

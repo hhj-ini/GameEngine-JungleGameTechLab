@@ -39,6 +39,12 @@ struct FRotator
 
 		return *this;
 	}
+
+	FRotator operator*(const float Value) const
+	{
+		// 프레임 회전량을 구해도 원본 RotationRate는 변경하지 않는다.
+		return FRotator(Pitch * Value, Yaw * Value, Roll * Value);
+	}
 };
 
 FRotator operator+(FRotator Rot, const FVector& Vec);

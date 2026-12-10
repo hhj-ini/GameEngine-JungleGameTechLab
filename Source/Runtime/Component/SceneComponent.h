@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "../Math/Transform.h"
 #include "ActorComponent.h"
@@ -10,7 +10,7 @@ class USceneComponent : public UActorComponent
 
 	REFLECT_START(ClassName)
 		PROPERTY(Transform)
-		REFLECT_END()
+	REFLECT_END()
 
 public:
 	USceneComponent() = default;
@@ -28,6 +28,12 @@ public:
 	void SetRelativeRotation(const FRotator& InRotation) 
 	{
 		Transform.Rotation = InRotation; 
+		MarkTransformDirty();
+	}
+
+	void SetRelativeRotationFromQuat(const FQuat& InQuat)
+	{
+		Transform.Rotation = InQuat.ToFRotator();
 		MarkTransformDirty();
 	}
 
@@ -55,22 +61,29 @@ public:
 	void DetachFromParent();
 
 	virtual FBox CalcLocalBounds() const { return FBox{ FVector(), FVector() }; }
-	FBox CalcBounds() const { return CalcLocalBounds().GetWorldAABB(GetWorldMatrix()); }
+	virtual FBox CalcBounds() const { return CalcLocalBounds().GetWorldAABB(GetWorldMatrix()); }
 
 	FVector GetWorldLocation() const;
+	void SetWorldLocation(const FVector& InLocation);
+	void SetWorldRotation(const FRotator& InRotation);
 	FRotator GetWorldRotation() const;
 	FVector GetWorldScale3D() const;
 	FMatrix GetWorldMatrix() const;
 
+	void OnPropertyChanged(const FProperty& Property) override;
 	void MarkTransformDirty();
 	virtual void OnTransformDirty() {};
 
 
 protected:
+	// 부모 기준의 상대 Transform
 	bool bTransformDirty;
 	FTransform Transform;
 
-	USceneComponent* AttachParent = nullptr; // Attach 부모 정보
+	// 부모 SceneComponent와의 연결 관계
+	USceneComponent* AttachParent = nullptr;
+
+	// 현재 SceneComponent에 연결된 자식 목록
 	TArray<USceneComponent*> AttachChildren;
 
 };

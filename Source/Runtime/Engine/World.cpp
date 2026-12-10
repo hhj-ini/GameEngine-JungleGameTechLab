@@ -12,6 +12,8 @@
 
 #include "UObject/UObjectIterator.h"
 
+#include "Component/ExponentialHeightFogComponent.h"
+
 #include "Collision/Ray.h"
 #include "Component/BillboardComponent.h"
 
@@ -24,7 +26,6 @@
 #include "Core/Stats/EditorStats.h"
 #include "Core/Async/TaskPool.h"
 
-
 DECLARE_CYCLE_STAT("Actor Tick", STAT_ActorTick); // Actor 틱 측정
 DECLARE_CYCLE_STAT("Update All Transforms", STAT_UpdateAllTransforms); // 각 Transform의 Update 시간 측정
 DECLARE_CYCLE_STAT("Gather Render Packets", STAT_GatherRenderPackets);
@@ -34,16 +35,20 @@ DECLARE_CYCLE_STAT("Gather - LOD", STAT_GatherLOD);
 DECLARE_CYCLE_STAT("Gather - Submit", STAT_GatherSubmit);
 
 
-
 UWorld::~UWorld()
 {
-
+	ClearWorld();
+	delete MainCamera;
+	MainCamera = nullptr;
+	for (ULevel* Level : Levels)
+		delete Level;
 }
 
-bool  UWorld::Init()
+bool UWorld::Init(EWorldType InType)
 {
+	WorldType = InType;
 	// Spawn Actor로 카메라 생성하고 세팅하기
-	PersistentLevel = FObjectFactory::ConstructObject<ULevel>();
+	PersistentLevel = Cast<ULevel>(FObjectFactory::ConstructObject(ULevel::StaticClass(), this));
 
 	if (!PersistentLevel)
 	{
@@ -90,38 +95,52 @@ AActor* UWorld::SpawnActor(UClass* Class, FName InName, const FTransform* Transf
 
 	for (UActorComponent* Component : NewActor->GetComponents())
 	{
-		if (UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Component))
-			Scene.AddPrimitive(Primitive);
+		Component->RegisterComponent();
 	}
 
 	// 4. Level->Actors에 등록
 	PersistentLevel->AddActor(NewActor);
 
 	// 5. PlayList에 추가
+	if (IsGameWorld())
 	BeginPlayList.Enqueue(NewActor);
+	else if (NewActor->bTickInEditor)
+		NewActor->RegisterAllActorTickFunctions(true);
 
 	return NewActor;
 }
 
 void UWorld::Tick(float DeltaTime)
 {
-	while (!BeginPlayList.IsEmpty())
+	if (IsGameWorld() && !bHasEndedPlay)
 	{
-		BeginPlayList.Peek()->BeginPlay();
-		BeginPlayList.Dequeue();
-	}
-
-	{
-		SCOPE_CYCLE_COUNTER(STAT_ActorTick);
-		// 모든 Actor를 도는 대신 등록된 Tick 함수(메인 카메라 포함)만 실행한다.
-		TickTaskManager.RunAllTickGroups(DeltaTime);
-
-		for (ULevel* Level : Levels)
+		if (!bHasBegunPlay)
+			BeginPlay();
+		while (!BeginPlayList.IsEmpty())
 		{
-			PathTracker.Tick(Level->GetActors(), DeltaTime);
+			AActor* Actor = BeginPlayList.Peek();
+			BeginPlayList.Dequeue();
+			Actor->BeginPlay();
+		}
+
+		{
+			SCOPE_CYCLE_COUNTER(STAT_ActorTick);
+			// 모든 Actor를 도는 대신 등록된 Tick 함수(메인 카메라 포함)만 실행한다.
+			TickTaskManager.RunAllTickGroups(DeltaTime);
+
+			for (ULevel* Level : Levels)
+			{
+				PathTracker.Tick(Level->GetActors(), DeltaTime);
+			}
 		}
 	}
+	else if (!IsGameWorld())
+	{
+		TickTaskManager.RunAllTickGroups(DeltaTime);
 
+	}
+
+	// PIE, Editor 상관 없이 무조건 실행되어야 함.
 	{
 		SCOPE_CYCLE_COUNTER(STAT_UpdateAllTransforms);
 		Scene.UpdateAllTransforms();
@@ -130,6 +149,7 @@ void UWorld::Tick(float DeltaTime)
 
 void UWorld::ClearWorld()
 {
+	EndPlay();
 	// BeginPlay 대기 중인 Actor 제거
 	while (!BeginPlayList.IsEmpty())
 	{
@@ -140,9 +160,14 @@ void UWorld::ClearWorld()
 	PathTracker.SetPathRenderingEnabled(false);
 	PathTracker.ClearPath();
 
+
+
 	// 액터를 지우기 전에 렌더 프록시와 틱 등록부터 푼다. ClearActors는 액터를 delete만 하므로,
 	// 그대로 두면 지워진 컴포넌트를 가리키는 프록시가 FScene에 남아 다음 프레임에 터진다.
 	Scene.RemoveAllPrimitives();
+	Scene.RemoveAllExponentialHeightFogs();
+	Scene.RemoveAllLights();
+
 	for (ULevel* Level : Levels)
 	{
 		for (AActor* Actor : Level->Actors)
@@ -150,13 +175,14 @@ void UWorld::ClearWorld()
 				Actor->RegisterAllActorTickFunctions(false);
 		Level->ClearActors();
 	}
-	HTR_LOG(Info, "{} : ", PersistentLevel->GetActorNum());
+
+	bHasEndedPlay = false;
+	if(PersistentLevel)
+		HTR_LOG(Info, "{} : ", PersistentLevel->GetActorNum());
 }
 
 void UWorld::GatherRenderPackets(FRenderQueue& RenderQueue, const FLODViewContext* LODView, const FFrustumPlanes* Frustum, FRenderer* Renderer)
 {
-
-
 	// 멤버로 두어 매 프레임 용량을 재사용한다.
 	RenderStats.Reset();
 	VisibleProxies.Reset();
@@ -301,8 +327,9 @@ void UWorld::GatherRenderPackets(FRenderQueue& RenderQueue, const FLODViewContex
 					if (SlotDest)
 					{
 						// 칸 VisibleIndex는 이 반복만 쓴다 → 스레드끼리 겹치지 않음
+						const FPerObjectConstants Constants = MakePerObjectConstants(Proxy->GetLocalToWorld());
 						std::memcpy(SlotDest + size_t(VisibleIndex) * ObjectSlotBytes,
-							&Proxy->GetLocalToWorld(), sizeof(FMatrix));
+							&Constants, sizeof(Constants));
 						Slot = VisibleIndex;
 					}
 
@@ -384,7 +411,8 @@ void UWorld::GatherRenderPackets(FRenderQueue& RenderQueue, const FLODViewContex
 					if (!SlotDest || NextExtraSlot >= MaxSlots) break;
 					FRenderPacket& Packet = RenderQueue[p];
 					const FMatrix& Model = Packet.Proxy ? Packet.Proxy->GetLocalToWorld() : Packet.Model ? *Packet.Model : FMatrix::Identity;
-					std::memcpy(SlotDest + size_t(NextExtraSlot) * ObjectSlotBytes, &Model, sizeof(FMatrix));
+					const FPerObjectConstants Constants = MakePerObjectConstants(Model);
+					std::memcpy(SlotDest + size_t(NextExtraSlot) * ObjectSlotBytes, &Constants, sizeof(Constants));
 					Packet.Slot = NextExtraSlot++;
 				}
 			}
@@ -449,7 +477,7 @@ void UWorld::CreateMainCamera()
 	if (MainCamera)
 		return;
 
-	MainCamera = FObjectFactory::ConstructObject<ACameraActor>();
+	MainCamera = Cast<ACameraActor>(FObjectFactory::ConstructObject(ACameraActor::StaticClass(), this));
 
 	if (!MainCamera)
 	{
@@ -462,6 +490,7 @@ void UWorld::CreateMainCamera()
 	MainCamera->GetCameraComponent()->SetRelativeLocation(FVector(-5.0f, -5.0f, 5.0f));
 
 	// 메인 카메라는 Level에 속하지 않아 BeginPlay를 거치지 않으므로 여기서 등록한다.
+	MainCamera->GetCameraComponent()->RegisterComponent();
 	MainCamera->RegisterAllActorTickFunctions(true);
 }
 
@@ -489,7 +518,7 @@ int32 UWorld::GetActorNum()
 
 bool UWorld::DestroyActor(AActor* Actor)
 {
-	if (!Actor)
+	if (!Actor || Actor->GetWorld() != this)
 		return false;
 
 	ULevel* Level = Actor->GetLevel();
@@ -516,24 +545,6 @@ bool UWorld::DestroyActor(AActor* Actor)
 	// 2. PathTracker에서 제거
 	PathTracker.OnObjectDestroyed(Actor);
 
-	//// 3. PrimitiveComponents에서 제거
-	//for (UActorComponent* Component : Actor->Components)
-	//{
-	//	UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Component);
-
-	//	if (!Primitive)
-	//		continue;
-
-	//	for (int32 i = PrimitiveComponents.Num() - 1; i >= 0; --i)
-	//	{
-	//		if (PrimitiveComponents[i] == Primitive)
-	//		{
-	//			PrimitiveComponents.RemoveAt(i, 1);
-	//			break;
-	//		}
-	//	}
-	//}
-
 	// 4. Level의 Actors에서 제거
 	for (int32 i = Level->Actors.Num() - 1; i >= 0; --i)
 	{
@@ -547,16 +558,8 @@ bool UWorld::DestroyActor(AActor* Actor)
 	FString ActorName = Actor->GetName();
 	uint32 ActorUUID = Actor->GetUUID();
 
-	// 5. 프록시 제거
-	for (UActorComponent* Component : Actor->GetComponents())
-	{
-		if (UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Component))
-		{
-			Scene.RemovePrimitive(Primitive);
-		}
-	}
-
-	Actor->RegisterAllActorTickFunctions(false);
+	// EndPlay 이후 Actor 소멸자가 각 Component를 해제한다. Scene 제거는 OnUnregister에 맡긴다.
+	Actor->EndPlay();
 
 	// 6. Actor 삭제
 	delete Actor;
@@ -667,8 +670,25 @@ bool UWorld::LineTraceSingle(const FRay& WorldRay, FHitResult& OutHit,
 
 void UWorld::BeginPlay()
 {
+	if (!IsGameWorld() || bHasBegunPlay)
+		return;
+	bHasBegunPlay = true;
+	bHasEndedPlay = false;
+	while (!BeginPlayList.IsEmpty())
+	{
+		AActor* Actor = BeginPlayList.Peek();
+		BeginPlayList.Dequeue();
+		Actor->BeginPlay();
+	}
 }
 
 void UWorld::EndPlay()
 {
+	if (!bHasBegunPlay)
+		return;
+	bHasBegunPlay = false;
+	bHasEndedPlay = true;
+	for (ULevel* Level : Levels)
+		for (AActor* Actor : Level->GetActors())
+			Actor->EndPlay();
 }
