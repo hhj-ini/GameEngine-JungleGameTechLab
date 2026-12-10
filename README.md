@@ -1,6 +1,96 @@
-# 크리스 1.0
+# 게임테크랩 14주차 — 지형 피킹, 레벨 전환, 리소스 누수 점검
+
+> 크래프톤 정글 게임테크랩 4기 · 14주차 (2026-11-26 ~ 2026-12-03)
 
 **크리스 1.0**은 C++20과 DirectX 11 기반의 자체 3D 게임 엔진 및 에디터입니다.
+
+---
+
+## 황혜진 담당 작업
+
+팀 저장소를 만들어 프로젝트를 올리고, 지형 피킹과 클릭 이동, 레벨 전환과 리소스 누수 점검을 맡았습니다.
+
+1. **지형 피킹** — 높이맵 지형과 레이의 교차점 찾기, 에디터·PIE 피킹
+2. **클릭 이동** — 커서 모드에서 클릭한 지형·메시를 내비메시 목적지로
+3. **레벨 전환** — 수명 주기 이벤트, 레벨 리소스 핸들러, PlayerStart, 전환 트리거
+4. **리소스 누수 점검** — 생존 카운터, 상태 덤프, 통계 창으로 누수 찾기
+
+### 1. 지형 피킹 (12.01)
+
+#### 레이–지형 교차 (`RayIntersectsTerrain`)
+
+```
+레이 방향 정규화 (t = 월드 거리)
+ ├─ 지형 전체 박스와 슬랩 검사로 탐색 구간 [시작, 끝]을 줄임
+ ├─ 반 칸 간격으로 전진하며 "지형 위 → 지형 아래"로 바뀌는 구간을 찾음
+ ├─ 그 구간을 이진 탐색 16번으로 좁힘
+ └─ 찾은 점의 높이를 지형 표면 높이로 맞춤
+```
+
+- 높이맵은 칸마다 높이만 있어서 삼각형을 전부 검사하지 않고, 레이를 따라가며 표면보다 위인지 아래인지만 확인합니다. 칸의 절반 간격으로 걸어서 얇은 봉우리도 놓치지 않게 했습니다.
+- **에디터와 PIE**: 마우스 커서 아래 지형을 찾는 헬퍼를 만들고, 에디터와 PIE 모두에서 피킹하게 했습니다. 액터 피킹과 지형 피킹은 거리를 비교해 더 가까운 쪽을 고릅니다.
+- **표시**: 피킹한 지형에 외곽선과 디버그 선을 그리고, 에디터에서 더블클릭하면 그 위치로 카메라가 이동합니다.
+- 피킹 기준 좌표를 창 좌표가 아닌 뷰포트의 렌더 픽셀 좌표로 바꿔, 뷰포트 크기와 렌더 해상도가 달라도 맞게 했습니다.
+
+### 2. 클릭 이동 (12.01)
+
+- `APlayerController`에 커서 표시 옵션을 만들고, PIE에서 컨트롤러가 커서 모드면 클릭을 에디터가 아닌 게임에 넘기게 했습니다. Tab 키로 클릭 이동을 켜고 끕니다.
+- 지형 피킹 결과를 델리게이트로 알리고, 지형과 스태틱 메시를 함께 피킹하는 `PickGround`로 내비메시 목적지를 정하게 했습니다. 바닥이 지형이 아니어도 클릭한 곳으로 이동합니다.
+
+### 3. 레벨 전환 (11.27 – 12.02)
+
+- **수명 주기 이벤트**: 레벨 수명 주기 공용 인터페이스를 만들고, 월드의 `BeginPlay` / `EndPlay`에서 등록된 쪽에 알립니다.
+- **레벨 리소스 핸들러**: 지형과 내비메시처럼 레벨마다 만들고 지워야 하는 리소스를 핸들러로 등록해, 레벨이 바뀔 때 정리와 생성을 맡겼습니다.
+- **`LoadMap` 순서**: 새 월드를 만들기 전에 이전 월드를 먼저 정리하도록 바꿔, 두 레벨의 리소스가 동시에 메모리에 있지 않게 했습니다.
+- **PlayerStart와 전환 트리거**: 캡슐을 가진 PlayerStart 액터를 만들고, `BeginPlay`에서 플레이어를 그 위치에 놓습니다. 레벨 전환 트리거 볼륨이 다음 레벨과 PlayerStart 태그를 넘겨, 도착한 레벨의 원하는 위치에서 시작합니다.
+
+### 4. 리소스 누수 점검 (12.02)
+
+- 지형 GPU 리소스와 내비메시에 생존 개수 카운터를 넣고, 레벨 리소스 상태를 덤프하는 함수와 스냅샷 구조체를 만들었습니다.
+- 레벨을 전환할 때 카운터가 다시 0으로 돌아오는지 보는 통계 창과 내비메시 통계를 만들었습니다.
+- 디버그용 레벨 전환 기능으로 여러 번 오가며 누수를 확인했습니다.
+
+### 고친 문제
+
+- **레벨을 전환할 때마다 머티리얼 인스턴스가 쌓임**: 메시·빌보드 컴포넌트가 직접 만든 머티리얼 인스턴스(덮어쓰기 머티리얼, 아이콘 인스턴스)를 다른 머티리얼로 바꾸거나 씬을 불러올 때 포인터만 덮어써서, 원래 인스턴스를 잃고 지우지 못했습니다. 컴포넌트가 만든 인스턴스는 바꾸거나 소멸할 때 지우도록 고쳤습니다.
+- **지형 런타임 컴포넌트가 씬 파일에 저장됨**: 실행 중에만 만드는 컴포넌트라 직렬화에서 뺐습니다.
+- **이벤트를 보내는 도중 목록이 바뀜**: 이벤트를 받는 쪽이 처리 중에 자신을 등록하거나 해제할 수 있어서, 목록의 복사본을 순회하며 보내게 했습니다.
+- 커서 모드 입력을 막는 위치, 레벨 전환 트리거의 `Super` 호출, 기즈모 오류를 고쳤습니다.
+
+### 그 밖의 작업
+
+- 팀 저장소를 만들어 프로젝트를 올리고, FBX SDK가 `.gitignore`에 걸려 솔루션 생성기가 실패하던 문제를 고쳤습니다.
+- 시연용 데모 씬을 만들고 캐릭터 이동을 다듬었습니다.
+
+### 작업한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `Source/Runtime/Terrain/TerrainPicking.h`, `.cpp` | 레이–지형 교차, 커서 아래 지형 피킹 |
+| `Source/Runtime/Terrain/TerrainData.h`, `.cpp` | 지형 데이터와 높이 조회 |
+| `Source/Runtime/Landscape/LandscapePicking.h`, `.cpp` | 지형 액터 피킹 |
+| `Source/Editor/Viewports/EditorViewportClient.h`, `.cpp`, `LevelEditorViewport.cpp` | 에디터 지형 피킹, 외곽선, 더블클릭 이동 |
+| `Source/Editor/KurisuEd/PlayLevel.cpp`, `Source/Runtime/Engine/GameViewportClient.cpp` | PIE 피킹, 커서 모드 클릭 전달 |
+| `Source/Runtime/GameFramework/MyPlayerController.h`, `.cpp` | 커서 표시, 클릭 이동, Tab 토글 |
+| `Source/Runtime/Collision/GroundPicking.h`, `.cpp` | 지형·스태틱 메시 공용 `PickGround` |
+| `Source/Runtime/Engine/LevelLifecycle.h`, `.cpp` | 수명 주기 인터페이스 |
+| `Source/Runtime/Engine/LevelResourceHandlers.cpp` | 지형·내비메시 레벨 핸들러 |
+| `Source/Runtime/Engine/Engine.cpp`, `World.h`, `World.cpp` | `LoadMap`에서 이전 월드 먼저 정리, 수명 주기 알림 |
+| `Source/Runtime/GameFramework/PlayerStart.h`, `.cpp`, `LevelTransitionVolume.h`, `.cpp` | PlayerStart, 레벨 전환 트리거 |
+| `Source/Runtime/Engine/LevelResourceStats.h`, `.cpp`, `Source/Runtime/NavigationSystem/NavMeshDebugStats.h` | 레벨 리소스·내비메시 통계 |
+| `Source/Runtime/NavigationSystem/RecastDebugRenderer.h`, `.cpp` | 내비메시 디버그 렌더링과 통계 |
+| `Source/Runtime/Landscape/LandscapeRender.h`, `.cpp`, `LandscapeSharedBuffers.h`, `.cpp` | 지형 GPU 리소스 생존 카운터 |
+| `Source/Runtime/Components/MeshComponent.h`, `.cpp`, `BillboardComponent.h`, `.cpp` | 머티리얼 인스턴스 누수 수정 |
+
+### 작업 순서 (11.26 – 12.02)
+
+| 날짜 | 작업 |
+| --- | --- |
+| 11.26 | 팀 저장소 생성과 프로젝트 업로드, FBX SDK 솔루션 생성기 오류 수정 |
+| 11.27 | 수명 주기 공용 인터페이스 |
+| 11.30 | 순회 복사본으로 Broadcast, 월드 BeginPlay·EndPlay 수명 주기 알림 |
+| 12.01 | 레이–지형 교차, 커서 아래 지형 피킹, 에디터·PIE 피킹, 외곽선과 디버그 선, 더블클릭 이동, 렌더 픽셀 좌표 기준 피킹, 커서 모드와 클릭 이동, `PickGround` |
+| 12.02 | 생존 카운터와 상태 덤프, 디버그용 레벨 전환, 레벨 리소스 핸들러, `LoadMap` 정리 순서, PlayerStart와 전환 트리거, 누수 통계 창과 누수 수정, 데모 씬 |
 
 ---
 
