@@ -1,6 +1,59 @@
-# GTL4\_WEEK9\_TEAM3
+# 게임테크랩 11주차 — 스키닝 렌더 파이프라인, 스키닝 통계
 
+> 크래프톤 정글 게임테크랩 4기 · 11주차 (2026-11-05 ~ 2026-11-12)
 
+## 황혜진 담당 작업
+
+GPU 스키닝을 쓰는 팀 엔진에 CPU 스키닝 경로를 추가하고, 두 방식의 비용을 비교하는 통계를 맡았습니다.
+
+1. **CPU 스키닝 경로** — `SkinnedMeshComponent`의 CPU 스키닝, 동적 버텍스 버퍼, 렌더 파이프라인 연결
+2. **CPU·GPU 전환과 통계** — 전역 CPU 스키닝 플래그, 스키닝 통계 오버레이, GPU 타이머
+
+### 1. CPU 스키닝 경로 (11.10)
+
+- `USkinnedMeshComponent`에 정점마다 본 행렬을 가중치로 섞는 CPU 스키닝(LBS)을 넣었습니다.
+- 스키닝 결과를 담는 동적 버텍스 버퍼를 컴포넌트마다 만들고, 매 프레임 결과를 덮어씁니다.
+- 씬 프록시가 CPU 스키닝 중인 컴포넌트는 원본 메시 대신 이 동적 버퍼를 바인딩하게 해서, 같은 렌더 패스에서 CPU·GPU 스키닝 메시를 함께 그립니다.
+
+### 2. CPU·GPU 전환과 통계 (11.10)
+
+#### 비교 방법
+
+```
+설정 창 "CPU Skinning" 체크
+ ├─ 켜면: 모든 스키닝 메시를 CPU로 (컴포넌트 설정 무시)
+ └─ 끄면: 컴포넌트마다 설정을 따름 (기본은 GPU)
+
+매 프레임 기록
+ ├─ CPU: 스키닝한 메시·정점 수, 정점 계산 시간, 버퍼 업로드 시간과 바이트
+ ├─ GPU: 스키닝한 메시·본 수, 본 행렬 업로드 시간과 바이트
+ └─ 씬 전체 GPU 시간 (타임스탬프 쿼리)
+```
+
+- **전역 플래그**: 플래그가 바뀌면 모든 스키닝 컴포넌트를 돌며 바로 반영합니다. 애니메이션이 재생되지 않아 다시 스키닝되지 않는 컴포넌트도 바뀐 방식으로 보이게 하려는 것입니다. 설정은 파일에 저장해 다음 실행에도 유지됩니다.
+- **스키닝 통계 (`FSkinningStats`)**: 프레임 동안 모은 값을 프레임 끝에 확정해서, 오버레이는 항상 완성된 지난 프레임 값을 읽습니다. 시간은 매 프레임 값이 흔들려 읽기 어려워서 최근 120프레임 평균으로 보여 줍니다. 콘솔 `stat skinning`과 설정 창 체크가 같은 상태를 보게 했습니다.
+- **GPU 타이머 (`FGPUTimer`)**: D3D11 타임스탬프 쿼리로 씬 렌더링 구간의 GPU 시간을 잽니다. GPU는 CPU보다 몇 프레임 늦게 끝나므로 쿼리를 4프레임 분량 돌려 쓰고, 4프레임 전 결과를 읽어 CPU가 GPU를 기다리지 않게 했습니다. 값은 지수 평활해서 보여 줍니다.
+
+### 작업한 파일
+
+| 파일 | 내용 |
+| --- | --- |
+| `Source/Runtime/Component/SkinnedMeshComponent.h`, `.cpp` | CPU 스키닝, 동적 버퍼, 전역 플래그 |
+| `Source/Runtime/Engine/PrimitiveSceneProxy.cpp` | CPU 스키닝 버퍼 바인딩 |
+| `Source/Runtime/Render/SkeletalMesh.h`, `.cpp` | 스키닝에 필요한 메시 데이터 접근 |
+| `Source/Runtime/Core/Stats/SkinningStats.h` | 스키닝 통계 |
+| `Source/Runtime/Render/GPUTimer.h`, `GPUTimer.cpp` | 타임스탬프 쿼리 GPU 타이머 |
+| `Source/Runtime/Render/SceneRenderer.h`, `.cpp` | 씬 GPU 시간 측정 |
+| `Source/Editor/Settings/SettingsPanel.h`, `.cpp` | CPU 스키닝·통계 체크박스, 설정 저장 |
+| `Source/Editor/Viewports/ViewportsPanel.cpp`, `Source/Runtime/Core/StatOverlay.h`, `.cpp` | 통계 오버레이 |
+
+### 작업 순서 (11.10)
+
+| 날짜 | 작업 |
+| --- | --- |
+| 11.10 | 스키닝 로직, CPU 스키닝 동적 버퍼, 렌더 파이프라인 연결, 전역 스키닝 플래그와 스키닝 통계, GPU 타이머 |
+
+---
 
 \- 카메라 속도 조절
 
@@ -48,5 +101,4 @@
 
 &#x20;   - 레벨을 저장해야 바꾼 이름이 유지됨.
 
-"# WEEK10TEAM2" 
 "# WEEK11TEAM3" 
