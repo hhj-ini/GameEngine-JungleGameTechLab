@@ -1,4 +1,4 @@
-# Jungle GameTech Lab — 게임 엔진 프로젝트 모음
+# Krafton Jungle GameTech Lab — 게임 엔진 프로젝트 모음
 
 크래프톤 정글 GameTech Lab에서 주차별로 팀을 바꿔 가며 만든 DirectX 11 기반 C++ 게임 엔진 프로젝트를 한 저장소에 모았습니다.
 각 주차의 팀 저장소를 커밋 이력 그대로 가져와 `weekN` 브랜치에 두었습니다.
