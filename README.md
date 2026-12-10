@@ -11,7 +11,7 @@
 
 | 주차 | 브랜치 | 주제 (제가 맡은 부분) | 원본 저장소 · 브랜치 |
 | --- | --- | --- | --- |
-| 2주차 | [`week2`](../../tree/week2) | D3D11 렌더러 기초 구조 | — |
+| 2주차 | [`week2`](../../tree/week2) | D3D11 렌더러, 3D 피킹, 선택 아웃라인, 리소스 매니저 | Seokwon-Park/Techlab4_Week02_Team10 · `dev` |
 | 3주차 | [`week3`](../../tree/week3) | 텍스트 렌더링(MSDF 한글 폰트), DDS 텍스처 | Kimyoungkyun-jg/week3_team9 · `main` |
 | 4주차 | [`week4`](../../tree/week4) | 4분할 멀티 뷰포트, 스플리터 | tiresomenist/GameTechLabWeek4 · `Development` |
 | 5주차 | [`week5`](../../tree/week5) | 프러스텀 컬링, BVH | Lemonade8080/Macaw · `master` |
