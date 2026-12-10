@@ -1,6 +1,7 @@
 # Krafton Jungle GameTech Lab — 게임 엔진 프로젝트 모음
 
 크래프톤 정글 GameTech Lab에서 주차별로 팀을 바꿔 가며 만든 DirectX 11 기반 C++ 게임 엔진 프로젝트를 한 저장소에 모았습니다.
+매주 3~4인으로 새 팀을 구성해 프로젝트를 진행했습니다.
 각 주차의 팀 저장소를 커밋 이력 그대로 가져와 `weekN` 브랜치에 두었습니다.
 
 - `main` 브랜치에는 이 소개 문서와 주차별 정리 문서만 있습니다.
@@ -16,7 +17,7 @@
 | 4주차 | [`week4`](../../tree/week4) | 4분할 멀티 뷰포트, 스플리터 | tiresomenist/GameTechLabWeek4 · `Development` |
 | 5주차 | [`week5`](../../tree/week5) | 프러스텀 컬링, BVH | Lemonade8080/Macaw · `Develop_` |
 | 6주차 | [`week6`](../../tree/week6) | PIE, 다중 월드, 무브먼트 컴포넌트 | hhj-ini/Newtori · `main` |
-| 7주차 | [`week7`](../../tree/week7) | ImGui 서브모듈 정리 | VirtualExplorer7613/Techlab4_Week07_Team2 · `master` |
+| 7주차 | [`week7`](../../tree/week7) | 라이트 씬 프록시, 노멀 매핑 (최종 미반영) | VirtualExplorer7613/Techlab4_Week07_Team2 · `master` |
 | 8주차 | [`week8`](../../tree/week8) | 섀도우 아틀라스 | 808Jade/Techlab4_Week8 · `main` |
 | 9주차 | [`week9`](../../tree/week9) | 델리게이트, 로컬 멀티 화면 분할, 스프링 암, 카메라 연출 | jwinnie97/GameTechLab_W9_Team05 · `main` |
 | 10주차 | [`week10`](../../tree/week10) | 스켈레탈 메시, CPU 스키닝 | Y0ngjun/GTL4_WEEK10_TEAM5 · `main` |
